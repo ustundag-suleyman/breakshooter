@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AFK_HOST_TIMEOUT_SECONDS,
   PLAYER_PHYSICS,
   SERVER_TICK_DT,
+  SPAWN_POINTS,
   WEAPONS,
   calculateWeaponDamage,
   type MapCollider,
@@ -10,6 +12,7 @@ import {
   type MatchHitConfirmEvent,
   type MatchKillFeedEvent,
   type MatchOvertimeEvent,
+  type MatchShotEvent,
   type SpawnPoint,
 } from '@breakshooter/shared';
 import { MatchEngine } from '../match/MatchEngine.js';
@@ -31,8 +34,8 @@ const OPEN_ARENA_COLLIDERS: readonly MapCollider[] = [
 
 function makeFaceToFaceSpawns(distanceMeters: number): readonly SpawnPoint[] {
   return [
-    { id: 'r1', team: 'red', x: 0, y: 0, z: 0, yaw: Math.PI }, // +Z'ye bakar
-    { id: 'b1', team: 'blue', x: 0, y: 0, z: distanceMeters, yaw: 0 }, // -Z'ye bakar
+    { id: 'r1', team: 'red', x: 0, y: 0, z: 0, yaw: Math.PI },
+    { id: 'b1', team: 'blue', x: 0, y: 0, z: distanceMeters, yaw: 0 },
   ];
 }
 
@@ -46,30 +49,45 @@ function stepSeconds(engine: MatchEngine, seconds: number, startMs: number): num
   return now;
 }
 
-describe('Silah Hasar Dengesi, Mesafe Düşüşü, Şarjör, Reload ve Hız', () => {
-  it('3 silahın mesafe hasar düşüşü ve istatistikleri şartnameyle birebir uyumludur', () => {
-    // 12 Cal. Yarı Otomatik Tüfek: 8x14, falloff 7m..18m -> min 0.30
-    expect(WEAPONS.shotgun.name).toBe('12 Cal. Yarı Otomatik Tüfek');
+describe('v0.2 Global Silah Adlandırması, -%20 Hasar Dengelemesi, Sonlu Yedek Mermi ve Hız', () => {
+  it('3 silahın yeni adları, -%20 hasarları, yedek mermileri ve havada dağılım çarpanları şartnameyle birebirdir', () => {
+    // Pompalı Tüfek — Beretta Superpoze: 8x11 (maks 88), 6/24, airSpread 1.45, falloff 7m..18m -> min 0.30 (3)
+    expect(WEAPONS.shotgun.typeLabel).toBe('Pompalı Tüfek');
+    expect(WEAPONS.shotgun.name).toBe('Beretta Superpoze');
+    expect(WEAPONS.shotgun.shortName).toBe('Beretta Superpoze');
     expect(WEAPONS.shotgun.pellets).toBe(8);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 5)).toBe(14);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 7)).toBe(14);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 18)).toBe(4);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 30)).toBe(4);
+    expect(WEAPONS.shotgun.magazineSize).toBe(6);
+    expect(WEAPONS.shotgun.reserveAmmo).toBe(24);
+    expect(WEAPONS.shotgun.airSpreadMultiplier).toBe(1.45);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 5)).toBe(11);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 7)).toBe(11);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 18)).toBe(3);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 30)).toBe(3);
 
-    // Tam Otomatik Tüfek: 24, falloff 30m..55m -> min 0.85
-    expect(WEAPONS.rifle.name).toBe('Tam Otomatik Tüfek');
-    expect(calculateWeaponDamage(WEAPONS.rifle, 10)).toBe(24);
-    expect(calculateWeaponDamage(WEAPONS.rifle, 30)).toBe(24);
-    expect(calculateWeaponDamage(WEAPONS.rifle, 55)).toBe(20);
+    // Tam Otomatik Tüfek — Sarsılmaz MPT-76: 19, 30/90, airSpread 4.5, falloff 30m..55m -> min 0.85 (16)
+    expect(WEAPONS.rifle.typeLabel).toBe('Tam Otomatik Tüfek');
+    expect(WEAPONS.rifle.name).toBe('Sarsılmaz MPT-76');
+    expect(WEAPONS.rifle.shortName).toBe('Sarsılmaz MPT-76');
+    expect(WEAPONS.rifle.magazineSize).toBe(30);
+    expect(WEAPONS.rifle.reserveAmmo).toBe(90);
+    expect(WEAPONS.rifle.airSpreadMultiplier).toBe(4.5);
+    expect(calculateWeaponDamage(WEAPONS.rifle, 10)).toBe(19);
+    expect(calculateWeaponDamage(WEAPONS.rifle, 30)).toBe(19);
+    expect(calculateWeaponDamage(WEAPONS.rifle, 55)).toBe(16);
 
-    // Hafif Makineli Tüfek: 15, +%10 hareket hızı, falloff 16m..34m -> min 0.75
-    expect(WEAPONS.smg.name).toBe('Hafif Makineli Tüfek');
+    // Hafif Makineli Tüfek — M11 UZI: 12, 32/128, +%10 hız, airSpread 2.8, falloff 16m..34m -> min 0.75 (9)
+    expect(WEAPONS.smg.typeLabel).toBe('Hafif Makineli Tüfek');
+    expect(WEAPONS.smg.name).toBe('M11 UZI');
+    expect(WEAPONS.smg.shortName).toBe('M11 UZI');
+    expect(WEAPONS.smg.magazineSize).toBe(32);
+    expect(WEAPONS.smg.reserveAmmo).toBe(128);
     expect(WEAPONS.smg.moveSpeedMultiplier).toBe(1.1);
-    expect(calculateWeaponDamage(WEAPONS.smg, 10)).toBe(15);
-    expect(calculateWeaponDamage(WEAPONS.smg, 34)).toBe(11);
+    expect(WEAPONS.smg.airSpreadMultiplier).toBe(2.8);
+    expect(calculateWeaponDamage(WEAPONS.smg, 10)).toBe(12);
+    expect(calculateWeaponDamage(WEAPONS.smg, 34)).toBe(9);
   });
 
-  it('12 Cal. yakın mesafede 8 saçmayla tek atışta öldürür, 18m+ mesafede hasarı düşer', () => {
+  it('Beretta Superpoze yakın mesafede 8x11=88 hasar vurur (2 atışta öldürür), 22m mesafede hasarı düşer', () => {
     let now = 10_000;
     const closeEngine = new MatchEngine({
       format: '1v1',
@@ -86,19 +104,33 @@ describe('Silah Hasar Dengesi, Mesafe Düşüşü, Şarjör, Reload ve Hız', ()
 
     closeEngine.deploy('r1');
     closeEngine.deploy('b1');
-    // 2 sn doğuş korumasını bitir
     now = stepSeconds(closeEngine, 2.2, now);
 
-    const fired = closeEngine.handleShoot(
-      'r1',
-      { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: -0.12 },
-      now
-    );
-    expect(fired).toBe(true);
+    // 1. atış: 8 x 11 = 88 hasar -> 12 HP kalır
+    expect(
+      closeEngine.handleShoot(
+        'r1',
+        { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: -0.12 },
+        now
+      )
+    ).toBe(true);
+    expect(closeEngine.getPlayerState('b1')!.isAlive).toBe(true);
+    expect(closeEngine.getPlayerState('b1')!.hp).toBe(12);
+
+    // 2. atış (~750ms sonra) -> öldürür
+    now += 750;
+    closeEngine.step(SERVER_TICK_DT, now);
+    expect(
+      closeEngine.handleShoot(
+        'r1',
+        { seq: 2, clientTimeMs: now, yaw: Math.PI, pitch: -0.12 },
+        now
+      )
+    ).toBe(true);
     expect(closeEngine.getPlayerState('b1')!.isAlive).toBe(false);
     expect(closeEngine.getScores().red).toBe(1);
 
-    // 22m uzak mesafede tek atış öldürmez (hem saçma dağılımı hem falloff)
+    // 22m uzak mesafede tek atış düşük hasar verir
     let farNow = 20_000;
     const farEngine = new MatchEngine({
       format: '1v1',
@@ -123,10 +155,10 @@ describe('Silah Hasar Dengesi, Mesafe Düşüşü, Şarjör, Reload ve Hız', ()
     );
     const farVictim = farEngine.getPlayerState('b1')!;
     expect(farVictim.isAlive).toBe(true);
-    expect(farVictim.hp).toBeGreaterThan(60);
+    expect(farVictim.hp).toBeGreaterThan(75);
   });
 
-  it('ateş hızı sunucuda doğrulanır, şarjör bitince otomatik dolar ve R ile manuel doldurulur', () => {
+  it('sonlu yedek mermi: kısmi doldurma, reserve=0 iken reload engeli, 0/0 ateş reddi ve doğuşta tam yenileme', () => {
     let now = 5_000;
     const engine = new MatchEngine({
       format: '1v1',
@@ -142,56 +174,116 @@ describe('Silah Hasar Dengesi, Mesafe Düşüşü, Şarjör, Reload ve Hız', ()
     });
     engine.deploy('r1');
     engine.deploy('b1');
+    now = stepSeconds(engine, 2.2, now);
 
-    // 1. atış onaylanır (ammo 6 -> 5)
+    // Başlangıç: Beretta Superpoze 6/24
+    expect(engine.getPlayerState('r1')!.ammo).toBe(6);
+    expect(engine.getPlayerState('r1')!.reserveAmmo).toBe(24);
+
+    // 1. atış (ammo 6 -> 5), 100ms sonra hız limiti reddi
     expect(
-      engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now)
+      engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: 0, pitch: 0 }, now)
     ).toBe(true);
     expect(engine.getPlayerState('r1')!.ammo).toBe(5);
-
-    // 100 ms sonra tekrar ateş reddedilir (12 Cal. ~714 ms aralık)
     expect(
       engine.handleShoot(
         'r1',
-        { seq: 2, clientTimeMs: now + 100, yaw: Math.PI, pitch: 0 },
+        { seq: 2, clientTimeMs: now + 100, yaw: 0, pitch: 0 },
         now + 100
       )
     ).toBe(false);
 
-    // Manuel reload (R)
-    const reloadAck = engine.handleReload('r1');
-    expect(reloadAck.ok).toBe(true);
-    expect(engine.getPlayerState('r1')!.isReloading).toBe(true);
+    // 1 atış daha (ammo 5 -> 4), ardından manuel reload -> yalnızca eksik 2 mermi aktarılır (6/22)
+    now += 750;
+    engine.step(SERVER_TICK_DT, now);
+    expect(
+      engine.handleShoot('r1', { seq: 3, clientTimeMs: now, yaw: 0, pitch: 0 }, now)
+    ).toBe(true);
+    expect(engine.getPlayerState('r1')!.ammo).toBe(4);
 
-    // Reload bitmeden ateş edilemez
+    expect(engine.handleReload('r1').ok).toBe(true);
+    expect(engine.getPlayerState('r1')!.isReloading).toBe(true);
     now = stepSeconds(engine, 1.0, now);
     expect(
-      engine.handleShoot('r1', { seq: 3, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now)
+      engine.handleShoot('r1', { seq: 4, clientTimeMs: now, yaw: 0, pitch: 0 }, now)
     ).toBe(false);
 
-    // 1.6 sn tamamlanınca şarjör 6'ya dolar
     now = stepSeconds(engine, 0.7, now);
     expect(engine.getPlayerState('r1')!.isReloading).toBe(false);
     expect(engine.getPlayerState('r1')!.ammo).toBe(6);
+    expect(engine.getPlayerState('r1')!.reserveAmmo).toBe(22);
 
-    // 6 merminin tamamını harcayınca otomatik reload başlar (sınırsız yedek)
-    for (let i = 0; i < 6; i += 1) {
+    // 3 tam şarjör (18 mermi) harca -> reserve: 22 -> 16 -> 10 -> 4
+    let seq = 10;
+    for (let mag = 0; mag < 3; mag += 1) {
+      for (let s = 0; s < 6; s += 1) {
+        now += 750;
+        engine.step(SERVER_TICK_DT, now);
+        expect(
+          engine.handleShoot('r1', { seq: ++seq, clientTimeMs: now, yaw: 0, pitch: 0 }, now)
+        ).toBe(true);
+      }
+      expect(engine.getPlayerState('r1')!.isReloading).toBe(true);
+      now = stepSeconds(engine, 1.7, now);
+    }
+    expect(engine.getPlayerState('r1')!.ammo).toBe(6);
+    expect(engine.getPlayerState('r1')!.reserveAmmo).toBe(4);
+
+    // 6 mermiyi daha harca -> reserve sadece 4 olduğu için kısmi dolar: ammo 4, reserve 0!
+    for (let s = 0; s < 6; s += 1) {
       now += 750;
       engine.step(SERVER_TICK_DT, now);
       expect(
-        engine.handleShoot('r1', { seq: 10 + i, clientTimeMs: now, yaw: 0, pitch: 0 }, now)
+        engine.handleShoot('r1', { seq: ++seq, clientTimeMs: now, yaw: 0, pitch: 0 }, now)
       ).toBe(true);
     }
-    const afterEmpty = engine.getPlayerState('r1')!;
-    expect(afterEmpty.ammo).toBe(0);
-    expect(afterEmpty.isReloading).toBe(true);
-
+    expect(engine.getPlayerState('r1')!.isReloading).toBe(true);
     now = stepSeconds(engine, 1.7, now);
-    expect(engine.getPlayerState('r1')!.ammo).toBe(6);
+    expect(engine.getPlayerState('r1')!.ammo).toBe(4);
+    expect(engine.getPlayerState('r1')!.reserveAmmo).toBe(0);
+
+    // reserveAmmo === 0 iken manuel reload başlatılmaz
+    const blockedReload = engine.handleReload('r1');
+    expect(blockedReload.ok).toBe(false);
     expect(engine.getPlayerState('r1')!.isReloading).toBe(false);
+
+    // Kalan 4 mermi ateşlenebilir; son mermiden sonra 0/0 olur ve otomatik reload başlamaz!
+    for (let s = 0; s < 4; s += 1) {
+      now += 750;
+      engine.step(SERVER_TICK_DT, now);
+      expect(
+        engine.handleShoot('r1', { seq: ++seq, clientTimeMs: now, yaw: 0, pitch: 0 }, now)
+      ).toBe(true);
+    }
+    const emptyState = engine.getPlayerState('r1')!;
+    expect(emptyState.ammo).toBe(0);
+    expect(emptyState.reserveAmmo).toBe(0);
+    expect(emptyState.isReloading).toBe(false);
+
+    // 0/0 iken ateş ve reload reddedilir
+    now += 750;
+    engine.step(SERVER_TICK_DT, now);
+    expect(
+      engine.handleShoot('r1', { seq: ++seq, clientTimeMs: now, yaw: 0, pitch: 0 }, now)
+    ).toBe(false);
+    expect(engine.getPlayerState('r1')!.isReloading).toBe(false);
+    expect(engine.handleReload('r1').ok).toBe(false);
+
+    // b1, r1'i öldürsün -> 5 sn sonra yeniden doğuşta 6/24 tam yenilenir!
+    for (let i = 1; i <= 6; i += 1) {
+      now += 150;
+      engine.step(SERVER_TICK_DT, now);
+      engine.handleShoot('b1', { seq: i, clientTimeMs: now, yaw: 0, pitch: 0 }, now);
+    }
+    expect(engine.getPlayerState('r1')!.isAlive).toBe(false);
+    now = stepSeconds(engine, 5.1, now);
+    const respawned = engine.getPlayerState('r1')!;
+    expect(respawned.isAlive).toBe(true);
+    expect(respawned.ammo).toBe(WEAPONS.shotgun.magazineSize);
+    expect(respawned.reserveAmmo).toBe(WEAPONS.shotgun.reserveAmmo);
   });
 
-  it('Hafif Makineli Tüfek +%10 hareket hızı bonusu uygular', () => {
+  it('M11 UZI +%10 hareket hızı bonusu uygular', () => {
     let now = 1_000;
     const engine = new MatchEngine({
       format: '1v1',
@@ -238,6 +330,115 @@ describe('Silah Hasar Dengesi, Mesafe Düşüşü, Şarjör, Reload ve Hız', ()
     const rifleDist = Math.abs(engine.getPlayerState('b1')!.z - 20);
     expect(smgDist / rifleDist).toBeCloseTo(1.1, 2);
   });
+
+  it('MatchEngine içinde 60 Hz sunucu otoriteli stamina ve havada atış dağılımı uygulanır', () => {
+    let now = 1_000;
+    const shots: MatchShotEvent[] = [];
+    const engine = new MatchEngine({
+      format: '1v1',
+      endCondition: 'kills_10',
+      players: [
+        { id: 'r1', nickname: 'Runner', team: 'red', weaponId: 'rifle' },
+        { id: 'b1', nickname: 'Target', team: 'blue', weaponId: 'rifle' },
+      ],
+      colliders: OPEN_ARENA_COLLIDERS,
+      spawnPoints: makeFaceToFaceSpawns(30),
+      nowMs: now,
+      rng: () => 1, // maksimum yayılım kenarı
+      hooks: {
+        onShot: (ev) => shots.push(ev),
+      },
+    });
+    engine.deploy('r1');
+    engine.deploy('b1');
+
+    // 1. Yerde ateş: sapma 0.006 rad
+    engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now);
+    const groundHit = shots[shots.length - 1];
+    const groundDeflection = Math.abs(groundHit.hits[0].endPoint.x - groundHit.origin.x);
+
+    // 2. Zıpla -> havadayken (isGrounded === false) ateş: sapma >= 0.032 rad (5x+ daha geniş!)
+    engine.enqueueInput('r1', {
+      seq: 1,
+      dt: SERVER_TICK_DT,
+      forward: 0,
+      strafe: 0,
+      sprint: false,
+      crouch: false,
+      jump: true,
+      yaw: Math.PI,
+      pitch: 0,
+    });
+    now += 200;
+    engine.step(SERVER_TICK_DT, now);
+    expect(engine.getPlayerState('r1')!.isGrounded).toBe(false);
+
+    engine.handleShoot('r1', { seq: 2, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now);
+    const airHit = shots[shots.length - 1];
+    const airDeflection = Math.abs(airHit.hits[0].endPoint.x - airHit.origin.x);
+    expect(airDeflection).toBeGreaterThan(groundDeflection * 4.5);
+
+    // 3. Yere in, 4.1 sn koş -> stamina 0 ve sprintExhausted = true olur; ardından boşta durunca yenilenir
+    now = stepSeconds(engine, 1.0, now);
+    let seq = 10;
+    for (let i = 0; i < 250; i += 1) {
+      engine.enqueueInput('r1', {
+        seq: ++seq,
+        dt: SERVER_TICK_DT,
+        forward: 1,
+        strafe: 0,
+        sprint: true,
+        crouch: false,
+        jump: false,
+        yaw: Math.PI,
+        pitch: 0,
+      });
+      now += Math.round(SERVER_TICK_DT * 1000);
+      engine.step(SERVER_TICK_DT, now);
+    }
+    expect(engine.getPlayerState('r1')!.sprintExhausted).toBe(true);
+    expect(engine.getPlayerState('r1')!.stamina).toBeLessThan(25);
+
+    // Boşta 3 sn bekle (idle stepPlayerPhysics) -> stamina yenilenir ve yorgunluk biter
+    now = stepSeconds(engine, 3.0, now);
+    expect(engine.getPlayerState('r1')!.sprintExhausted).toBe(false);
+    expect(engine.getPlayerState('r1')!.stamina).toBeGreaterThan(40);
+  });
+
+  it('4v4 maçta 8 oyuncu 8 benzersiz doğuş noktasına çakışmasız yerleşir', () => {
+    const players = [
+      { id: 'r1', nickname: 'Red1', team: 'red' as const, weaponId: 'rifle' as const },
+      { id: 'r2', nickname: 'Red2', team: 'red' as const, weaponId: 'shotgun' as const },
+      { id: 'r3', nickname: 'Red3', team: 'red' as const, weaponId: 'smg' as const },
+      { id: 'r4', nickname: 'Red4', team: 'red' as const, weaponId: 'rifle' as const },
+      { id: 'b1', nickname: 'Blue1', team: 'blue' as const, weaponId: 'rifle' as const },
+      { id: 'b2', nickname: 'Blue2', team: 'blue' as const, weaponId: 'shotgun' as const },
+      { id: 'b3', nickname: 'Blue3', team: 'blue' as const, weaponId: 'smg' as const },
+      { id: 'b4', nickname: 'Blue4', team: 'blue' as const, weaponId: 'rifle' as const },
+    ];
+    const engine = new MatchEngine({
+      format: '4v4',
+      endCondition: 'kills_25',
+      players,
+      spawnPoints: SPAWN_POINTS,
+      nowMs: 1_000,
+    });
+
+    for (const p of players) {
+      expect(engine.deploy(p.id).ok).toBe(true);
+    }
+
+    const snap = engine.getSnapshot();
+    expect(snap.players).toHaveLength(8);
+    const coords = new Set(snap.players.map((p) => `${p.x},${p.z}`));
+    expect(coords.size).toBe(8);
+    for (const net of snap.players) {
+      expect(net.isAlive).toBe(true);
+      expect(net.stamina).toBe(PLAYER_PHYSICS.maxStamina);
+      expect(net.sprintExhausted).toBe(false);
+      expect(net.reserveAmmo).toBe(WEAPONS[net.weaponId].reserveAmmo);
+    }
+  });
 });
 
 describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Headshot Yok, Can Yenileme Yok', () => {
@@ -255,11 +456,11 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Headshot Yo
       colliders: OPEN_ARENA_COLLIDERS,
       spawnPoints: [
         { id: 'r1', team: 'red', x: 0, y: 0, z: 0, yaw: Math.PI },
-        { id: 'r2', team: 'red', x: 0, y: 0, z: 4, yaw: Math.PI }, // Ateş hattında takım arkadaşı
-        { id: 'b1', team: 'blue', x: 0, y: 0, z: 10, yaw: 0 }, // Arkadaki düşman
+        { id: 'r2', team: 'red', x: 0, y: 0, z: 4, yaw: Math.PI },
+        { id: 'b1', team: 'blue', x: 0, y: 0, z: 10, yaw: 0 },
       ],
       nowMs: now,
-      rng: () => 0, // sıfır sapma
+      rng: () => 0,
       hooks: {
         onHitConfirm: (_shooter, ev) => hitConfirms.push(ev),
       },
@@ -270,24 +471,22 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Headshot Yo
     engine.deploy('b1');
     now = stepSeconds(engine, 2.2, now);
 
-    // Kafa hizasına (pitch ~ +0.01) ateş et
+    // Kafa hizasına (pitch ~ +0.01) ateş et -> standart 19 hasar (headshot bonusu yok)
     engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: 0.01 }, now);
 
-    // Takım arkadaşı 0 hasar alır (dost ateşi kapalı)
     expect(engine.getPlayerState('r2')!.hp).toBe(100);
-    // Düşman tam olarak standart 24 hasar alır (headshot bonusu yok)
-    expect(engine.getPlayerState('b1')!.hp).toBe(76);
-    expect(hitConfirms[0]?.damage).toBe(24);
+    expect(engine.getPlayerState('b1')!.hp).toBe(81);
+    expect(hitConfirms[0]?.damage).toBe(19);
 
-    // Ayak hizasına (pitch ~ -0.14) ateş et -> yine tam 24 hasar
+    // Ayak hizasına (pitch ~ -0.13) ateş et -> yine tam 19 hasar
     now += 200;
     engine.step(SERVER_TICK_DT, now);
     engine.handleShoot('r1', { seq: 2, clientTimeMs: now, yaw: Math.PI, pitch: -0.13 }, now);
-    expect(engine.getPlayerState('b1')!.hp).toBe(52);
+    expect(engine.getPlayerState('b1')!.hp).toBe(62);
 
-    // 10 saniye bekle -> can yenileme YOK, HP 52 kalır
+    // 10 saniye bekle -> can yenileme YOK, HP 62 kalır
     now = stepSeconds(engine, 10, now);
-    expect(engine.getPlayerState('b1')!.hp).toBe(52);
+    expect(engine.getPlayerState('b1')!.hp).toBe(62);
   });
 
   it('2 sn doğuş koruması hasarı engeller ve ilk ateş anında hemen iptal olur', () => {
@@ -311,22 +510,19 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Headshot Yo
     expect(engine.getPlayerState('r1')!.spawnProtected).toBe(true);
     expect(engine.getPlayerState('b1')!.spawnProtected).toBe(true);
 
-    // r1 ateş ettiği anda KENDİ koruması hemen biter, ama b1 korumada olduğu için 0 hasar alır
     engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now);
     expect(engine.getPlayerState('r1')!.spawnProtected).toBe(false);
     expect(engine.getPlayerState('b1')!.hp).toBe(100);
     expect(engine.getPlayerState('b1')!.spawnProtected).toBe(true);
 
-    // b1 ateş ederse b1'in koruması da hemen düşer ve r1 hasar alır
     engine.handleShoot('b1', { seq: 1, clientTimeMs: now, yaw: 0, pitch: 0 }, now);
     expect(engine.getPlayerState('b1')!.spawnProtected).toBe(false);
-    expect(engine.getPlayerState('r1')!.hp).toBe(76);
+    expect(engine.getPlayerState('r1')!.hp).toBe(81);
 
-    // Artık b1 de korumasız olduğu için hasar alır
     now += 200;
     engine.step(SERVER_TICK_DT, now);
     engine.handleShoot('r1', { seq: 2, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now);
-    expect(engine.getPlayerState('b1')!.hp).toBe(76);
+    expect(engine.getPlayerState('b1')!.hp).toBe(81);
   });
 
   it('awaitingDeploy ve ölüm süresinde silah değiştirilebilir; canlıyken kesinlikle reddedilir', () => {
@@ -350,35 +546,33 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Headshot Yo
       },
     });
 
-    // Maç başlangıcı: awaitingDeploy === true, isAlive === false
     expect(engine.getPlayerState('b1')!.awaitingDeploy).toBe(true);
     expect(engine.getPlayerState('b1')!.isAlive).toBe(false);
 
-    // Doğmadan önce silah seçimi serbest
     const beforeDeploy = engine.selectWeapon('b1', 'smg');
     expect(beforeDeploy.ok).toBe(true);
     expect(engine.getPlayerState('b1')!.weaponId).toBe('smg');
+    expect(engine.getPlayerState('b1')!.reserveAmmo).toBe(WEAPONS.smg.reserveAmmo);
 
-    // r1 anında deploy olur; b1 5 sn bekleyince otomatik doğar
     expect(engine.deploy('r1').ok).toBe(true);
     expect(engine.getPlayerState('r1')!.isAlive).toBe(true);
 
-    // Canlıyken silah değiştirme KESİNLİKLE reddedilir
     const aliveSwitch = engine.selectWeapon('r1', 'rifle');
     expect(aliveSwitch.ok).toBe(false);
     if (!aliveSwitch.ok) {
       expect(aliveSwitch.error.code).toBe('CANNOT_CHANGE_WEAPON_ALIVE');
     }
 
-    // 5 sn dolunca b1 otomatik doğar (SMG ile)
     now = stepSeconds(engine, 5.1, now);
     expect(engine.getPlayerState('b1')!.isAlive).toBe(true);
-    expect(engine.getPlayerState('b1')!.awaitingDeploy).toBe(false);
     expect(engine.getPlayerState('b1')!.weaponId).toBe('smg');
 
-    // 2 sn spawn korumasını geç ve r1 ile b1'i öldür
     now = stepSeconds(engine, 2.2, now);
+    // 2 pompalı atışı (88 + 88) b1'i öldürür
     engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: -0.12 }, now);
+    now += 750;
+    engine.step(SERVER_TICK_DT, now);
+    engine.handleShoot('r1', { seq: 2, clientTimeMs: now, yaw: Math.PI, pitch: -0.12 }, now);
 
     const deadB1 = engine.getPlayerState('b1')!;
     expect(deadB1.isAlive).toBe(false);
@@ -388,20 +582,16 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Headshot Yo
     expect(killFeed).toHaveLength(1);
     expect(damages[damages.length - 1]?.isFatal).toBe(true);
 
-    // Ölüm geri sayımı sırasında player:deploy ile 5 sn cezası atlanamaz
     expect(engine.deploy('b1').ok).toBe(false);
+    expect(engine.selectWeapon('b1', 'rifle').ok).toBe(true);
 
-    // Ölüyken silah değiştirebilir
-    const deadSwitch = engine.selectWeapon('b1', 'rifle');
-    expect(deadSwitch.ok).toBe(true);
-
-    // 5 sn dolunca seçtiği yeni silah (rifle) ve 2 sn doğuş korumasıyla doğar
     now = stepSeconds(engine, 5.1, now);
     const respawnedB1 = engine.getPlayerState('b1')!;
     expect(respawnedB1.isAlive).toBe(true);
     expect(respawnedB1.hp).toBe(100);
     expect(respawnedB1.weaponId).toBe('rifle');
     expect(respawnedB1.ammo).toBe(WEAPONS.rifle.magazineSize);
+    expect(respawnedB1.reserveAmmo).toBe(WEAPONS.rifle.reserveAmmo);
     expect(respawnedB1.spawnProtected).toBe(true);
   });
 
@@ -424,16 +614,12 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Headshot Yo
     engine.deploy('b1');
     now = stepSeconds(engine, 2.2, now);
 
-    // b1 şu an x = 0'da. Bu anı kaydet (clientTimeMs)
-    const pastTimeMs = now;
-
-    // 150 ms boyunca b1 hızla +X yönüne koşsun (sprint 7.8 m/s -> ~1.17m kayar, artık x=0 nişangahında değil!)
     for (let i = 1; i <= 9; i += 1) {
       engine.enqueueInput('b1', {
         seq: i,
         dt: SERVER_TICK_DT,
         forward: 0,
-        strafe: 1, // yaw=0 iken +X
+        strafe: 1,
         sprint: true,
         crouch: false,
         jump: false,
@@ -445,16 +631,11 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Headshot Yo
     }
 
     expect(engine.getPlayerState('b1')!.x).toBeGreaterThan(0.9);
-
-    // Gecikme telafisi olmadan (clientTimeMs = now) x=0'a atış ıskalar
     engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now);
     expect(engine.getPlayerState('b1')!.hp).toBe(100);
 
-    // 150 ms geri sararak (clientTimeMs = pastTimeMs) x=0'a atış isabet eder!
     now += 150;
     engine.step(SERVER_TICK_DT, now);
-    // pastTimeMs artık ~300 ms eskide olduğundan max 200 ms sınırını da doğrulayalım:
-    // Yeni bir 120 ms hareket penceresiyle tam 120 ms rewind testi yapalım
     const b1StartX = engine.getPlayerState('b1')!.x;
     const rewindTargetMs = now;
     const aimYawAtB1 = Math.atan2(-b1StartX, -10);
@@ -475,31 +656,39 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Headshot Yo
       engine.step(SERVER_TICK_DT, now);
     }
 
-    // b1 artık b1StartX'ten >0.9m uzakta, ama 120ms önceki konumuna (rewindTargetMs) ateş edince vurulur
     expect(engine.getPlayerState('b1')!.x - b1StartX).toBeGreaterThan(0.9);
     engine.handleShoot(
       'r1',
       { seq: 2, clientTimeMs: rewindTargetMs, yaw: aimYawAtB1, pitch: 0 },
       now
     );
-    expect(engine.getPlayerState('b1')!.hp).toBe(76);
+    expect(engine.getPlayerState('b1')!.hp).toBe(81);
   });
 });
 
 describe('Maç Bitiş Koşulları (10/25 Öldürme, 3/5 Dakika ve Son Vuruş Uzatması)', () => {
-  function runKillLimitMatch(endCondition: 'kills_10' | 'kills_25', expectedKills: number): void {
+  function runKillLimitMatch(
+    endCondition: 'kills_10' | 'kills_25',
+    expectedKills: number
+  ): void {
     let now = 1_000;
     let ended: MatchEndedEvent | null = null;
 
+    // 2v2: 2 Kırmızı oyuncunun toplam 60 pompalı fişeği (2 x 30) 25 öldürmeyi rahatça karşılar
     const engine = new MatchEngine({
-      format: '1v1',
+      format: '2v2',
       endCondition,
       players: [
-        { id: 'r1', nickname: 'Kirmizi', team: 'red', weaponId: 'shotgun' },
-        { id: 'b1', nickname: 'Mavi', team: 'blue', weaponId: 'rifle' },
+        { id: 'r1', nickname: 'Kirmizi1', team: 'red', weaponId: 'shotgun' },
+        { id: 'r2', nickname: 'Kirmizi2', team: 'red', weaponId: 'shotgun' },
+        { id: 'b1', nickname: 'Mavi1', team: 'blue', weaponId: 'rifle' },
       ],
       colliders: OPEN_ARENA_COLLIDERS,
-      spawnPoints: makeFaceToFaceSpawns(4),
+      spawnPoints: [
+        { id: 'r1', team: 'red', x: 0, y: 0, z: 0, yaw: Math.PI },
+        { id: 'r2', team: 'red', x: 0.2, y: 0, z: 0, yaw: Math.PI },
+        { id: 'b1', team: 'blue', x: 0, y: 0, z: 4, yaw: 0 },
+      ],
       nowMs: now,
       rng: () => 0.5,
       hooks: {
@@ -510,25 +699,32 @@ describe('Maç Bitiş Koşulları (10/25 Öldürme, 3/5 Dakika ve Son Vuruş Uza
     });
 
     engine.deploy('r1');
+    engine.deploy('r2');
     engine.deploy('b1');
 
+    let seq = 0;
     for (let k = 1; k <= expectedKills; k += 1) {
-      // Doğuş korumasının (2 sn) bitmesini bekle
       now = stepSeconds(engine, 2.2, now);
-      // Şarjör doluyorsa bitmesini bekle
-      if (engine.getPlayerState('r1')!.isReloading) {
-        now = stepSeconds(engine, 1.7, now);
+      const shooterId = k <= 14 ? 'r1' : 'r2';
+      const shooterYaw = Math.PI;
+
+      // 2 atışta öldür (88 + 88)
+      for (let shot = 0; shot < 2; shot += 1) {
+        if (engine.getPlayerState(shooterId)!.isReloading) {
+          now = stepSeconds(engine, 1.7, now);
+        }
+        now += 750;
+        engine.step(SERVER_TICK_DT, now);
+        const shotOk = engine.handleShoot(
+          shooterId,
+          { seq: ++seq, clientTimeMs: now, yaw: shooterYaw, pitch: -0.12 },
+          now
+        );
+        expect(shotOk).toBe(true);
       }
-      const shotOk = engine.handleShoot(
-        'r1',
-        { seq: k, clientTimeMs: now, yaw: Math.PI, pitch: -0.12 },
-        now
-      );
-      expect(shotOk).toBe(true);
 
       if (k < expectedKills) {
         expect(engine.isFinished()).toBe(false);
-        // 5 sn respawn süresi
         now = stepSeconds(engine, 5.1, now);
       }
     }
@@ -538,6 +734,7 @@ describe('Maç Bitiş Koşulları (10/25 Öldürme, 3/5 Dakika ve Son Vuruş Uza
     expect(ended!.winnerTeam).toBe('red');
     expect(ended!.isOvertimeWin).toBe(false);
     expect(ended!.scoreRed).toBe(expectedKills);
+    expect(ended!.afkHostTimeoutSeconds).toBe(AFK_HOST_TIMEOUT_SECONDS);
   }
 
   it('kills_10 hedefinde 10. öldürmede maç biter', () => {
@@ -577,7 +774,6 @@ describe('Maç Bitiş Koşulları (10/25 Öldürme, 3/5 Dakika ve Son Vuruş Uza
     engine.deploy('r1');
     engine.deploy('b1');
 
-    // 180 saniye boyunca 0-0 eşitlik
     for (let sec = 0; sec < 180; sec += 1) {
       now += 1000;
       engine.step(1.0, now);
@@ -587,14 +783,19 @@ describe('Maç Bitiş Koşulları (10/25 Öldürme, 3/5 Dakika ve Son Vuruş Uza
     expect(overtimeEvent).toEqual({ message: 'SON VURUŞ' });
     expect(ended).toBeNull();
 
-    // Uzatmada Mavi ilk öldürmeyi alır -> maç anında biter!
+    // Uzatmada Mavi 2 atışla ilk öldürmeyi alır -> maç anında biter!
     engine.handleShoot('b1', { seq: 1, clientTimeMs: now, yaw: 0, pitch: -0.12 }, now);
+    now += 750;
+    engine.step(SERVER_TICK_DT, now);
+    engine.handleShoot('b1', { seq: 2, clientTimeMs: now, yaw: 0, pitch: -0.12 }, now);
+
     expect(engine.getStatus()).toBe('finished');
     expect(ended).not.toBeNull();
     expect(ended!.winnerTeam).toBe('blue');
     expect(ended!.isOvertimeWin).toBe(true);
     expect(ended!.scoreBlue).toBe(1);
     expect(ended!.scoreRed).toBe(0);
+    expect(ended!.afkHostTimeoutSeconds).toBe(AFK_HOST_TIMEOUT_SECONDS);
   });
 
   it('time_300 (5 dk) önde olan takım varsa uzatmasız biter', () => {
@@ -623,11 +824,12 @@ describe('Maç Bitiş Koşulları (10/25 Öldürme, 3/5 Dakika ve Son Vuruş Uza
     engine.deploy('b1');
     now = stepSeconds(engine, 2.2, now);
 
-    // Kırmızı 1-0 öne geçer
     engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: -0.12 }, now);
+    now += 750;
+    engine.step(SERVER_TICK_DT, now);
+    engine.handleShoot('r1', { seq: 2, clientTimeMs: now, yaw: Math.PI, pitch: -0.12 }, now);
     expect(engine.getScores().red).toBe(1);
 
-    // Kalan süreyi tüket (300 sn)
     for (let sec = 0; sec < 300; sec += 1) {
       if (engine.isFinished()) break;
       now += 1000;

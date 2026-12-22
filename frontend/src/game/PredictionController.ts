@@ -1,5 +1,6 @@
 import {
   AVM_MAP_COLLIDERS,
+  PLAYER_PHYSICS,
   WEAPONS,
   stepPlayerPhysics,
   type AABB,
@@ -13,7 +14,7 @@ const SNAP_ERROR_DISTANCE = 1.6;
 const SMOOTH_ERROR_DECAY = 16.0;
 
 /**
- * İstemci tarafı hareket tahmini (Client-side prediction) +
+ * İstemci tarafı hareket ve stamina tahmini (Client-side prediction) +
  * lastProcessedSeq tabanlı sunucu mutabakatı (Server reconciliation).
  */
 export class LocalPredictionController {
@@ -83,6 +84,10 @@ export class LocalPredictionController {
    */
   public reconcile(serverPlayer: PlayerNetState): void {
     const moveSpeedMultiplier = WEAPONS[serverPlayer.weaponId].moveSpeedMultiplier;
+    const serverStamina = Number.isFinite(serverPlayer.stamina)
+      ? serverPlayer.stamina
+      : PLAYER_PHYSICS.maxStamina;
+    const serverExhausted = Boolean(serverPlayer.sprintExhausted);
 
     if (!this.initialized || !serverPlayer.isAlive) {
       this.reset({
@@ -97,6 +102,9 @@ export class LocalPredictionController {
         isCrouching: serverPlayer.isCrouching,
         isGrounded: serverPlayer.isGrounded,
         moveSpeedMultiplier,
+        stamina: serverStamina,
+        sprintExhausted: serverExhausted,
+        staminaRegenDelayRemaining: 0,
       });
       return;
     }
@@ -117,6 +125,12 @@ export class LocalPredictionController {
       this.pendingInputs.splice(0, dropCount);
     }
 
+    const estimatedRegenDelay =
+      serverStamina < PLAYER_PHYSICS.maxStamina &&
+      Math.abs(serverStamina - this.state.stamina) < 12
+        ? this.state.staminaRegenDelayRemaining
+        : 0;
+
     // Otoriter sunucu durumundan kalan paketleri tekrar oynat
     let reconciled: PlayerPhysicsState = {
       x: serverPlayer.x,
@@ -130,6 +144,9 @@ export class LocalPredictionController {
       isCrouching: serverPlayer.isCrouching,
       isGrounded: serverPlayer.isGrounded,
       moveSpeedMultiplier,
+      stamina: serverStamina,
+      sprintExhausted: serverExhausted,
+      staminaRegenDelayRemaining: estimatedRegenDelay,
     };
 
     for (let i = 0; i < this.pendingInputs.length; i += 1) {
@@ -328,7 +345,10 @@ export class RemotePlayerInterpolator {
     }
 
     const span = next.timestampMs - prev.timestampMs;
-    const t = span > 0 ? Math.max(0, Math.min(1, (renderServerTimeMs - prev.timestampMs) / span)) : 1;
+    const t =
+      span > 0
+        ? Math.max(0, Math.min(1, (renderServerTimeMs - prev.timestampMs) / span))
+        : 1;
 
     out.x = prev.x + (next.x - prev.x) * t;
     out.y = prev.y + (next.y - prev.y) * t;

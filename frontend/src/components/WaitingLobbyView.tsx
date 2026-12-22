@@ -486,7 +486,8 @@ export function WaitingLobbyView({
             <div className="weapon-strip-head">
               <span className="section-eyebrow">Başlangıç Silahın</span>
               <span className="field-hint">
-                Maç içinde yalnızca ölüm ekranında değiştirilebilir · Yedek mermi sınırsız
+                Maç içinde yalnızca ölüm ekranında değiştirilebilir · Her doğuşta şarjör ve yedek
+                mermi tam yenilenir
               </span>
             </div>
             <WeaponCardGrid

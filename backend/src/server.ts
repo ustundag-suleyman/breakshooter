@@ -13,12 +13,64 @@ import {
   type SocketData,
 } from '@breakshooter/shared';
 import { RoomManager } from './rooms/RoomManager.js';
-import { ClientRateLimiter } from './security/rateLimiter.js';
+import {
+  ClientRateLimiter,
+  createExpressTrustProxySetting,
+  extractClientIp,
+  resolveProxyTrustConfig,
+} from './security/rateLimiter.js';
+
+export {
+  createExpressTrustProxySetting,
+  extractClientIp,
+  isPrivateOrLoopbackIp,
+  isTrustedProxyPeer,
+  resolveProxyTrustConfig,
+  type ProxyTrustConfig,
+  type ProxyTrustOptions,
+  type ResolvedProxyTrustConfig,
+} from './security/rateLimiter.js';
 
 export interface BreakshooterServerOptions {
   port?: number;
   corsOrigin?: string | string[] | boolean;
+  trustProxy?: number | boolean | string;
+  trustedProxies?: string[] | string;
   enableGameLoop?: boolean;
+  afkHostTimeoutMs?: number;
+}
+
+/**
+ * CORS origin çözümleyici:
+ * - Açıkça verilmişse onu kullanır.
+ * - `CORS_ORIGIN` env tanımlıysa virgülle ayrılmış listeyi döner.
+ * - `NODE_ENV === 'production'` iken `CORS_ORIGIN` tanımsızsa güvenlik gereği `false` döner.
+ * - Geliştirme/test ortamlarında varsayılan `true` döner.
+ */
+export function resolveCorsOrigin(
+  explicitOrigin?: string | string[] | boolean,
+  env: NodeJS.ProcessEnv = process.env
+): string | string[] | boolean {
+  if (explicitOrigin !== undefined) {
+    return explicitOrigin;
+  }
+
+  const rawEnvOrigin = env.CORS_ORIGIN?.trim();
+  if (rawEnvOrigin) {
+    const origins = rawEnvOrigin
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter((origin) => origin.length > 0);
+    if (origins.length > 0) {
+      return origins.length === 1 ? origins[0] : origins;
+    }
+  }
+
+  if (env.NODE_ENV === 'production') {
+    return false;
+  }
+
+  return true;
 }
 
 export interface BreakshooterServerInstance {
@@ -46,8 +98,13 @@ export function createBreakshooterServer(
   options: BreakshooterServerOptions = {}
 ): BreakshooterServerInstance {
   const app = express();
-  const corsOrigin = options.corsOrigin ?? true;
+  const corsOrigin = resolveCorsOrigin(options.corsOrigin);
+  const proxyTrustConfig = resolveProxyTrustConfig({
+    trustProxy: options.trustProxy,
+    trustedProxies: options.trustedProxies,
+  });
 
+  app.set('trust proxy', createExpressTrustProxySetting(proxyTrustConfig));
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -77,6 +134,7 @@ export function createBreakshooterServer(
 
   const roomManager = new RoomManager({
     enableGameLoop: options.enableGameLoop ?? true,
+    afkHostTimeoutMs: options.afkHostTimeoutMs,
     rateLimiter,
     hooks: {
       onRoomsChanged: (rooms) => {
@@ -171,6 +229,7 @@ export function createBreakshooterServer(
       socket.data.playerId = socket.id;
       socket.data.nickname = null;
       socket.data.roomCode = null;
+      const clientIp = extractClientIp(socket.handshake, proxyTrustConfig);
       socket.join(LOBBY_BROADCAST_ROOM);
 
       socket.emit('rooms:update', roomManager.listRooms());
@@ -243,7 +302,40 @@ export function createBreakshooterServer(
         }
 
         const prevRoomCode = socket.data.roomCode;
-        const result = roomManager.joinRoom(socket.id, payload);
+        const result = roomManager.joinRoom(socket.id, payload, { clientIp });
+        if (!result.ok) {
+          ack?.(result);
+          return;
+        }
+
+        if (prevRoomCode && prevRoomCode !== result.data.room.code) {
+          socket.leave(socketRoomKey(prevRoomCode));
+        }
+
+        const nickCheck = validateNickname(payload?.nickname);
+        if (nickCheck.valid) socket.data.nickname = nickCheck.value;
+
+        socket.leave(LOBBY_BROADCAST_ROOM);
+        socket.join(socketRoomKey(result.data.room.code));
+        socket.data.roomCode = result.data.room.code;
+
+        ack?.(result);
+      });
+
+      socket.on('room:quick_match', (payload, ack) => {
+        if (!rateLimiter.allowAction(socket.id)) {
+          ack?.({
+            ok: false,
+            error: {
+              code: 'RATE_LIMITED',
+              message: 'Çok fazla deneme yaptın. Birkaç saniye sonra tekrar dene.',
+            },
+          });
+          return;
+        }
+
+        const prevRoomCode = socket.data.roomCode;
+        const result = roomManager.quickMatch(socket.id, payload);
         if (!result.ok) {
           ack?.(result);
           return;

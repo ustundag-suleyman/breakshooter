@@ -44,6 +44,13 @@ import { ViewmodelController } from './WeaponModels.ts';
 
 export type GameMode = 'multiplayer' | 'poligon';
 
+export interface FloatingDamageEvent {
+  id: number;
+  damage: number;
+  isKill: boolean;
+  slot: number;
+}
+
 export interface HudTelemetry {
   mode: GameMode;
   fps: number;
@@ -54,12 +61,17 @@ export interface HudTelemetry {
   deployRemainingMs: number;
   respawnRemainingMs: number;
   isCrouching: boolean;
+  isGrounded: boolean;
+  stamina: number;
+  maxStamina: number;
+  sprintExhausted: boolean;
   isSpectator: boolean;
   spectatingName: string | null;
   weaponId: WeaponId;
   pendingWeaponId: WeaponId;
   ammo: number;
   maxAmmo: number;
+  reserveAmmo: number;
   isReloading: boolean;
   reloadProgress: number;
   spawnProtected: boolean;
@@ -84,6 +96,7 @@ export interface HudTelemetry {
 
 export interface GameEngineCallbacks {
   onHudUpdate: (hud: HudTelemetry) => void;
+  onFloatingDamage?: (event: FloatingDamageEvent) => void;
   onPointerLockChange: (locked: boolean) => void;
   onSendInput?: (packet: PlayerInputPacket) => void;
   onSendShoot?: (packet: PlayerShootPacket) => void;
@@ -103,13 +116,17 @@ export interface GameEngineOptions {
 }
 
 const BASE_MOUSE_RAD_PER_PX = 0.0022;
+const TOUCH_LOOK_RAD_PER_PX = 0.0044;
 const HUD_PUSH_INTERVAL_SEC = 0.05; // ~20 Hz React HUD senkronu (60+ FPS renderi bölmez)
 const STEP_DIST_WALK = 2.05;
 const STEP_DIST_SPRINT = 2.45;
+const DRY_FIRE_COOLDOWN_MS = 260;
+const AIR_CROSSHAIR_SPREAD_PX = 20;
 
 /**
  * Saf Three.js 3D Pixel-Art FPS Oyun Motoru (React Three Fiber YOK).
- * Çok oyunculu (prediction/reconciliation + interpolation) ve yerel Poligon modunu tek temiz çekirdekte çalıştırır.
+ * Çok oyunculu (prediction/reconciliation + interpolation) ve yerel Poligon Antrenman
+ * modunu tek temiz çekirdekte çalıştırır.
  */
 export class GameEngine {
   private readonly container: HTMLElement;
@@ -137,29 +154,40 @@ export class GameEngine {
   private spectatingName: string | null = null;
   private prevSpawnProtected = false;
   private prevIsReloading = false;
+  private prevLocalAliveFlag = false;
   private lastReloadTotalMs = 1800;
+  private localReloadAudioAtMs = 0;
 
-  // Poligon durumu
+  // Poligon durumu (sonlu şarjör + yedek mermi + stamina)
   private readonly dummies: PoligonDummy[] = [];
   private poligonState: PlayerPhysicsState;
   private poligonWeaponId: WeaponId;
   private poligonAmmo: number;
+  private poligonReserveAmmo: number;
   private poligonIsReloading = false;
   private poligonReloadRemSec = 0;
   private poligonNextShotAtMs = 0;
   private poligonKills = 0;
   private poligonLastDamageText: string | null = null;
 
-  // Çok oyunculu yerel ateş tahmini (anlık 1P tepki + çift ses engeli)
+  // Çok oyunculu yerel ateş tahmini (0 ms ses/tepme + çift ses engeli)
   private mpNextShotAtMs = 0;
   private mpShootSeq = 1;
   private mpLocalWeaponId: WeaponId;
+  private nextDryFireAtMs = 0;
 
-  // Giriş & kamera
+  // Giriş & kamera (masaüstü Pointer Lock + tablet dokunmatik)
   private settings: GameSettings;
   private pointerLocked = false;
+  private touchMode = false;
   private inputBlocked = false;
   private firingHeld = false;
+  private touchFiring = false;
+  private touchForward = 0;
+  private touchStrafe = 0;
+  private touchSprint = false;
+  private touchCrouch = false;
+  private touchJump = false;
   private readonly keys = new Set<string>();
   private yaw: number;
   private pitch = 0;
@@ -169,12 +197,14 @@ export class GameEngine {
   private hitmarkerKind: 'none' | 'hit' | 'kill' = 'none';
   private hitmarkerRemainingSec = 0;
   private hitmarkerSeq = 0;
+  private floatingDamageSeq = 0;
   private damageAttackerX = 0;
   private damageAttackerZ = 0;
   private damageIndicatorRemSec = 0;
   private screenShakeRemSec = 0;
   private reducedMotion = false;
   private crosshairKickPx = 0;
+  private airSpreadPx = 0;
   private stepDistAccum = 0;
 
   // Döngü & FPS ölçümü
@@ -213,6 +243,7 @@ export class GameEngine {
     this.mpLocalWeaponId = options.initialWeaponId;
     this.poligonWeaponId = options.initialWeaponId;
     this.poligonAmmo = WEAPONS[options.initialWeaponId].magazineSize;
+    this.poligonReserveAmmo = WEAPONS[options.initialWeaponId].reserveAmmo;
 
     if (typeof window !== 'undefined' && window.matchMedia) {
       this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -267,7 +298,7 @@ export class GameEngine {
     this.effects = new EffectsPool();
     this.scene.add(this.effects.group);
 
-    // 6. Başlangıç fizik durumu
+    // 6. Başlangıç fizik durumu (stamina dahil)
     this.yaw = POLIGON_SPAWN.yaw;
     this.poligonState = {
       x: POLIGON_SPAWN.x,
@@ -281,6 +312,9 @@ export class GameEngine {
       isCrouching: false,
       isGrounded: true,
       moveSpeedMultiplier: WEAPONS[this.poligonWeaponId].moveSpeedMultiplier,
+      stamina: PLAYER_PHYSICS.maxStamina,
+      sprintExhausted: false,
+      staminaRegenDelayRemaining: 0,
     };
 
     this.prediction = new LocalPredictionController({ ...this.poligonState });
@@ -315,16 +349,69 @@ export class GameEngine {
     }
   }
 
+  public setTouchMode(enabled: boolean): void {
+    this.touchMode = enabled;
+    if (!enabled) {
+      this.touchForward = 0;
+      this.touchStrafe = 0;
+      this.touchSprint = false;
+      this.touchCrouch = false;
+      this.touchJump = false;
+      this.touchFiring = false;
+    } else if (this.pointerLocked) {
+      this.exitPointerLock();
+    }
+  }
+
+  public setTouchMove(forward: number, strafe: number, sprint: boolean): void {
+    this.touchForward = Math.max(-1, Math.min(1, forward));
+    this.touchStrafe = Math.max(-1, Math.min(1, strafe));
+    this.touchSprint = sprint;
+  }
+
+  public setTouchCrouch(crouching: boolean): void {
+    this.touchCrouch = crouching;
+  }
+
+  public setTouchJump(jumping: boolean): void {
+    this.touchJump = jumping;
+  }
+
+  public setTouchFiring(firing: boolean): void {
+    this.touchFiring = firing;
+    if (firing && this.isControlActive() && !this.inputBlocked) {
+      this.audio.unlock();
+      this.tryFire(performance.now());
+    }
+  }
+
+  public applyTouchLookDelta(dx: number, dy: number): void {
+    if (!this.touchMode || this.inputBlocked || this.isSpectator) return;
+    const sens = this.settings.mouseSensitivity * TOUCH_LOOK_RAD_PER_PX;
+    this.yaw = normalizeYaw(this.yaw - dx * sens);
+    this.pitch = clampPitch(this.pitch - dy * sens);
+  }
+
   public setInputBlocked(blocked: boolean): void {
     this.inputBlocked = blocked;
     if (blocked) {
       this.keys.clear();
       this.firingHeld = false;
+      this.touchFiring = false;
+      this.touchForward = 0;
+      this.touchStrafe = 0;
+      this.touchSprint = false;
+      this.touchJump = false;
     }
+  }
+
+  private isControlActive(): boolean {
+    return this.touchMode || this.pointerLocked;
   }
 
   public requestPointerLock(): void {
     this.audio.unlock();
+    if (this.touchMode) return;
     const canvas = this.renderer.domElement;
     if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
       try {
@@ -346,18 +433,22 @@ export class GameEngine {
     }
   }
 
-  /** Poligon modunda 1/2/3 veya menü ile anlık silah değiştirme */
+  /**
+   * Poligon Antrenman'da 1/2/3 (aynı silah dahil) ile silah seçimi ve tam şarjör/yedek yenileme.
+   */
   public setPoligonWeapon(weaponId: WeaponId): void {
     if (this.mode !== 'poligon') return;
-    if (this.poligonWeaponId === weaponId) return;
+    const cfg = WEAPONS[weaponId];
     this.poligonWeaponId = weaponId;
-    this.poligonAmmo = WEAPONS[weaponId].magazineSize;
+    this.poligonAmmo = cfg.magazineSize;
+    this.poligonReserveAmmo = cfg.reserveAmmo;
     this.poligonIsReloading = false;
     this.poligonReloadRemSec = 0;
-    this.poligonState.moveSpeedMultiplier = WEAPONS[weaponId].moveSpeedMultiplier;
+    this.poligonState.moveSpeedMultiplier = cfg.moveSpeedMultiplier;
     this.viewmodel.setWeapon(weaponId);
     this.viewmodel.setReloadState(false, 0);
-    this.audio.playReload('finish');
+    this.audio.cancelReload();
+    this.audio.playEquipClick();
     this.pushHudTelemetry();
   }
 
@@ -383,11 +474,13 @@ export class GameEngine {
       const nowAlive = localNet.isAlive && !localNet.awaitingDeploy;
       this.prevLocalAliveFlag = nowAlive;
 
+      if (this.mpLocalWeaponId !== localNet.weaponId) {
+        this.audio.cancelReload();
+      }
       this.mpLocalWeaponId = localNet.weaponId;
       this.viewmodel.setWeapon(localNet.weaponId);
 
       if (!nowAlive) {
-        // İlk doğuş bekleme veya ölüm durumunda kamerayı spawn/son pozisyonda tut
         this.prediction.reset({
           x: localNet.x,
           y: localNet.y,
@@ -400,18 +493,24 @@ export class GameEngine {
           isCrouching: false,
           isGrounded: true,
           moveSpeedMultiplier: WEAPONS[localNet.weaponId].moveSpeedMultiplier,
+          stamina: PLAYER_PHYSICS.maxStamina,
+          sprintExhausted: false,
+          staminaRegenDelayRemaining: 0,
         });
         if (localNet.awaitingDeploy) {
           this.yaw = localNet.yaw;
           this.pitch = 0;
         }
         this.firingHeld = false;
+        this.touchFiring = false;
         this.prevSpawnProtected = false;
+        if (this.prevIsReloading) {
+          this.audio.cancelReload();
+        }
         this.prevIsReloading = false;
         this.viewmodel.setVisible(false);
       } else {
         if (!wasInitialized || !prevAlive) {
-          // Yeni doğuş: spawn yönünü uygula
           this.yaw = localNet.yaw;
           this.pitch = 0;
           this.prediction.reset({
@@ -426,6 +525,9 @@ export class GameEngine {
             isCrouching: localNet.isCrouching,
             isGrounded: localNet.isGrounded,
             moveSpeedMultiplier: WEAPONS[localNet.weaponId].moveSpeedMultiplier,
+            stamina: localNet.stamina ?? PLAYER_PHYSICS.maxStamina,
+            sprintExhausted: Boolean(localNet.sprintExhausted),
+            staminaRegenDelayRemaining: 0,
           });
         } else {
           this.prediction.reconcile(localNet);
@@ -433,21 +535,20 @@ export class GameEngine {
 
         this.viewmodel.setVisible(true);
 
-        // Doğuş koruması sönme sesi
         if (this.prevSpawnProtected && !localNet.spawnProtected) {
           this.audio.playShieldDrop();
         }
         this.prevSpawnProtected = localNet.spawnProtected;
 
-        // Şarjör doldurma sesi & ilerleme
+        // Sunucu reload başlangıcı: yerel 0 ms ses zaten başlamadıysa çal
         if (!this.prevIsReloading && localNet.isReloading) {
           this.lastReloadTotalMs = Math.max(
             200,
             WEAPONS[localNet.weaponId].reloadSeconds * 1000
           );
-          this.audio.playReload('start');
-        } else if (this.prevIsReloading && !localNet.isReloading && localNet.ammo > 0) {
-          this.audio.playReload('finish');
+          if (performance.now() - this.localReloadAudioAtMs > 450) {
+            this.audio.playReload(localNet.weaponId);
+          }
         }
         this.prevIsReloading = localNet.isReloading;
       }
@@ -485,9 +586,12 @@ export class GameEngine {
     this.pushHudTelemetry();
   }
 
-  private prevLocalAliveFlag = false;
-
-  /** Sunucudan gelen atış olayı: mermi izi, kıvılcım, 3P namlu parlaması & uzak atış sesi */
+  /**
+   * Sunucudan gelen atış olayı:
+   * - Yerel oyuncu için (isSelf): atış ve duvar isabet sesleri 0 ms yerel tetiklemede çalındığı için
+   *   çift ses ENGELLENİR; yalnızca yetkili mermi izi ve kıvılcım çizilir.
+   * - Diğer oyuncular için: 3P namlu parlaması + mesafeye göre atış ve duvar isabet sesi çalınır.
+   */
   public handleShotEvent(event: MatchShotEvent): void {
     if (this.disposed) return;
 
@@ -506,7 +610,6 @@ export class GameEngine {
       if (rig) {
         rig.triggerMuzzleFlash();
       }
-      // Uzaklık tabanlı 3P atış sesi
       const dist = Math.hypot(
         event.origin.x - this.camera.position.x,
         event.origin.y - this.camera.position.y,
@@ -515,6 +618,8 @@ export class GameEngine {
       const attenuation = Math.max(0.1, 1 - dist / 46);
       this.audio.playShot(event.weaponId, attenuation * 0.78);
     }
+
+    let closestRemoteWallDist = Infinity;
 
     for (let i = 0; i < event.hits.length; i += 1) {
       const hit = event.hits[i];
@@ -527,17 +632,34 @@ export class GameEngine {
         }
       } else if (hit.hitWall) {
         this.effects.spawnSparks(hit.endPoint, 'wall');
+        if (!isSelf) {
+          const wallDist = Math.hypot(
+            hit.endPoint.x - this.camera.position.x,
+            hit.endPoint.y - this.camera.position.y,
+            hit.endPoint.z - this.camera.position.z
+          );
+          if (wallDist < closestRemoteWallDist) {
+            closestRemoteWallDist = wallDist;
+          }
+        }
       }
+    }
+
+    if (!isSelf && closestRemoteWallDist < 28) {
+      this.audio.playWallImpact(closestRemoteWallDist);
     }
   }
 
-  /** Yalnızca ateş edene gelen isabet/öldürme onayı */
+  /** Yalnızca ateş edene gelen isabet/öldürme onayı (hitmarker + oyuncu isabet sesi + kayan hasar) */
   public handleHitConfirm(event: MatchHitConfirmEvent): void {
     if (this.disposed) return;
     this.hitmarkerKind = event.isKill ? 'kill' : 'hit';
     this.hitmarkerRemainingSec = event.isKill ? 0.22 : 0.12;
     this.hitmarkerSeq += 1;
     this.audio.playHit(event.isKill);
+    if (event.damage > 0) {
+      this.emitFloatingDamage(event.damage, event.isKill);
+    }
     this.pushHudTelemetry();
   }
 
@@ -557,6 +679,12 @@ export class GameEngine {
   public handleOvertime(): void {
     if (this.disposed) return;
     this.audio.playOvertime();
+  }
+
+  private emitFloatingDamage(damage: number, isKill: boolean): void {
+    const id = ++this.floatingDamageSeq;
+    const slot = (id - 1) % 6;
+    this.callbacks.onFloatingDamage?.({ id, damage: Math.round(damage), isKill, slot });
   }
 
   private applyGraphicsQuality(): void {
@@ -625,7 +753,7 @@ export class GameEngine {
       return;
     }
 
-    // Poligon'da 1/2/3 ile anlık silah değiştirme
+    // Poligon Antrenman'da 1/2/3 ile anlık silah değiştirme / tam mermi yenileme
     if (this.mode === 'poligon') {
       if (e.code === 'Digit1' || e.key === '1') {
         this.setPoligonWeapon('shotgun');
@@ -641,7 +769,7 @@ export class GameEngine {
       }
     }
 
-    if (!this.pointerLocked) return;
+    if (!this.isControlActive()) return;
 
     if (e.code === 'Space' || e.code === 'ControlLeft' || e.code === 'ControlRight') {
       e.preventDefault();
@@ -668,7 +796,7 @@ export class GameEngine {
   };
 
   private readonly onMouseDown = (e: MouseEvent): void => {
-    if (this.inputBlocked) return;
+    if (this.inputBlocked || this.touchMode) return;
     if (!this.pointerLocked) return;
 
     // İzleyici modunda Sol/Sağ tık ile canlı oyuncu değiştirme
@@ -691,7 +819,7 @@ export class GameEngine {
     }
   };
 
-  private cycleSpectate(delta: number): void {
+  public cycleSpectate(delta: number): void {
     const alive = this.getAliveRemotePlayers();
     if (alive.length === 0) return;
     this.spectateIndex = (this.spectateIndex + delta + alive.length) % alive.length;
@@ -710,20 +838,78 @@ export class GameEngine {
     return list;
   }
 
-  private triggerReload(): void {
+  public triggerReload(): void {
     if (this.mode === 'poligon') {
       const cfg = WEAPONS[this.poligonWeaponId];
-      if (this.poligonIsReloading || this.poligonAmmo >= cfg.magazineSize) return;
+      if (
+        this.poligonIsReloading ||
+        this.poligonAmmo >= cfg.magazineSize ||
+        this.poligonReserveAmmo <= 0
+      ) {
+        return;
+      }
       this.poligonIsReloading = true;
       this.poligonReloadRemSec = cfg.reloadSeconds;
-      this.audio.playReload('start');
+      this.audio.playReload(this.poligonWeaponId);
+      this.pushHudTelemetry();
       return;
     }
 
     const localNet = this.getLocalNetPlayer();
     if (!localNet || !localNet.isAlive || localNet.isReloading) return;
     if (localNet.ammo >= WEAPONS[localNet.weaponId].magazineSize) return;
+    if (localNet.reserveAmmo <= 0) return;
+
+    // 0 ms yerel çok aşamalı şarjör sesi başlat
+    this.localReloadAudioAtMs = performance.now();
+    this.lastReloadTotalMs = Math.max(
+      200,
+      WEAPONS[localNet.weaponId].reloadSeconds * 1000
+    );
+    this.audio.playReload(localNet.weaponId);
     this.callbacks.onSendReload?.();
+  }
+
+  /**
+   * Çok oyunculuda yerel ateş anında 0 ms duvar isabeti ön kontrolü:
+   * Işın bir rakibe değil doğrudan harita duvarına vuruyorsa anında duvar sesi çalar.
+   */
+  private predictLocalWallImpactSound(weaponId: WeaponId): void {
+    const st = this.prediction.getState();
+    const origin: Vec3 = {
+      x: st.x,
+      y: st.y + getPlayerEyeHeight(st.isCrouching),
+      z: st.z,
+    };
+    const dir = getAimDirection(this.yaw, this.pitch);
+    const maxDist = WEAPONS[weaponId].maxRangeMeters;
+    const wallHit = raycastMap(origin, dir, maxDist, AVM_MAP_COLLIDERS);
+    if (!wallHit) return;
+
+    // Daha yakında bir rakip varsa duvar isabet sesi çalma (oyuncu isabeti olacak)
+    const offsetMs = this.callbacks.getServerClockOffsetMs?.() ?? 0;
+    const renderServerTimeMs = Date.now() + offsetMs - INTERPOLATION_DELAY_MS;
+    if (this.latestSnapshot) {
+      for (let i = 0; i < this.latestSnapshot.players.length; i += 1) {
+        const p = this.latestSnapshot.players[i];
+        if (p.id === this.localPlayerId || !p.isAlive) continue;
+        if (this.localTeam && p.team === this.localTeam) continue;
+        const hasPose = this.interpolator.sample(p.id, renderServerTimeMs, this.tmpPose);
+        const pos = hasPose ? this.tmpPose : p;
+        const hit = raycastPlayerBox(
+          origin,
+          dir,
+          wallHit.distance,
+          { x: pos.x, y: pos.y, z: pos.z },
+          pos.isCrouching
+        );
+        if (hit && hit.distance < wallHit.distance) {
+          return;
+        }
+      }
+    }
+
+    this.audio.playWallImpact(wallHit.distance);
   }
 
   private tryFire(nowPerfMs: number): void {
@@ -734,20 +920,44 @@ export class GameEngine {
 
     const localNet = this.getLocalNetPlayer();
     if (!localNet || !localNet.isAlive || localNet.awaitingDeploy) return;
-    if (localNet.isReloading || localNet.ammo <= 0) return;
+    if (localNet.isReloading) return;
+
+    // 0/0 boş mermi: metalik kuru tetik sesi, reload başlatılmaz
+    if (localNet.ammo <= 0) {
+      if (localNet.reserveAmmo <= 0) {
+        if (nowPerfMs >= this.nextDryFireAtMs) {
+          this.nextDryFireAtMs = nowPerfMs + DRY_FIRE_COOLDOWN_MS;
+          this.audio.playDryFire();
+        }
+      } else {
+        this.triggerReload();
+      }
+      return;
+    }
+
     if (nowPerfMs < this.mpNextShotAtMs) return;
 
     const weapon = WEAPONS[localNet.weaponId];
     this.mpNextShotAtMs = nowPerfMs + 1000 / weapon.fireRatePerSec;
 
-    // Anlık 1P tepki: ses + geri tepme + namlu parlaması + nişangah açılması
+    // 0 ms yerel tepki: atış sesi + duvar öngörü sesi + geri tepme + namlu parlaması + nişangah açılması
     this.audio.playShot(localNet.weaponId, 1.0);
+    this.predictLocalWallImpactSound(localNet.weaponId);
     this.viewmodel.triggerFire();
-    this.crosshairKickPx = Math.min(18, this.crosshairKickPx + (localNet.weaponId === 'shotgun' ? 12 : 4.5));
+    this.crosshairKickPx = Math.min(
+      18,
+      this.crosshairKickPx + (localNet.weaponId === 'shotgun' ? 12 : 4.5)
+    );
+
+    // Son mermiyi sıktıysa ve yedek mermi varsa 0 ms reload sesini peşinen hazırla
+    if (localNet.ammo === 1 && localNet.reserveAmmo > 0) {
+      this.localReloadAudioAtMs = nowPerfMs;
+      this.lastReloadTotalMs = Math.max(200, weapon.reloadSeconds * 1000);
+      this.audio.playReload(localNet.weaponId);
+    }
 
     const offsetMs = this.callbacks.getServerClockOffsetMs?.() ?? 0;
     const estimatedServerNow = Date.now() + offsetMs;
-    // Diğer oyuncular INTERPOLATION_DELAY_MS gecikmeli çizildiği için isabet zamanını buna hizala
     const clientTimeMs = Math.round(estimatedServerNow - INTERPOLATION_DELAY_MS);
 
     this.callbacks.onSendShoot?.({
@@ -761,27 +971,36 @@ export class GameEngine {
   private tryFirePoligon(nowPerfMs: number): void {
     const weapon = WEAPONS[this.poligonWeaponId];
     if (this.poligonIsReloading) return;
-    if (nowPerfMs < this.poligonNextShotAtMs) return;
 
     if (this.poligonAmmo <= 0) {
-      this.poligonIsReloading = true;
-      this.poligonReloadRemSec = weapon.reloadSeconds;
-      this.audio.playReload('start');
+      if (this.poligonReserveAmmo <= 0) {
+        if (nowPerfMs >= this.nextDryFireAtMs) {
+          this.nextDryFireAtMs = nowPerfMs + DRY_FIRE_COOLDOWN_MS;
+          this.audio.playDryFire();
+        }
+        return;
+      }
+      this.triggerReload();
       return;
     }
+
+    if (nowPerfMs < this.poligonNextShotAtMs) return;
 
     this.poligonAmmo -= 1;
     this.poligonNextShotAtMs = nowPerfMs + 1000 / weapon.fireRatePerSec;
 
-    if (this.poligonAmmo === 0) {
-      this.poligonIsReloading = true;
-      this.poligonReloadRemSec = weapon.reloadSeconds;
-      this.audio.playReload('start');
-    }
-
     this.audio.playShot(weapon.id, 1.0);
     this.viewmodel.triggerFire();
-    this.crosshairKickPx = Math.min(18, this.crosshairKickPx + (weapon.id === 'shotgun' ? 12 : 4.5));
+    this.crosshairKickPx = Math.min(
+      18,
+      this.crosshairKickPx + (weapon.id === 'shotgun' ? 12 : 4.5)
+    );
+
+    if (this.poligonAmmo === 0 && this.poligonReserveAmmo > 0) {
+      this.poligonIsReloading = true;
+      this.poligonReloadRemSec = weapon.reloadSeconds;
+      this.audio.playReload(weapon.id);
+    }
 
     const origin: Vec3 = {
       x: this.poligonState.x,
@@ -797,11 +1016,18 @@ export class GameEngine {
     };
 
     const baseDir = getAimDirection(this.yaw, this.pitch);
-    const pelletDirs = generatePelletDirections(baseDir, weapon, this.poligonState.isCrouching);
+    // Havadayken (!isGrounded) airSpreadMultiplier uygulanır
+    const pelletDirs = generatePelletDirections(
+      baseDir,
+      weapon,
+      this.poligonState.isCrouching,
+      this.poligonState.isGrounded
+    );
 
     let totalDamageDealt = 0;
     let pelletsHit = 0;
     let anyKill = false;
+    let closestWallDist = Infinity;
     const damageByDummy = new Map<PoligonDummy, { dmg: number; hitPoint: Vec3 }>();
 
     for (let i = 0; i < pelletDirs.length; i += 1) {
@@ -848,6 +1074,9 @@ export class GameEngine {
         });
       } else if (wallHit) {
         this.effects.spawnSparks(hitPoint, 'wall');
+        if (wallHit.distance < closestWallDist) {
+          closestWallDist = wallHit.distance;
+        }
       }
     }
 
@@ -869,12 +1098,16 @@ export class GameEngine {
       this.hitmarkerRemainingSec = anyKill ? 0.22 : 0.12;
       this.hitmarkerSeq += 1;
       this.audio.playHit(anyKill);
+      this.emitFloatingDamage(totalDamageDealt, anyKill);
       this.poligonLastDamageText =
         weapon.pellets > 1
           ? `Son Hasar: ${pelletsHit} saçma = ${totalDamageDealt} HP`
           : `Son Hasar: ${totalDamageDealt} HP`;
-      this.pushHudTelemetry();
+    } else if (closestWallDist < 28) {
+      this.audio.playWallImpact(closestWallDist);
     }
+
+    this.pushHudTelemetry();
   }
 
   private readMoveInput(): {
@@ -884,8 +1117,18 @@ export class GameEngine {
     crouch: boolean;
     jump: boolean;
   } {
-    if (!this.pointerLocked || this.inputBlocked || this.isSpectator) {
+    if (!this.isControlActive() || this.inputBlocked || this.isSpectator) {
       return { forward: 0, strafe: 0, sprint: false, crouch: false, jump: false };
+    }
+
+    if (this.touchMode) {
+      return {
+        forward: this.touchForward,
+        strafe: this.touchStrafe,
+        sprint: this.touchSprint,
+        crouch: this.touchCrouch,
+        jump: this.touchJump,
+      };
     }
 
     const forward =
@@ -931,23 +1174,30 @@ export class GameEngine {
       this.fpsWindowStartMs = nowMs;
     }
 
-    // Basılı tutarak sürekli ateş (otomatik + yarı otomatik)
-    if (this.firingHeld && this.pointerLocked && !this.inputBlocked) {
+    // Basılı tutarak sürekli ateş (masaüstü + tablet)
+    const wantFire = this.touchMode ? this.touchFiring : this.firingHeld;
+    if (wantFire && this.isControlActive() && !this.inputBlocked) {
       this.tryFire(nowMs);
     }
 
     // 60 Hz sabit adımlı fizik
     this.physicsAccumSec = Math.min(0.1, this.physicsAccumSec + dt);
     const move = this.readMoveInput();
+    let localGrounded = true;
 
     if (this.mode === 'poligon') {
       if (this.poligonIsReloading) {
         this.poligonReloadRemSec -= dt;
         if (this.poligonReloadRemSec <= 0) {
+          const cfg = WEAPONS[this.poligonWeaponId];
+          const loaded = Math.min(
+            cfg.magazineSize - this.poligonAmmo,
+            this.poligonReserveAmmo
+          );
+          this.poligonAmmo += loaded;
+          this.poligonReserveAmmo -= loaded;
           this.poligonIsReloading = false;
           this.poligonReloadRemSec = 0;
-          this.poligonAmmo = WEAPONS[this.poligonWeaponId].magazineSize;
-          this.audio.playReload('finish');
         }
       }
 
@@ -965,12 +1215,21 @@ export class GameEngine {
         );
       }
 
+      localGrounded = this.poligonState.isGrounded;
+      const horizSpeed = Math.hypot(this.poligonState.vx, this.poligonState.vz);
+      const effectiveSprint =
+        !this.poligonState.isCrouching &&
+        !this.poligonState.sprintExhausted &&
+        this.poligonState.stamina > 0 &&
+        move.sprint &&
+        horizSpeed > 6.3;
+
       this.updateFootsteps(
         dt,
-        Math.hypot(this.poligonState.vx, this.poligonState.vz),
+        horizSpeed,
         this.poligonState.isGrounded,
         this.poligonState.isCrouching,
-        move.sprint
+        effectiveSprint
       );
 
       this.updateFirstPersonCamera(
@@ -989,7 +1248,7 @@ export class GameEngine {
       this.viewmodel.setReloadState(this.poligonIsReloading, reloadProgress);
       this.viewmodel.update(
         dt,
-        Math.hypot(this.poligonState.vx, this.poligonState.vz),
+        horizSpeed,
         this.poligonState.isGrounded,
         this.poligonState.isCrouching
       );
@@ -1025,8 +1284,16 @@ export class GameEngine {
         const st = this.prediction.getState();
         const pos = this.prediction.getRenderPosition();
         const horizSpeed = Math.hypot(st.vx, st.vz);
+        localGrounded = st.isGrounded;
 
-        this.updateFootsteps(dt, horizSpeed, st.isGrounded, st.isCrouching, move.sprint);
+        const effectiveSprint =
+          !st.isCrouching &&
+          !st.sprintExhausted &&
+          st.stamina > 0 &&
+          move.sprint &&
+          horizSpeed > 6.3;
+
+        this.updateFootsteps(dt, horizSpeed, st.isGrounded, st.isCrouching, effectiveSprint);
         this.updateFirstPersonCamera(dt, pos.x, pos.y, pos.z, st.isCrouching);
 
         const reloadProgress = localNet.isReloading
@@ -1039,12 +1306,10 @@ export class GameEngine {
         if (this.isSpectator) {
           this.updateSpectatorCamera();
         } else if (localNet) {
-          // Doğuş bekleme veya ölüm anı kamera konumu
           const eyeY = getPlayerEyeHeight(false);
           this.camera.position.set(localNet.x, localNet.y + eyeY, localNet.z);
           this.camera.rotation.set(0, localNet.yaw, 0);
         } else {
-          // Yükleme / varsayılan AVM genel bakış
           this.camera.position.set(0, 4.4, -12);
           this.camera.lookAt(0, 1.2, 0);
         }
@@ -1058,6 +1323,14 @@ export class GameEngine {
           rig.update(dt, this.tmpPose);
         }
       }
+    }
+
+    // Havada (+20px) yumuşak nişangah genişleme & yere inince hızlı toparlama (#21)
+    const targetAirSpread = localGrounded ? 0 : AIR_CROSSHAIR_SPREAD_PX;
+    const airRate = localGrounded ? 18 : 12;
+    this.airSpreadPx += (targetAirSpread - this.airSpreadPx) * Math.min(1, dt * airRate);
+    if (localGrounded && this.airSpreadPx < 0.05) {
+      this.airSpreadPx = 0;
     }
 
     // Efekt zamanlayıcıları
@@ -1158,7 +1431,6 @@ export class GameEngine {
     const tz = hasPose ? this.tmpPose.z : target.z;
     const tyaw = hasPose ? this.tmpPose.yaw : target.yaw;
 
-    // Arka omuz üstü izleyici kamerası (duvar dışına çıkmaması için raycastMap ile kısılır)
     const eyeOrigin: Vec3 = { x: tx, y: ty + 1.85, z: tz };
     const backDir: Vec3 = {
       x: Math.sin(tyaw),
@@ -1190,10 +1462,8 @@ export class GameEngine {
     if (this.damageIndicatorRemSec <= 0) return null;
     const dx = this.damageAttackerX - playerX;
     const dz = this.damageAttackerZ - playerZ;
-    // Oyuncu ileri vektörü: (-sin(yaw), -cos(yaw)), sağ vektörü: (cos(yaw), -sin(yaw))
     const fwdDot = dx * -Math.sin(this.yaw) + dz * -Math.cos(this.yaw);
     const rightDot = dx * Math.cos(this.yaw) + dz * -Math.sin(this.yaw);
-    // 0 rad = ekran üstü (ileri), +PI/2 = sağ, -PI/2 = sol
     return Math.atan2(rightDot, fwdDot);
   }
 
@@ -1213,19 +1483,24 @@ export class GameEngine {
         deployRemainingMs: 0,
         respawnRemainingMs: 0,
         isCrouching: this.poligonState.isCrouching,
+        isGrounded: this.poligonState.isGrounded,
+        stamina: this.poligonState.stamina,
+        maxStamina: PLAYER_PHYSICS.maxStamina,
+        sprintExhausted: this.poligonState.sprintExhausted,
         isSpectator: false,
         spectatingName: null,
         weaponId: this.poligonWeaponId,
         pendingWeaponId: this.poligonWeaponId,
         ammo: this.poligonAmmo,
         maxAmmo: cfg.magazineSize,
+        reserveAmmo: this.poligonReserveAmmo,
         isReloading: this.poligonIsReloading,
         reloadProgress: this.poligonIsReloading
           ? Math.max(0, Math.min(1, 1 - this.poligonReloadRemSec / cfg.reloadSeconds))
           : 0,
         spawnProtected: false,
         spawnProtectionRemainingMs: 0,
-        crosshairSpreadPx: Math.max(0, moveSpread + this.crosshairKickPx),
+        crosshairSpreadPx: Math.max(-2, moveSpread + this.airSpreadPx + this.crosshairKickPx),
         hitmarkerKind: this.hitmarkerKind,
         hitmarkerSeq: this.hitmarkerSeq,
         damageIndicatorAngleRad: null,
@@ -1262,12 +1537,17 @@ export class GameEngine {
       deployRemainingMs: localNet?.deployRemainingMs ?? 0,
       respawnRemainingMs: localNet?.respawnRemainingMs ?? 0,
       isCrouching: localNet?.isAlive ? predState.isCrouching : false,
+      isGrounded: localNet?.isAlive ? predState.isGrounded : true,
+      stamina: localNet?.isAlive ? predState.stamina : PLAYER_PHYSICS.maxStamina,
+      maxStamina: PLAYER_PHYSICS.maxStamina,
+      sprintExhausted: localNet?.isAlive ? predState.sprintExhausted : false,
       isSpectator: this.isSpectator,
       spectatingName: this.spectatingName,
       weaponId: activeWeaponId,
       pendingWeaponId: localNet?.pendingWeaponId ?? activeWeaponId,
       ammo: localNet?.ammo ?? cfg.magazineSize,
       maxAmmo: cfg.magazineSize,
+      reserveAmmo: localNet?.reserveAmmo ?? cfg.reserveAmmo,
       isReloading: localNet?.isReloading ?? false,
       reloadProgress:
         localNet && localNet.isReloading
@@ -1275,7 +1555,7 @@ export class GameEngine {
           : 0,
       spawnProtected: localNet?.spawnProtected ?? false,
       spawnProtectionRemainingMs: localNet?.spawnProtectionRemainingMs ?? 0,
-      crosshairSpreadPx: Math.max(0, moveSpread + this.crosshairKickPx),
+      crosshairSpreadPx: Math.max(-2, moveSpread + this.airSpreadPx + this.crosshairKickPx),
       hitmarkerKind: this.hitmarkerKind,
       hitmarkerSeq: this.hitmarkerSeq,
       damageIndicatorAngleRad: localNet
@@ -1303,6 +1583,7 @@ export class GameEngine {
       this.rafId = null;
     }
 
+    this.audio.cancelReload();
     this.exitPointerLock();
     this.unbindEvents();
 

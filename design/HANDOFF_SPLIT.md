@@ -1,135 +1,154 @@
-# breakshooter — Geliştirici Teslimat ve Sorumluluk Ayrımı (`v0.1`)
+# breakshooter — Geliştirici Teslimat ve Sorumluluk Ayrımı (`v0.2`)
 
-Bu belge `design/` spesifikasyonlarının `shared/`, `backend/` ve `frontend/` katmanlarına nasıl bölündüğünü, ortak veri sözleşmesi beklentilerini ve doğrulama ölçütlerini tanımlar.
+Bu belge `docs/V0_2_SPEC.md` ve `design/` spesifikasyonlarının `shared/`, `backend/` ve `frontend/` katmanlarına nasıl bölündüğünü, `v0.2` yeni olay/alan sözleşmelerini, gecikmesiz ses motoru kurallarını ve doğrulama ölçütlerini tanımlar.
 
 ---
 
-## 1. Paket ve Sorumluluk Matrisi
+## 1. Paket ve Sorumluluk Matrisi (`v0.2`)
 
-| Paket | Sorumlu | Temel Kapsam |
+| Paket | Sorumlu | `v0.2` Kapsamı |
 | :--- | :--- | :--- |
-| **`shared/` (`@breakshooter/shared`)** | **Backend** (oluşturur ve korur) · **Frontend** (tüketir) | `APP_VERSION = 'v0.1'`, tüm ortak TS tipleri, 3 silah istatistiği, oyuncu ölçü/hareket fiziği, `AVM_MAP_COLLIDERS` (`58` AABB), `SPAWN_POINTS` (`6`), `POLIGON_SPAWN` + `POLIGON_TARGETS` (`12`), ortak AABB kayma + zıplama + eğilme adım fonksiyonu, `rayIntersectsAABB` yardımcıları, Socket.IO olay sözleşmeleri ve girdi doğrulama şemaları. |
-| **`backend/` (`@breakshooter/backend`)** | **Backend** | Express + Socket.IO sunucusu, `/health` uç noktası, oda/lobi/şifre/host devri/kick/sohbet yönetimi, 60 Hz sunucu otoriteli FPS simülasyonu, geçmiş pozisyon tamponu (`~200 ms`) ile lag-compensated hitscan isabet kontrolü, dost ateşi engeli, 5 sn yeniden doğuş + 2 sn doğuş koruması, maç bitişi + `Son Vuruş` uzatması, rate-limit, XSS/girdi güvenliği ve Vitest birim/entegrasyon testleri. |
-| **`frontend/` (`@breakshooter/frontend`)** | **Frontend** | React 19 + Vite UI katmanı (Ana Ekran, Lobi, Modallar, HUD, Kill Feed, 5 sn Ölüm + Silah Seçimi, `Tab` Skor, `ESC` Ayarlar, Maç Sonu) + **saf Three.js** 3D motoru (14 birleştirilmiş AVM piksel materyal mesh'i, `THREE.NearestFilter` prosedürel dokular, gerçek insan oranlı eklemli Kırmızı/Mavi karakterler, 3 silah 1P viewmodel + 3P model, pooled tracer & kıvılcım parçacıkları, Web Audio API prosedürel ses motoru, client-side prediction + reconciliation + interpolation, yerel Poligon modu). |
+| **`shared/` (`@breakshooter/shared`)** | **Backend** (günceller ve korur) · **Frontend** (tüketir) | `APP_VERSION = 'v0.2'`, `MATCH_FORMATS = ['1v1', '2v2', '3v3', '4v4']`, `FORMAT_TEAM_CAPACITY['4v4'] = 4`, güncellenmiş 3 silah tanımı (`typeLabel`, yeni `name`, `-20%` hasar, `reserveAmmo`, `airSpreadMultiplier`), `PLAYER_PHYSICS` stamina sabitleri + deterministik `stepPlayerPhysics` dayanıklılık mantığı, `generatePelletDirections` havada dağılım (`isGrounded`), güncellenmiş `AVM_MAP_COLLIDERS` (`58` AABB) ve `SPAWN_POINTS` (`8` nokta), yeni `ErrorCode` (`NO_AVAILABLE_ROOM`), yeni `Socket.IO` olay ve alan tipleri (`room:quick_match`, `reserveAmmo`, `stamina`, `sprintExhausted`). |
+| **`backend/` (`@breakshooter/backend`)** | **Backend** | `package.json` `0.2.0`, `room:quick_match` eşleştirici (şifresiz + `waiting` + en dolu & en eski oda; yoksa yeni oda kurmadan `NO_AVAILABLE_ROOM`), `4v4` (8 oyuncu) ve 8 spawn noktası yönetimi, sonlu `reserveAmmo` + kısmi şarjör doldurma + `0/0` reload engeli + doğuşta tam mermi yenileme, 60 Hz otoriteli stamina & havada dağılım (`!isGrounded`), Host için `playing | overtime | finished` durumlarında `match:return_lobby` izni, **IP tabanlı şifre rate-limit (`${clientIp}:${roomCode}`)**, **maç sonu 15 sn AFK Host otomatik devir / boş odada lobiye dönüş**, **sıkı prod CORS varsayılanı (`origin: false`)** ve güncel Vitest test paketi. |
+| **`frontend/` (`@breakshooter/frontend`)** | **Frontend** | `package.json` `0.2.0`, Breakball tarzı Ana Ekran (`Hızlı Maç` 1v1–4v4 + `Lobi Oluştur` + `Poligon Antrenman` + `Oda Kodu`; sağda sıfır-Poligon `Açık Odalar` altında `Nasıl Oynanır` kartı; eski `controls-footer` kalkar), tüm ekranlarda iki katmanlı siyah bantlı silah kartları (`Beretta Superpoze`, `Sarsılmaz MPT-76`, `M11 UZI`), minimal kutusuz pixel-art HUD (`--font-pixel`, koşullu stamina çizgisi, 3 piksel silah SVG sprite, `şarjör/yedek`, merkez kayan hasar sayısı, merkez dairesel reload halkası, havada genişleyen nişangah, sağ üst tıklanabilir `Tam Ekran (F)` + `Menü`), `ESC` `Lobiye Dön` (Host vs Non-Host/Poligon), **yalnızca tablet dokunmatik oynanış katmanı** (telefonlarda kapalı), detaylı 1P/3P 3D pixel-art silah modelleri (`WeaponModels.ts`, 60+ FPS), **0 ms gecikmesiz çok katmanlı ses motoru (`AudioEngine.ts`)** ve `GameView.tsx` unmount zamanlayıcı temizliği. |
 
 ---
 
-## 2. Ortak `shared/` Veri Sözleşmesi Beklentileri
+## 2. `v0.2` Özellik Bazlı Net İş Ayrımı Tablosu
 
-### 2.1 Sabitler ve Temel Tipler (`shared/src/constants.ts`, `types.ts`)
+| Özellik / Değişiklik | `shared/` & `backend/` Sorumluluğu | `frontend/` Sorumluluğu |
+| :--- | :--- | :--- |
+| **Sürüm & Paketler** | `APP_VERSION = 'v0.2'`, `shared` & `backend` `package.json` → `0.2.0`. | `frontend` `package.json` → `0.2.0`, header & ESC `[v0.2]` rozeti. |
+| **Hızlı Maç (`room:quick_match`)** | `QuickMatchPayload { nickname, format, weaponId? }`, `room:quick_match` olayı; şifresiz + `waiting` + formatta boş yeri olan **en dolu & en eski** odayı seçer; yoksa yeni oda kurmaz, `NO_AVAILABLE_ROOM` döner. | Sol panelde Breakball tarzı `.quick-match-box` (`1v1\|2v2\|3v3\|4v4` + `#DA463E` `Hızlı Maç`), `NO_AVAILABLE_ROOM` durumunda kutu içi `.quick-match-notice` uyarısı. |
+| **Ana Ekran, Poligon Adı & Nasıl Oynanır** | — | Eski `"Poligon (Tek Kişilik Test)"` → **`Poligon Antrenman`**; Açık Odalar boş & çevrimdışı durumlarda **sıfır Poligon butonu/metni**; sağda Açık Odalar altında Breakball tarzı `Nasıl Oynanır` kartı; eski `controls-footer` silinir. |
+| **4v4 & 8 Spawn Noktası** | `MATCH_FORMATS` + `'4v4'`, `FORMAT_TEAM_CAPACITY['4v4'] = 4`, `SPAWN_POINTS` 8 nokta (`AVM_MAP_SPEC.md §6`), 4v4 testleri. | Lobi Oluştur, Hızlı Maç, Bekleme Lobisi (`4`'er slot), `Tab` Skor ve Maç Sonu tablolarının 8 oyunculu uyumu. |
+| **Global Silah Adı, -%20 Hasar & Yedek Mermi** | `WeaponConfig` içine `typeLabel`, `reserveAmmo`, `airSpreadMultiplier`; yeni adlar & `-20%` hasar (`8×11`, `19`, `12`); `PlayerNetState.reserveAmmo`; kısmi şarjör tamamlama `Math.min(mag - ammo, reserve)`; `0/0` reload engeli; doğuşta tam mermi. | Tüm ekranlarda (Lobi, `DeployOverlay`, `DeathOverlay`, Poligon HUD + ESC, Kill Feed) iki katmanlı siyah bantlı (`typeLabel` + `name`) gösterim; Poligon'da da aynı mermi sınırı ve `1/2/3` (aynı silah dahil) tam yenileme. |
+| **Harita Zıplama Yükseklikleri** | `AVM_MAP_COLLIDERS` (`AVM_MAP_SPEC.md §5`): `cover_low` `maxY=0.78`, `cover_med` `maxY=0.88`, `atrium_fountain_spire` `minY=0.88, maxY=1.72`; 58 AABB çakışmasızlık + zıplama testleri. | `MapBuilder.ts` zaten `AVM_MAP_COLLIDERS` tüketir; UV ve 2 kademeli fıskiye görünümü otomatik/doğrulamalı güncellenir. |
+| **Koşu Dayanıklılığı (Stamina)** | `PLAYER_PHYSICS` stamina sabitleri + `PlayerPhysicsState` (`stamina`, `sprintExhausted`, `staminaRegenDelayRemaining`) + `stepPlayerPhysics` deterministik stamina hesabı + `PlayerNetState` (`stamina`, `sprintExhausted`). | Client-side prediction & Poligon'da aynı `stepPlayerPhysics`; sol alt can altında yalnızca koşarken/yorgunken beliren arkaplansız ince pixel dayanıklılık çizgisi. |
+| **Havada Atış Dağılımı & Nişangah** | `WeaponConfig.airSpreadMultiplier` (`shotgun: 1.45`, `rifle: 4.5` [etkin min `0.032 rad`], `smg: 2.8`), `generatePelletDirections(..., isGrounded)` sunucu otoriteli sapma. | Poligon yerel atışta aynı `isGrounded` sapması + HUD dinamik nişangahın havadayken **`+20 px`** yumuşakça genişleyip inince toparlanması. |
+| **Kutusuz Pixel-Art HUD, Hasar Sayısı, Dairesel Reload** | Mevcut `match:hit_confirm` (`{ targetId, damage, isKill }`) ve `reloadRemainingMs` alanları yeterlidir. | `--font-pixel` (`Silkscreen`), sol alt kutusuz pixel can + stamina, sağ alt 3 özel piksel SVG silah sprite + `şarjör/yedek`, merkez kayan hasar sayısı (`-19`, `-88`), merkez dairesel SVG reload halkası (eski sağ alt bar kalkar), sağ üst `Tam Ekran (F)` + `Menü`. |
+| **ESC `Lobiye Dön`** | `match:return_lobby` olayı Host için **`playing`, `overtime` ve `finished`** durumlarının tamamında geçerli olur (aktif maçı güvenle kapatıp tüm odayı `waiting` lobisine döndürür). | ESC'de Host için `Lobiye Dön` (`match:return_lobby`) + `Odadan Çık` (`room:leave`); non-host ve Poligon için `Lobiye Dön` (ana sayfaya dönüş). |
+| **Tablet Oynanışı (Telefon Hariç)** | Ek protokol gerekmez (aynı `player:input` / `player:shoot` / `player:reload` akışı). | `hasTouch && Math.min(w, h) >= 600` tespiti (telefonlarda kapalı), Pointer Lock bypass, sol joystick (tam ileri `>= 0.85` = otomatik koşu), sağ bakış alanı, Ateş (fire-and-aim) / Zıpla / Eğil (toggle) / Şarjör, üst Skor/Tam Ekran/Menü, Poligon dokunulabilir `1/2/3`. |
+| **Detaylı 1P/3P Pixel Silahlar** | — | `WeaponModels.ts`: `Beretta Superpoze`, `Sarsılmaz MPT-76`, `M11 UZI` (`DESIGN_SYSTEM.md §6`) 11–14 kutulu detaylı modeller + özel reload animasyonları (60+ FPS). |
+| **Gecikmesiz & Gerçekçi Ses Motoru** | — | `AudioEngine.ts` + `GameEngine.ts`: `latencyHint: 'interactive'`, ilk jestte warm-up, **0 ms yerel tetik** (sunucu yankısı dedupe), çok katmanlı silah/AVM yansıması, çok aşamalı reload, kuru tetik, ayrışan oyuncu vs duvar isabet sesleri. |
+| **v0.1 QA Teknik İyileştirmeleri** | 1) `rateLimiter.ts`: IP tabanlı `${clientIp}:${roomCode}` şifre limiti.<br>2) `finished` durumunda **15 sn AFK Host** otomatik devri (tek oyuncu varsa otomatik `waiting` lobisine dönüş + sistem mesajı).<br>3) Prod `CORS_ORIGIN` tanımsızsa `origin: false`. | 1) Maç sonu ekranında 15 sn AFK Host devir bilgisi.<br>2) `GameView.tsx`: kill feed & overtime `setTimeout` zamanlayıcılarının unmount temizliği. |
+
+---
+
+## 3. Ortak `shared/` Veri Sözleşmesi Güncellemeleri (`v0.2`)
+
+### 3.1 Sabitler, Silahlar ve Fizik (`shared/src/constants.ts`, `types.ts`)
 
 ```ts
-export const APP_VERSION = 'v0.1' as const;
+export const APP_VERSION = 'v0.2' as const;
 
-export type TeamId = 'red' | 'blue';
-export type LobbyRole = TeamId | 'spectator';
-export type MatchFormat = '1v1' | '2v2' | '3v3';
-export type MatchEndCondition = 'kills_10' | 'kills_25' | 'time_180' | 'time_300';
-export type RoomStatus = 'waiting' | 'playing' | 'overtime' | 'finished';
-export type WeaponId = 'shotgun' | 'rifle' | 'smg';
+export type MatchFormat = '1v1' | '2v2' | '3v3' | '4v4';
+export const MATCH_FORMATS: readonly MatchFormat[] = ['1v1', '2v2', '3v3', '4v4'] as const;
+export const FORMAT_TEAM_CAPACITY: Readonly<Record<MatchFormat, number>> = {
+  '1v1': 1,
+  '2v2': 2,
+  '3v3': 3,
+  '4v4': 4,
+} as const;
+
+export const AFK_HOST_TIMEOUT_SECONDS = 15;
 
 export interface WeaponConfig {
   id: WeaponId;
-  name: string;               // '12 Cal. Yarı Otomatik Tüfek' | 'Tam Otomatik Tüfek' | 'Hafif Makineli Tüfek'
-  shortName: string;          // Kill Feed kompakt adı: '12 Cal.' | 'Tam Otomatik' | 'Hafif Makineli'
-  damagePerPellet: number;    // shotgun: 14, rifle: 24, smg: 15
+  typeLabel: string;          // Üst siyah bant: 'Pompalı Tüfek' | 'Tam Otomatik Tüfek' | 'Hafif Makineli Tüfek'
+  name: string;               // Model adı: 'Beretta Superpoze' | 'Sarsılmaz MPT-76' | 'M11 UZI'
+  shortName: string;          // Kill Feed / kompakt: 'Beretta Superpoze' | 'Sarsılmaz MPT-76' | 'M11 UZI'
+  damagePerPellet: number;    // shotgun: 11 (8x11=88), rifle: 19, smg: 12  (-%20 dengeleme)
   pellets: number;            // shotgun: 8, rifle: 1, smg: 1
   fireRatePerSec: number;     // shotgun: 1.4, rifle: 9.5, smg: 15.0
   magazineSize: number;       // shotgun: 6, rifle: 30, smg: 32
+  reserveAmmo: number;        // shotgun: 24, rifle: 90, smg: 128  (sonlu yedek mermi)
   reloadSeconds: number;      // shotgun: 1.6, rifle: 1.8, smg: 1.4
-  moveSpeedMultiplier: number;// shotgun: 1.0, rifle: 1.0, smg: 1.10 (+%10 hız)
+  moveSpeedMultiplier: number;// shotgun: 1.0, rifle: 1.0, smg: 1.10
   baseSpreadRad: number;      // shotgun: 0.065, rifle: 0.006, smg: 0.014
+  airSpreadMultiplier: number;// shotgun: 1.45, rifle: 4.5 (etkin min 0.032 rad), smg: 2.8 (~0.039 rad)
   falloffStartMeters: number; // shotgun: 7, rifle: 30, smg: 16
   falloffEndMeters: number;   // shotgun: 18, rifle: 55, smg: 34
   minDamageRatio: number;     // shotgun: 0.30, rifle: 0.85, smg: 0.75
-  maxRangeMeters: number;     // 65 (AVM diyagonali ~63.2m)
+  maxRangeMeters: number;     // 65
 }
 
 export const PLAYER_PHYSICS = {
   maxHp: 100,
-  halfWidth: 0.35,            // 0.70m x 0.70m taban
+  halfWidth: 0.35,
   standingHeight: 1.80,
   standingEyeHeight: 1.62,
   crouchingHeight: 1.25,
   crouchingEyeHeight: 1.06,
-  walkSpeed: 5.5,             // m/s
-  sprintSpeed: 7.8,           // m/s (eğilirken koşma uygulanmaz)
-  crouchSpeed: 3.0,           // m/s
-  jumpVelocity: 6.2,          // m/s (maks zıplama ~1.07m -> 1.00m bank üstüne çıkılır, 1.15m tezgaha çıkılmaz)
-  gravity: 18.0,              // m/s^2
+  walkSpeed: 5.5,
+  sprintSpeed: 7.8,
+  crouchSpeed: 3.0,
+  jumpVelocity: 6.2,                    // Tepe yüksekliği: 1.068 m
+  gravity: 18.0,
+  maxStamina: 100,
+  staminaDrainPerSec: 25,               // ~4.0 sn tam koşu
+  staminaRegenPerSec: 18,               // ~5.5 sn tam dolum
+  staminaRegenDelaySec: 0.45,           // Koşmayı bıraktıktan nefes aralığı
+  staminaExhaustedRecoveryThreshold: 25,// Biterse %25 dolana kadar tekrar koşulamaz
   respawnSeconds: 5.0,
   spawnProtectionSeconds: 2.0,
   poligonTargetRespawnSeconds: 3.0,
+  maxPitchRad: Math.PI / 2 - 0.02,
 } as const;
 ```
 
-### 2.2 Harita ve Fizik Fonksiyonları (`shared/src/map.ts`, `physics.ts`)
-- `AVM_MAP_COLLIDERS`: `AVM_MAP_SPEC.md §5` içindeki birebir `58` kutu (`id`, `zone`, `category`, `material`, `minX`, `maxX`, `minY`, `maxY`, `minZ`, `maxZ`).
-- `SPAWN_POINTS`: `AVM_MAP_SPEC.md §6` içindeki `6` takım doğuş noktası.
-- `POLIGON_SPAWN` ve `POLIGON_TARGETS`: `AVM_MAP_SPEC.md §7` içindeki başlangıç ve `12` hedef manken.
-- `stepPlayerPhysics(state, input, dt, colliders)`: Hem sunucu (60 Hz otorite) hem istemci (client-side prediction + Poligon) birebir aynı fonksiyonu çalıştırır:
-  - `forward = (-Math.sin(yaw), 0, -Math.cos(yaw))`, `right = (Math.cos(yaw), 0, -Math.sin(yaw))`.
-  - Eğilmeden ayağa kalkarken üst tavan/engel boşluğu (`1.25m → 1.80m`) kontrol edilir.
-  - Eksen bazlı AABB kayma (`X`, `Z`, `Y`) ile duvar köşelerinde takılma önlenir.
-- `raycastAABB(origin, dir, maxDist, box)` ve `raycastMap(origin, dir, maxDist, colliders)`: Hitscan atışlarında duvar arkası isabeti engeller.
+### 3.2 `PlayerPhysicsState`, `PlayerNetState` ve `Socket.IO` Delta Sözleşmesi (`v0.2`)
 
-### 2.3 Socket.IO Olay Sözleşmesi (`shared/src/protocol.ts`)
-
-**İstemci → Sunucu (`ClientToServerEvents`)**:
-- `room:list` → açık/şifreli oda özet listesi (`password` asla dönmez, yalnızca `hasPassword: boolean`).
-- `room:create` `{ nickname, roomName, format, endCondition, password? }` → oda kurar, `code` döner.
-- `room:join` `{ nickname, code, password? }` → odaya katılır; şifreli ve şifresiz ayrımında `INVALID_PASSWORD` / `ROOM_NOT_FOUND` / `ROOM_FULL` döner.
-- `room:leave` → odadan ayrılır (host devri / boş oda temizliği).
-- `lobby:set_role` `{ role: 'red' | 'blue' | 'spectator', targetPlayerId? }` → oyuncu kendi rolünü, host başka oyuncunun rolünü değiştirir.
-- `lobby:select_weapon` `{ weaponId }` → lobi başlangıç silahı seçimi.
-- `lobby:update_settings` `{ format?, endCondition? }` → yalnızca host.
-- `lobby:kick` `{ targetPlayerId }` → yalnızca host.
-- `lobby:chat` `{ message }` → `1–200` karakter, rate-limited, düz metin.
-- `match:start` → yalnızca host (her iki takımda en az 1 oyuncu şartı).
-- `match:return_lobby` → yalnızca host (`finished → waiting`).
-- `player:input` `{ seq, dt, forward, strafe, sprint, crouch, jump, yaw, pitch }` → hareket girdisi.
-- `player:shoot` `{ seq, clientTimeMs, yaw, pitch }` → sunucu ateş hızı, şarjör, reload, doğuş koruması iptali ve lag-compensated hitscan doğrular.
-- `player:reload` → şarjör doldurma başlatır.
-- `player:select_weapon` `{ weaponId }` → yalnızca oyuncu ölüyken (`isAlive === false`) sonraki doğuş için silah seçer.
-- `net:ping` `{ sentAt }` → pong ile canlı RTT (`ms`) ölçümü.
-
-**Sunucu → İstemci (`ServerToClientEvents`)**:
-- `rooms:update` `RoomSummary[]`
-- `room:state` `RoomState` (oda ayarları, oyuncular, roller, hostId, sohbet, durum)
-- `room:kicked` `{ reason }`
-- `match:snapshot` `{ serverTimeMs, status, scoreRed, scoreBlue, remainingSeconds, isOvertime, players: PlayerNetState[] }` (20–30 Hz yayın; `PlayerNetState` içinde `id, team, x, y, z, vx, vy, vz, yaw, pitch, hp, isAlive, isCrouching, weaponId, ammo, isReloading, reloadRemainingMs, spawnProtected, respawnRemainingMs, kills, deaths, ping, lastProcessedSeq`)
-- `match:shot` `{ shooterId, weaponId, origin, hits: Array<{ endPoint, hitPlayerId?, hitWall }> }` (3P namlu parlaması, mermi izi ve kıvılcım için)
-- `match:hit_confirm` `{ targetId, damage, isKill }` (yalnızca ateş edene: beyaz/kırmızı hitmarker + ses)
-- `match:damage_taken` `{ attackerId, attackerX, attackerZ, damage, newHp }` (yalnızca vurulana: hasar yön göstergesi + ekran sarsıntısı)
-- `match:kill_feed` `{ killerId, killerName, killerTeam, victimId, victimName, victimTeam, weaponId, timestamp }`
-- `match:overtime` `{ message: 'SON VURUŞ' }`
-- `match:ended` `{ winnerTeam, isOvertimeWin, scoreRed, scoreBlue, durationSeconds, stats: PlayerMatchStat[] }`
+- **`PlayerPhysicsState` Ek Alanları**:
+  - `stamina: number` (`0..100`)
+  - `sprintExhausted: boolean`
+  - `staminaRegenDelayRemaining: number` (`0..0.45`)
+  - Koşu kuralı: `canSprint = !isCrouching && input.sprint && hasMoveInput && !sprintExhausted && stamina > 0`. Yalnızca aktif hareket (`wishLen > 0.01`) + ayakta + `sprint` basılıyken harcanır; `0`'a inince `sprintExhausted = true` olur ve `stamina >= 25` olana kadar koşulamaz.
+- **`generatePelletDirections` Güncellemesi**:
+  - Parametreye `isGrounded: boolean` eklenir.
+  - Havadayken (`!isGrounded`): `effectiveSpread = Math.max(weapon.baseSpreadRad * weapon.airSpreadMultiplier, weapon.id === 'rifle' ? 0.032 : 0)` (havada eğilme indirimi uygulanmaz).
+- **`PlayerNetState` Ek Alanları**:
+  - `reserveAmmo: number`
+  - `stamina: number`
+  - `sprintExhausted: boolean`
+- **`ErrorCode` Ek Değeri**: `'NO_AVAILABLE_ROOM'`
+- **Yeni / Güncellenen `ClientToServerEvents`**:
+  - `room:quick_match`: `(payload: { nickname: string; format: MatchFormat; weaponId?: WeaponId }, ack: AckCallback<{ room: RoomState; playerId: string }>) => void`
+  - `match:return_lobby`: Yalnızca Host; `status` **`'playing' | 'overtime' | 'finished'`** iken geçerlidir (eski v0.1'de yalnızca `'finished'` idi).
+- **Güncellenen `MatchEndedEvent` (Önerilen Ek Alan)**:
+  - `afkHostTimeoutSeconds?: number` (`15`) — Maç sonu ekranında net geri sayım / bilgi metni için.
 
 ---
 
-## 3. Backend Uygulama Kontrol Listesi
+## 4. `v0.2` Gecikmesiz Ses Motoru Kuralları (Frontend `AudioEngine.ts` + `GameEngine.ts`)
 
-1. **Monorepo & `shared/`**: Kök `package.json` npm workspaces (`shared`, `backend`, `frontend`), `dev` / `typecheck` / `test` / `build` betikleri.
-2. **60 Hz Otoriteli Simülasyon**: `PLAYER_PHYSICS`, `WEAPONS` ve `AVM_MAP_COLLIDERS` üzerinde sunucu otoriteli hareket doğrulaması (hız/teleport sınırlaması), mermi/şarjör/reload/ateş hızı kontrolü.
-3. **Lag-Compensated Hitscan**: Oyuncu pozisyon geçmişini `200 ms` tamponda tutup atış zamanına geri sararak `raycastAABB` ile duvar ve oyuncu kutusu kesişimini kontrol etme (headshot çarpanı yok, dost ateşi kapalı, doğuş koruması aktifse `0` hasar, ilk ateşle doğuş koruması anında biter).
-4. **Maç Akışı & Güvenlik**: `kills_10`, `kills_25`, `time_180`, `time_300` + eşitlikte `Son Vuruş` uzatması; 5 sn ölüm süresi ve ölüm ekranında `player:select_weapon`; şifrelerin istemciye hiç gönderilmemesi; sohbet ve şifre deneme rate-limit; Vitest testleri (fizik, hitscan, duvar arkası engel, dost ateşi, doğuş koruması, Son Vuruş, şifre/host devri).
+1. **Düşük Gecikmeli Bağlam & Warm-Up**:
+   - `new AudioContext({ latencyHint: 'interactive' })` kullanılır.
+   - İlk kullanıcı jestinde (`pointerdown` / `keydown`) `ctx.resume()` çağrılır ve 1 örneklik sessiz `AudioBufferSourceNode` anında oynatılarak ses motoru ısıtılır.
+2. **0 ms Yerel Tetik & Sunucu Yankısı Engelleme**:
+   - **Yerel Ateş**: Oyuncu tetiğe bastığı anda (yerel ateş hızı, canlılık, reload ve `ammo > 0` ön kontrolü geçerse) `audio.playShot(weaponId, 1.0)` **anında** çalar; `ammo === 0 && reserveAmmo === 0` iken `audio.playDryFire()` anında çalar.
+   - **Yerel Duvar İsabeti**: Yerel hitscan ön ışını (veya Poligon atışı) bir oyuncuya değil harita AABB'sine çarparsa `audio.playWallImpact(distance)` **anında** çalar.
+   - **Yerel Şarjör**: `R` ile (veya boş şarjör otomatik dolumunda, `reserveAmmo > 0` iken) çok aşamalı `audio.playReload(weaponId)` zaman çizelgesi **anında** başlar (iptal/ölüm durumunda planlanan düğümler durdurulur).
+   - **Sunucu Olayı Tekilleştirme (`match:shot`)**: `event.shooterId === localPlayerId` olduğunda `playShot` ve `playWallImpact` **tekrar çağrılmaz**; diğer oyuncular için mesafe sönümlemesiyle çalınır.
+3. **Belirgin Ses Ayrımı**:
+   - **Oyuncu İsabeti** (`match:hit_confirm` / Poligon manken): Tok organik gövde darbesi + keskin hitmarker onayı (öldürmede sıcak çift harmonik bitiş).
+   - **Duvar İsabeti**: Kuru beton/taş/fayans çatlağı + ince sekme tınısı; oyuncu isabetindeki tok darbe ve onay tiki kesinlikle bulunmaz.
 
 ---
 
-## 4. Frontend Uygulama Kontrol Listesi
+## 5. `v0.2` Doğrulama Kontrol Listesi (QA / Geliştirici Ön Kontrol)
 
-1. **Tasarım Sistemi (`DESIGN_SYSTEM.md`)**: `tokens.css` (`#484141` arka plan, `#332D2D` yüzey, `#DA463E` vurgu), WCAG AA kontrast kuralları, `breakshooter` + `APP_VERSION` (`v0.1`) rozeti.
-2. **Katman Ayrımı**: React yalnızca Ana Ekran, Lobi, Modallar, HUD, Kill Feed, 5 sn Ölüm + 3 Silah Seçimi, `Tab` Skor, `ESC` Ayarlar (`localStorage`) ve Maç Sonu ekranlarını yönetir; 3D sahne saf Three.js modüllerinde çalışır (React Three Fiber **kullanılmaz**).
-3. **3D AVM Sahnesi & 60+ FPS**:
-   - `AVM_MAP_COLLIDERS` (`58` AABB) kutularını `material` grubuna göre birleştirerek en fazla `14` statik mesh üret (`BufferGeometry` merge).
-   - `14` prosedürel `CanvasTexture` + `THREE.NearestFilter` + `generateMipmaps = false`.
-   - `HemisphereLight` + `2× DirectionalLight` (`castShadow = false`).
-   - Mermi izi (tracer) ve piksel kıvılcım parçacıkları için sabit boyutlu nesne havuzu (object pool); `requestAnimationFrame` döngüsünde yeni `Vector3`/mesh tahsisi yapma.
-   - Ayarlardan `Standart` (`Math.min(dpr, 1.5)`) / `Performans` (`1.0`) `renderer.setPixelRatio` geçişi.
-4. **Karakterler, Silahlar ve Hissiyat**:
-   - Gerçek insan oranlı (`1.80m` / `1.25m`) eklemli Kırmızı/Mavi 3D karakterler, yürüyüş/koşma/eğilme/zıplama animasyonu, `2 sn` yarı saydam kalkan, `90 ms` hit flash.
-   - 3 silahın (`12 Cal. Yarı Otomatik Tüfek`, `Tam Otomatik Tüfek`, `Hafif Makineli Tüfek`) 1P viewmodel + 3P el modeli, geri tepme, şarjör animasyonu, namlu parlaması, dinamik nişangah (sağ tık yakınlaştırma YOK).
-   - Web Audio API prosedürel ses motoru (3 benzersiz silah sesi, reload, adım, isabet, öldürme, Son Vuruş).
-5. **Ağ ve Poligon**:
-   - Çok oyunculuda `stepPlayerPhysics` ile client-side prediction + server reconciliation, diğer oyuncularda `100 ms` bufferlı pürüzsüz interpolation.
-   - Yerel Poligon modu: aynı Three.js sahnesi + `POLIGON_SPAWN` + `12` hedef manken (`100 HP`, yıkılma parçacığı, `3 sn` yeniden dikilme, `1/2/3` anlık silah değişimi).
+- **Backend & Shared (`vitest` + `typecheck`)**:
+  - `AVM_MAP_COLLIDERS` (`58` AABB) `0` örtüşme, `%100` Z-simetri, `cover_low = 0.78`, `cover_med = 0.88`, `atrium_fountain_spire = 0.88..1.72` ve oyuncunun fıskiye tabanı → fıskiye kulesi tepesine 2 zıplamayla çıkabildiği fizik testi.
+  - `SPAWN_POINTS` (`8` nokta) `0` duvar çakışması, `0` LOS ve `4v4` 8 oyunculu maç akışı.
+  - `room:quick_match` en dolu + en eski şifresiz `waiting` odayı seçme ve uygun oda yoksa oda kurmadan `NO_AVAILABLE_ROOM` dönme testi.
+  - `-20%` silah hasarları (`8×11`, `19`, `12`), sonlu `reserveAmmo` kısmi doldurma, `0/0` reload engeli, doğuşta tam mermi.
+  - Stamina tüketim/dolum/`sprintExhausted` `%25` kilit testi ve havada `airSpreadMultiplier` yayılım testi.
+  - `match:return_lobby` aktif maçta (`playing`/`overtime`) Host için çalışır, non-host için `NOT_HOST` döner.
+  - IP tabanlı `${clientIp}:${roomCode}` şifre rate-limit testi (yeni soket bağlantısıyla sıfırlanmaz), `finished` `15 sn` AFK host devri / tek oyuncuda otomatik lobiye dönüş testi ve prod `CORS_ORIGIN` tanımsızken `origin: false` doğrulaması.
+- **Frontend (`typecheck` + `build` + görsel/etkileşim testi)**:
+  - Ana Ekranda Breakball düzeni (`Hızlı Maç` 1v1–4v4 + `Lobi Oluştur` + `Poligon Antrenman` + `Oda Kodu`; sağda sıfır Poligon'lu `Açık Odalar` + altında `Nasıl Oynanır`; eski `controls-footer` yok).
+  - Tüm ekranlarda iki katmanlı siyah bantlı silah adları (`Beretta Superpoze`, `Sarsılmaz MPT-76`, `M11 UZI`); eski `v0.1` adlarının hiç kalmaması.
+  - Kutusuz pixel-art HUD, koşullu dayanıklılık çizgisi, 3 piksel silah SVG, merkez kayan hasar sayısı, merkez dairesel reload halkası, havada genişleyen nişangah, sağ üst çakışmasız `Tam Ekran (F)` + `Menü`.
+  - Tablet viewport (`>= 600px` dokunmatik) katmanı aktif + Pointer Lock kapalı; telefon viewport (`< 600px`) dokunmatik katman tamamen kapalı.
+  - 60+ FPS korunumu ve `GameView.tsx` unmount zamanlayıcı temizliği.

@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
 import {
+  AFK_HOST_TIMEOUT_SECONDS,
   DEFAULT_MATCH_END_CONDITION,
   DEFAULT_MATCH_FORMAT,
   DEFAULT_WEAPON_ID,
@@ -32,6 +33,7 @@ import {
   type MatchOvertimeEvent,
   type MatchShotEvent,
   type MatchSnapshot,
+  type QuickMatchPayload,
   type RoomPlayer,
   type RoomState,
   type RoomStatus,
@@ -70,6 +72,13 @@ export interface RoomManagerOptions {
   /** Testlerde deterministik adım kontrolü için gerçek zamanlayıcıyı kapatır */
   enableGameLoop?: boolean;
   rateLimiter?: ClientRateLimiter;
+  /** Maç sonu AFK host zaman aşımı (ms). Varsayılan: AFK_HOST_TIMEOUT_SECONDS * 1000 (15_000) */
+  afkHostTimeoutMs?: number;
+}
+
+export interface JoinRoomContext {
+  nowMs?: number;
+  clientIp?: string;
 }
 
 interface InternalRoom {
@@ -83,8 +92,11 @@ interface InternalRoom {
   players: Map<string, RoomPlayer>;
   chatHistory: ChatMessage[];
   createdAt: number;
+  createdOrder: number;
   engine: MatchEngine | null;
   loopTimer: ReturnType<typeof setInterval> | null;
+  afkHostTimer: ReturnType<typeof setTimeout> | null;
+  afkTimedOutHostIds: Set<string>;
   lastLoopTimestamp: number;
   accumulatorMs: number;
   ticksSinceSnapshot: number;
@@ -107,6 +119,8 @@ export class RoomManager {
   private readonly hooks: RoomManagerHooks;
   private readonly enableGameLoop: boolean;
   private readonly rateLimiter: ClientRateLimiter;
+  private readonly afkHostTimeoutMs: number;
+  private roomSequence = 0;
   private joinSequence = 0;
   private chatSequence = 0;
 
@@ -114,6 +128,8 @@ export class RoomManager {
     this.hooks = options.hooks ?? {};
     this.enableGameLoop = options.enableGameLoop ?? true;
     this.rateLimiter = options.rateLimiter ?? new ClientRateLimiter();
+    this.afkHostTimeoutMs =
+      options.afkHostTimeoutMs ?? AFK_HOST_TIMEOUT_SECONDS * 1000;
   }
 
   public getRoomCount(): number {
@@ -209,8 +225,11 @@ export class RoomManager {
       players: new Map([[playerId, hostPlayer]]),
       chatHistory: [],
       createdAt: now,
+      createdOrder: ++this.roomSequence,
       engine: null,
       loopTimer: null,
+      afkHostTimer: null,
+      afkTimedOutHostIds: new Set(),
       lastLoopTimestamp: 0,
       accumulatorMs: 0,
       ticksSinceSnapshot: 0,
@@ -228,8 +247,17 @@ export class RoomManager {
   public joinRoom(
     playerId: string,
     payload: JoinRoomPayload,
-    nowMs = Date.now()
+    nowMsOrContext: number | JoinRoomContext = Date.now()
   ): AckResponse<{ room: RoomState; playerId: string; snapshot?: MatchSnapshot }> {
+    const nowMs =
+      typeof nowMsOrContext === 'number'
+        ? nowMsOrContext
+        : (nowMsOrContext.nowMs ?? Date.now());
+    const rateLimitKey =
+      typeof nowMsOrContext === 'number'
+        ? playerId
+        : (nowMsOrContext.clientIp ?? playerId);
+
     const nickCheck = validateNickname(payload?.nickname);
     if (!nickCheck.valid) {
       return fail('INVALID_NICKNAME', nickCheck.error ?? 'Geçersiz kullanıcı adı.');
@@ -250,7 +278,7 @@ export class RoomManager {
     }
 
     if (room.passwordHash) {
-      if (this.rateLimiter.isPasswordRateLimited(playerId, code, nowMs)) {
+      if (this.rateLimiter.isPasswordRateLimited(rateLimitKey, code, nowMs)) {
         return fail(
           'RATE_LIMITED',
           'Çok fazla hatalı şifre denemesi yaptın. Lütfen biraz bekleyip tekrar dene.'
@@ -259,11 +287,11 @@ export class RoomManager {
 
       const validPassword = verifyRoomPassword(payload?.password, room.passwordHash);
       if (!validPassword) {
-        this.rateLimiter.recordPasswordFailure(playerId, code, nowMs);
+        this.rateLimiter.recordPasswordFailure(rateLimitKey, code, nowMs);
         return fail('INVALID_PASSWORD', 'Oda şifresi hatalı, lütfen tekrar dene.');
       }
 
-      this.rateLimiter.clearPasswordFailures(playerId, code);
+      this.rateLimiter.clearPasswordFailures(rateLimitKey, code);
     }
 
     const assignedRole = this.pickJoinRole(room);
@@ -310,6 +338,93 @@ export class RoomManager {
     });
   }
 
+  /**
+   * Şifresiz, `waiting` durumunda, seçilen formatta aktif oyuncu boşluğu olan
+   * en dolu ve en eski odaya katılır. Uygun oda yoksa yeni oda kurmaz, NO_AVAILABLE_ROOM döner.
+   */
+  public quickMatch(
+    playerId: string,
+    payload: QuickMatchPayload
+  ): AckResponse<{ room: RoomState; playerId: string }> {
+    const nickCheck = validateNickname(payload?.nickname);
+    if (!nickCheck.valid) {
+      return fail('INVALID_NICKNAME', nickCheck.error ?? 'Geçersiz kullanıcı adı.');
+    }
+
+    const format = payload?.format;
+    if (!isValidMatchFormat(format)) {
+      return fail('INVALID_SETTINGS', 'Geçersiz maç formatı.');
+    }
+
+    const maxActivePlayers = FORMAT_TEAM_CAPACITY[format] * 2;
+    const candidates: InternalRoom[] = [];
+
+    for (const room of this.rooms.values()) {
+      if (room.passwordHash !== null) continue;
+      if (room.status !== 'waiting') continue;
+      if (room.format !== format) continue;
+      if (room.players.has(playerId)) continue;
+      const activeCount = this.countActivePlayers(room);
+      if (activeCount >= maxActivePlayers) continue;
+      candidates.push(room);
+    }
+
+    if (candidates.length === 0) {
+      return fail(
+        'NO_AVAILABLE_ROOM',
+        `${format} için şu an uygun açık oda bulunamadı. Yeni bir lobi oluşturabilirsin.`
+      );
+    }
+
+    candidates.sort((a, b) => {
+      const activeDiff = this.countActivePlayers(b) - this.countActivePlayers(a);
+      if (activeDiff !== 0) return activeDiff;
+      if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
+      return a.createdOrder - b.createdOrder;
+    });
+
+    const targetRoom = candidates[0];
+    if (this.playerToRoom.has(playerId)) {
+      this.leaveRoom(playerId);
+    }
+
+    const assignedRole = this.pickActiveTeamRole(targetRoom);
+    if (!assignedRole) {
+      return fail(
+        'NO_AVAILABLE_ROOM',
+        `${format} için şu an uygun açık oda bulunamadı. Yeni bir lobi oluşturabilirsin.`
+      );
+    }
+
+    const weaponId: WeaponId = isValidWeaponId(payload?.weaponId)
+      ? payload.weaponId
+      : DEFAULT_WEAPON_ID;
+
+    const player: RoomPlayer = {
+      id: playerId,
+      nickname: nickCheck.value,
+      role: assignedRole,
+      weaponId,
+      isHost: false,
+      ping: 0,
+      joinedAt: ++this.joinSequence,
+    };
+
+    targetRoom.players.set(playerId, player);
+    this.playerToRoom.set(playerId, targetRoom.code);
+
+    const roleLabel = assignedRole === 'red' ? 'Kırmızı takıma' : 'Mavi takıma';
+    this.pushSystemMessage(targetRoom, `${player.nickname} ${roleLabel} katıldı.`);
+
+    this.emitRoomState(targetRoom);
+    this.emitRoomsChanged();
+
+    return ok({
+      room: this.toRoomState(targetRoom),
+      playerId,
+    });
+  }
+
   public leaveRoom(playerId: string): void {
     const code = this.playerToRoom.get(playerId);
     if (!code) return;
@@ -322,11 +437,14 @@ export class RoomManager {
     if (!leaving) return;
 
     room.players.delete(playerId);
+    room.afkTimedOutHostIds.delete(playerId);
 
     if (room.players.size === 0) {
       this.stopMatchLoop(room);
+      this.clearAfkHostTimer(room);
       room.engine = null;
       this.rooms.delete(code);
+      this.rateLimiter.clearRoomPasswordFailures(code);
       this.emitRoomsChanged();
       return;
     }
@@ -335,6 +453,9 @@ export class RoomManager {
 
     if (room.hostId === playerId) {
       this.transferHost(room);
+      if (room.status === 'finished') {
+        this.startAfkHostTimer(room);
+      }
     }
 
     if (room.engine && leaving.role !== 'spectator') {
@@ -526,6 +647,7 @@ export class RoomManager {
     }
 
     room.players.delete(targetPlayerId);
+    room.afkTimedOutHostIds.delete(targetPlayerId);
     this.playerToRoom.delete(targetPlayerId);
 
     if (room.engine && target.role !== 'spectator') {
@@ -620,6 +742,8 @@ export class RoomManager {
     }
 
     const roomCode = room.code;
+    this.clearAfkHostTimer(room);
+    room.afkTimedOutHostIds.clear();
     room.status = 'playing';
     room.engine = new MatchEngine({
       format: room.format,
@@ -653,6 +777,7 @@ export class RoomManager {
         onMatchEnded: (event) => {
           this.stopMatchLoop(room);
           room.status = 'finished';
+          room.afkTimedOutHostIds.clear();
           if (room.engine) {
             this.hooks.onMatchSnapshot?.(roomCode, room.engine.getSnapshot(), {
               volatile: false,
@@ -661,6 +786,7 @@ export class RoomManager {
           this.hooks.onMatchEnded?.(roomCode, event);
           this.emitRoomState(room);
           this.emitRoomsChanged();
+          this.startAfkHostTimer(room);
         },
       },
     });
@@ -689,16 +815,21 @@ export class RoomManager {
       return fail('NOT_HOST', 'Lobiye dönüşü yalnızca oda yöneticisi başlatabilir.');
     }
 
-    if (room.status !== 'finished') {
-      return fail('INVALID_STATE', 'Yalnızca biten maçtan lobiye dönülebilir.');
+    if (
+      room.status !== 'playing' &&
+      room.status !== 'overtime' &&
+      room.status !== 'finished'
+    ) {
+      return fail('INVALID_STATE', 'Oda zaten bekleme lobisinde.');
     }
 
-    this.stopMatchLoop(room);
-    room.engine = null;
-    room.status = 'waiting';
-    this.pushSystemMessage(room, 'Oda bekleme lobisine döndü.');
-    this.emitRoomState(room);
-    this.emitRoomsChanged();
+    const wasActiveMatch = room.status === 'playing' || room.status === 'overtime';
+    this.transitionRoomToLobby(
+      room,
+      wasActiveMatch
+        ? 'Oda yöneticisi maçı sonlandırıp odayı bekleme lobisine döndürdü.'
+        : 'Oda bekleme lobisine döndü.'
+    );
     return ok({ ok: true });
   }
 
@@ -779,6 +910,7 @@ export class RoomManager {
   public dispose(): void {
     for (const room of this.rooms.values()) {
       this.stopMatchLoop(room);
+      this.clearAfkHostTimer(room);
       room.engine = null;
     }
     this.rooms.clear();
@@ -831,6 +963,76 @@ export class RoomManager {
     }
   }
 
+  private startAfkHostTimer(room: InternalRoom): void {
+    this.clearAfkHostTimer(room);
+    if (room.status !== 'finished' || room.players.size === 0) {
+      return;
+    }
+
+    const roomCode = room.code;
+    room.afkHostTimer = setTimeout(() => {
+      this.handleAfkHostTimeout(roomCode);
+    }, this.afkHostTimeoutMs);
+  }
+
+  private clearAfkHostTimer(room: InternalRoom): void {
+    if (room.afkHostTimer !== null) {
+      clearTimeout(room.afkHostTimer);
+      room.afkHostTimer = null;
+    }
+  }
+
+  private handleAfkHostTimeout(roomCode: string): void {
+    const room = this.rooms.get(roomCode);
+    if (!room) return;
+
+    room.afkHostTimer = null;
+    if (room.status !== 'finished') {
+      return;
+    }
+
+    room.afkTimedOutHostIds.add(room.hostId);
+
+    const candidates = Array.from(room.players.values())
+      .filter((p) => p.id !== room.hostId && !room.afkTimedOutHostIds.has(p.id))
+      .sort((a, b) => a.joinedAt - b.joinedAt);
+
+    if (candidates.length > 0) {
+      const previousHost = room.players.get(room.hostId);
+      const nextHost = candidates[0];
+      for (const p of room.players.values()) {
+        p.isHost = p.id === nextHost.id;
+      }
+      room.hostId = nextHost.id;
+
+      const prevLabel = previousHost ? ` (${previousHost.nickname})` : '';
+      this.pushSystemMessage(
+        room,
+        `Host${prevLabel} ${AFK_HOST_TIMEOUT_SECONDS} sn işlem yapmadığı için yetki ${nextHost.nickname} oyuncusuna devredildi.`
+      );
+      this.emitRoomState(room);
+      this.emitRoomsChanged();
+      this.startAfkHostTimer(room);
+      return;
+    }
+
+    this.transitionRoomToLobby(
+      room,
+      `Host ${AFK_HOST_TIMEOUT_SECONDS} sn içinde işlem yapmadığı için oda otomatik bekleme lobisine döndü.`
+    );
+  }
+
+  private transitionRoomToLobby(room: InternalRoom, systemMessage: string): void {
+    this.stopMatchLoop(room);
+    this.clearAfkHostTimer(room);
+    room.afkTimedOutHostIds.clear();
+    room.engine = null;
+    room.status = 'waiting';
+    this.pushSystemMessage(room, systemMessage);
+    this.emitRoomState(room);
+    this.emitRoomsChanged();
+  }
+
   private getRoomForPlayer(playerId: string): InternalRoom | null {
     const code = this.playerToRoom.get(playerId);
     if (!code) return null;
@@ -852,12 +1054,7 @@ export class RoomManager {
     }
   }
 
-  private pickJoinRole(room: InternalRoom): LobbyRole | null {
-    const spectatorCount = this.countRole(room, 'spectator');
-    if (room.status !== 'waiting') {
-      return spectatorCount < VALIDATION.maxSpectatorsPerRoom ? 'spectator' : null;
-    }
-
+  private pickActiveTeamRole(room: InternalRoom): TeamId | null {
     const cap = FORMAT_TEAM_CAPACITY[room.format];
     const redCount = this.countRole(room, 'red');
     const blueCount = this.countRole(room, 'blue');
@@ -871,7 +1068,27 @@ export class RoomManager {
     if (blueCount < cap) {
       return 'blue';
     }
+    return null;
+  }
+
+  private pickJoinRole(room: InternalRoom): LobbyRole | null {
+    const spectatorCount = this.countRole(room, 'spectator');
+    if (room.status !== 'waiting') {
+      return spectatorCount < VALIDATION.maxSpectatorsPerRoom ? 'spectator' : null;
+    }
+
+    const activeRole = this.pickActiveTeamRole(room);
+    if (activeRole) return activeRole;
+
     return spectatorCount < VALIDATION.maxSpectatorsPerRoom ? 'spectator' : null;
+  }
+
+  private countActivePlayers(room: InternalRoom): number {
+    let count = 0;
+    for (const p of room.players.values()) {
+      if (p.role === 'red' || p.role === 'blue') count += 1;
+    }
+    return count;
   }
 
   private countRole(room: InternalRoom, role: LobbyRole): number {

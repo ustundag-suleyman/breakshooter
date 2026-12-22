@@ -2,11 +2,7 @@ import { DEFAULT_SERVER_PORT } from '@breakshooter/shared';
 import { createBreakshooterServer } from './server.js';
 
 const port = Number(process.env.PORT) || DEFAULT_SERVER_PORT;
-const corsOrigin = process.env.CORS_ORIGIN
-  ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim())
-  : true;
-
-const server = createBreakshooterServer({ port, corsOrigin });
+const server = createBreakshooterServer({ port });
 
 server
   .start(port)

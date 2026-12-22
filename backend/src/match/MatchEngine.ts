@@ -1,4 +1,5 @@
 import {
+  AFK_HOST_TIMEOUT_SECONDS,
   AVM_MAP_COLLIDERS,
   DEPLOY_TIMEOUT_SECONDS,
   MATCH_END_CONFIG,
@@ -90,8 +91,12 @@ interface InternalPlayer {
   weaponId: WeaponId;
   pendingWeaponId: WeaponId;
   ammo: number;
+  reserveAmmo: number;
   isReloading: boolean;
   reloadRemainingMs: number;
+  stamina: number;
+  sprintExhausted: boolean;
+  staminaRegenDelayRemaining: number;
   nextShotAllowedAtMs: number;
   spawnProtected: boolean;
   spawnProtectionRemainingMs: number;
@@ -192,8 +197,12 @@ export class MatchEngine {
         weaponId: init.weaponId,
         pendingWeaponId: init.weaponId,
         ammo: weapon.magazineSize,
+        reserveAmmo: weapon.reserveAmmo,
         isReloading: false,
         reloadRemainingMs: 0,
+        stamina: PLAYER_PHYSICS.maxStamina,
+        sprintExhausted: false,
+        staminaRegenDelayRemaining: 0,
         nextShotAllowedAtMs: 0,
         spawnProtected: false,
         spawnProtectionRemainingMs: 0,
@@ -266,6 +275,7 @@ export class MatchEngine {
     if (player.awaitingDeploy) {
       player.weaponId = weaponId;
       player.ammo = WEAPONS[weaponId].magazineSize;
+      player.reserveAmmo = WEAPONS[weaponId].reserveAmmo;
     }
 
     return { ok: true, data: { weaponId } };
@@ -366,6 +376,13 @@ export class MatchEngine {
       return { ok: true, data: { ok: true } };
     }
 
+    if (player.reserveAmmo <= 0) {
+      return {
+        ok: false,
+        error: { code: 'INVALID_STATE', message: 'Yedek mermi kalmadı.' },
+      };
+    }
+
     player.isReloading = true;
     player.reloadRemainingMs = weapon.reloadSeconds * 1000;
     return { ok: true, data: { ok: true } };
@@ -401,8 +418,10 @@ export class MatchEngine {
     }
 
     if (shooter.ammo <= 0) {
-      shooter.isReloading = true;
-      shooter.reloadRemainingMs = weapon.reloadSeconds * 1000;
+      if (shooter.reserveAmmo > 0) {
+        shooter.isReloading = true;
+        shooter.reloadRemainingMs = weapon.reloadSeconds * 1000;
+      }
       return false;
     }
 
@@ -418,8 +437,8 @@ export class MatchEngine {
       shooter.spawnProtectionRemainingMs = 0;
     }
 
-    // Şarjör boşaldıysa otomatik şarjör doldurma başlat (sınırsız yedek mermi)
-    if (shooter.ammo === 0) {
+    // Şarjör boşaldıysa ve yedek mermi varsa otomatik şarjör doldurma başlat
+    if (shooter.ammo === 0 && shooter.reserveAmmo > 0) {
       shooter.isReloading = true;
       shooter.reloadRemainingMs = weapon.reloadSeconds * 1000;
     }
@@ -435,6 +454,7 @@ export class MatchEngine {
       baseDir,
       weapon,
       shooter.isCrouching,
+      shooter.isGrounded,
       this.rng
     );
 
@@ -604,12 +624,16 @@ export class MatchEngine {
         }
       }
 
-      // Şarjör doldurma geri sayımı
+      // Şarjör doldurma geri sayımı (sonlu yedek mermi: eksik kadar aktar)
       if (player.isReloading) {
         player.reloadRemainingMs = Math.max(0, player.reloadRemainingMs - dtMs);
         if (player.reloadRemainingMs <= 0) {
           player.isReloading = false;
-          player.ammo = WEAPONS[player.weaponId].magazineSize;
+          const weapon = WEAPONS[player.weaponId];
+          const needed = Math.max(0, weapon.magazineSize - player.ammo);
+          const loaded = Math.min(needed, player.reserveAmmo);
+          player.ammo += loaded;
+          player.reserveAmmo -= loaded;
         }
       }
 
@@ -646,6 +670,9 @@ export class MatchEngine {
               isCrouching: player.isCrouching,
               isGrounded: player.isGrounded,
               moveSpeedMultiplier,
+              stamina: player.stamina,
+              sprintExhausted: player.sprintExhausted,
+              staminaRegenDelayRemaining: player.staminaRegenDelayRemaining,
             },
             nextInput,
             nextInput.dt,
@@ -662,6 +689,9 @@ export class MatchEngine {
           player.pitch = nextState.pitch;
           player.isCrouching = nextState.isCrouching;
           player.isGrounded = nextState.isGrounded;
+          player.stamina = nextState.stamina;
+          player.sprintExhausted = nextState.sprintExhausted;
+          player.staminaRegenDelayRemaining = nextState.staminaRegenDelayRemaining;
           player.lastProcessedSeq = nextInput.seq;
         }
       } else {
@@ -678,6 +708,9 @@ export class MatchEngine {
             isCrouching: player.isCrouching,
             isGrounded: player.isGrounded,
             moveSpeedMultiplier,
+            stamina: player.stamina,
+            sprintExhausted: player.sprintExhausted,
+            staminaRegenDelayRemaining: player.staminaRegenDelayRemaining,
           },
           {
             forward: 0,
@@ -700,6 +733,9 @@ export class MatchEngine {
         player.vz = idleState.vz;
         player.isCrouching = idleState.isCrouching;
         player.isGrounded = idleState.isGrounded;
+        player.stamina = idleState.stamina;
+        player.sprintExhausted = idleState.sprintExhausted;
+        player.staminaRegenDelayRemaining = idleState.staminaRegenDelayRemaining;
       }
     }
 
@@ -852,6 +888,7 @@ export class MatchEngine {
       format: this.format,
       endCondition: this.endCondition,
       stats,
+      afkHostTimeoutSeconds: AFK_HOST_TIMEOUT_SECONDS,
     });
   }
 
@@ -880,8 +917,12 @@ export class MatchEngine {
     player.isGrounded = true;
     player.weaponId = chosenWeapon;
     player.ammo = weaponCfg.magazineSize;
+    player.reserveAmmo = weaponCfg.reserveAmmo;
     player.isReloading = false;
     player.reloadRemainingMs = 0;
+    player.stamina = PLAYER_PHYSICS.maxStamina;
+    player.sprintExhausted = false;
+    player.staminaRegenDelayRemaining = 0;
     player.nextShotAllowedAtMs = 0;
     player.spawnProtected = true;
     player.spawnProtectionRemainingMs =
@@ -1045,8 +1086,11 @@ export class MatchEngine {
       weaponId: p.weaponId,
       pendingWeaponId: p.pendingWeaponId,
       ammo: p.ammo,
+      reserveAmmo: p.reserveAmmo,
       isReloading: p.isReloading,
       reloadRemainingMs: Math.round(p.reloadRemainingMs),
+      stamina: round3(p.stamina),
+      sprintExhausted: p.sprintExhausted,
       spawnProtected: p.spawnProtected,
       spawnProtectionRemainingMs: Math.round(p.spawnProtectionRemainingMs),
       respawnRemainingMs: Math.round(p.respawnRemainingMs),

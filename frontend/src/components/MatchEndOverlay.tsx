@@ -1,4 +1,5 @@
-import type { MatchEndedEvent } from '@breakshooter/shared';
+import { useEffect, useState } from 'react';
+import { AFK_HOST_TIMEOUT_SECONDS, type MatchEndedEvent } from '@breakshooter/shared';
 import { formatClock, getPingClass } from '../utils/format.ts';
 import { CrownIcon, RefreshIcon } from './Icons.tsx';
 
@@ -22,11 +23,30 @@ export function MatchEndOverlay({
   const isHost = hostId === localPlayerId;
   const winnerLabel =
     ended.winnerTeam === 'red' ? 'KIRMIZI TAKIM KAZANDI' : 'MAVİ TAKIM KAZANDI';
+  const totalAfkSeconds =
+    typeof ended.afkHostTimeoutSeconds === 'number' && ended.afkHostTimeoutSeconds > 0
+      ? ended.afkHostTimeoutSeconds
+      : AFK_HOST_TIMEOUT_SECONDS;
+
+  const [afkRemaining, setAfkRemaining] = useState(totalAfkSeconds);
+
+  // Host değiştiğinde veya yeni maç bittiğinde 15 sn AFK geri sayımını sıfırla
+  useEffect(() => {
+    setAfkRemaining(totalAfkSeconds);
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+      setAfkRemaining(Math.max(0, totalAfkSeconds - elapsed));
+    }, 500);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [hostId, totalAfkSeconds]);
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Maç sonu özeti">
       <div className="modal-card wide">
-        <div className="modal-body" style={{ gap: 18 }}>
+        <div className="modal-body" style={{ gap: 16 }}>
           <div className="match-end-banner">
             <h2 className={`match-end-winner ${ended.winnerTeam}`}>
               ★ {winnerLabel} ★
@@ -44,14 +64,7 @@ export function MatchEndOverlay({
             </div>
           </div>
 
-          <div
-            style={{
-              background: 'var(--bg-inset)',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--border-subtle)',
-              padding: '8px 12px',
-            }}
-          >
+          <div className="match-end-table-wrap">
             <table className="scoreboard-table">
               <thead>
                 <tr>
@@ -91,9 +104,15 @@ export function MatchEndOverlay({
               </tbody>
             </table>
           </div>
+
+          <div className="afk-host-notice tabular-nums" role="status">
+            {isHost
+              ? `${afkRemaining} sn işlem yapılmazsa host yetkisi sıradaki oyuncuya geçer.`
+              : `Host yeni maç için lobiye dönmediğinde yetki ${afkRemaining} sn içinde otomatik devredilir.`}
+          </div>
         </div>
 
-        <div className="modal-foot" style={{ justifyContent: 'space-between' }}>
+        <div className="modal-foot" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-secondary" onClick={onLeaveRoom}>
             Odadan Çık
           </button>
@@ -114,7 +133,7 @@ export function MatchEndOverlay({
             </button>
           ) : (
             <span className="field-hint">
-              Host yeni maçı başlattığında lobiye dönülür.
+              Host lobiye döndüğünde yeni maç hazırlığı başlar.
             </span>
           )}
         </div>

@@ -26,6 +26,7 @@ import type {
   MatchSnapshot,
   PlayerInputPacket,
   PlayerShootPacket,
+  QuickMatchPayload,
   RoomState,
   RoomSummary,
   ServerToClientEvents,
@@ -70,6 +71,9 @@ interface SocketContextValue {
   joinRoom: (
     payload: JoinRoomPayload
   ) => Promise<AckResponse<{ room: RoomState; playerId: string; snapshot?: MatchSnapshot }>>;
+  quickMatch: (
+    payload: QuickMatchPayload
+  ) => Promise<AckResponse<{ room: RoomState; playerId: string }>>;
   leaveRoom: () => Promise<void>;
   setRole: (role: LobbyRole, targetPlayerId?: string) => Promise<AckResponse<{ ok: true }>>;
   selectLobbyWeapon: (weaponId: WeaponId) => Promise<AckResponse<{ weaponId: WeaponId }>>;
@@ -391,6 +395,21 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     [applyRoomState, emitWithAck]
   );
 
+  const quickMatch = useCallback(
+    async (payload: QuickMatchPayload) => {
+      const res = await emitWithAck<{ room: RoomState; playerId: string }>((socket, done) => {
+        socket.emit('room:quick_match', payload, done);
+      });
+      if (res.ok) {
+        playerIdRef.current = res.data.playerId;
+        setPlayerId(res.data.playerId);
+        applyRoomState(res.data.room);
+      }
+      return res;
+    },
+    [applyRoomState, emitWithAck]
+  );
+
   const leaveRoom = useCallback(async () => {
     const socket = socketRef.current;
     clearRoomClientState();
@@ -516,6 +535,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       checkRoom,
       createRoom,
       joinRoom,
+      quickMatch,
       leaveRoom,
       setRole,
       selectLobbyWeapon,
@@ -547,6 +567,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       checkRoom,
       createRoom,
       joinRoom,
+      quickMatch,
       leaveRoom,
       setRole,
       selectLobbyWeapon,

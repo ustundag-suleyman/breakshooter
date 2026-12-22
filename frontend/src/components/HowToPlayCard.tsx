@@ -1,0 +1,95 @@
+export function HowToPlayCard() {
+  return (
+    <section className="panel how-to-play-panel" aria-label="Nasıl oynanır ve oyun kontrolleri">
+      <div className="panel-header how-to-play-header">
+        <h2 className="panel-title">Nasıl Oynanır</h2>
+        <span className="how-to-play-subtitle">Kontroller ve kısayollar</span>
+      </div>
+
+      <div className="how-to-play-body">
+        <div className="how-to-play-grid">
+          <div className="how-to-play-item">
+            <div className="how-to-play-item-head">
+              <span className="how-to-play-label">Hareket</span>
+            </div>
+            <span className="control-keys">
+              <kbd>W</kbd>
+              <kbd>A</kbd>
+              <kbd>S</kbd>
+              <kbd>D</kbd>
+            </span>
+          </div>
+
+          <div className="how-to-play-item">
+            <div className="how-to-play-item-head">
+              <span className="how-to-play-label">Koş</span>
+              <span className="how-to-play-note">Dayanıklılık harcar</span>
+            </div>
+            <span className="control-keys">
+              <kbd>Shift</kbd>
+            </span>
+          </div>
+
+          <div className="how-to-play-item">
+            <div className="how-to-play-item-head">
+              <span className="how-to-play-label">Zıpla</span>
+              <span className="how-to-play-note">Havada dağılım artar</span>
+            </div>
+            <span className="control-keys">
+              <kbd>Space</kbd>
+            </span>
+          </div>
+
+          <div className="how-to-play-item">
+            <div className="how-to-play-item-head">
+              <span className="how-to-play-label">Eğil</span>
+            </div>
+            <span className="control-keys">
+              <kbd>Ctrl</kbd>
+              <span className="control-sep">/</span>
+              <kbd>C</kbd>
+            </span>
+          </div>
+
+          <div className="how-to-play-item">
+            <div className="how-to-play-item-head">
+              <span className="how-to-play-label">Ateş</span>
+            </div>
+            <span className="control-keys">
+              <kbd>Sol Tık</kbd>
+            </span>
+          </div>
+
+          <div className="how-to-play-item">
+            <div className="how-to-play-item-head">
+              <span className="how-to-play-label">Şarjör</span>
+              <span className="how-to-play-note">Yedek mermi sınırlı</span>
+            </div>
+            <span className="control-keys">
+              <kbd>R</kbd>
+            </span>
+          </div>
+        </div>
+
+        <div className="how-to-play-shortcuts" aria-label="Maç içi kısayollar">
+          <span className="how-to-play-shortcut">
+            <kbd>Tab</kbd>
+            <span>Skor</span>
+          </span>
+          <span className="how-to-play-shortcut">
+            <kbd>F</kbd>
+            <span>Tam Ekran</span>
+          </span>
+          <span className="how-to-play-shortcut">
+            <kbd>M</kbd>
+            <span>Ses</span>
+          </span>
+          <span className="how-to-play-shortcut">
+            <kbd>Esc</kbd>
+            <span>Menü</span>
+          </span>
+        </div>
+      </div>
+    </section>
+  );
+}

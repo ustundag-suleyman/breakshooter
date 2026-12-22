@@ -1,6 +1,7 @@
 :root {
   /* === Ana Arka Plan (#484141) & Yüzeyler === */
   --bg-canvas-void: #1C1818;
+  --bg-weapon-band: #171313;
   --bg-inset: #262121;
   --bg-surface: #332D2D;
   --bg-elevated: #3E3737;
@@ -47,7 +48,7 @@
   --text-muted: #BDB3B1;
   --text-disabled: #7F7574;
 
-  /* === Anlamsal Durumlar === */
+  /* === Anlamsal Durumlar & HUD === */
   --status-success: #4ADE80;
   --status-success-tint: rgba(74, 222, 128, 0.14);
   --status-success-border: rgba(74, 222, 128, 0.38);
@@ -64,10 +65,22 @@
   --status-info-tint: rgba(103, 206, 255, 0.15);
   --status-info-border: rgba(103, 206, 255, 0.42);
 
+  --hud-hp-critical: #FF5A52;
+  --hud-stamina-fill: #FAF7F5;
+  --hud-stamina-exhausted: #FF9088;
+  --hud-damage-float: #FFF3D6;
+  --hud-damage-kill: #FF6B63;
+  --hud-shadow-pixel:
+    2px 2px 0 rgba(16, 12, 12, 0.94),
+    -1px -1px 0 rgba(16, 12, 12, 0.78),
+    1px -1px 0 rgba(16, 12, 12, 0.78),
+    -1px 1px 0 rgba(16, 12, 12, 0.78);
+
   /* === Tipografi === */
   --font-display: 'Space Grotesk', 'Inter', system-ui, -apple-system, sans-serif;
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-pixel: 'Silkscreen', 'Press Start 2P', 'JetBrains Mono', monospace;
 
   /* === Boşluk (4px ölçeği) === */
   --space-1: 4px;
@@ -94,8 +107,10 @@
   --blur-glass: blur(10px);
 
   --z-canvas: 0;
-  --z-hud: 20;
-  --z-killfeed: 25;
+  --z-touch: 22;
+  --z-hud: 26;
+  --z-killfeed: 26;
+  --z-hud-controls: 30;
   --z-scoreboard: 35;
   --z-death: 40;
   --z-modal: 50;

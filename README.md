@@ -1,27 +1,28 @@
-# breakshooter (`v0.1`)
+# breakshooter (`v0.2`)
 
 Tarayıcıda indirme veya eklenti gerektirmeden çalışan, **60+ FPS** performans odaklı, hızlı tempolu, gerçek zamanlı çok oyunculu **3D Pixel-Art FPS** oyunu.
 
 ## Özellikler
-- **Oyun Modları:** `1v1`, `2v2`, `3v3` Team Deathmatch (Takım Ölüm Maçı) ve tek kişilik **Poligon** test/ısınma modu.
-- **Harita:** 4 duvarlı, tavanlı, tek katlı kapalı **AVM** haritası (`36m × 52m × 6m`, 3 koridorlu arena ve spawn-kill önleyen 3'er çıkışlı doğuş odaları).
-- **Silahlar (Sınırsız yedek mermi, `R` ile şarjör):**
-  - **12 Cal. Yarı Otomatik Tüfek** (6 şarjör, yakın mesafe yüksek etki)
-  - **Tam Otomatik Tüfek** (30 şarjör, dengeli orta-uzun mesafe)
-  - **Hafif Makineli Tüfek** (32 şarjör, yüksek atış hızı ve +%10 hareket hızı)
-- **Oynanış Kuralları:** 100 can (can yenileme yok, kafa vuruşu ekstra hasar yok), dost ateşi kapalı, 2 sn doğuş koruması (ilk ateşle sona erer), 5 sn yeniden doğuş + silah seçimi, `10/25 öldürme` veya `3/5 dakika` bitiş koşulu ve eşitlikte **Son Vuruş** uzatması.
-- **Lobi & Ayarlar:** Şifreli/açık oda oluşturma, `/room/:code` davet bağlantısı, Kırmızı/Mavi takım seçimi, sohbet, canlı Kill Feed, `Tab` skor tablosu ve tarayıcıda hatırlanan `ESC` ayarlar menüsü (fare hassasiyeti, ses, Standart/Performans grafik ölçeği, FPS + Ping).
+- **Oyun Modları & Hızlı Maç:** `1v1`, `2v2`, `3v3` ve `4v4` Team Deathmatch (Takım Ölüm Maçı), format seçicili **Hızlı Maç** ve tek kişilik **Poligon Antrenman** modu.
+- **Harita:** 4 duvarlı, tavanlı, tek katlı kapalı **AVM** haritası (`36m × 52m × 6m`, 3 koridorlu arena, 4v4 uyumlu 8 güvenli doğuş noktası ve zıplanabilir orta meydan nesneleri).
+- **Silahlar (Sonlu yedek mermi, her doğuşta yenilenir, `R` ile şarjör):**
+  - **Pompalı Tüfek — Beretta Superpoze** (`8×11` hasar, `6 / 24` mermi)
+  - **Tam Otomatik Tüfek — Sarsılmaz MPT-76** (`19` hasar, `30 / 90` mermi)
+  - **Hafif Makineli Tüfek — M11 UZI** (`12` hasar, `32 / 128` mermi, +%10 hareket hızı)
+- **Oynanış Kuralları:** 100 can, sınırlı koşu dayanıklılığı (stamina), havada artan atış dağılımı ve dinamik nişangah, dost ateşi kapalı, 2 sn doğuş koruması, 5 sn yeniden doğuş + silah seçimi, `10/25 öldürme` veya `3/5 dakika` bitiş koşulu, eşitlikte **Son Vuruş** uzatması ve maç sonu 15 sn AFK host devri.
+- **HUD, Ses & Tablet:** Kutusuz pixel-art HUD, hedef artısı sağ üstünde kayan hasar sayıları, merkez dairesel şarjör halkası, sağ üst **Tam Ekran (`F`) / Menü** butonları, ESC **Lobiye Dön**, düşük gecikmeli çok katmanlı ses motoru (ayrışan oyuncu/duvar isabeti ve kuru tetik) ve yalnızca tabletlere özel dokunmatik oynanış katmanı.
+- **Lobi & Güvenlik:** Şifreli/açık oda oluşturma, `/room/:code` davet bağlantısı, Kırmızı/Mavi takım seçimi, sohbet, canlı Kill Feed, `Tab` skor tablosu, IP + proxy korumalı şifre deneme limiti ve `ESC` ayarlar menüsü.
 
 ## Kontroller
-- `WASD`: Yürüme | `Shift`: Koşma | `Space`: Zıplama | `Ctrl` / `C`: Eğilme
-- `Sol Tık`: Ateş | `R`: Şarjör Doldurma | `Tab`: Skor Tablosu | `ESC`: Ayarlar Menüsü
+- **Masaüstü:** `WASD`: Yürüme | `Shift`: Koşma (Dayanıklılık) | `Space`: Zıplama | `Ctrl` / `C`: Eğilme | `Sol Tık`: Ateş | `R`: Şarjör | `Tab`: Skor | `F`: Tam Ekran | `M`: Ses | `ESC`: Menü
+- **Tablet:** Sol sanal joystick (tam ileri itişte koşu), sağ sürüklemeli nişan, `Ateş / Zıpla / Eğil / Şarjör / Skor` dokunmatik tuşları (telefon ekranlarında dokunmatik oyun katmanı kapalıdır).
 
 ## Proje Yapısı
-- `shared/` (`@breakshooter/shared`): Ortak tipler, silah sabitleri, AVM haritası çarpışma verisi, 3D hareket/raycast fiziği ve Socket.IO olay sözleşmeleri.
+- `shared/` (`@breakshooter/shared`): Ortak tipler, silah sabitleri, AVM haritası çarpışma verisi, 3D hareket/dayanıklılık/raycast fiziği ve Socket.IO olay sözleşmeleri.
 - `backend/` (`@breakshooter/backend`): Node.js, Express ve Socket.IO tabanlı 60 Hz sunucu otoriteli çok oyunculu sunucu.
-- `frontend/` (`@breakshooter/frontend`): React, TypeScript, Vite ve saf Three.js tabanlı 3D istemci + Web Audio API ses motoru.
+- `frontend/` (`@breakshooter/frontend`): React, TypeScript, Vite ve saf Three.js tabanlı 3D istemci + düşük gecikmeli Web Audio API ses motoru.
 - `design/`: Tasarım sistemi, ekran akışları ve AVM harita ölçü dokümanları.
-- `docs/`: Teknik kapsam belgesi ([PROJECT_SPEC.md](docs/PROJECT_SPEC.md)).
+- `docs/`: Teknik kapsam belgeleri ([PROJECT_SPEC.md](docs/PROJECT_SPEC.md), [V0_2_SPEC.md](docs/V0_2_SPEC.md)).
 
 ## Kurulum ve Çalıştırma
 Gereksinim: Node.js `>= 20`
@@ -45,12 +46,14 @@ npm run build
 ## Ortam Değişkenleri (Canlı Yayın)
 - **Backend (Render Frankfurt):**
   - `PORT` (varsayılan `3001`)
-  - `CORS_ORIGIN` (izinli frontend adresi veya virgülle ayrılmış adresler)
+  - `NODE_ENV=production`
+  - `TRUST_PROXY=1` (Render tek hop reverse proxy arkasında gerçek istemci IP'si ve XFF spoofing koruması için)
+  - `CORS_ORIGIN` (izinli frontend adresi, örn. `https://breakshooter.vercel.app`)
 - **Frontend (Vercel):**
-  - `VITE_BACKEND_URL` (canlı backend adresi)
+  - `VITE_BACKEND_URL` (canlı backend adresi, örn. `https://breakshooter-backend.onrender.com`)
 
-## Sürüm ve Geri Alma (`v0.1`)
-- **Sürüm:** `v0.1` etiketi, `main` dalındaki ilk sürüm commit'ini işaret eder (`git show v0.1 --stat`).
-- **Frontend (Vercel):** Vercel panelinde `breakshooter` projesi → **Deployments** → önceki bir **Ready** production dağıtımı → **Promote to Production** (veya **Rollback**). Alternatif: sorunlu değişikliği `git revert <commit>` ile geri alıp `main` dalına push etmek yeni bir otomatik dağıtım başlatır.
-- **Backend (Render):** Render panelinde `breakshooter-backend` servisi → **Deploys** → önceki bir **Live** dağıtım → **Rollback to this deploy**. Ortam değişkenleri sonraki dağıtımda devreye girer; `CORS_ORIGIN` değişirse yeniden deploy gerekir.
-- **Dikkat:** `CORS_ORIGIN` canlı frontend adresiyle (`https://breakshooter.vercel.app`) eşleşmelidir; alan adı değişirse Render'da güncellenmelidir. Render ücretsiz planı hareketsizlikte uyur; ilk istek soğuk başlangıç nedeniyle gecikebilir.
+## Sürüm ve Geri Alma (`v0.2`)
+- **Sürüm Geçmişi:** `v0.1` ilk sürüm etiketi; `v0.2` güncel canlı sürüm etiketidir (`git show v0.2 --stat`).
+- **Frontend (Vercel):** Vercel panelinde `breakshooter` projesi -> **Deployments** -> önceki **Ready** production dağıtımı (`v0.1`) -> **Promote to Production** (veya **Rollback**). Alternatif: sorunlu commit `git revert <commit>` ile geri alınıp `main` dalına push edilebilir.
+- **Backend (Render):** Render panelinde `breakshooter-backend` servisi -> **Deploys** -> önceki **Live** dağıtım (`v0.1`) -> **Rollback to this deploy**. Ortam değişkenleri sonraki dağıtımda devreye girer; `CORS_ORIGIN` veya `TRUST_PROXY` değişirse yeniden deploy gerekir.
+- **Dikkat:** `CORS_ORIGIN` canlı frontend adresiyle (`https://breakshooter.vercel.app`) eşleşmeli ve Render ortamında `TRUST_PROXY=1` tanımlı olmalıdır. Render ücretsiz planı hareketsizlikte uyur; ilk istek soğuk başlangıç nedeniyle gecikebilir.

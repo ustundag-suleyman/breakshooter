@@ -35,63 +35,65 @@ export const AVM_MAP_COLLIDERS: readonly MapCollider[] = [
   // === Batı-Orta Bölme Duvarları ve Vitrin Tezgahları (6) ===
   { id: 'div_w_outer_n', zone: 'shops', category: 'wall', material: 'shop_facade_teal', minX: -8.5, maxX: -7.5, minY: 0.0, maxY: 6.0, minZ: -12.5, maxZ: -9.0 },
   { id: 'div_w_outer_s', zone: 'shops', category: 'wall', material: 'shop_facade_teal', minX: -8.5, maxX: -7.5, minY: 0.0, maxY: 6.0, minZ: 9.0, maxZ: 12.5 },
-  { id: 'div_w_counter_n', zone: 'shops', category: 'cover_med', material: 'cover_counter_tile', minX: -8.5, maxX: -7.5, minY: 0.0, maxY: 1.15, minZ: -9.0, maxZ: -6.0 },
-  { id: 'div_w_counter_s', zone: 'shops', category: 'cover_med', material: 'cover_counter_tile', minX: -8.5, maxX: -7.5, minY: 0.0, maxY: 1.15, minZ: 6.0, maxZ: 9.0 },
+  { id: 'div_w_counter_n', zone: 'shops', category: 'cover_med', material: 'cover_counter_tile', minX: -8.5, maxX: -7.5, minY: 0.0, maxY: 0.88, minZ: -9.0, maxZ: -6.0 },
+  { id: 'div_w_counter_s', zone: 'shops', category: 'cover_med', material: 'cover_counter_tile', minX: -8.5, maxX: -7.5, minY: 0.0, maxY: 0.88, minZ: 6.0, maxZ: 9.0 },
   { id: 'div_w_inner_n', zone: 'shops', category: 'wall', material: 'shop_facade_coral', minX: -8.5, maxX: -7.5, minY: 0.0, maxY: 6.0, minZ: -6.0, maxZ: -3.5 },
   { id: 'div_w_inner_s', zone: 'shops', category: 'wall', material: 'shop_facade_coral', minX: -8.5, maxX: -7.5, minY: 0.0, maxY: 6.0, minZ: 3.5, maxZ: 6.0 },
 
   // === Doğu-Orta Bölme Duvarları ve Servis Barları (6) ===
   { id: 'div_e_outer_n', zone: 'food', category: 'wall', material: 'food_facade_warm', minX: 7.5, maxX: 8.5, minY: 0.0, maxY: 6.0, minZ: -12.5, maxZ: -9.5 },
   { id: 'div_e_outer_s', zone: 'food', category: 'wall', material: 'food_facade_warm', minX: 7.5, maxX: 8.5, minY: 0.0, maxY: 6.0, minZ: 9.5, maxZ: 12.5 },
-  { id: 'div_e_counter_n', zone: 'food', category: 'cover_med', material: 'cover_counter_tile', minX: 7.5, maxX: 8.5, minY: 0.0, maxY: 1.15, minZ: -9.5, maxZ: -5.5 },
-  { id: 'div_e_counter_s', zone: 'food', category: 'cover_med', material: 'cover_counter_tile', minX: 7.5, maxX: 8.5, minY: 0.0, maxY: 1.15, minZ: 5.5, maxZ: 9.5 },
+  { id: 'div_e_counter_n', zone: 'food', category: 'cover_med', material: 'cover_counter_tile', minX: 7.5, maxX: 8.5, minY: 0.0, maxY: 0.88, minZ: -9.5, maxZ: -5.5 },
+  { id: 'div_e_counter_s', zone: 'food', category: 'cover_med', material: 'cover_counter_tile', minX: 7.5, maxX: 8.5, minY: 0.0, maxY: 0.88, minZ: 5.5, maxZ: 9.5 },
   { id: 'div_e_inner_n', zone: 'food', category: 'pillar', material: 'mall_column', minX: 7.5, maxX: 8.5, minY: 0.0, maxY: 6.0, minZ: -5.5, maxZ: -3.5 },
   { id: 'div_e_inner_s', zone: 'food', category: 'pillar', material: 'mall_column', minX: 7.5, maxX: 8.5, minY: 0.0, maxY: 6.0, minZ: 3.5, maxZ: 5.5 },
 
   // === Orta Meydan / Atrium (8) ===
-  { id: 'atrium_fountain_base', zone: 'atrium', category: 'cover_med', material: 'fountain_stone', minX: -2.2, maxX: 2.2, minY: 0.0, maxY: 1.15, minZ: -2.2, maxZ: 2.2 },
-  { id: 'atrium_fountain_spire', zone: 'atrium', category: 'pillar', material: 'fountain_water', minX: -0.9, maxX: 0.9, minY: 1.15, maxY: 3.4, minZ: -0.9, maxZ: 0.9 },
-  { id: 'atrium_bench_w_n', zone: 'atrium', category: 'cover_low', material: 'cover_wood_bench', minX: -5.2, maxX: -3.2, minY: 0.0, maxY: 1.0, minZ: -9.5, maxZ: -8.5 },
-  { id: 'atrium_bench_w_s', zone: 'atrium', category: 'cover_low', material: 'cover_wood_bench', minX: -5.2, maxX: -3.2, minY: 0.0, maxY: 1.0, minZ: 8.5, maxZ: 9.5 },
-  { id: 'atrium_bench_e_n', zone: 'atrium', category: 'cover_low', material: 'cover_wood_bench', minX: 3.2, maxX: 5.2, minY: 0.0, maxY: 1.0, minZ: -9.5, maxZ: -8.5 },
-  { id: 'atrium_bench_e_s', zone: 'atrium', category: 'cover_low', material: 'cover_wood_bench', minX: 3.2, maxX: 5.2, minY: 0.0, maxY: 1.0, minZ: 8.5, maxZ: 9.5 },
-  { id: 'atrium_planter_c_n', zone: 'atrium', category: 'cover_med', material: 'cover_planter_green', minX: -1.6, maxX: 1.6, minY: 0.0, maxY: 1.15, minZ: -6.8, maxZ: -5.8 },
-  { id: 'atrium_planter_c_s', zone: 'atrium', category: 'cover_med', material: 'cover_planter_green', minX: -1.6, maxX: 1.6, minY: 0.0, maxY: 1.15, minZ: 5.8, maxZ: 6.8 },
+  { id: 'atrium_fountain_base', zone: 'atrium', category: 'cover_med', material: 'fountain_stone', minX: -2.2, maxX: 2.2, minY: 0.0, maxY: 0.88, minZ: -2.2, maxZ: 2.2 },
+  { id: 'atrium_fountain_spire', zone: 'atrium', category: 'pillar', material: 'fountain_water', minX: -0.9, maxX: 0.9, minY: 0.88, maxY: 1.72, minZ: -0.9, maxZ: 0.9 },
+  { id: 'atrium_bench_w_n', zone: 'atrium', category: 'cover_low', material: 'cover_wood_bench', minX: -5.2, maxX: -3.2, minY: 0.0, maxY: 0.78, minZ: -9.5, maxZ: -8.5 },
+  { id: 'atrium_bench_w_s', zone: 'atrium', category: 'cover_low', material: 'cover_wood_bench', minX: -5.2, maxX: -3.2, minY: 0.0, maxY: 0.78, minZ: 8.5, maxZ: 9.5 },
+  { id: 'atrium_bench_e_n', zone: 'atrium', category: 'cover_low', material: 'cover_wood_bench', minX: 3.2, maxX: 5.2, minY: 0.0, maxY: 0.78, minZ: -9.5, maxZ: -8.5 },
+  { id: 'atrium_bench_e_s', zone: 'atrium', category: 'cover_low', material: 'cover_wood_bench', minX: 3.2, maxX: 5.2, minY: 0.0, maxY: 0.78, minZ: 8.5, maxZ: 9.5 },
+  { id: 'atrium_planter_c_n', zone: 'atrium', category: 'cover_med', material: 'cover_planter_green', minX: -1.6, maxX: 1.6, minY: 0.0, maxY: 0.88, minZ: -6.8, maxZ: -5.8 },
+  { id: 'atrium_planter_c_s', zone: 'atrium', category: 'cover_med', material: 'cover_planter_green', minX: -1.6, maxX: 1.6, minY: 0.0, maxY: 0.88, minZ: 5.8, maxZ: 6.8 },
 
   // === Mağaza Koridoru — Batı (8) ===
   { id: 'shop_vitrine_wall_n', zone: 'shops', category: 'wall', material: 'shop_facade_teal', minX: -18.0, maxX: -16.2, minY: 0.0, maxY: 3.2, minZ: -11.0, maxZ: -8.0 },
   { id: 'shop_vitrine_wall_s', zone: 'shops', category: 'wall', material: 'shop_facade_teal', minX: -18.0, maxX: -16.2, minY: 0.0, maxY: 3.2, minZ: 8.0, maxZ: 11.0 },
   { id: 'shop_center_booth', zone: 'shops', category: 'wall', material: 'shop_facade_coral', minX: -18.0, maxX: -15.6, minY: 0.0, maxY: 3.2, minZ: -2.0, maxZ: 2.0 },
-  { id: 'shop_mid_island', zone: 'shops', category: 'cover_med', material: 'cover_counter_tile', minX: -13.2, maxX: -11.2, minY: 0.0, maxY: 1.15, minZ: -1.5, maxZ: 1.5 },
-  { id: 'shop_table_low_n', zone: 'shops', category: 'cover_low', material: 'cover_wood_bench', minX: -13.6, maxX: -11.2, minY: 0.0, maxY: 1.0, minZ: -8.4, maxZ: -7.4 },
-  { id: 'shop_table_low_s', zone: 'shops', category: 'cover_low', material: 'cover_wood_bench', minX: -13.6, maxX: -11.2, minY: 0.0, maxY: 1.0, minZ: 7.4, maxZ: 8.4 },
+  { id: 'shop_mid_island', zone: 'shops', category: 'cover_med', material: 'cover_counter_tile', minX: -13.2, maxX: -11.2, minY: 0.0, maxY: 0.88, minZ: -1.5, maxZ: 1.5 },
+  { id: 'shop_table_low_n', zone: 'shops', category: 'cover_low', material: 'cover_wood_bench', minX: -13.6, maxX: -11.2, minY: 0.0, maxY: 0.78, minZ: -8.4, maxZ: -7.4 },
+  { id: 'shop_table_low_s', zone: 'shops', category: 'cover_low', material: 'cover_wood_bench', minX: -13.6, maxX: -11.2, minY: 0.0, maxY: 0.78, minZ: 7.4, maxZ: 8.4 },
   { id: 'shop_pillar_mid_n', zone: 'shops', category: 'pillar', material: 'shop_facade_coral', minX: -15.8, maxX: -14.4, minY: 0.0, maxY: 3.2, minZ: -5.2, maxZ: -4.0 },
   { id: 'shop_pillar_mid_s', zone: 'shops', category: 'pillar', material: 'shop_facade_coral', minX: -15.8, maxX: -14.4, minY: 0.0, maxY: 3.2, minZ: 4.0, maxZ: 5.2 },
 
   // === Yemek / Kolon Koridoru — Doğu (10) ===
   { id: 'food_center_stall', zone: 'food', category: 'wall', material: 'food_facade_warm', minX: 16.4, maxX: 18.0, minY: 0.0, maxY: 3.2, minZ: -2.2, maxZ: 2.2 },
-  { id: 'food_side_stall_n', zone: 'food', category: 'cover_med', material: 'cover_counter_tile', minX: 16.4, maxX: 18.0, minY: 0.0, maxY: 1.15, minZ: -11.0, maxZ: -7.0 },
-  { id: 'food_side_stall_s', zone: 'food', category: 'cover_med', material: 'cover_counter_tile', minX: 16.4, maxX: 18.0, minY: 0.0, maxY: 1.15, minZ: 7.0, maxZ: 11.0 },
+  { id: 'food_side_stall_n', zone: 'food', category: 'cover_med', material: 'cover_counter_tile', minX: 16.4, maxX: 18.0, minY: 0.0, maxY: 0.88, minZ: -11.0, maxZ: -7.0 },
+  { id: 'food_side_stall_s', zone: 'food', category: 'cover_med', material: 'cover_counter_tile', minX: 16.4, maxX: 18.0, minY: 0.0, maxY: 0.88, minZ: 7.0, maxZ: 11.0 },
   { id: 'food_col_mid_n', zone: 'food', category: 'pillar', material: 'mall_column', minX: 12.6, maxX: 13.8, minY: 0.0, maxY: 6.0, minZ: -8.0, maxZ: -6.8 },
   { id: 'food_col_mid_s', zone: 'food', category: 'pillar', material: 'mall_column', minX: 12.6, maxX: 13.8, minY: 0.0, maxY: 6.0, minZ: 6.8, maxZ: 8.0 },
   { id: 'food_col_center', zone: 'food', category: 'pillar', material: 'mall_column', minX: 12.6, maxX: 13.8, minY: 0.0, maxY: 6.0, minZ: -0.6, maxZ: 0.6 },
-  { id: 'food_col_bench_n', zone: 'food', category: 'cover_low', material: 'cover_wood_bench', minX: 11.0, maxX: 12.6, minY: 0.0, maxY: 1.0, minZ: -7.9, maxZ: -6.9 },
-  { id: 'food_col_bench_s', zone: 'food', category: 'cover_low', material: 'cover_wood_bench', minX: 11.0, maxX: 12.6, minY: 0.0, maxY: 1.0, minZ: 6.9, maxZ: 7.9 },
-  { id: 'food_divider_mid_n', zone: 'food', category: 'cover_med', material: 'cover_counter_tile', minX: 10.6, maxX: 12.4, minY: 0.0, maxY: 1.15, minZ: -4.2, maxZ: -3.2 },
-  { id: 'food_divider_mid_s', zone: 'food', category: 'cover_med', material: 'cover_counter_tile', minX: 10.6, maxX: 12.4, minY: 0.0, maxY: 1.15, minZ: 3.2, maxZ: 4.2 },
+  { id: 'food_col_bench_n', zone: 'food', category: 'cover_low', material: 'cover_wood_bench', minX: 11.0, maxX: 12.6, minY: 0.0, maxY: 0.78, minZ: -7.9, maxZ: -6.9 },
+  { id: 'food_col_bench_s', zone: 'food', category: 'cover_low', material: 'cover_wood_bench', minX: 11.0, maxX: 12.6, minY: 0.0, maxY: 0.78, minZ: 6.9, maxZ: 7.9 },
+  { id: 'food_divider_mid_n', zone: 'food', category: 'cover_med', material: 'cover_counter_tile', minX: 10.6, maxX: 12.4, minY: 0.0, maxY: 0.88, minZ: -4.2, maxZ: -3.2 },
+  { id: 'food_divider_mid_s', zone: 'food', category: 'cover_med', material: 'cover_counter_tile', minX: 10.6, maxX: 12.4, minY: 0.0, maxY: 0.88, minZ: 3.2, maxZ: 4.2 },
 ] as const;
 
 /**
- * 6 Takım Doğuş Noktası (3 Kırmızı Kuzey, 3 Mavi Güney).
+ * 8 Takım Doğuş Noktası (4 Kırmızı Kuzey, 4 Mavi Güney — 4v4 tam simetrik, 0 LOS).
  * Kaynak: design/AVM_MAP_SPEC.md §6
  */
 export const SPAWN_POINTS: readonly SpawnPoint[] = [
-  { id: 'red_1', team: 'red', x: -7.0, y: 0.0, z: -21.2, yaw: Math.PI },
-  { id: 'red_2', team: 'red', x: 0.0, y: 0.0, z: -23.5, yaw: Math.PI },
-  { id: 'red_3', team: 'red', x: 7.0, y: 0.0, z: -21.2, yaw: Math.PI },
-  { id: 'blue_1', team: 'blue', x: -7.0, y: 0.0, z: 21.2, yaw: 0.0 },
-  { id: 'blue_2', team: 'blue', x: 0.0, y: 0.0, z: 23.5, yaw: 0.0 },
-  { id: 'blue_3', team: 'blue', x: 7.0, y: 0.0, z: 21.2, yaw: 0.0 },
+  { id: 'red_1', team: 'red', x: -9.2, y: 0.0, z: -21.2, yaw: Math.PI },
+  { id: 'red_2', team: 'red', x: -3.0, y: 0.0, z: -24.0, yaw: Math.PI },
+  { id: 'red_3', team: 'red', x: 3.0, y: 0.0, z: -24.0, yaw: Math.PI },
+  { id: 'red_4', team: 'red', x: 9.2, y: 0.0, z: -21.2, yaw: Math.PI },
+  { id: 'blue_1', team: 'blue', x: -9.2, y: 0.0, z: 21.2, yaw: 0.0 },
+  { id: 'blue_2', team: 'blue', x: -3.0, y: 0.0, z: 24.0, yaw: 0.0 },
+  { id: 'blue_3', team: 'blue', x: 3.0, y: 0.0, z: 24.0, yaw: 0.0 },
+  { id: 'blue_4', team: 'blue', x: 9.2, y: 0.0, z: 21.2, yaw: 0.0 },
 ] as const;
 
 /**

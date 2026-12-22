@@ -9,7 +9,7 @@ interface PoligonPageProps {
 
 export function PoligonPage({ initialWeaponId, onExitHome }: PoligonPageProps) {
   useEffect(() => {
-    document.title = 'Poligon · breakshooter';
+    document.title = 'Poligon Antrenman · breakshooter';
     return () => {
       document.title = 'breakshooter';
     };

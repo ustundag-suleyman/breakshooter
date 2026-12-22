@@ -34,6 +34,12 @@ export interface JoinRoomPayload {
   weaponId?: WeaponId;
 }
 
+export interface QuickMatchPayload {
+  nickname: string;
+  format: MatchFormat;
+  weaponId?: WeaponId;
+}
+
 export interface SetRolePayload {
   role: LobbyRole;
   targetPlayerId?: string;
@@ -65,6 +71,12 @@ export interface ClientToServerEvents {
   'room:join': (
     payload: JoinRoomPayload,
     ack: AckCallback<{ room: RoomState; playerId: string; snapshot?: MatchSnapshot }>
+  ) => void;
+
+  /** Şifresiz, waiting durumunda, seçilen formatta boş yeri olan en dolu ve en eski odaya katılır */
+  'room:quick_match': (
+    payload: QuickMatchPayload,
+    ack: AckCallback<{ room: RoomState; playerId: string }>
   ) => void;
 
   /** Mevcut odadan ayrılır (host devri / boş oda temizliği) */
@@ -103,7 +115,7 @@ export interface ClientToServerEvents {
   /** Yalnızca host: her iki takımda en az 1 oyuncu varken maçı başlatır */
   'match:start': (ack?: AckCallback<{ ok: true }>) => void;
 
-  /** Yalnızca host: maç bitince odayı lobiye döndürür */
+  /** Yalnızca host: aktif maçı (playing/overtime) veya biten maçı (finished) sonlandırıp odayı lobiye döndürür */
   'match:return_lobby': (ack?: AckCallback<{ ok: true }>) => void;
 
   /** 60 Hz hareket girdisi */

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  DEFAULT_MATCH_FORMAT,
   MATCH_END_CONFIG,
+  MATCH_FORMATS,
   VALIDATION,
   validateNickname,
   type ErrorCode,
@@ -11,6 +13,7 @@ import {
 } from '@breakshooter/shared';
 import { BrandMark } from '../components/BrandMark.tsx';
 import { CreateLobbyModal } from '../components/CreateLobbyModal.tsx';
+import { HowToPlayCard } from '../components/HowToPlayCard.tsx';
 import {
   AlertIcon,
   LockIcon,
@@ -19,14 +22,18 @@ import {
   TargetIcon,
   VolumeOffIcon,
   VolumeOnIcon,
+  ZapIcon,
 } from '../components/Icons.tsx';
 import { PasswordPromptModal } from '../components/PasswordPromptModal.tsx';
+import { SegmentedControl } from '../components/SegmentedControl.tsx';
 import { useSettings } from '../context/SettingsContext.tsx';
 import { useSocket } from '../context/SocketContext.tsx';
 import { useToast } from '../context/ToastContext.tsx';
 import { extractRoomCodeInput } from '../utils/format.ts';
 
 type RoomFilter = 'all' | 'waiting' | 'open';
+
+const QUICK_MATCH_FORMAT_OPTIONS = MATCH_FORMATS.map((f) => ({ value: f, label: f }));
 
 interface HomePageProps {
   nickname: string;
@@ -53,11 +60,15 @@ export function HomePage({
     checkRoom,
     createRoom,
     joinRoom,
+    quickMatch,
   } = useSocket();
   const { settings, toggleMute } = useSettings();
   const { pushToast } = useToast();
 
   const [nickError, setNickError] = useState<string | null>(null);
+  const [quickMatchFormat, setQuickMatchFormat] = useState<MatchFormat>(DEFAULT_MATCH_FORMAT);
+  const [quickMatching, setQuickMatching] = useState(false);
+  const [quickMatchNotice, setQuickMatchNotice] = useState<string | null>(null);
   const [codeInput, setCodeInput] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
   const [joiningCode, setJoiningCode] = useState<string | null>(null);
@@ -84,6 +95,8 @@ export function HomePage({
     });
   }, [rooms, filter]);
 
+  const isBusyAction = quickMatching || joiningCode !== null;
+
   const ensureValidNickname = (): string | null => {
     const check = validateNickname(nickname);
     if (!check.valid) {
@@ -98,8 +111,45 @@ export function HomePage({
     return check.value;
   };
 
+  const handleQuickMatch = async () => {
+    if (isBusyAction) return;
+    const validNick = ensureValidNickname();
+    if (!validNick) return;
+    if (connectionStatus !== 'connected') {
+      pushToast('Sunucuya bağlanılamadı. Bağlantı kurulduğunda tekrar dene.', 'danger');
+      return;
+    }
+
+    setQuickMatchNotice(null);
+    setQuickMatching(true);
+    const res = await quickMatch({
+      nickname: validNick,
+      format: quickMatchFormat,
+      weaponId: preferredWeapon,
+    });
+    setQuickMatching(false);
+
+    if (res.ok) {
+      pushToast('Uygun açık odaya katıldın!', 'success');
+      onNavigateRoom(res.data.room.code);
+      return;
+    }
+
+    if (res.error.code === 'NO_AVAILABLE_ROOM') {
+      const msg =
+        res.error.message ||
+        `${quickMatchFormat} için şu an uygun açık oda bulunamadı. Yeni bir lobi oluşturabilirsin.`;
+      setQuickMatchNotice(msg);
+      pushToast(msg, 'warning');
+      return;
+    }
+
+    pushToast(res.error.message, 'danger');
+  };
+
   const handleOpenCreateModal = () => {
-    if (joiningCode !== null) return;
+    if (isBusyAction) return;
+    setQuickMatchNotice(null);
     if (!ensureValidNickname()) return;
     if (connectionStatus !== 'connected') {
       pushToast('Sunucuya bağlanılamadı. Bağlantı kurulduğunda tekrar dene.', 'danger');
@@ -137,7 +187,8 @@ export function HomePage({
   };
 
   const attemptJoinRoom = async (code: string, knownSummary?: RoomSummary | null) => {
-    if (joiningCode !== null) return;
+    if (isBusyAction) return;
+    setQuickMatchNotice(null);
     const validNick = ensureValidNickname();
     if (!validNick) return;
 
@@ -266,7 +317,7 @@ export function HomePage({
             className="icon-btn"
             onClick={toggleMute}
             aria-label={settings.muted ? 'Sesi aç' : 'Sesi kapat'}
-            title={settings.muted ? 'Sesi aç' : 'Sesi kapat'}
+            title={settings.muted ? 'Sesi aç (M)' : 'Sesi kapat (M)'}
           >
             {settings.muted ? <VolumeOffIcon /> : <VolumeOnIcon />}
           </button>
@@ -274,7 +325,7 @@ export function HomePage({
       </header>
 
       <main className="home-main">
-        {/* Sol Panel: Oyuncu Kimliği ve Hızlı Aksiyonlar */}
+        {/* Sol Panel: Oyuncu Kimliği, Hızlı Maç ve Aksiyonlar */}
         <section className="panel identity-card" aria-label="Oyuncu kimliği ve hızlı aksiyonlar">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <p className="section-eyebrow">Oyuncu Kimliği</p>
@@ -334,28 +385,67 @@ export function HomePage({
             )}
           </div>
 
-          <div className="home-actions-stack">
+          {/* Breakball tarzı Hızlı Maç Kutusu */}
+          <div className="quick-match-box">
+            <div className="quick-match-head">
+              <span className="section-eyebrow">Hızlı Maç</span>
+              <span className="quick-match-hint">Uygun açık odaya gir</span>
+            </div>
+            <SegmentedControl
+              ariaLabel="Hızlı Maç Formatı"
+              compact
+              options={QUICK_MATCH_FORMAT_OPTIONS}
+              value={quickMatchFormat}
+              onChange={(nextFormat) => {
+                setQuickMatchFormat(nextFormat);
+                if (quickMatchNotice) setQuickMatchNotice(null);
+              }}
+              disabled={isBusyAction}
+            />
             <button
               type="button"
               className="btn btn-primary btn-lg btn-full"
-              disabled={joiningCode !== null}
+              disabled={isBusyAction}
+              onClick={() => void handleQuickMatch()}
+            >
+              {quickMatching ? (
+                <>
+                  <span className="spinner" aria-hidden="true" />
+                  Eşleşiyor...
+                </>
+              ) : (
+                <>
+                  <ZapIcon size={16} />
+                  Hızlı Maç
+                </>
+              )}
+            </button>
+            {quickMatchNotice && (
+              <div className="quick-match-notice" role="status" aria-live="polite">
+                <AlertIcon size={14} />
+                <span>{quickMatchNotice}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="home-secondary-actions">
+            <button
+              type="button"
+              className="btn btn-secondary btn-full"
+              disabled={isBusyAction}
               onClick={handleOpenCreateModal}
             >
-              <PlusIcon size={17} />
+              <PlusIcon size={16} />
               Lobi Oluştur
             </button>
 
             <button
               type="button"
-              className="btn btn-info btn-lg btn-full"
+              className="btn btn-info btn-full"
               onClick={onNavigatePoligon}
-              style={{ flexDirection: 'column', gap: 1, height: 52 }}
             >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                <TargetIcon size={16} />
-                Poligon (Tek Kişilik Test)
-              </span>
-              <span className="poligon-cta-sub">Yerel AVM · Sunucusuz Anında Başla</span>
+              <TargetIcon size={16} />
+              Poligon Antrenman
             </button>
           </div>
 
@@ -389,7 +479,7 @@ export function HomePage({
               <button
                 type="submit"
                 className="btn btn-secondary"
-                disabled={joiningCode !== null}
+                disabled={isBusyAction}
               >
                 {joiningCode && joiningCode === codeInput ? (
                   <span className="spinner" aria-hidden="true" />
@@ -411,197 +501,166 @@ export function HomePage({
           </form>
         </section>
 
-        {/* Sağ Panel: Açık / Şifreli Odalar Listesi */}
-        <section className="panel rooms-panel" aria-label="Açık odalar listesi">
-          <div className="panel-header" style={{ flexWrap: 'wrap' }}>
-            <h2 className="panel-title">
-              <span>Açık Odalar</span>
-              <span className="badge badge-muted tabular-nums">{rooms.length}</span>
-            </h2>
+        {/* Sağ Sütun: Açık Odalar + Nasıl Oynanır */}
+        <div className="home-right-col">
+          <section className="panel rooms-panel" aria-label="Açık odalar listesi">
+            <div className="panel-header" style={{ flexWrap: 'wrap' }}>
+              <h2 className="panel-title">
+                <span>Açık Odalar</span>
+                <span className="badge badge-muted tabular-nums">{rooms.length}</span>
+              </h2>
 
-            <div className="filter-pills" role="tablist" aria-label="Oda filtresi">
-              {(
-                [
-                  { id: 'all', label: 'Tümü' },
-                  { id: 'waiting', label: 'Bekliyor' },
-                  { id: 'open', label: 'Şifresiz' },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={filter === item.id}
-                  className={`filter-pill${filter === item.id ? ' active' : ''}`}
-                  onClick={() => setFilter(item.id)}
-                >
-                  {item.label}
-                </button>
-              ))}
+              <div className="filter-pills" role="tablist" aria-label="Oda filtresi">
+                {(
+                  [
+                    { id: 'all', label: 'Tümü' },
+                    { id: 'waiting', label: 'Bekliyor' },
+                    { id: 'open', label: 'Şifresiz' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === item.id}
+                    className={`filter-pill${filter === item.id ? ' active' : ''}`}
+                    onClick={() => setFilter(item.id)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
 
-          <div className="rooms-list-body">
-            {connectionStatus === 'disconnected' && !roomsLoaded ? (
-              <div className="empty-state">
-                <div className="empty-state-icon" style={{ color: 'var(--status-danger)' }}>
-                  <AlertIcon size={24} />
+            <div className="rooms-list-body">
+              {connectionStatus === 'disconnected' && !roomsLoaded ? (
+                <div className="empty-state">
+                  <div className="empty-state-icon" style={{ color: 'var(--status-danger)' }}>
+                    <AlertIcon size={24} />
+                  </div>
+                  <h3>Sunucuya bağlanılamadı</h3>
+                  <p>
+                    Bağlantı otomatik olarak yeniden deneniyor. İstersen hemen tekrar
+                    deneyebilirsin.
+                  </p>
+                  <div className="empty-state-actions">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={reconnectNow}
+                    >
+                      <RefreshIcon />
+                      Tekrar Dene
+                    </button>
+                  </div>
                 </div>
-                <h3>Sunucuya bağlanılamadı</h3>
-                <p>
-                  Çok oyunculu sunucuya ulaşılamıyor. Tekrar deneyebilir veya çevrimdışı Poligon
-                  modunda hemen ısınabilirsin.
-                </p>
-                <div className="empty-state-actions">
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={reconnectNow}>
-                    <RefreshIcon />
-                    Tekrar Dene
-                  </button>
-                  <button type="button" className="btn btn-info btn-sm" onClick={onNavigatePoligon}>
-                    <TargetIcon size={14} />
-                    Poligon&apos;a Gir
-                  </button>
+              ) : !roomsLoaded ? (
+                <>
+                  <div className="skeleton-row" />
+                  <div className="skeleton-row" />
+                  <div className="skeleton-row" />
+                  <div className="skeleton-row" />
+                </>
+              ) : filteredRooms.length === 0 ? (
+                <div className="empty-state">
+                  <div className="empty-state-icon">
+                    <TargetIcon size={24} />
+                  </div>
+                  <h3>
+                    {rooms.length === 0 ? 'Şu an açık oda yok' : 'Bu filtreye uygun oda yok'}
+                  </h3>
+                  <p>
+                    {rooms.length === 0
+                      ? 'İlk lobiyi oluştur ve davet linkini arkadaşlarınla paylaş.'
+                      : 'Diğer filtreleri kontrol edebilir veya yeni bir lobi oluşturabilirsin.'}
+                  </p>
+                  <div className="empty-state-actions">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={handleOpenCreateModal}
+                    >
+                      <PlusIcon size={14} />
+                      Lobi Oluştur
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ) : !roomsLoaded ? (
-              <>
-                <div className="skeleton-row" />
-                <div className="skeleton-row" />
-                <div className="skeleton-row" />
-                <div className="skeleton-row" />
-              </>
-            ) : filteredRooms.length === 0 ? (
-              <div className="empty-state">
-                <div className="empty-state-icon">
-                  <TargetIcon size={24} />
-                </div>
-                <h3>
-                  {rooms.length === 0 ? 'Şu an açık oda yok' : 'Bu filtreye uygun oda yok'}
-                </h3>
-                <p>
-                  Şu an açık oda yok. Yeni bir lobi kur veya Poligon&apos;da ısın.
-                </p>
-                <div className="empty-state-actions">
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={handleOpenCreateModal}
-                  >
-                    <PlusIcon size={14} />
-                    Lobi Oluştur
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-info btn-sm"
-                    onClick={onNavigatePoligon}
-                  >
-                    <TargetIcon size={14} />
-                    Poligon
-                  </button>
-                </div>
-              </div>
-            ) : (
-              filteredRooms.map((room) => {
-                const isSpectate =
-                  room.status !== 'waiting' || room.playerCount >= room.maxPlayers;
-                const isBusy = joiningCode === room.code;
-                const endCfg = MATCH_END_CONFIG[room.endCondition];
+              ) : (
+                filteredRooms.map((room) => {
+                  const isSpectate =
+                    room.status !== 'waiting' || room.playerCount >= room.maxPlayers;
+                  const isBusy = joiningCode === room.code;
+                  const endCfg = MATCH_END_CONFIG[room.endCondition];
 
-                return (
-                  <div key={room.code} className="room-row">
-                    <div className="room-row-info">
-                      <div className="room-row-title">
-                        <span className="room-row-name">{room.name}</span>
-                        {room.hasPassword && (
-                          <span
-                            title="Şifreli oda"
-                            style={{ color: 'var(--status-warning)', display: 'inline-flex' }}
-                          >
-                            <LockIcon size={14} />
+                  return (
+                    <div key={room.code} className="room-row">
+                      <div className="room-row-info">
+                        <div className="room-row-title">
+                          <span className="room-row-name">{room.name}</span>
+                          {room.hasPassword && (
+                            <span
+                              title="Şifreli oda"
+                              style={{ color: 'var(--status-warning)', display: 'inline-flex' }}
+                            >
+                              <LockIcon size={14} />
+                            </span>
+                          )}
+                        </div>
+                        <div className="room-row-sub">
+                          <span className="room-code-mini">#{room.code}</span>
+                          <span>·</span>
+                          <span>Host: {room.hostName || '—'}</span>
+                          {room.spectatorCount > 0 && (
+                            <>
+                              <span>·</span>
+                              <span className="tabular-nums">{room.spectatorCount} izleyici</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="room-row-meta">
+                        <span className="badge badge-format">{room.format}</span>
+                        <span className="badge badge-muted" title={endCfg.label}>
+                          {endCfg.shortLabel}
+                        </span>
+                        <span className="room-capacity tabular-nums">
+                          {room.playerCount}/{room.maxPlayers}
+                        </span>
+                        {room.status === 'waiting' ? (
+                          <span className="badge badge-success">
+                            <span className="status-dot" />
+                            Bekliyor
+                          </span>
+                        ) : (
+                          <span className="badge badge-warning">
+                            <span className="status-dot" />
+                            Oyunda
                           </span>
                         )}
                       </div>
-                      <div className="room-row-sub">
-                        <span className="room-code-mini">#{room.code}</span>
-                        <span>·</span>
-                        <span>Host: {room.hostName || '—'}</span>
-                        {room.spectatorCount > 0 && (
-                          <>
-                            <span>·</span>
-                            <span className="tabular-nums">{room.spectatorCount} izleyici</span>
-                          </>
-                        )}
+
+                      <div>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${isSpectate ? 'btn-secondary' : 'btn-primary'}`}
+                          disabled={isBusyAction}
+                          onClick={() => void attemptJoinRoom(room.code, room)}
+                        >
+                          {isBusy && <span className="spinner" aria-hidden="true" />}
+                          {isSpectate ? 'İzle' : 'Katıl'}
+                        </button>
                       </div>
                     </div>
+                  );
+                })
+              )}
+            </div>
+          </section>
 
-                    <div className="room-row-meta">
-                      <span className="badge badge-format">{room.format}</span>
-                      <span className="badge badge-muted" title={endCfg.label}>
-                        {endCfg.shortLabel}
-                      </span>
-                      <span className="room-capacity tabular-nums">
-                        {room.playerCount}/{room.maxPlayers}
-                      </span>
-                      {room.status === 'waiting' ? (
-                        <span className="badge badge-success">
-                          <span className="status-dot" />
-                          Bekliyor
-                        </span>
-                      ) : (
-                        <span className="badge badge-warning">
-                          <span className="status-dot" />
-                          Oyunda
-                        </span>
-                      )}
-                    </div>
-
-                    <div>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${isSpectate ? 'btn-secondary' : 'btn-primary'}`}
-                        disabled={joiningCode !== null}
-                        onClick={() => void attemptJoinRoom(room.code, room)}
-                      >
-                        {isBusy && <span className="spinner" aria-hidden="true" />}
-                        {isSpectate ? 'İzle' : 'Katıl'}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </section>
+          <HowToPlayCard />
+        </div>
       </main>
-
-      {/* Alt Sabit Kontrol Özeti */}
-      <footer className="controls-footer" aria-label="Temel kontroller">
-        <span className="controls-footer-label">Kontroller</span>
-        <span className="control-chip">
-          <kbd>WASD</kbd> Yürü
-        </span>
-        <span className="control-chip">
-          <kbd>Shift</kbd> Koş
-        </span>
-        <span className="control-chip">
-          <kbd>Space</kbd> Zıpla
-        </span>
-        <span className="control-chip">
-          <kbd>Ctrl</kbd>/<kbd>C</kbd> Eğil
-        </span>
-        <span className="control-chip">
-          <kbd>Sol Tık</kbd> Ateş
-        </span>
-        <span className="control-chip">
-          <kbd>R</kbd> Şarjör
-        </span>
-        <span className="control-chip">
-          <kbd>Tab</kbd> Skor
-        </span>
-        <span className="control-chip">
-          <kbd>ESC</kbd> Ayarlar
-        </span>
-      </footer>
 
       <CreateLobbyModal
         open={createOpen}

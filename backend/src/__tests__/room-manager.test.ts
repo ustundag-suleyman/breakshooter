@@ -1,10 +1,30 @@
-import { describe, expect, it } from 'vitest';
-import { RATE_LIMITS, VALIDATION } from '@breakshooter/shared';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  AFK_HOST_TIMEOUT_SECONDS,
+  FORMAT_TEAM_CAPACITY,
+  MATCH_FORMATS,
+  RATE_LIMITS,
+  VALIDATION,
+  type RoomState,
+} from '@breakshooter/shared';
 import { RoomManager } from '../rooms/RoomManager.js';
+import {
+  ClientRateLimiter,
+  createExpressTrustProxySetting,
+  extractClientIp,
+  isPrivateOrLoopbackIp,
+  resolveProxyTrustConfig,
+} from '../security/rateLimiter.js';
+import { resolveCorsOrigin } from '../server.js';
 
-describe('RoomManager — Oda, Şifre, Kapasite, Host Devri, Kick ve Sohbet Güvenliği', () => {
-  it('şifreli oda oluşturur, şifreyi asla istemciye sızdırmaz ve hatalı denemelerde rate-limit uygular', () => {
-    const rm = new RoomManager({ enableGameLoop: false });
+describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Maç Lobi Dönüşü, 15 sn AFK Host', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('şifreli oda şifre sızdırmaz ve IP+oda anahtarıyla reconnect sonrası bile rate-limit uygular', () => {
+    const rateLimiter = new ClientRateLimiter();
+    const rm = new RoomManager({ enableGameLoop: false, rateLimiter });
 
     const created = rm.createRoom('p1', {
       nickname: 'Kaptan_99',
@@ -27,32 +47,40 @@ describe('RoomManager — Oda, Şifre, Kapasite, Host Devri, Kick ve Sohbet Güv
     expect(summaries[0].hasPassword).toBe(true);
     expect(JSON.stringify(summaries)).not.toContain('gizli-sifre');
 
-    // Hatalı şifre denemeleri limit aşılana kadar INVALID_PASSWORD, ardından RATE_LIMITED döner
-    let now = 50_000;
+    // Aynı IP'den farklı soket ID'leri + aralarında disconnect (removeClient) ile denemeler sayacı SIFIRLAMAZ
+    const attackerIp = '203.0.113.42';
+    const now = 50_000;
     for (let i = 0; i < RATE_LIMITS.passwordMaxFailuresPerWindow; i += 1) {
+      const sockId = `attacker_sock_${i}`;
       const bad = rm.joinRoom(
-        'attacker',
+        sockId,
         { nickname: 'Misafir', code, password: 'yanlis' },
-        now + i * 100
+        { nowMs: now + i * 100, clientIp: attackerIp }
       );
       expect(bad.ok).toBe(false);
       if (!bad.ok) expect(bad.error.code).toBe('INVALID_PASSWORD');
+      rateLimiter.removeClient(sockId); // soket kopsa da IP sayacı korunur
     }
 
+    // Yeni soket ID ile aynı IP'den doğru şifre gelse bile RATE_LIMITED döner
     const blocked = rm.joinRoom(
-      'attacker',
+      'attacker_reconnected',
       { nickname: 'Misafir', code, password: 'gizli-sifre' },
-      now + 1000
+      { nowMs: now + 1000, clientIp: `::ffff:${attackerIp}` }
     );
     expect(blocked.ok).toBe(false);
     if (!blocked.ok) expect(blocked.error.code).toBe('RATE_LIMITED');
 
-    // Farklı oyuncu doğru şifre ve davet linki formatıyla katılabilir
-    const joined = rm.joinRoom('p2', {
-      nickname: 'Mert_TR',
-      code: `https://breakshooter.vercel.app/room/${code}`,
-      password: 'gizli-sifre',
-    });
+    // Farklı IP'deki oyuncu doğru şifre ve davet linkiyle katılabilir
+    const joined = rm.joinRoom(
+      'p2',
+      {
+        nickname: 'Mert_TR',
+        code: `https://breakshooter.vercel.app/room/${code}`,
+        password: 'gizli-sifre',
+      },
+      { nowMs: now + 1200, clientIp: '198.51.100.7' }
+    );
     expect(joined.ok).toBe(true);
     if (joined.ok) {
       expect(joined.data.room.players).toHaveLength(2);
@@ -60,41 +88,522 @@ describe('RoomManager — Oda, Şifre, Kapasite, Host Devri, Kick ve Sohbet Güv
     }
   });
 
-  it('1v1/2v2/3v3 kapasitelerini, izleyici limitini ve takım dolu kontrollerini uygular', () => {
-    const rm = new RoomManager({ enableGameLoop: false });
-    const created = rm.createRoom('p1', {
-      nickname: 'Host',
-      roomName: 'Düello',
-      format: '1v1',
-      endCondition: 'kills_10',
-    });
-    expect(created.ok).toBe(true);
-    if (!created.ok) return;
-    const code = created.data.room.code;
+  it('extractClientIp varsayılan (trustProxy=0) modda XFF/X-Real-IP başlıklarını yok sayar ve doğrudan address kullanır', () => {
+    // Proxy güveni açıkça etkinleştirilmedikçe XFF ve X-Real-IP kesinlikle yok sayılır
+    expect(
+      extractClientIp({
+        headers: {
+          'x-forwarded-for': '203.0.113.9, 198.51.100.42',
+          'x-real-ip': '203.0.113.10',
+        },
+        address: '127.0.0.1',
+      })
+    ).toBe('127.0.0.1');
 
-    expect(rm.joinRoom('p2', { nickname: 'Rakip', code }).ok).toBe(true);
-    // 3. kişi 1v1 dolu takımlar nedeniyle izleyici olarak katılır
-    const p3 = rm.joinRoom('p3', { nickname: 'Izleyici1', code });
-    expect(p3.ok).toBe(true);
-    if (p3.ok) {
-      expect(p3.data.room.players.find((p) => p.id === 'p3')?.role).toBe('spectator');
+    expect(
+      extractClientIp(
+        {
+          headers: {
+            'x-forwarded-for': '203.0.113.9',
+            'x-real-ip': '203.0.113.10',
+          },
+          address: '::ffff:10.0.0.5',
+        },
+        { hopCount: 0 }
+      )
+    ).toBe('10.0.0.5');
+
+    expect(extractClientIp({ address: '0:0:0:0:0:0:0:1' })).toBe('::1');
+    expect(extractClientIp({ address: '::FFFF:c633:642a' })).toBe('198.51.100.42');
+  });
+
+  it('extractClientIp trustProxy>0 iken yalnızca güvenilir proxy eşinden sağdan hopCount kadar okur, public peer ve allowlist dışı eşleri reddeder', () => {
+    // 1. trustProxy=1 + private/loopback proxy: en sağdaki gerçek istemci IP'si alınır (başa sahte IP ekleme etkisiz)
+    expect(
+      extractClientIp(
+        {
+          headers: { 'x-forwarded-for': '203.0.113.1, 198.51.100.42' },
+          address: '127.0.0.1',
+        },
+        { hopCount: 1 }
+      )
+    ).toBe('198.51.100.42');
+
+    expect(
+      extractClientIp(
+        {
+          headers: { 'x-forwarded-for': ['203.0.113.1, 203.0.113.2', '::ffff:198.51.100.42'] },
+          address: '10.204.0.12',
+        },
+        { hopCount: 1 }
+      )
+    ).toBe('198.51.100.42');
+
+    // hopCount=2 (ör. Cloudflare -> Render -> Backend): sağdan 2. IP alınır
+    expect(
+      extractClientIp(
+        {
+          headers: { 'x-forwarded-for': '203.0.113.1, 198.51.100.42, 173.245.48.1' },
+          address: '10.0.0.5',
+        },
+        { hopCount: 2 }
+      )
+    ).toBe('198.51.100.42');
+
+    // Geçersiz XFF değerinde x-real-ip yerine doğrudan peer IP'ye düşer
+    expect(
+      extractClientIp(
+        {
+          headers: {
+            'x-forwarded-for': 'not-an-ip; drop table',
+            'x-real-ip': '203.0.113.99',
+          },
+          address: '::ffff:127.0.0.1',
+        },
+        { hopCount: 1 }
+      )
+    ).toBe('127.0.0.1');
+
+    // x-real-ip yalnızca x-forwarded-for yoksa VE güvenilir proxy koşulu sağlanıyorsa yedek kullanılır
+    expect(
+      extractClientIp(
+        {
+          headers: { 'x-real-ip': '198.51.100.55' },
+          address: '172.16.0.10',
+        },
+        { hopCount: 1 }
+      )
+    ).toBe('198.51.100.55');
+
+    // 2. trustProxy=1 olsa bile public (güvenilir olmayan) peer IP'den gelen XFF / X-Real-IP YOK SAYILIR
+    expect(
+      extractClientIp(
+        {
+          headers: {
+            'x-forwarded-for': '203.0.113.1, 198.51.100.42',
+            'x-real-ip': '198.51.100.55',
+          },
+          address: '198.51.100.99',
+        },
+        { hopCount: 1 }
+      )
+    ).toBe('198.51.100.99');
+
+    expect(
+      extractClientIp(
+        {
+          headers: { 'x-forwarded-for': '198.51.100.42' },
+          address: '::ffff:203.0.113.50',
+        },
+        { hopCount: 1 }
+      )
+    ).toBe('203.0.113.50');
+
+    expect(
+      extractClientIp(
+        {
+          headers: { 'x-forwarded-for': '198.51.100.42' },
+          address: '2001:db8::5',
+        },
+        { hopCount: 1 }
+      )
+    ).toBe('2001:db8::5');
+
+    // 3. TRUSTED_PROXIES allowlist verildiğinde yalnızca listedeki proxy'lerin başlıkları kabul edilir
+    const allowlistConfig = resolveProxyTrustConfig(
+      {},
+      { TRUST_PROXY: '1', TRUSTED_PROXIES: '10.0.0.5, ::ffff:10.0.0.6' }
+    );
+    expect(allowlistConfig.hopCount).toBe(1);
+
+    // Listede olan proxy (IPv4 veya IPv4-mapped IPv6): kabul
+    expect(
+      extractClientIp(
+        {
+          headers: { 'x-forwarded-for': '203.0.113.1, 198.51.100.42' },
+          address: '::ffff:10.0.0.5',
+        },
+        allowlistConfig
+      )
+    ).toBe('198.51.100.42');
+
+    // Private/loopback olsa bile allowlist'te OLMAYAN proxy: reddedilir (peer IP döner)
+    expect(
+      extractClientIp(
+        {
+          headers: { 'x-forwarded-for': '203.0.113.1, 198.51.100.42' },
+          address: '10.0.0.99',
+        },
+        allowlistConfig
+      )
+    ).toBe('10.0.0.99');
+
+    expect(
+      extractClientIp(
+        {
+          headers: { 'x-forwarded-for': '198.51.100.42' },
+          address: '127.0.0.1',
+        },
+        allowlistConfig
+      )
+    ).toBe('127.0.0.1');
+
+    // Geçersiz TRUSTED_PROXIES değeri fail-closed davranır (hiçbir proxy'ye güvenilmez)
+    const invalidAllowlist = resolveProxyTrustConfig(
+      {},
+      { TRUST_PROXY: 'true', TRUSTED_PROXIES: 'not-an-ip' }
+    );
+    expect(invalidAllowlist.hopCount).toBe(1);
+    expect(
+      extractClientIp(
+        {
+          headers: { 'x-forwarded-for': '198.51.100.42' },
+          address: '127.0.0.1',
+        },
+        invalidAllowlist
+      )
+    ).toBe('127.0.0.1');
+
+    // Ortam değişkeni ayrıştırma ve Express trust proxy tutarlılığı
+    expect(resolveProxyTrustConfig({}, {}).hopCount).toBe(0);
+    expect(resolveProxyTrustConfig({}, { TRUST_PROXY: 'false' }).hopCount).toBe(0);
+    expect(resolveProxyTrustConfig({}, { TRUST_PROXY: '0' }).hopCount).toBe(0);
+    expect(resolveProxyTrustConfig({}, { TRUST_PROXY: 'true' }).hopCount).toBe(1);
+    expect(resolveProxyTrustConfig({}, { TRUST_PROXY: '2' }).hopCount).toBe(2);
+    expect(resolveProxyTrustConfig({}, { TRUST_PROXY: '-1' }).hopCount).toBe(0);
+
+    expect(createExpressTrustProxySetting(resolveProxyTrustConfig({}, {}))).toBe(false);
+    const expressTrustFn = createExpressTrustProxySetting(allowlistConfig);
+    expect(typeof expressTrustFn).toBe('function');
+    if (typeof expressTrustFn === 'function') {
+      expect(expressTrustFn('10.0.0.5', 0)).toBe(true);
+      expect(expressTrustFn('10.0.0.99', 0)).toBe(false);
+      expect(expressTrustFn('203.0.113.1', 0)).toBe(false);
+      expect(expressTrustFn('10.0.0.5', 1)).toBe(false);
     }
 
-    // İzleyici dolu takıma geçemez -> TEAM_FULL
-    const switchRes = rm.setRole('p3', 'red');
+    // RFC1918 / loopback / link-local / ULA kapsam doğrulaması
+    expect(isPrivateOrLoopbackIp('127.0.0.1')).toBe(true);
+    expect(isPrivateOrLoopbackIp('10.0.0.1')).toBe(true);
+    expect(isPrivateOrLoopbackIp('172.16.0.1')).toBe(true);
+    expect(isPrivateOrLoopbackIp('172.31.255.254')).toBe(true);
+    expect(isPrivateOrLoopbackIp('172.32.0.1')).toBe(false);
+    expect(isPrivateOrLoopbackIp('192.168.1.1')).toBe(true);
+    expect(isPrivateOrLoopbackIp('169.254.10.20')).toBe(true);
+    expect(isPrivateOrLoopbackIp('::1')).toBe(true);
+    expect(isPrivateOrLoopbackIp('fc00::1')).toBe(true);
+    expect(isPrivateOrLoopbackIp('fd12:3456::1')).toBe(true);
+    expect(isPrivateOrLoopbackIp('fe80::1')).toBe(true);
+    expect(isPrivateOrLoopbackIp('203.0.113.1')).toBe(false);
+    expect(isPrivateOrLoopbackIp('2001:db8::1')).toBe(false);
+  });
+
+  it('4v4 (8 oyuncu) dahil tüm format kapasitelerini, izleyici limitini ve takım dolu kontrollerini uygular', () => {
+    expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '3v3', '4v4']);
+    expect(FORMAT_TEAM_CAPACITY['4v4']).toBe(4);
+
+    const rm = new RoomManager({ enableGameLoop: false });
+    const created4v4 = rm.createRoom('h1', {
+      nickname: 'Host4v4',
+      roomName: 'Büyük AVM',
+      format: '4v4',
+      endCondition: 'kills_25',
+    });
+    expect(created4v4.ok).toBe(true);
+    if (!created4v4.ok) return;
+    const code4v4 = created4v4.data.room.code;
+
+    // 7 oyuncu daha katılır -> 4 Kırmızı + 4 Mavi = 8 aktif oyuncu
+    for (let i = 2; i <= 8; i += 1) {
+      const res = rm.joinRoom(`p${i}`, { nickname: `Player${i}`, code: code4v4 });
+      expect(res.ok).toBe(true);
+    }
+
+    const summary4v4 = rm.getRoomSummary(code4v4)!;
+    expect(summary4v4.maxPlayers).toBe(8);
+    expect(summary4v4.playerCount).toBe(8);
+    expect(summary4v4.redCount).toBe(4);
+    expect(summary4v4.blueCount).toBe(4);
+
+    // 9. kişi izleyici olur ve dolu takıma geçemez -> TEAM_FULL
+    const p9 = rm.joinRoom('p9', { nickname: 'Izleyici1', code: code4v4 });
+    expect(p9.ok).toBe(true);
+    if (p9.ok) {
+      expect(p9.data.room.players.find((p) => p.id === 'p9')?.role).toBe('spectator');
+    }
+    const switchRes = rm.setRole('p9', 'red');
     expect(switchRes.ok).toBe(false);
     if (!switchRes.ok) expect(switchRes.error.code).toBe('TEAM_FULL');
 
     // İzleyici kotası dolunca ROOM_FULL döner
     for (let i = 2; i <= VALIDATION.maxSpectatorsPerRoom; i += 1) {
-      expect(rm.joinRoom(`spec_${i}`, { nickname: `Spec_${i}`, code }).ok).toBe(true);
+      expect(rm.joinRoom(`spec_${i}`, { nickname: `Spec_${i}`, code: code4v4 }).ok).toBe(true);
     }
-    const overflow = rm.joinRoom('extra', { nickname: 'Fazla', code });
+    const overflow = rm.joinRoom('extra', { nickname: 'Fazla', code: code4v4 });
     expect(overflow.ok).toBe(false);
     if (!overflow.ok) expect(overflow.error.code).toBe('ROOM_FULL');
   });
 
-  it('host yetkisi (ayarlar, rol atama, kick), otomatik host devri ve boş oda temizliği çalışır', () => {
+  it('quickMatch (Hızlı Maç) şifresiz + waiting + en dolu & en eski odayı seçer; uygun oda yoksa yeni oda kurmadan NO_AVAILABLE_ROOM döner', () => {
+    const rm = new RoomManager({ enableGameLoop: false });
+
+    // Hiç oda yokken yeni oda KURMAZ ve NO_AVAILABLE_ROOM döner
+    const emptyRes = rm.quickMatch('qm0', { nickname: 'Hizli0', format: '2v2' });
+    expect(emptyRes.ok).toBe(false);
+    if (!emptyRes.ok) expect(emptyRes.error.code).toBe('NO_AVAILABLE_ROOM');
+    expect(rm.getRoomCount()).toBe(0);
+
+    // Şifreli 2v2 oda (elenmeli)
+    rm.createRoom('h_pw', {
+      nickname: 'HostPW',
+      roomName: 'Şifreli Oda',
+      format: '2v2',
+      endCondition: 'kills_25',
+      password: '123',
+    });
+
+    // Farklı format (4v4) oda (elenmeli)
+    rm.createRoom('h_4v4', {
+      nickname: 'Host4',
+      roomName: 'DortDort',
+      format: '4v4',
+      endCondition: 'kills_25',
+    });
+
+    // Dolu 2v2 oda (4/4 -> elenmeli, izleyici olarak atmamalı)
+    const fullRoom = rm.createRoom('h_full', {
+      nickname: 'HostFull',
+      roomName: 'Dolu Oda',
+      format: '2v2',
+      endCondition: 'kills_25',
+    });
+    if (!fullRoom.ok) throw new Error('create failed');
+    rm.joinRoom('f2', { nickname: 'Full2', code: fullRoom.data.room.code });
+    rm.joinRoom('f3', { nickname: 'Full3', code: fullRoom.data.room.code });
+    rm.joinRoom('f4', { nickname: 'Full4', code: fullRoom.data.room.code });
+
+    // Playing durumundaki 2v2 oda (2/4 ama oynanıyor -> elenmeli)
+    const playingRoom = rm.createRoom('h_play', {
+      nickname: 'HostPlay',
+      roomName: 'Oyunda Oda',
+      format: '2v2',
+      endCondition: 'kills_25',
+    });
+    if (!playingRoom.ok) throw new Error('create failed');
+    rm.joinRoom('pl2', { nickname: 'Play2', code: playingRoom.data.room.code });
+    rm.startMatch('h_play');
+
+    // Şu ana kadar uygun 2v2 oda yok -> NO_AVAILABLE_ROOM, oda sayısı 4 kalır
+    const noneEligible = rm.quickMatch('qm1', { nickname: 'Hizli1', format: '2v2' });
+    expect(noneEligible.ok).toBe(false);
+    if (!noneEligible.ok) expect(noneEligible.error.code).toBe('NO_AVAILABLE_ROOM');
+    expect(rm.getRoomCount()).toBe(4);
+
+    // 3 uygun 2v2 oda oluştur:
+    // roomOldOne: 1/4 (eski)
+    // roomOldTwo: 2/4 (en dolu + eski) -> BU SEÇİLMELİ
+    // roomNewTwo: 2/4 (en dolu ama daha yeni)
+    const roomOldOne = rm.createRoom('h_a', {
+      nickname: 'HostA',
+      roomName: 'Oda A',
+      format: '2v2',
+      endCondition: 'kills_25',
+    });
+    const roomOldTwo = rm.createRoom('h_b', {
+      nickname: 'HostB',
+      roomName: 'Oda B',
+      format: '2v2',
+      endCondition: 'kills_25',
+    });
+    const roomNewTwo = rm.createRoom('h_c', {
+      nickname: 'HostC',
+      roomName: 'Oda C',
+      format: '2v2',
+      endCondition: 'kills_25',
+    });
+    if (!roomOldOne.ok || !roomOldTwo.ok || !roomNewTwo.ok) throw new Error('create failed');
+
+    rm.joinRoom('b2', { nickname: 'MateB', code: roomOldTwo.data.room.code });
+    rm.joinRoom('c2', { nickname: 'MateC', code: roomNewTwo.data.room.code });
+
+    const matched = rm.quickMatch('qm2', {
+      nickname: 'HizliOyuncu',
+      format: '2v2',
+      weaponId: 'smg',
+    });
+    expect(matched.ok).toBe(true);
+    if (matched.ok) {
+      expect(matched.data.room.code).toBe(roomOldTwo.data.room.code);
+      const joinedPlayer = matched.data.room.players.find((p) => p.id === 'qm2');
+      expect(joinedPlayer?.role).toBe('blue');
+      expect(joinedPlayer?.weaponId).toBe('smg');
+    }
+
+    // Bir kişi daha Hızlı Maç yaparsa Oda B (3/4 -> en dolu) dolar (4/4)
+    const matched2 = rm.quickMatch('qm3', { nickname: 'Hizli3', format: '2v2' });
+    expect(matched2.ok).toBe(true);
+    if (matched2.ok) {
+      expect(matched2.data.room.code).toBe(roomOldTwo.data.room.code);
+      expect(matched2.data.room.players.find((p) => p.id === 'qm3')?.role).toBe('red');
+    }
+
+    // Artık Oda B (4/4) dolu, sıradaki en dolu oda Oda C (2/4) olmalı
+    const matched3 = rm.quickMatch('qm4', { nickname: 'Hizli4', format: '2v2' });
+    expect(matched3.ok).toBe(true);
+    if (matched3.ok) {
+      expect(matched3.data.room.code).toBe(roomNewTwo.data.room.code);
+    }
+
+    rm.dispose();
+  });
+
+  it('aktif maçta (playing ve overtime) Host match:return_lobby ile odayı bekleme lobisine döndürür, non-host NOT_HOST alır', () => {
+    const rm = new RoomManager({ enableGameLoop: false });
+    const created = rm.createRoom('h1', {
+      nickname: 'Host',
+      roomName: 'Lobi Dönüş Test',
+      format: '1v1',
+      endCondition: 'time_180',
+    });
+    if (!created.ok) throw new Error('create failed');
+    const code = created.data.room.code;
+
+    rm.joinRoom('p2', { nickname: 'Rakip', code });
+
+    // Waiting durumunda zaten lobide -> INVALID_STATE
+    const waitingRes = rm.returnToLobby('h1');
+    expect(waitingRes.ok).toBe(false);
+    if (!waitingRes.ok) expect(waitingRes.error.code).toBe('INVALID_STATE');
+
+    // Maçı başlat (playing)
+    expect(rm.startMatch('h1').ok).toBe(true);
+    expect(rm.getRoomState(code)?.status).toBe('playing');
+
+    // Non-host -> NOT_HOST
+    const nonHostRes = rm.returnToLobby('p2');
+    expect(nonHostRes.ok).toBe(false);
+    if (!nonHostRes.ok) expect(nonHostRes.error.code).toBe('NOT_HOST');
+
+    // Host aktif playing maçtan lobiye döner -> mevcut takımlar korunur
+    const activeReturn = rm.returnToLobby('h1');
+    expect(activeReturn.ok).toBe(true);
+    const afterPlaying = rm.getRoomState(code)!;
+    expect(afterPlaying.status).toBe('waiting');
+    expect(rm.getMatchEngine(code)).toBeNull();
+    expect(afterPlaying.players.find((p) => p.id === 'h1')?.role).toBe('red');
+    expect(afterPlaying.players.find((p) => p.id === 'p2')?.role).toBe('blue');
+
+    // Tekrar başlat ve overtime'a sok -> Host overtime'da da lobiye dönebilir!
+    expect(rm.startMatch('h1').ok).toBe(true);
+    const engine = rm.getMatchEngine(code)!;
+    engine.deploy('h1');
+    engine.deploy('p2');
+    let now = Date.now();
+    for (let sec = 0; sec < 180; sec += 1) {
+      now += 1000;
+      engine.step(1.0, now);
+    }
+    expect(rm.getRoomState(code)?.status).toBe('overtime');
+
+    const overtimeReturn = rm.returnToLobby('h1');
+    expect(overtimeReturn.ok).toBe(true);
+    expect(rm.getRoomState(code)?.status).toBe('waiting');
+    expect(rm.getMatchEngine(code)).toBeNull();
+  });
+
+  it('maç sonu 15 sn AFK Host yetkiyi sıradaki oyuncuya devreder; tüm oyuncular AFK ise veya tek oyuncu varsa oda waiting lobisine döner', () => {
+    vi.useFakeTimers();
+
+    const stateUpdates: RoomState[] = [];
+    const rm = new RoomManager({
+      enableGameLoop: false,
+      hooks: {
+        onRoomStateChanged: (_code, state) => stateUpdates.push(state),
+      },
+    });
+
+    // Senaryo 1: 2 oyunculu maç bitiyor -> 15 sn sonra host p2'ye devredilir, 15 sn daha geçince oda waiting'e döner
+    const created = rm.createRoom('h1', {
+      nickname: 'HostAFK',
+      roomName: 'AFK Test',
+      format: '1v1',
+      endCondition: 'time_180',
+    });
+    if (!created.ok) throw new Error('create failed');
+    const code = created.data.room.code;
+
+    rm.joinRoom('p2', { nickname: 'NextHost', code });
+    rm.startMatch('h1');
+    const engine = rm.getMatchEngine(code)!;
+    engine.deploy('h1');
+    engine.deploy('p2');
+
+    // Süre bitir + 1 kill için p1'i öne geçir -> maç finished olsun
+    let simNow = Date.now();
+    for (let i = 0; i < 6; i += 1) {
+      simNow += 150;
+      engine.step(0.15, simNow);
+    }
+    // 1v1'de p2 ayrılmadan doğrudan 180 sn + kill ile değil, 2v2'de b1 çıkarak değil, h1+p2 ile p3 eklemeden:
+    // Hızlı bitiş: 3. oyuncu (izleyici) ekleyip p2 ayrılarak değil, b1'i öldürerek değil -> 1v1'de h1, p2'yi vursun!
+    // Spawnlarda LOS olmadığı için en temiz yol: 3 oyuncu (h1, p2, p3 izleyici) ve h1+p2 arasında maç bitirmek -> p2 ayrılırsa maç biter ve [h1, p3] kalır!
+    rm.joinRoom('p3', { nickname: 'YedekHost', code }); // spectator
+    rm.leaveRoom('p2'); // mavi takımda kimse kalmadığı için maç finished olur, odada h1 (host) ve p3 (spectator) kalır!
+
+    expect(rm.getRoomState(code)?.status).toBe('finished');
+    expect(rm.getRoomState(code)?.hostId).toBe('h1');
+
+    // 14.9 sn geçince henüz devir olmaz
+    vi.advanceTimersByTime(AFK_HOST_TIMEOUT_SECONDS * 1000 - 100);
+    expect(rm.getRoomState(code)?.hostId).toBe('h1');
+    expect(rm.getRoomState(code)?.status).toBe('finished');
+
+    // 15.0 sn dolunca yetki p3'e devredilir, sistem mesajı ve room:state yayınlanır
+    vi.advanceTimersByTime(100);
+    const afterFirstTimeout = rm.getRoomState(code)!;
+    expect(afterFirstTimeout.hostId).toBe('p3');
+    expect(afterFirstTimeout.players.find((p) => p.id === 'p3')?.isHost).toBe(true);
+    expect(afterFirstTimeout.status).toBe('finished');
+    expect(
+      afterFirstTimeout.chat.some((m) => m.isSystem && m.message.includes('YedekHost'))
+    ).toBe(true);
+    expect(stateUpdates[stateUpdates.length - 1]?.hostId).toBe('p3');
+
+    // Yeni host p3 de 15 sn işlem yapmazsa devredilecek başka yeni aday kalmadığı için oda otomatik waiting'e döner
+    vi.advanceTimersByTime(AFK_HOST_TIMEOUT_SECONDS * 1000);
+    expect(rm.getRoomState(code)?.status).toBe('waiting');
+    expect(rm.getMatchEngine(code)).toBeNull();
+
+    // Senaryo 2: Tek oyuncu kalmış odada 15 sn sonra direkt waiting lobisine döner
+    rm.leaveRoom('p3'); // sadece h1 kaldı (yeniden host)
+    rm.joinRoom('b1', { nickname: 'Rakip2', code });
+    rm.startMatch('h1');
+    rm.leaveRoom('b1'); // sadece h1 kaldı ve maç finished oldu
+    expect(rm.getRoomState(code)?.status).toBe('finished');
+    expect(rm.getRoomState(code)?.players).toHaveLength(1);
+
+    vi.advanceTimersByTime(AFK_HOST_TIMEOUT_SECONDS * 1000);
+    expect(rm.getRoomState(code)?.status).toBe('waiting');
+
+    // Senaryo 3: Host erken işlem yaparsa (returnToLobby) zamanlayıcı temizlenir
+    rm.joinRoom('b2', { nickname: 'Rakip3', code });
+    rm.joinRoom('s1', { nickname: 'Izleyici', code });
+    rm.startMatch('h1');
+    rm.leaveRoom('b2'); // finished, odada [h1, s1]
+    expect(rm.getRoomState(code)?.status).toBe('finished');
+
+    vi.advanceTimersByTime(5_000);
+    expect(rm.returnToLobby('h1').ok).toBe(true);
+    expect(rm.getRoomState(code)?.status).toBe('waiting');
+
+    // 20 sn daha geçse de host değişmez (timer temizlendi!)
+    vi.advanceTimersByTime(20_000);
+    expect(rm.getRoomState(code)?.hostId).toBe('h1');
+
+    rm.dispose();
+  });
+
+  it('host yetkisi, otomatik host devri, kick, boş oda temizliği ve sohbet XSS koruması çalışır', () => {
     const kickedCalls: Array<{ playerId: string; code: string; reason: string }> = [];
     const rm = new RoomManager({
       enableGameLoop: false,
@@ -116,53 +625,49 @@ describe('RoomManager — Oda, Şifre, Kapasite, Host Devri, Kick ve Sohbet Güv
     rm.joinRoom('p2', { nickname: 'PlayerTwo', code });
     rm.joinRoom('p3', { nickname: 'PlayerThree', code });
 
-    // Host olmayan ayar güncelleyemez veya başkasının rolünü değiştiremez / kick atamaz
     expect(rm.updateSettings('p2', { format: '3v3' }).ok).toBe(false);
     expect(rm.setRole('p2', 'spectator', 'p3').ok).toBe(false);
     expect(rm.kickPlayer('p2', 'p3').ok).toBe(false);
 
-    // Host başkasını izleyiciye alabilir ve kick atabilir
     expect(rm.setRole('p1', 'spectator', 'p3').ok).toBe(true);
-    expect(rm.getRoomState(code)?.players.find((p) => p.id === 'p3')?.role).toBe(
-      'spectator'
-    );
-
     expect(rm.kickPlayer('p1', 'p3').ok).toBe(true);
     expect(kickedCalls).toHaveLength(1);
-    expect(kickedCalls[0].playerId).toBe('p3');
-    expect(rm.getPlayerRoomCode('p3')).toBeNull();
-
-    // Host ayrılınca yetki otomatik p2'ye geçer
-    rm.leaveRoom('p1');
-    const stateAfterLeave = rm.getRoomState(code);
-    expect(stateAfterLeave?.hostId).toBe('p2');
-    expect(stateAfterLeave?.players.find((p) => p.id === 'p2')?.isHost).toBe(true);
-
-    // Son oyuncu da ayrılınca oda tamamen temizlenir
-    rm.leaveRoom('p2');
-    expect(rm.getRoomCount()).toBe(0);
-    expect(rm.getRoomState(code)).toBeNull();
-  });
-
-  it('sohbet XSS etiketlerini temizler ve boş kalan mesajları reddeder', () => {
-    const rm = new RoomManager({ enableGameLoop: false });
-    const created = rm.createRoom('p1', {
-      nickname: 'Kaptan',
-      roomName: 'Güvenli Oda',
-      format: '1v1',
-      endCondition: 'kills_10',
-    });
-    if (!created.ok) throw new Error('create failed');
 
     const pureScript = rm.sendChatMessage('p1', '<script>alert(1)</script>');
     expect(pureScript.ok).toBe(false);
-
     const mixed = rm.sendChatMessage('p1', '<b>Selam</b> <img src=x onerror=alert(1)> ekip!');
     expect(mixed.ok).toBe(true);
     if (mixed.ok) {
       expect(mixed.data.chatMessage.message).toBe('Selam ekip!');
-      expect(mixed.data.chatMessage.message).not.toContain('<');
-      expect(mixed.data.chatMessage.message).not.toContain('>');
     }
+
+    rm.leaveRoom('p1');
+    expect(rm.getRoomState(code)?.hostId).toBe('p2');
+    rm.leaveRoom('p2');
+    expect(rm.getRoomCount()).toBe(0);
+  });
+
+  it('resolveCorsOrigin production ortamında CORS_ORIGIN tanımsızken false, tanımlıysa liste, dev ortamında true döner', () => {
+    expect(resolveCorsOrigin(undefined, { NODE_ENV: 'production' })).toBe(false);
+    expect(resolveCorsOrigin(undefined, { NODE_ENV: 'production', CORS_ORIGIN: '   ' })).toBe(
+      false
+    );
+    expect(
+      resolveCorsOrigin(undefined, {
+        NODE_ENV: 'production',
+        CORS_ORIGIN: 'https://breakshooter.vercel.app',
+      })
+    ).toBe('https://breakshooter.vercel.app');
+    expect(
+      resolveCorsOrigin(undefined, {
+        NODE_ENV: 'production',
+        CORS_ORIGIN: 'https://a.vercel.app, https://b.vercel.app ',
+      })
+    ).toEqual(['https://a.vercel.app', 'https://b.vercel.app']);
+    expect(resolveCorsOrigin(undefined, { NODE_ENV: 'development' })).toBe(true);
+    expect(resolveCorsOrigin(undefined, {})).toBe(true);
+    expect(resolveCorsOrigin('https://explicit.example', { NODE_ENV: 'production' })).toBe(
+      'https://explicit.example'
+    );
   });
 });

@@ -1,18 +1,22 @@
-import { APP_VERSION, WEAPON_LIST, type WeaponId } from '@breakshooter/shared';
+import { APP_VERSION, type WeaponId } from '@breakshooter/shared';
 import type { GameMode } from '../game/GameEngine.ts';
 import type { GameSettings, GraphicsQuality } from '../game/settings.ts';
-import { PlayIcon, VolumeOffIcon, VolumeOnIcon } from './Icons.tsx';
+import { ArrowLeftIcon, PlayIcon, VolumeOffIcon, VolumeOnIcon } from './Icons.tsx';
 import { Modal } from './Modal.tsx';
 import { SegmentedControl } from './SegmentedControl.tsx';
+import { WeaponCardGrid } from './WeaponCardGrid.tsx';
 
 interface EscSettingsModalProps {
   open: boolean;
   mode: GameMode;
+  isHost?: boolean;
+  returningToLobby?: boolean;
   settings: GameSettings;
   poligonWeaponId?: WeaponId;
   onUpdateSettings: (partial: Partial<GameSettings>) => void;
   onSelectPoligonWeapon?: (weaponId: WeaponId) => void;
   onResume: () => void;
+  onReturnToLobby?: () => void;
   onExit: () => void;
 }
 
@@ -24,36 +28,71 @@ const QUALITY_OPTIONS: readonly { value: GraphicsQuality; label: string }[] = [
 export function EscSettingsModal({
   open,
   mode,
+  isHost = false,
+  returningToLobby = false,
   settings,
   poligonWeaponId,
   onUpdateSettings,
   onSelectPoligonWeapon,
   onResume,
+  onReturnToLobby,
   onExit,
 }: EscSettingsModalProps) {
+  const showHostReturnLobby = mode === 'multiplayer' && isHost && Boolean(onReturnToLobby);
+
   return (
     <Modal
       open={open}
       title="AYARLAR"
+      size={mode === 'poligon' ? 'wide' : 'default'}
       headerRight={<span className="brand-version">{APP_VERSION}</span>}
       onClose={onResume}
       footer={
-        <>
-          <button type="button" className="btn btn-danger" onClick={onExit}>
-            {mode === 'poligon' ? 'Ana Sayfaya Dön' : 'Odadan Çık'}
-          </button>
+        <div className="esc-footer-actions">
+          {showHostReturnLobby ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={returningToLobby}
+                onClick={onExit}
+              >
+                Odadan Çık
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={returningToLobby}
+                onClick={onReturnToLobby}
+                title="Tüm odayı bekleme lobisine döndürür"
+              >
+                {returningToLobby ? (
+                  <span className="spinner" aria-hidden="true" />
+                ) : (
+                  <ArrowLeftIcon size={14} />
+                )}
+                Lobiye Dön
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn btn-danger" onClick={onExit}>
+              <ArrowLeftIcon size={14} />
+              Lobiye Dön
+            </button>
+          )}
+
           <button type="button" className="btn btn-primary" onClick={onResume}>
             <PlayIcon size={14} />
             Oyuna Dön
           </button>
-        </>
+        </div>
       }
     >
-      {/* Fare Hassasiyeti */}
+      {/* Fare / Dokunmatik Hassasiyeti */}
       <div className="settings-row">
         <div className="settings-row-inline">
           <label htmlFor="settings-sensitivity" className="field-label">
-            Fare Hassasiyeti
+            Fare / Dokunmatik Hassasiyeti
           </label>
           <span className="settings-val tabular-nums">
             {settings.mouseSensitivity.toFixed(2)}
@@ -106,7 +145,7 @@ export function EscSettingsModal({
           onChange={(e) =>
             onUpdateSettings({
               volume: Number(e.target.value),
-              muted: Number(e.target.value) === 0 ? true : false,
+              muted: Number(e.target.value) === 0,
             })
           }
         />
@@ -146,22 +185,26 @@ export function EscSettingsModal({
         </button>
       </div>
 
-      {/* Poligon hızlı silah seçimi */}
+      {/* Poligon Antrenman iki katmanlı hızlı silah seçimi */}
       {mode === 'poligon' && poligonWeaponId && onSelectPoligonWeapon && (
         <div className="settings-row">
-          <span className="field-label">Poligon Silahı (veya oyun içi 1 / 2 / 3)</span>
-          <SegmentedControl
-            ariaLabel="Poligon Silahı"
-            options={WEAPON_LIST.map((w) => ({ value: w.id, label: w.shortName }))}
-            value={poligonWeaponId}
-            onChange={onSelectPoligonWeapon}
+          <span className="field-label">
+            Poligon Silahı (oyun içi 1 / 2 / 3 ile değiştir veya mermiyi yenile)
+          </span>
+          <WeaponCardGrid
+            selectedWeaponId={poligonWeaponId}
+            onSelect={onSelectPoligonWeapon}
+            showHotkeys
+            compact
           />
         </div>
       )}
 
       {mode === 'multiplayer' && (
         <p className="esc-bg-note">
-          Çok oyunculu maç arka planda devam ediyor.
+          {showHostReturnLobby
+            ? 'Çok oyunculu maç arka planda devam ediyor. Host olarak Lobiye Dön tüm odayı bekleme lobisine alır.'
+            : 'Çok oyunculu maç arka planda devam ediyor.'}
         </p>
       )}
     </Modal>

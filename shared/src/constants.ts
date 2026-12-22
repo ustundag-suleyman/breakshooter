@@ -9,7 +9,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v0.1' as const;
+export const APP_VERSION = 'v0.2' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 
 export const SERVER_TICK_HZ = 60;
@@ -19,10 +19,11 @@ export const SNAPSHOT_TICK_INTERVAL = SERVER_TICK_HZ / SNAPSHOT_HZ;
 export const POSITION_HISTORY_MS = 200;
 export const MAX_LAG_COMPENSATION_MS = 200;
 export const DEPLOY_TIMEOUT_SECONDS = 5.0;
+export const AFK_HOST_TIMEOUT_SECONDS = 15;
 
 export const TEAM_IDS: readonly TeamId[] = ['red', 'blue'] as const;
 export const LOBBY_ROLES: readonly LobbyRole[] = ['red', 'blue', 'spectator'] as const;
-export const MATCH_FORMATS: readonly MatchFormat[] = ['1v1', '2v2', '3v3'] as const;
+export const MATCH_FORMATS: readonly MatchFormat[] = ['1v1', '2v2', '3v3', '4v4'] as const;
 export const MATCH_END_CONDITIONS: readonly MatchEndCondition[] = [
   'kills_10',
   'kills_25',
@@ -35,6 +36,7 @@ export const FORMAT_TEAM_CAPACITY: Readonly<Record<MatchFormat, number>> = {
   '1v1': 1,
   '2v2': 2,
   '3v3': 3,
+  '4v4': 4,
 } as const;
 
 export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig>> = {
@@ -79,15 +81,18 @@ export const DEFAULT_WEAPON_ID: WeaponId = 'rifle';
 export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
   shotgun: {
     id: 'shotgun',
-    name: '12 Cal. Yarı Otomatik Tüfek',
-    shortName: '12 Cal.',
-    damagePerPellet: 14,
+    typeLabel: 'Pompalı Tüfek',
+    name: 'Beretta Superpoze',
+    shortName: 'Beretta Superpoze',
+    damagePerPellet: 11,
     pellets: 8,
     fireRatePerSec: 1.4,
     magazineSize: 6,
+    reserveAmmo: 24,
     reloadSeconds: 1.6,
     moveSpeedMultiplier: 1.0,
     baseSpreadRad: 0.065,
+    airSpreadMultiplier: 1.45,
     falloffStartMeters: 7,
     falloffEndMeters: 18,
     minDamageRatio: 0.3,
@@ -95,15 +100,18 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
   },
   rifle: {
     id: 'rifle',
-    name: 'Tam Otomatik Tüfek',
-    shortName: 'Tam Otomatik',
-    damagePerPellet: 24,
+    typeLabel: 'Tam Otomatik Tüfek',
+    name: 'Sarsılmaz MPT-76',
+    shortName: 'Sarsılmaz MPT-76',
+    damagePerPellet: 19,
     pellets: 1,
     fireRatePerSec: 9.5,
     magazineSize: 30,
+    reserveAmmo: 90,
     reloadSeconds: 1.8,
     moveSpeedMultiplier: 1.0,
     baseSpreadRad: 0.006,
+    airSpreadMultiplier: 4.5,
     falloffStartMeters: 30,
     falloffEndMeters: 55,
     minDamageRatio: 0.85,
@@ -111,15 +119,18 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
   },
   smg: {
     id: 'smg',
-    name: 'Hafif Makineli Tüfek',
-    shortName: 'Hafif Makineli',
-    damagePerPellet: 15,
+    typeLabel: 'Hafif Makineli Tüfek',
+    name: 'M11 UZI',
+    shortName: 'M11 UZI',
+    damagePerPellet: 12,
     pellets: 1,
     fireRatePerSec: 15.0,
     magazineSize: 32,
+    reserveAmmo: 128,
     reloadSeconds: 1.4,
     moveSpeedMultiplier: 1.1,
     baseSpreadRad: 0.014,
+    airSpreadMultiplier: 2.8,
     falloffStartMeters: 16,
     falloffEndMeters: 34,
     minDamageRatio: 0.75,
@@ -145,6 +156,11 @@ export const PLAYER_PHYSICS = {
   crouchSpeed: 3.0,
   jumpVelocity: 6.2,
   gravity: 18.0,
+  maxStamina: 100,
+  staminaDrainPerSec: 25,
+  staminaRegenPerSec: 18,
+  staminaRegenDelaySec: 0.45,
+  staminaExhaustedRecoveryThreshold: 25,
   respawnSeconds: 5.0,
   spawnProtectionSeconds: 2.0,
   poligonTargetRespawnSeconds: 3.0,

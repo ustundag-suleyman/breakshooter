@@ -25,6 +25,17 @@ interface SettingsContextValue {
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
 
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    target.isContentEditable
+  );
+}
+
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<GameSettings>(() => loadGameSettings());
   const audioRef = useRef<AudioEngine | null>(null);
@@ -44,6 +55,34 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const toggleMute = useCallback(() => {
     setSettings((prev) => clampGameSettings({ ...prev, muted: !prev.muted }));
   }, []);
+
+  // İlk kullanıcı jestinde ses bağlamını ısıt (0 ms ilk atış gecikmesi) + M kısayoluyla sesi aç/kapa
+  useEffect(() => {
+    const warmUp = () => {
+      audioRef.current?.unlock();
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      audioRef.current?.unlock();
+      if (
+        e.code === 'KeyM' &&
+        !e.repeat &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !isEditableElement(e.target)
+      ) {
+        toggleMute();
+      }
+    };
+
+    window.addEventListener('pointerdown', warmUp, { passive: true });
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', warmUp);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [toggleMute]);
 
   const value = useMemo<SettingsContextValue>(
     () => ({

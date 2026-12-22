@@ -144,9 +144,56 @@ function stepSinglePhysicsTick(
     wishZ /= wishLen;
   }
 
+  // 2b. Deterministik koşu dayanıklılığı (stamina)
+  let stamina = Number.isFinite(state.stamina)
+    ? Math.max(0, Math.min(PLAYER_PHYSICS.maxStamina, state.stamina))
+    : PLAYER_PHYSICS.maxStamina;
+  let sprintExhausted = Boolean(state.sprintExhausted);
+  let staminaRegenDelayRemaining = Number.isFinite(state.staminaRegenDelayRemaining)
+    ? Math.max(0, state.staminaRegenDelayRemaining)
+    : 0;
+
+  const hasMoveInput = wishLen > 0.01;
+  const canSprint =
+    !isCrouching && input.sprint && hasMoveInput && !sprintExhausted && stamina > 0;
+
+  if (canSprint) {
+    stamina = Math.max(0, stamina - PLAYER_PHYSICS.staminaDrainPerSec * dt);
+    staminaRegenDelayRemaining = PLAYER_PHYSICS.staminaRegenDelaySec;
+    if (stamina <= 0) {
+      stamina = 0;
+      sprintExhausted = true;
+    }
+  } else {
+    if (staminaRegenDelayRemaining > 0) {
+      if (dt >= staminaRegenDelayRemaining) {
+        const regenDt = dt - staminaRegenDelayRemaining;
+        staminaRegenDelayRemaining = 0;
+        stamina = Math.min(
+          PLAYER_PHYSICS.maxStamina,
+          stamina + PLAYER_PHYSICS.staminaRegenPerSec * regenDt
+        );
+      } else {
+        staminaRegenDelayRemaining -= dt;
+      }
+    } else if (stamina < PLAYER_PHYSICS.maxStamina) {
+      stamina = Math.min(
+        PLAYER_PHYSICS.maxStamina,
+        stamina + PLAYER_PHYSICS.staminaRegenPerSec * dt
+      );
+    }
+
+    if (
+      sprintExhausted &&
+      stamina >= PLAYER_PHYSICS.staminaExhaustedRecoveryThreshold
+    ) {
+      sprintExhausted = false;
+    }
+  }
+
   const baseSpeed = isCrouching
     ? PLAYER_PHYSICS.crouchSpeed
-    : input.sprint
+    : canSprint
       ? PLAYER_PHYSICS.sprintSpeed
       : PLAYER_PHYSICS.walkSpeed;
 
@@ -287,6 +334,9 @@ function stepSinglePhysicsTick(
     isCrouching,
     isGrounded,
     moveSpeedMultiplier: speedMult,
+    stamina,
+    sprintExhausted,
+    staminaRegenDelayRemaining,
   };
 }
 
@@ -534,15 +584,25 @@ export function applySpreadToDirection(
 
 /**
  * Silahın tek bir atışında üreteceği tüm mermi/saçma yön vektörlerini oluşturur.
- * 12 Cal. (8 saçma) için merkez + dengeli halka dağılımı; tek mermili silahlarda eğilmede %25 daha dar dağılım.
+ * - Yerinde (isGrounded === true): eğilmede %25 daha dar dağılım.
+ * - Havada (isGrounded === false): airSpreadMultiplier uygulanır (Sarsılmaz MPT-76 için min 0.032 rad), eğilme indirimi uygulanmaz.
  */
 export function generatePelletDirections(
   baseDir: Vec3,
   weapon: WeaponConfig,
   isCrouching: boolean,
+  isGrounded = true,
   rng: () => number = Math.random
 ): Vec3[] {
-  const effectiveSpread = isCrouching ? weapon.baseSpreadRad * 0.75 : weapon.baseSpreadRad;
+  let effectiveSpread: number;
+  if (!isGrounded) {
+    effectiveSpread = weapon.baseSpreadRad * weapon.airSpreadMultiplier;
+    if (weapon.id === 'rifle') {
+      effectiveSpread = Math.max(effectiveSpread, 0.032);
+    }
+  } else {
+    effectiveSpread = isCrouching ? weapon.baseSpreadRad * 0.75 : weapon.baseSpreadRad;
+  }
 
   if (weapon.pellets <= 1) {
     const angle = rng() * Math.PI * 2;

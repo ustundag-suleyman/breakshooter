@@ -8,8 +8,10 @@ import {
   POLIGON_TARGETS,
   SERVER_TICK_DT,
   SPAWN_POINTS,
+  WEAPONS,
   aabbIntersects,
   canStandUp,
+  generatePelletDirections,
   getAimDirection,
   getPlayerAABB,
   getPlayerEyeHeight,
@@ -22,7 +24,13 @@ import {
   type PlayerPhysicsState,
 } from '@breakshooter/shared';
 
-function makeStandingState(x: number, y: number, z: number, yaw = 0): PlayerPhysicsState {
+function makeStandingState(
+  x: number,
+  y: number,
+  z: number,
+  yaw = 0,
+  overrides: Partial<PlayerPhysicsState> = {}
+): PlayerPhysicsState {
   return {
     x,
     y,
@@ -35,16 +43,41 @@ function makeStandingState(x: number, y: number, z: number, yaw = 0): PlayerPhys
     isCrouching: false,
     isGrounded: true,
     moveSpeedMultiplier: 1.0,
+    stamina: PLAYER_PHYSICS.maxStamina,
+    sprintExhausted: false,
+    staminaRegenDelayRemaining: 0,
+    ...overrides,
   };
 }
 
-describe('AVM Harita Geometrisi ve Bütünlüğü', () => {
-  it('tam olarak 58 benzersiz, çakışmasız AABB kutusu ve 14 materyal grubu içerir', () => {
-    expect(APP_VERSION).toBe('v0.1');
+describe('AVM Harita Geometrisi, v0.2 Yükseklikleri ve Bütünlüğü', () => {
+  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.2 zıplama yükseklikleri içerir', () => {
+    expect(APP_VERSION).toBe('v0.2');
     expect(AVM_MAP_COLLIDERS).toHaveLength(58);
 
     const ids = new Set<string>();
     const materials = new Set<string>();
+    const coverLowBoxes = AVM_MAP_COLLIDERS.filter((b) => b.category === 'cover_low');
+    const coverMedBoxes = AVM_MAP_COLLIDERS.filter((b) => b.category === 'cover_med');
+
+    expect(coverLowBoxes).toHaveLength(8);
+    expect(coverMedBoxes).toHaveLength(12);
+
+    for (const box of coverLowBoxes) {
+      expect(box.minY).toBe(0);
+      expect(box.maxY).toBe(0.78);
+    }
+
+    for (const box of coverMedBoxes) {
+      expect(box.minY).toBe(0);
+      expect(box.maxY).toBe(0.88);
+    }
+
+    const fountainBase = AVM_MAP_COLLIDERS.find((b) => b.id === 'atrium_fountain_base')!;
+    const fountainSpire = AVM_MAP_COLLIDERS.find((b) => b.id === 'atrium_fountain_spire')!;
+    expect(fountainBase.maxY).toBe(0.88);
+    expect(fountainSpire.minY).toBe(0.88);
+    expect(fountainSpire.maxY).toBe(1.72);
 
     for (const box of AVM_MAP_COLLIDERS) {
       expect(ids.has(box.id)).toBe(false);
@@ -69,12 +102,44 @@ describe('AVM Harita Geometrisi ve Bütünlüğü', () => {
         ).toBe(false);
       }
     }
+
+    // %100 Z <-> -Z ayna simetrisi
+    for (const box of AVM_MAP_COLLIDERS) {
+      const mirrorExists = AVM_MAP_COLLIDERS.some(
+        (other) =>
+          Math.abs(other.minX - box.minX) < 1e-6 &&
+          Math.abs(other.maxX - box.maxX) < 1e-6 &&
+          Math.abs(other.minY - box.minY) < 1e-6 &&
+          Math.abs(other.maxY - box.maxY) < 1e-6 &&
+          Math.abs(other.minZ - -box.maxZ) < 1e-6 &&
+          Math.abs(other.maxZ - -box.minZ) < 1e-6
+      );
+      expect(mirrorExists, `Missing Z-mirror for ${box.id}`).toBe(true);
+    }
   });
 
-  it('6 takım doğuş noktası ve 12 Poligon hedefi hiçbir duvarla çakışmaz', () => {
-    expect(SPAWN_POINTS).toHaveLength(6);
-    expect(SPAWN_POINTS.filter((s) => s.team === 'red')).toHaveLength(3);
-    expect(SPAWN_POINTS.filter((s) => s.team === 'blue')).toHaveLength(3);
+  it('8 takım doğuş noktası (4v4) ve 12 Poligon hedefi çakışmasız, simetrik ve >= 6.0m aralıklıdır', () => {
+    expect(SPAWN_POINTS).toHaveLength(8);
+    const redSpawns = SPAWN_POINTS.filter((s) => s.team === 'red');
+    const blueSpawns = SPAWN_POINTS.filter((s) => s.team === 'blue');
+    expect(redSpawns).toHaveLength(4);
+    expect(blueSpawns).toHaveLength(4);
+
+    // Takım içi minimum 6.00m aralık
+    for (const group of [redSpawns, blueSpawns]) {
+      for (let i = 0; i < group.length; i += 1) {
+        for (let j = i + 1; j < group.length; j += 1) {
+          const dist = Math.hypot(group[i].x - group[j].x, group[i].z - group[j].z);
+          expect(dist).toBeGreaterThanOrEqual(6.0 - 1e-6);
+        }
+      }
+    }
+
+    // Z <-> -Z simetrisi (red_i <-> blue_i)
+    for (let i = 0; i < 4; i += 1) {
+      expect(redSpawns[i].x).toBe(blueSpawns[i].x);
+      expect(redSpawns[i].z).toBe(-blueSpawns[i].z);
+    }
 
     for (const sp of SPAWN_POINTS) {
       const box = getPlayerAABB(sp.x, sp.y + 0.001, sp.z, false);
@@ -114,21 +179,46 @@ describe('AVM Harita Geometrisi ve Bütünlüğü', () => {
     }
   });
 
-  it('spawn odaları arasında doğrudan görüş hattı (LOS) duvarlarca engellenir', () => {
-    const redMid = SPAWN_POINTS.find((s) => s.id === 'red_2')!;
-    const blueMid = SPAWN_POINTS.find((s) => s.id === 'blue_2')!;
-    const origin = { x: redMid.x, y: getPlayerEyeHeight(false), z: redMid.z };
-    const dir = getAimDirection(Math.PI, 0); // +Z yönü (Mavi spawn'a doğru)
-    const dist = Math.abs(blueMid.z - redMid.z);
+  it('arenadan (Z ∈ [-12,+12], X ∈ [-17.5,+17.5]) 8 doğuş noktasına doğrudan görüş hattı (LOS) sıfırdır', () => {
+    const eyeY = getPlayerEyeHeight(false);
+    const hw = PLAYER_PHYSICS.halfWidth;
+    const cornerOffsets = [
+      { dx: 0, dz: 0 },
+      { dx: -hw, dz: -hw },
+      { dx: hw, dz: -hw },
+      { dx: -hw, dz: hw },
+      { dx: hw, dz: hw },
+    ];
 
-    const wallHit = raycastMap(origin, dir, dist, AVM_MAP_COLLIDERS);
-    expect(wallHit).not.toBeNull();
-    expect(wallHit!.distance).toBeLessThan(dist);
-    expect(wallHit!.colliderId).toBe('spawn_baffle_mid_n');
+    for (let ax = -17.5; ax <= 17.5; ax += 1.0) {
+      for (let az = -12.0; az <= 12.0; az += 1.0) {
+        const standBox = getPlayerAABB(ax, 0.01, az, false);
+        const insideCollider = AVM_MAP_COLLIDERS.some((c) => aabbIntersects(standBox, c));
+        if (insideCollider) continue;
+
+        const origin = { x: ax, y: eyeY, z: az };
+        for (const sp of SPAWN_POINTS) {
+          for (const off of cornerOffsets) {
+            const tx = sp.x + off.dx;
+            const tz = sp.z + off.dz;
+            const vx = tx - origin.x;
+            const vz = tz - origin.z;
+            const dist = Math.hypot(vx, vz);
+            const dir = { x: vx / dist, y: 0, z: vz / dist };
+
+            const wallHit = raycastMap(origin, dir, dist - 0.05, AVM_MAP_COLLIDERS);
+            expect(
+              wallHit,
+              `LOS leak from (${ax},${az}) to ${sp.id} offset (${off.dx},${off.dz})`
+            ).not.toBeNull();
+          }
+        }
+      }
+    }
   });
 });
 
-describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, AABB Kayma)', () => {
+describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplama, Stamina, AABB Kayma)', () => {
   it('eğilme boy ve göz yüksekliğini düşürür ve eğilirken koşma hızını engeller', () => {
     expect(getPlayerHeight(false)).toBe(1.8);
     expect(getPlayerEyeHeight(false)).toBe(1.62);
@@ -145,6 +235,7 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, AABB Kayma)', () =>
 
     expect(crouchedSprint.isCrouching).toBe(true);
     expect(Math.abs(crouchedSprint.vz)).toBeCloseTo(PLAYER_PHYSICS.crouchSpeed, 3);
+    expect(crouchedSprint.stamina).toBe(PLAYER_PHYSICS.maxStamina);
 
     const standingSprint = stepPlayerPhysics(
       start,
@@ -154,23 +245,18 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, AABB Kayma)', () =>
     );
     expect(standingSprint.isCrouching).toBe(false);
     expect(Math.abs(standingSprint.vz)).toBeCloseTo(PLAYER_PHYSICS.sprintSpeed, 3);
+    expect(standingSprint.stamina).toBeLessThan(PLAYER_PHYSICS.maxStamina);
   });
 
   it('alçak tavan altında eğilen oyuncu tavan altından çıkmadan ayağa kalkamaz', () => {
     const lowCeilingColliders: AABB[] = [
-      { minX: -10, maxX: 10, minY: -0.5, maxY: 0, minZ: -10, maxZ: 10 }, // zemin
-      { minX: -2, maxX: 2, minY: 1.5, maxY: 2.2, minZ: -2, maxZ: 2 }, // 1.50m alçak tavan
+      { minX: -10, maxX: 10, minY: -0.5, maxY: 0, minZ: -10, maxZ: 10 },
+      { minX: -2, maxX: 2, minY: 1.5, maxY: 2.2, minZ: -2, maxZ: 2 },
     ];
 
-    // Tavan altında eğilmiş başla
-    let state: PlayerPhysicsState = {
-      ...makeStandingState(0, 0, 0, 0),
-      isCrouching: true,
-    };
-
+    let state = makeStandingState(0, 0, 0, 0, { isCrouching: true });
     expect(canStandUp(0, 0, 0, lowCeilingColliders)).toBe(false);
 
-    // Eğilme tuşu bırakılsa bile alçak tavan nedeniyle eğili kalır
     state = stepPlayerPhysics(
       state,
       { forward: 0, strafe: 0, sprint: false, crouch: false, jump: false, yaw: 0, pitch: 0 },
@@ -179,7 +265,6 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, AABB Kayma)', () =>
     );
     expect(state.isCrouching).toBe(true);
 
-    // Tavanın dışına çıkınca ayağa kalkabilir
     for (let i = 0; i < 60; i += 1) {
       state = stepPlayerPhysics(
         state,
@@ -192,16 +277,16 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, AABB Kayma)', () =>
     expect(state.isCrouching).toBe(false);
   });
 
-  it('zıplama ile 1.00m bank üstüne çıkılabilir ancak 1.15m tezgah üstüne çıkılamaz', () => {
-    // 1.00m bank: atrium_bench_w_n -> X:[-5.2..-3.2], Y:[0..1.0], Z:[-9.5..-8.5]
-    let benchState = makeStandingState(-4.2, 0, -10.2, Math.PI); // +Z yönünde banka bakıyor
+  it('v0.2 harita yüksekliklerinde hem 0.78m bank hem 0.88m çiçeklik üstüne tek zıplamayla çıkılabilir', () => {
+    // 0.78m bank: atrium_bench_w_n -> X:[-5.2..-3.2], Y:[0..0.78], Z:[-9.5..-8.5]
+    let benchState = makeStandingState(-4.2, 0, -10.2, Math.PI);
     let landedOnBench = false;
 
     for (let tick = 0; tick < 60; tick += 1) {
       benchState = stepPlayerPhysics(
         benchState,
         {
-          forward: 1,
+          forward: benchState.z < -9.0 ? 1 : 0,
           strafe: 0,
           sprint: false,
           crouch: false,
@@ -212,7 +297,7 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, AABB Kayma)', () =>
         SERVER_TICK_DT,
         AVM_MAP_COLLIDERS
       );
-      if (benchState.isGrounded && Math.abs(benchState.y - 1.0) < 0.01) {
+      if (benchState.isGrounded && Math.abs(benchState.y - 0.78) < 0.01) {
         landedOnBench = true;
         break;
       }
@@ -221,13 +306,11 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, AABB Kayma)', () =>
     expect(benchState.z).toBeGreaterThan(-9.5);
     expect(benchState.z).toBeLessThan(-8.5);
 
-    // 1.15m çiçeklik: atrium_planter_c_n -> X:[-1.6..1.6], Y:[0..1.15], Z:[-6.8..-5.8]
-    let counterState = makeStandingState(0, 0, -7.5, Math.PI);
-    let landedOnCounter = false;
-
+    // Tam ileri basılı tutulursa 0.78m bank tek zıplamayla üstünden atlanarak karşıya geçilebilir
+    let vaultState = makeStandingState(-4.2, 0, -10.2, Math.PI);
     for (let tick = 0; tick < 60; tick += 1) {
-      counterState = stepPlayerPhysics(
-        counterState,
+      vaultState = stepPlayerPhysics(
+        vaultState,
         {
           forward: 1,
           strafe: 0,
@@ -240,17 +323,190 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, AABB Kayma)', () =>
         SERVER_TICK_DT,
         AVM_MAP_COLLIDERS
       );
-      if (counterState.isGrounded && counterState.y >= 1.1) {
-        landedOnCounter = true;
+    }
+    expect(vaultState.isGrounded).toBe(true);
+    expect(vaultState.z).toBeGreaterThan(-8.5);
+
+    // 0.88m çiçeklik: atrium_planter_c_n -> X:[-1.6..1.6], Y:[0..0.88], Z:[-6.8..-5.8]
+    let planterState = makeStandingState(0, 0, -7.5, Math.PI);
+    let landedOnPlanter = false;
+
+    for (let tick = 0; tick < 60; tick += 1) {
+      planterState = stepPlayerPhysics(
+        planterState,
+        {
+          forward: planterState.z < -6.3 ? 1 : 0,
+          strafe: 0,
+          sprint: false,
+          crouch: false,
+          jump: tick === 0,
+          yaw: Math.PI,
+          pitch: 0,
+        },
+        SERVER_TICK_DT,
+        AVM_MAP_COLLIDERS
+      );
+      if (planterState.isGrounded && Math.abs(planterState.y - 0.88) < 0.01) {
+        landedOnPlanter = true;
+        break;
       }
     }
-    expect(landedOnCounter).toBe(false);
-    expect(counterState.z).toBeLessThanOrEqual(-6.8 - PLAYER_PHYSICS.halfWidth + 1e-3);
+    expect(landedOnPlanter).toBe(true);
+    expect(planterState.z).toBeGreaterThan(-6.8);
+    expect(planterState.z).toBeLessThan(-5.8);
+  });
+
+  it('merkezi fıskiyede 1. zıplamayla tabana (0.88m), 2. zıplamayla kule tepesine (1.72m) çıkılabilir', () => {
+    // atrium_fountain_base: X:[-2.2..2.2], Y:[0..0.88], Z:[-2.2..2.2]
+    // atrium_fountain_spire: X:[-0.9..0.9], Y:[0.88..1.72], Z:[-0.9..0.9]
+    let state = makeStandingState(0, 0, -2.9, Math.PI); // +Z yönüne bakar
+    let landedOnBase = false;
+
+    for (let tick = 0; tick < 60; tick += 1) {
+      state = stepPlayerPhysics(
+        state,
+        {
+          forward: 1,
+          strafe: 0,
+          sprint: false,
+          crouch: false,
+          jump: tick === 0,
+          yaw: Math.PI,
+          pitch: 0,
+        },
+        SERVER_TICK_DT,
+        AVM_MAP_COLLIDERS
+      );
+      if (state.isGrounded && Math.abs(state.y - 0.88) < 0.01) {
+        landedOnBase = true;
+        break;
+      }
+    }
+    expect(landedOnBase).toBe(true);
+    expect(state.z).toBeGreaterThan(-2.2);
+    expect(state.z).toBeLessThan(-0.9);
+
+    // 2. zıplama: fıskiye tabanından (0.88m) fıskiye kulesi tepesine (1.72m)
+    let landedOnSpire = false;
+    for (let tick = 0; tick < 60; tick += 1) {
+      state = stepPlayerPhysics(
+        state,
+        {
+          forward: 1,
+          strafe: 0,
+          sprint: false,
+          crouch: false,
+          jump: tick === 0,
+          yaw: Math.PI,
+          pitch: 0,
+        },
+        SERVER_TICK_DT,
+        AVM_MAP_COLLIDERS
+      );
+      if (state.isGrounded && Math.abs(state.y - 1.72) < 0.01) {
+        landedOnSpire = true;
+        break;
+      }
+    }
+    expect(landedOnSpire).toBe(true);
+    expect(state.z).toBeGreaterThan(-0.9);
+    expect(state.z).toBeLessThan(0.9);
+  });
+
+  it('koşu dayanıklılığı (stamina) 4 sn tam koşuda biter, sprintExhausted %25 dolana kadar koşuyu kilitler', () => {
+    const openFloor: AABB[] = [
+      { minX: -200, maxX: 200, minY: -0.5, maxY: 0, minZ: -200, maxZ: 200 },
+    ];
+
+    let state = makeStandingState(0, 0, 0, 0);
+
+    // Dururken Shift basmak stamina harcamaz
+    for (let i = 0; i < 60; i += 1) {
+      state = stepPlayerPhysics(
+        state,
+        { forward: 0, strafe: 0, sprint: true, crouch: false, jump: false, yaw: 0, pitch: 0 },
+        SERVER_TICK_DT,
+        openFloor
+      );
+    }
+    expect(state.stamina).toBe(100);
+    expect(state.sprintExhausted).toBe(false);
+
+    // 2.0 sn koşu -> ~50 stamina harcanır (25/sn)
+    for (let i = 0; i < 120; i += 1) {
+      state = stepPlayerPhysics(
+        state,
+        { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, yaw: 0, pitch: 0 },
+        SERVER_TICK_DT,
+        openFloor
+      );
+    }
+    expect(state.stamina).toBeCloseTo(50, 1);
+    expect(state.sprintExhausted).toBe(false);
+    expect(Math.abs(state.vz)).toBeCloseTo(PLAYER_PHYSICS.sprintSpeed, 2);
+
+    // 2.0 sn daha koşu -> 0'a iner ve sprintExhausted = true olur
+    for (let i = 0; i < 120; i += 1) {
+      state = stepPlayerPhysics(
+        state,
+        { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, yaw: 0, pitch: 0 },
+        SERVER_TICK_DT,
+        openFloor
+      );
+    }
+    expect(state.stamina).toBe(0);
+    expect(state.sprintExhausted).toBe(true);
+
+    // 0.30 sn boyunca (delay = 0.45 sn) Shift basılı olsa bile yürüyüş hızında kalır ve stamina henüz dolmaz
+    for (let i = 0; i < 18; i += 1) {
+      state = stepPlayerPhysics(
+        state,
+        { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, yaw: 0, pitch: 0 },
+        SERVER_TICK_DT,
+        openFloor
+      );
+    }
+    expect(Math.abs(state.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed, 2);
+    expect(state.stamina).toBe(0);
+    expect(state.sprintExhausted).toBe(true);
+
+    // 1.0 sn daha (toplam 1.30 sn -> 0.45 sn delay + 0.85 sn * 18 = ~15.3 stamina < 25): hala yorgun, koşamaz!
+    for (let i = 0; i < 60; i += 1) {
+      state = stepPlayerPhysics(
+        state,
+        { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, yaw: 0, pitch: 0 },
+        SERVER_TICK_DT,
+        openFloor
+      );
+    }
+    expect(state.stamina).toBeGreaterThan(14);
+    expect(state.stamina).toBeLessThan(25);
+    expect(state.sprintExhausted).toBe(true);
+    expect(Math.abs(state.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed, 2);
+
+    // 0.65 sn daha (stamina >= 25 olur) -> sprintExhausted kalkar ve tekrar koşabilir!
+    for (let i = 0; i < 39; i += 1) {
+      state = stepPlayerPhysics(
+        state,
+        { forward: 1, strafe: 0, sprint: false, crouch: false, jump: false, yaw: 0, pitch: 0 },
+        SERVER_TICK_DT,
+        openFloor
+      );
+    }
+    expect(state.stamina).toBeGreaterThanOrEqual(25);
+    expect(state.sprintExhausted).toBe(false);
+
+    state = stepPlayerPhysics(
+      state,
+      { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(Math.abs(state.vz)).toBeCloseTo(PLAYER_PHYSICS.sprintSpeed, 2);
   });
 
   it('duvara çapraz yürürken AABB eksen kayması çalışır ve duvardan geçilmez', () => {
-    // Doğu dış duvarı X = 18.0 (Z = -13.0 açık koridor bölgesi)
-    let state = makeStandingState(17.4, 0, -13.0, 0); // -Z ileri, +X sağ
+    let state = makeStandingState(17.4, 0, -13.0, 0);
 
     for (let i = 0; i < 30; i += 1) {
       state = stepPlayerPhysics(
@@ -261,18 +517,53 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, AABB Kayma)', () =>
       );
     }
 
-    // X ekseninde duvar yüzeyinde durur (18.0 - 0.35 = 17.65), Z ekseninde serbestçe kayar
     expect(state.x).toBeCloseTo(18.0 - PLAYER_PHYSICS.halfWidth, 3);
     expect(state.z).toBeLessThan(-14.5);
   });
 });
 
-describe('Raycast ve Duvar Arkası Engelleme', () => {
+describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
+  it('havadayken (isGrounded === false) tüm silahların dağılımı artar ve eğilme indirimi uygulanmaz', () => {
+    const baseDir = getAimDirection(0, 0);
+    // rng = 1 -> açı 2π (cos=1, sin=0), radialFraction = sqrt(1) = 1 -> maksimum yayılım açısı
+    const maxRng = () => 1;
+
+    const angleOf = (dir: { x: number; y: number; z: number }) =>
+      Math.acos(Math.max(-1, Math.min(1, dir.x * baseDir.x + dir.y * baseDir.y + dir.z * baseDir.z)));
+
+    // Sarsılmaz MPT-76: yerde 0.006 rad, havada min 0.032 rad (eğilse bile!)
+    const [rifleGround] = generatePelletDirections(baseDir, WEAPONS.rifle, false, true, maxRng);
+    const [rifleAir] = generatePelletDirections(baseDir, WEAPONS.rifle, false, false, maxRng);
+    const [rifleAirCrouch] = generatePelletDirections(baseDir, WEAPONS.rifle, true, false, maxRng);
+    expect(angleOf(rifleGround)).toBeCloseTo(WEAPONS.rifle.baseSpreadRad, 4);
+    expect(angleOf(rifleAir)).toBeCloseTo(0.032, 4);
+    expect(angleOf(rifleAirCrouch)).toBeCloseTo(0.032, 4);
+
+    // M11 UZI: yerde 0.014 rad, havada 0.014 * 2.8 = 0.0392 rad
+    const [smgGround] = generatePelletDirections(baseDir, WEAPONS.smg, false, true, maxRng);
+    const [smgAir] = generatePelletDirections(baseDir, WEAPONS.smg, true, false, maxRng);
+    expect(angleOf(smgGround)).toBeCloseTo(WEAPONS.smg.baseSpreadRad, 4);
+    expect(angleOf(smgAir)).toBeCloseTo(
+      WEAPONS.smg.baseSpreadRad * WEAPONS.smg.airSpreadMultiplier,
+      4
+    );
+
+    // Beretta Superpoze: 8 saçma, havada 1.45x daha geniş halka
+    const shotgunGround = generatePelletDirections(baseDir, WEAPONS.shotgun, false, true, maxRng);
+    const shotgunAir = generatePelletDirections(baseDir, WEAPONS.shotgun, true, false, maxRng);
+    expect(shotgunGround).toHaveLength(8);
+    expect(shotgunAir).toHaveLength(8);
+    expect(angleOf(shotgunAir[1])).toBeCloseTo(
+      WEAPONS.shotgun.baseSpreadRad * WEAPONS.shotgun.airSpreadMultiplier,
+      3
+    );
+    expect(angleOf(shotgunAir[1])).toBeGreaterThan(angleOf(shotgunGround[1]) * 1.4);
+  });
+
   it('duvar arkasına saklanan oyuncuyu harita raycast engeller', () => {
-    // spawn_baffle_mid_n: X:[-3.6..3.6], Y:[0..3.4], Z:[-16.4..-15.6]
     const shooterEye = { x: 0, y: getPlayerEyeHeight(false), z: -18.0 };
     const targetPos = { x: 0, y: 0, z: -14.0 };
-    const dir = getAimDirection(Math.PI, 0); // +Z yönü
+    const dir = getAimDirection(Math.PI, 0);
 
     const wallHit = raycastMap(shooterEye, dir, 65, AVM_MAP_COLLIDERS);
     const targetHit = raycastPlayerBox(shooterEye, dir, 65, targetPos, false);
@@ -281,7 +572,6 @@ describe('Raycast ve Duvar Arkası Engelleme', () => {
     expect(targetHit).not.toBeNull();
     expect(wallHit!.distance).toBeLessThan(targetHit!.distance);
 
-    // Duvar mesafesi üst sınır olarak verildiğinde hedefe isabet olmaz
     const occludedTargetHit = raycastPlayerBox(
       shooterEye,
       dir,
@@ -292,18 +582,22 @@ describe('Raycast ve Duvar Arkası Engelleme', () => {
     expect(occludedTargetHit).toBeNull();
   });
 
-  it('1.15m bel hizası siper arkasında eğilen oyuncu yatay atışlardan tam korunur', () => {
-    // atrium_planter_c_n: X:[-1.6..1.6], Y:[0..1.15], Z:[-6.8..-5.8]
-    const crouchShooterEye = { x: 0, y: getPlayerEyeHeight(true), z: -9.0 }; // 1.06m < 1.15m
+  it('0.88m orta siper alt gövde atışlarını engellerken eğilen/ayakta göz hizasından nişana izin verir', () => {
+    // atrium_planter_c_n: X:[-1.6..1.6], Y:[0..0.88], Z:[-6.8..-5.8]
+    const lowBodyRay = { x: 0, y: 0.7, z: -9.0 };
     const dir = getAimDirection(Math.PI, 0);
-    const wallHit = raycastMap(crouchShooterEye, dir, 10, AVM_MAP_COLLIDERS);
+    const wallHit = raycastMap(lowBodyRay, dir, 10, AVM_MAP_COLLIDERS);
     expect(wallHit).not.toBeNull();
     expect(wallHit!.colliderId).toBe('atrium_planter_c_n');
 
-    // Ayaktaki göz (1.62m > 1.15m) siper üstünden geçer
-    const standShooterEye = { x: 0, y: getPlayerEyeHeight(false), z: -9.0 };
-    const clearHit = raycastMap(standShooterEye, dir, 4.0, AVM_MAP_COLLIDERS);
-    expect(clearHit).toBeNull();
+    // Eğilmiş göz (1.06m > 0.88m) ve ayakta göz (1.62m > 0.88m) siper üstünden geçer
+    const crouchEyeClear = raycastMap(
+      { x: 0, y: getPlayerEyeHeight(true), z: -9.0 },
+      dir,
+      4.0,
+      AVM_MAP_COLLIDERS
+    );
+    expect(crouchEyeClear).toBeNull();
   });
 
   it('raycastAABB yüzey normalini doğru döndürür', () => {

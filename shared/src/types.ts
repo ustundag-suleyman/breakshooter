@@ -1,21 +1,24 @@
 export type TeamId = 'red' | 'blue';
 export type LobbyRole = TeamId | 'spectator';
-export type MatchFormat = '1v1' | '2v2' | '3v3';
+export type MatchFormat = '1v1' | '2v2' | '3v3' | '4v4';
 export type MatchEndCondition = 'kills_10' | 'kills_25' | 'time_180' | 'time_300';
 export type RoomStatus = 'waiting' | 'playing' | 'overtime' | 'finished';
 export type WeaponId = 'shotgun' | 'rifle' | 'smg';
 
 export interface WeaponConfig {
   id: WeaponId;
+  typeLabel: string;
   name: string;
   shortName: string;
   damagePerPellet: number;
   pellets: number;
   fireRatePerSec: number;
   magazineSize: number;
+  reserveAmmo: number;
   reloadSeconds: number;
   moveSpeedMultiplier: number;
   baseSpreadRad: number;
+  airSpreadMultiplier: number;
   falloffStartMeters: number;
   falloffEndMeters: number;
   minDamageRatio: number;
@@ -118,6 +121,9 @@ export interface PlayerPhysicsState {
   isCrouching: boolean;
   isGrounded: boolean;
   moveSpeedMultiplier: number;
+  stamina: number;
+  sprintExhausted: boolean;
+  staminaRegenDelayRemaining: number;
 }
 
 export interface PlayerMoveInput {
@@ -147,6 +153,7 @@ export type ErrorCode =
   | 'INVALID_ROLE'
   | 'INVALID_MESSAGE'
   | 'ROOM_NOT_FOUND'
+  | 'NO_AVAILABLE_ROOM'
   | 'ROOM_FULL'
   | 'TEAM_FULL'
   | 'NOT_IN_ROOM'
@@ -266,8 +273,11 @@ export interface PlayerNetState {
   weaponId: WeaponId;
   pendingWeaponId: WeaponId;
   ammo: number;
+  reserveAmmo: number;
   isReloading: boolean;
   reloadRemainingMs: number;
+  stamina: number;
+  sprintExhausted: boolean;
   spawnProtected: boolean;
   spawnProtectionRemainingMs: number;
   respawnRemainingMs: number;
@@ -355,4 +365,5 @@ export interface MatchEndedEvent {
   format: MatchFormat;
   endCondition: MatchEndCondition;
   stats: PlayerMatchStat[];
+  afkHostTimeoutSeconds: number;
 }
