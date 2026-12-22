@@ -48,3 +48,9 @@ npm run build
   - `CORS_ORIGIN` (izinli frontend adresi veya virgülle ayrılmış adresler)
 - **Frontend (Vercel):**
   - `VITE_BACKEND_URL` (canlı backend adresi)
+
+## Sürüm ve Geri Alma (`v0.1`)
+- **Sürüm:** `v0.1` etiketi, `main` dalındaki ilk sürüm commit'ini işaret eder (`git show v0.1 --stat`).
+- **Frontend (Vercel):** Vercel panelinde `breakshooter` projesi → **Deployments** → önceki bir **Ready** production dağıtımı → **Promote to Production** (veya **Rollback**). Alternatif: sorunlu değişikliği `git revert <commit>` ile geri alıp `main` dalına push etmek yeni bir otomatik dağıtım başlatır.
+- **Backend (Render):** Render panelinde `breakshooter-backend` servisi → **Deploys** → önceki bir **Live** dağıtım → **Rollback to this deploy**. Ortam değişkenleri sonraki dağıtımda devreye girer; `CORS_ORIGIN` değişirse yeniden deploy gerekir.
+- **Dikkat:** `CORS_ORIGIN` canlı frontend adresiyle (`https://breakshooter.vercel.app`) eşleşmelidir; alan adı değişirse Render'da güncellenmelidir. Render ücretsiz planı hareketsizlikte uyur; ilk istek soğuk başlangıç nedeniyle gecikebilir.
