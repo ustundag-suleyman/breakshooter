@@ -282,9 +282,16 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
       expect(expressTrustFn('10.0.0.5', 1)).toBe(false);
     }
 
-    // RFC1918 / loopback / link-local / ULA kapsam doğrulaması
+    // RFC1918 / RFC6598 CGNAT / loopback / link-local / ULA kapsam doğrulaması
     expect(isPrivateOrLoopbackIp('127.0.0.1')).toBe(true);
     expect(isPrivateOrLoopbackIp('10.0.0.1')).toBe(true);
+    expect(isPrivateOrLoopbackIp('100.63.255.255')).toBe(false);
+    expect(isPrivateOrLoopbackIp('100.64.0.0')).toBe(true);
+    expect(isPrivateOrLoopbackIp('100.64.12.34')).toBe(true);
+    expect(isPrivateOrLoopbackIp('100.127.255.255')).toBe(true);
+    expect(isPrivateOrLoopbackIp('::ffff:100.64.0.5')).toBe(true);
+    expect(isPrivateOrLoopbackIp('100.128.0.0')).toBe(false);
+    expect(isPrivateOrLoopbackIp('100.128.0.1')).toBe(false);
     expect(isPrivateOrLoopbackIp('172.16.0.1')).toBe(true);
     expect(isPrivateOrLoopbackIp('172.31.255.254')).toBe(true);
     expect(isPrivateOrLoopbackIp('172.32.0.1')).toBe(false);
@@ -296,6 +303,132 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     expect(isPrivateOrLoopbackIp('fe80::1')).toBe(true);
     expect(isPrivateOrLoopbackIp('203.0.113.1')).toBe(false);
     expect(isPrivateOrLoopbackIp('2001:db8::1')).toBe(false);
+  });
+
+  it('extractClientIp CGNAT proxy eşlerini ve CLIENT_IP_HEADER başlıklarını yalnızca TRUST_PROXY>0 + güvenilir eş + açık yapılandırma varken okur', () => {
+    const cfConfig = resolveProxyTrustConfig(
+      {},
+      { TRUST_PROXY: '1', CLIENT_IP_HEADER: 'cf-connecting-ip, true-client-ip' }
+    );
+    expect(cfConfig.hopCount).toBe(1);
+    expect(cfConfig.clientIpHeaders).toEqual(['cf-connecting-ip', 'true-client-ip']);
+
+    // 1. RFC 6598 CGNAT (100.64.0.0/10) Render iç proxy eşi güvenilir sayılır
+    expect(
+      extractClientIp(
+        {
+          headers: {
+            'cf-connecting-ip': '176.88.124.42',
+            'x-forwarded-for': '203.0.113.9, 176.88.124.42, 172.71.195.123, 10.226.90.65',
+          },
+          address: '100.64.12.34',
+        },
+        cfConfig
+      )
+    ).toBe('176.88.124.42');
+
+    // CGNAT eşinde cf-connecting-ip yoksa sıradaki true-client-ip kullanılır
+    expect(
+      extractClientIp(
+        {
+          headers: {
+            'true-client-ip': '176.88.124.99',
+            'x-forwarded-for': '176.88.124.99, 172.71.195.123',
+          },
+          address: '::ffff:100.127.0.10',
+        },
+        cfConfig
+      )
+    ).toBe('176.88.124.99');
+
+    // clientIpHeaders içinde çoklu/geçersiz değer varsa reddedilir ve bir sonraki başlığa/XFF'ye düşer
+    expect(
+      extractClientIp(
+        {
+          headers: {
+            'cf-connecting-ip': '203.0.113.9, 176.88.124.42',
+            'true-client-ip': '176.88.124.55',
+          },
+          address: '100.64.0.1',
+        },
+        cfConfig
+      )
+    ).toBe('176.88.124.55');
+
+    // Hiçbir clientIpHeader mevcut değilse mevcut sağdan hopCount XFF mantığına düşer
+    expect(
+      extractClientIp(
+        {
+          headers: { 'x-forwarded-for': '203.0.113.1, 198.51.100.42' },
+          address: '100.64.5.5',
+        },
+        cfConfig
+      )
+    ).toBe('198.51.100.42');
+
+    // 2. CGNAT aralığı dışındaki public IP (100.128.0.1, 100.63.255.255) güvenilir proxy sayılmaz
+    expect(
+      extractClientIp(
+        {
+          headers: {
+            'cf-connecting-ip': '176.88.124.42',
+            'x-forwarded-for': '176.88.124.42',
+          },
+          address: '100.128.0.1',
+        },
+        cfConfig
+      )
+    ).toBe('100.128.0.1');
+
+    expect(
+      extractClientIp(
+        {
+          headers: {
+            'cf-connecting-ip': '176.88.124.42',
+            'x-forwarded-for': '176.88.124.42',
+          },
+          address: '100.63.255.255',
+        },
+        cfConfig
+      )
+    ).toBe('100.63.255.255');
+
+    // 3. CLIENT_IP_HEADER tanımsızken sahte cf-connecting-ip başlığı KESİNLİKLE yok sayılır
+    const noClientHeaderConfig = resolveProxyTrustConfig({}, { TRUST_PROXY: '1' });
+    expect(noClientHeaderConfig.clientIpHeaders).toEqual([]);
+    expect(
+      extractClientIp(
+        {
+          headers: {
+            'cf-connecting-ip': '203.0.113.77',
+            'true-client-ip': '203.0.113.88',
+            'x-forwarded-for': '198.51.100.42',
+          },
+          address: '100.64.12.34',
+        },
+        noClientHeaderConfig
+      )
+    ).toBe('198.51.100.42');
+
+    // 4. TRUST_PROXY=0 iken CLIENT_IP_HEADER tanımlı olsa bile sahte cf-connecting-ip KESİNLİKLE yok sayılır
+    const disabledProxyConfig = resolveProxyTrustConfig(
+      {},
+      { TRUST_PROXY: '0', CLIENT_IP_HEADER: 'cf-connecting-ip,true-client-ip' }
+    );
+    expect(disabledProxyConfig.hopCount).toBe(0);
+    expect(
+      extractClientIp(
+        {
+          headers: {
+            'cf-connecting-ip': '203.0.113.77',
+            'true-client-ip': '203.0.113.88',
+            'x-forwarded-for': '198.51.100.42',
+          },
+          address: '127.0.0.1',
+        },
+        disabledProxyConfig
+      )
+    ).toBe('127.0.0.1');
   });
 
   it('4v4 (8 oyuncu) dahil tüm format kapasitelerini, izleyici limitini ve takım dolu kontrollerini uygular', () => {
@@ -647,7 +780,7 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     expect(rm.getRoomCount()).toBe(0);
   });
 
-  it('resolveCorsOrigin production ortamında CORS_ORIGIN tanımsızken false, tanımlıysa liste, dev ortamında true döner', () => {
+  it('resolveCorsOrigin production ortamında CORS_ORIGIN tanımsızken false, tekil/çoklu origin tanımlıysa string[] allowlist, dev ortamında true döner', () => {
     expect(resolveCorsOrigin(undefined, { NODE_ENV: 'production' })).toBe(false);
     expect(resolveCorsOrigin(undefined, { NODE_ENV: 'production', CORS_ORIGIN: '   ' })).toBe(
       false
@@ -657,13 +790,19 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
         NODE_ENV: 'production',
         CORS_ORIGIN: 'https://breakshooter.vercel.app',
       })
-    ).toBe('https://breakshooter.vercel.app');
+    ).toEqual(['https://breakshooter.vercel.app']);
     expect(
       resolveCorsOrigin(undefined, {
         NODE_ENV: 'production',
         CORS_ORIGIN: 'https://a.vercel.app, https://b.vercel.app ',
       })
     ).toEqual(['https://a.vercel.app', 'https://b.vercel.app']);
+    expect(
+      resolveCorsOrigin(undefined, {
+        NODE_ENV: 'production',
+        CORS_ORIGIN: '*',
+      })
+    ).toBe('*');
     expect(resolveCorsOrigin(undefined, { NODE_ENV: 'development' })).toBe(true);
     expect(resolveCorsOrigin(undefined, {})).toBe(true);
     expect(resolveCorsOrigin('https://explicit.example', { NODE_ENV: 'production' })).toBe(

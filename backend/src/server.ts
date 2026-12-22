@@ -36,6 +36,7 @@ export interface BreakshooterServerOptions {
   corsOrigin?: string | string[] | boolean;
   trustProxy?: number | boolean | string;
   trustedProxies?: string[] | string;
+  clientIpHeaders?: string[] | string;
   enableGameLoop?: boolean;
   afkHostTimeoutMs?: number;
 }
@@ -43,7 +44,7 @@ export interface BreakshooterServerOptions {
 /**
  * CORS origin çözümleyici:
  * - Açıkça verilmişse onu kullanır.
- * - `CORS_ORIGIN` env tanımlıysa virgülle ayrılmış listeyi döner.
+ * - `CORS_ORIGIN` env tanımlıysa virgülle ayrılmış allowlist dizisi (`string[]`) döner (tekil değerde de dizi döner; `*` hariç).
  * - `NODE_ENV === 'production'` iken `CORS_ORIGIN` tanımsızsa güvenlik gereği `false` döner.
  * - Geliştirme/test ortamlarında varsayılan `true` döner.
  */
@@ -62,7 +63,7 @@ export function resolveCorsOrigin(
       .map((origin) => origin.trim())
       .filter((origin) => origin.length > 0);
     if (origins.length > 0) {
-      return origins.length === 1 ? origins[0] : origins;
+      return origins.length === 1 && origins[0] === '*' ? '*' : origins;
     }
   }
 
@@ -98,10 +99,17 @@ export function createBreakshooterServer(
   options: BreakshooterServerOptions = {}
 ): BreakshooterServerInstance {
   const app = express();
-  const corsOrigin = resolveCorsOrigin(options.corsOrigin);
+  const resolvedCorsOrigin = resolveCorsOrigin(options.corsOrigin);
+  const corsOrigin =
+    typeof resolvedCorsOrigin === 'string' && resolvedCorsOrigin !== '*'
+      ? resolvedCorsOrigin.trim()
+        ? [resolvedCorsOrigin.trim()]
+        : false
+      : resolvedCorsOrigin;
   const proxyTrustConfig = resolveProxyTrustConfig({
     trustProxy: options.trustProxy,
     trustedProxies: options.trustedProxies,
+    clientIpHeaders: options.clientIpHeaders,
   });
 
   app.set('trust proxy', createExpressTrustProxySetting(proxyTrustConfig));

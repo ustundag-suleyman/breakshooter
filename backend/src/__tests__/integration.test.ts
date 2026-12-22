@@ -66,6 +66,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.2)', () => {
   const originalCorsOrigin = process.env.CORS_ORIGIN;
   const originalTrustProxy = process.env.TRUST_PROXY;
   const originalTrustedProxies = process.env.TRUSTED_PROXIES;
+  const originalClientIpHeader = process.env.CLIENT_IP_HEADER;
 
   afterEach(async () => {
     for (const s of sockets) {
@@ -95,6 +96,11 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.2)', () => {
       delete process.env.TRUSTED_PROXIES;
     } else {
       process.env.TRUSTED_PROXIES = originalTrustedProxies;
+    }
+    if (originalClientIpHeader === undefined) {
+      delete process.env.CLIENT_IP_HEADER;
+    } else {
+      process.env.CLIENT_IP_HEADER = originalClientIpHeader;
     }
   });
 
@@ -363,9 +369,10 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.2)', () => {
     expect(returnedRoom.players).toHaveLength(2);
   });
 
-  it('varsayılan (trustProxy=0) modda sahte x-forwarded-for ve x-real-ip rotasyonuyla şifre kilidi atlatılamaz', async () => {
+  it('varsayılan (trustProxy=0) modda sahte x-forwarded-for, x-real-ip ve cf-connecting-ip rotasyonuyla şifre kilidi atlatılamaz', async () => {
     delete process.env.TRUST_PROXY;
     delete process.env.TRUSTED_PROXIES;
+    process.env.CLIENT_IP_HEADER = 'cf-connecting-ip,true-client-ip';
 
     server = createBreakshooterServer({ enableGameLoop: false });
     expect(server.app.get('trust proxy')).toBe(false);
@@ -394,11 +401,13 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.2)', () => {
     if (!created.ok) throw new Error('create failed');
     const code = created.data.room.code;
 
-    // Saldırgan her yeni soket bağlantısında farklı sahte XFF ve X-Real-IP gönderir
+    // Saldırgan her yeni soket bağlantısında farklı sahte XFF, X-Real-IP ve CF-Connecting-IP gönderir
     for (let i = 0; i < RATE_LIMITS.passwordMaxFailuresPerWindow; i += 1) {
       const sock = await connectClient(baseUrl, {
         'x-forwarded-for': `203.0.113.${i + 1}`,
         'x-real-ip': `198.51.100.${i + 1}`,
+        'cf-connecting-ip': `176.88.124.${i + 1}`,
+        'true-client-ip': `176.88.125.${i + 1}`,
       });
       const res = await new Promise<AckResponse<unknown>>((resolve) => {
         sock.emit('room:join', { nickname: `Spoof${i}`, code, password: 'yanlis' }, resolve);
@@ -412,12 +421,155 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.2)', () => {
     const sixthAttempt = await connectClient(baseUrl, {
       'x-forwarded-for': '203.0.113.250',
       'x-real-ip': '198.51.100.250',
+      'cf-connecting-ip': '176.88.124.250',
+      'true-client-ip': '176.88.125.250',
     });
     sockets.push(sixthAttempt);
     const blocked = await new Promise<AckResponse<unknown>>((resolve) => {
       sixthAttempt.emit(
         'room:join',
         { nickname: 'SpoofBlocked', code, password: 'dogru-sifre' },
+        resolve
+      );
+    });
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) expect(blocked.error.code).toBe('RATE_LIMITED');
+  });
+
+  it('CLIENT_IP_HEADER=cf-connecting-ip,true-client-ip + TRUST_PROXY=1 ile çok hoplu Render/Cloudflare XFF altında yeni soketlerde 6. yanlış deneme RATE_LIMITED döner', async () => {
+    process.env.TRUST_PROXY = '1';
+    process.env.CLIENT_IP_HEADER = 'cf-connecting-ip,true-client-ip';
+    delete process.env.TRUSTED_PROXIES;
+
+    server = createBreakshooterServer({ enableGameLoop: false });
+    const port = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const host = await connectClient(baseUrl, {
+      'cf-connecting-ip': '198.51.100.1',
+      'x-forwarded-for': '198.51.100.1, 172.71.195.10, 10.226.90.10',
+    });
+    sockets.push(host);
+
+    const created = await new Promise<
+      AckResponse<{ room: RoomState; playerId: string }>
+    >((resolve) => {
+      host.emit(
+        'room:create',
+        {
+          nickname: 'CloudflareHost',
+          roomName: 'Render CF Proxy Test',
+          format: '1v1',
+          endCondition: 'kills_10',
+          password: 'dogru-sifre',
+        },
+        resolve
+      );
+    });
+    if (!created.ok) throw new Error('create failed');
+    const code = created.data.room.code;
+
+    const realClientIp = '176.88.124.42';
+
+    // Her yeni sokette değişen Cloudflare edge & Render LB hop IP'lerine rağmen cf-connecting-ip sabit kalır
+    for (let i = 0; i < RATE_LIMITS.passwordMaxFailuresPerWindow; i += 1) {
+      const sock = await connectClient(baseUrl, {
+        'cf-connecting-ip': realClientIp,
+        'x-forwarded-for': `203.0.113.${i + 1}, ${realClientIp}, 172.71.195.${120 + i}, 10.226.90.${60 + i}`,
+      });
+      const res = await new Promise<AckResponse<unknown>>((resolve) => {
+        sock.emit('room:join', { nickname: `CFBot${i}`, code, password: 'yanlis' }, resolve);
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error.code).toBe('INVALID_PASSWORD');
+      sock.disconnect();
+    }
+
+    // 6. yeni soket bağlantısında yanlış şifre denemesi RATE_LIMITED döner
+    const sixthSock = await connectClient(baseUrl, {
+      'cf-connecting-ip': realClientIp,
+      'x-forwarded-for': '203.0.113.9, 176.88.124.42, 172.71.195.123, 10.226.90.65',
+    });
+    sockets.push(sixthSock);
+    const sixthRes = await new Promise<AckResponse<unknown>>((resolve) => {
+      sixthSock.emit(
+        'room:join',
+        { nickname: 'CFBlocked', code, password: 'yanlis' },
+        resolve
+      );
+    });
+    expect(sixthRes.ok).toBe(false);
+    if (!sixthRes.ok) expect(sixthRes.error.code).toBe('RATE_LIMITED');
+
+    // Farklı gerçek istemci IP'si (cf-connecting-ip) doğru şifreyle sorunsuz katılır
+    const legitSock = await connectClient(baseUrl, {
+      'cf-connecting-ip': '198.51.100.77',
+      'x-forwarded-for': '198.51.100.77, 172.71.195.123, 10.226.90.65',
+    });
+    sockets.push(legitSock);
+    const legitRes = await new Promise<AckResponse<unknown>>((resolve) => {
+      legitSock.emit(
+        'room:join',
+        { nickname: 'TemizCF', code, password: 'dogru-sifre' },
+        resolve
+      );
+    });
+    expect(legitRes.ok).toBe(true);
+  });
+
+  it('CLIENT_IP_HEADER tanımsızken TRUST_PROXY=1 modunda sahte cf-connecting-ip yok sayılır', async () => {
+    process.env.TRUST_PROXY = '1';
+    delete process.env.CLIENT_IP_HEADER;
+    delete process.env.TRUSTED_PROXIES;
+
+    server = createBreakshooterServer({ enableGameLoop: false });
+    const port = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const host = await connectClient(baseUrl, { 'x-forwarded-for': '198.51.100.1' });
+    sockets.push(host);
+
+    const created = await new Promise<
+      AckResponse<{ room: RoomState; playerId: string }>
+    >((resolve) => {
+      host.emit(
+        'room:create',
+        {
+          nickname: 'NoCfHeaderHost',
+          roomName: 'CF Spoof Ignore Test',
+          format: '1v1',
+          endCondition: 'kills_10',
+          password: 'dogru-sifre',
+        },
+        resolve
+      );
+    });
+    if (!created.ok) throw new Error('create failed');
+    const code = created.data.room.code;
+
+    // Saldırgan her bağlantıda farklı sahte cf-connecting-ip gönderir; CLIENT_IP_HEADER tanımsız olduğundan XFF sağ ucu kullanılır
+    for (let i = 0; i < RATE_LIMITS.passwordMaxFailuresPerWindow; i += 1) {
+      const sock = await connectClient(baseUrl, {
+        'cf-connecting-ip': `176.88.124.${i + 1}`,
+        'x-forwarded-for': `203.0.113.${i + 1}, 198.51.100.42`,
+      });
+      const res = await new Promise<AckResponse<unknown>>((resolve) => {
+        sock.emit('room:join', { nickname: `FakeCF${i}`, code, password: 'yanlis' }, resolve);
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error.code).toBe('INVALID_PASSWORD');
+      sock.disconnect();
+    }
+
+    const sixthSock = await connectClient(baseUrl, {
+      'cf-connecting-ip': '176.88.124.250',
+      'x-forwarded-for': '203.0.113.250, 198.51.100.42',
+    });
+    sockets.push(sixthSock);
+    const blocked = await new Promise<AckResponse<unknown>>((resolve) => {
+      sixthSock.emit(
+        'room:join',
+        { nickname: 'FakeCFBlocked', code, password: 'dogru-sifre' },
         resolve
       );
     });
@@ -684,6 +836,54 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.2)', () => {
     });
     expect(res.status).toBe(200);
     expect(res.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('tekil CORS_ORIGIN ayarında izinli Origin için ACAO döner, izinsiz Origin için ACAO başlığı hiç dönmez', async () => {
+    process.env.NODE_ENV = 'production';
+    process.env.CORS_ORIGIN = 'https://breakshooter.vercel.app';
+
+    server = createBreakshooterServer({ enableGameLoop: false });
+    const port = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const allowedRes = await fetch(`${baseUrl}/health`, {
+      headers: { Origin: 'https://breakshooter.vercel.app' },
+    });
+    expect(allowedRes.status).toBe(200);
+    expect(allowedRes.headers.get('access-control-allow-origin')).toBe(
+      'https://breakshooter.vercel.app'
+    );
+
+    const disallowedRes = await fetch(`${baseUrl}/health`, {
+      headers: { Origin: 'https://evil.example' },
+    });
+    expect(disallowedRes.status).toBe(200);
+    expect(disallowedRes.headers.get('access-control-allow-origin')).toBeNull();
+
+    await server.close();
+    server = null;
+
+    // Açık tekil options.corsOrigin string'i verildiğinde de izinsiz origin'e ACAO dönmez
+    server = createBreakshooterServer({
+      enableGameLoop: false,
+      corsOrigin: 'https://breakshooter.vercel.app',
+    });
+    const port2 = await server.start(0);
+    const baseUrl2 = `http://127.0.0.1:${port2}`;
+
+    const allowedExplicit = await fetch(`${baseUrl2}/health`, {
+      headers: { Origin: 'https://breakshooter.vercel.app' },
+    });
+    expect(allowedExplicit.status).toBe(200);
+    expect(allowedExplicit.headers.get('access-control-allow-origin')).toBe(
+      'https://breakshooter.vercel.app'
+    );
+
+    const disallowedExplicit = await fetch(`${baseUrl2}/health`, {
+      headers: { Origin: 'https://evil.example' },
+    });
+    expect(disallowedExplicit.status).toBe(200);
+    expect(disallowedExplicit.headers.get('access-control-allow-origin')).toBeNull();
   });
 
   it('lobby:kick, lobby:update_settings ve sohbet spam rate-limit Socket.IO üzerinden doğru çalışır', async () => {

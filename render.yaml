@@ -12,5 +12,7 @@ services:
         value: production
       - key: TRUST_PROXY
         value: "1"
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip,true-client-ip
       - key: CORS_ORIGIN
         sync: false

@@ -19,25 +19,32 @@ export interface HandshakeLike {
 export interface ProxyTrustConfig {
   /**
    * Güvenilir reverse proxy hop sayısı.
-   * `0` (varsayılan güvenli mod) iken `x-forwarded-for` ve `x-real-ip` başlıkları tamamen yok sayılır.
+   * `0` (varsayılan güvenli mod) iken `clientIpHeaders`, `x-forwarded-for` ve `x-real-ip` başlıkları tamamen yok sayılır.
    */
   hopCount: number;
   /**
    * İsteğe bağlı güvenilir proxy IP listesi.
    * Verilirse (boş liste dahil) yalnızca listedeki eş IP'lerinden gelen proxy başlıklarına güvenilir.
-   * Verilmezse (`undefined` / `null`) yalnızca loopback / RFC1918 private / link-local / IPv6 ULA eşlere güvenilir.
+   * Verilmezse (`undefined` / `null`) yalnızca loopback / RFC1918 private / RFC6598 CGNAT / link-local / IPv6 ULA eşlere güvenilir.
    */
   trustedProxies?: ReadonlySet<string> | readonly string[] | null;
+  /**
+   * İsteğe bağlı, açıkça yapılandırılan tekil istemci IP başlık listesi (sıralı, ör. `['cf-connecting-ip', 'true-client-ip']`).
+   * Varsayılan boş (`[]`): tanımlı değilse veya `hopCount === 0` ise ya da eş güvenilir proxy değilse kesinlikle yok sayılır.
+   */
+  clientIpHeaders?: readonly string[] | string | null;
 }
 
 export interface ResolvedProxyTrustConfig {
   hopCount: number;
   trustedProxies: ReadonlySet<string> | null;
+  clientIpHeaders: readonly string[];
 }
 
 export interface ProxyTrustOptions {
   trustProxy?: number | boolean | string;
   trustedProxies?: ReadonlySet<string> | readonly string[] | string | null;
+  clientIpHeaders?: readonly string[] | string | null;
 }
 
 function parseIpv6Groups(raw: string): number[] | null {
@@ -160,7 +167,7 @@ export function normalizeValidIp(raw: string): string | null {
 
 /**
  * IP adresinin yalnızca yerel/özel ağ aralığında (loopback, RFC1918 private,
- * link-local veya IPv6 ULA) olup olmadığını doğrular.
+ * RFC6598 CGNAT 100.64.0.0/10, link-local veya IPv6 ULA) olup olmadığını doğrular.
  */
 export function isPrivateOrLoopbackIp(rawIp: string): boolean {
   const normalized = normalizeValidIp(rawIp);
@@ -171,6 +178,7 @@ export function isPrivateOrLoopbackIp(rawIp: string): boolean {
     const [a, b] = normalized.split('.').map(Number);
     if (a === 127) return true; // 127.0.0.0/8 loopback
     if (a === 10) return true; // 10.0.0.0/8 RFC 1918
+    if (a === 100 && b !== undefined && b >= 64 && b <= 127) return true; // 100.64.0.0/10 RFC 6598 CGNAT
     if (a === 172 && b !== undefined && b >= 16 && b <= 31) return true; // 172.16.0.0/12 RFC 1918
     if (a === 192 && b === 168) return true; // 192.168.0.0/16 RFC 1918
     if (a === 169 && b === 254) return true; // 169.254.0.0/16 link-local
@@ -270,9 +278,35 @@ function parseTrustedProxies(
   return set;
 }
 
+const VALID_HEADER_NAME_RE = /^[a-z0-9_-]+$/;
+
+function parseClientIpHeaders(
+  input: readonly string[] | string | null | undefined
+): readonly string[] {
+  if (input === undefined || input === null) {
+    return [];
+  }
+
+  const rawEntries = typeof input === 'string' ? input.split(',') : input;
+  const headers: string[] = [];
+  const seen = new Set<string>();
+
+  for (const entry of rawEntries) {
+    if (typeof entry !== 'string') continue;
+    const normalized = entry.trim().toLowerCase();
+    if (!normalized || !VALID_HEADER_NAME_RE.test(normalized) || seen.has(normalized)) {
+      continue;
+    }
+    seen.add(normalized);
+    headers.push(normalized);
+  }
+
+  return headers;
+}
+
 /**
- * Sunucu seçenekleri ve ortam değişkenlerinden (`TRUST_PROXY`, `TRUSTED_PROXIES`)
- * deterministik proxy güven yapılandırması üretir. Varsayılan: `{ hopCount: 0, trustedProxies: null }`.
+ * Sunucu seçenekleri ve ortam değişkenlerinden (`TRUST_PROXY`, `TRUSTED_PROXIES`, `CLIENT_IP_HEADER`)
+ * deterministik proxy güven yapılandırması üretir. Varsayılan: `{ hopCount: 0, trustedProxies: null, clientIpHeaders: [] }`.
  */
 export function resolveProxyTrustConfig(
   options: ProxyTrustOptions = {},
@@ -288,9 +322,15 @@ export function resolveProxyTrustConfig(
       ? parseTrustedProxies(options.trustedProxies)
       : parseTrustedProxies(env.TRUSTED_PROXIES);
 
+  const clientIpHeaders =
+    options.clientIpHeaders !== undefined
+      ? parseClientIpHeaders(options.clientIpHeaders)
+      : parseClientIpHeaders(env.CLIENT_IP_HEADER);
+
   return {
     hopCount,
     trustedProxies,
+    clientIpHeaders,
   };
 }
 
@@ -379,13 +419,30 @@ function extractHeaderTokens(
   return tokens;
 }
 
+function extractSingleHeaderIp(
+  headerValue: string | string[] | undefined
+): string | null {
+  if (headerValue === undefined) return null;
+  if (typeof headerValue === 'string') {
+    return normalizeValidIp(headerValue);
+  }
+  const nonEmpty = headerValue
+    .filter((entry): entry is string => typeof entry === 'string')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  if (nonEmpty.length !== 1) return null;
+  return normalizeValidIp(nonEmpty[0]!);
+}
+
 /**
  * İstemci IP'sini spoofing'e dayanıklı biçimde çıkarır:
- * - Varsayılan (`hopCount = 0`) modda `x-forwarded-for` ve `x-real-ip` tamamen yok sayılır.
+ * - Varsayılan (`hopCount = 0`) modda `clientIpHeaders`, `x-forwarded-for` ve `x-real-ip` tamamen yok sayılır.
  * - `hopCount > 0` iken yalnızca doğrudan bağlantı eşi (`handshake.address`) güvenilir bir proxy ise
- *   (ya `trustedProxies` allowlist'inde, ya da allowlist verilmemişse loopback/private/link-local/ULA)
- *   forwarded başlıkları okunur.
- * - `x-forwarded-for` çoklu/virgüllü tüm geçerli IP'leri ayrıştırır ve sağdan `hopCount` konumundaki
+ *   (ya `trustedProxies` allowlist'inde, ya da allowlist verilmemişse loopback/private/CGNAT/link-local/ULA)
+ *   proxy başlıkları okunur.
+ * - `clientIpHeaders` açıkça yapılandırılmışsa önce bu başlıklardan sırayla geçerli tekil istemci IP'si okunur
+ *   (ör. Cloudflare `cf-connecting-ip`, `true-client-ip`).
+ * - Hiçbiri yoksa `x-forwarded-for` çoklu/virgüllü tüm geçerli IP'leri ayrıştırır ve sağdan `hopCount` konumundaki
  *   IP'yi (`ips[Math.max(0, ips.length - hopCount)]`) seçer; `x-real-ip` yalnızca `x-forwarded-for`
  *   yoksa yedek olarak kullanılır.
  */
@@ -401,6 +458,16 @@ export function extractClientIp(
   const hopCount = parseTrustProxyHops(proxyConfig?.hopCount);
   if (hopCount <= 0 || !peerIp || !isTrustedProxyPeer(peerIp, proxyConfig)) {
     return directFallback;
+  }
+
+  const clientIpHeaders = parseClientIpHeaders(proxyConfig?.clientIpHeaders);
+  for (const headerName of clientIpHeaders) {
+    const validClientIp = extractSingleHeaderIp(
+      getHeader(handshake.headers, headerName)
+    );
+    if (validClientIp) {
+      return validClientIp;
+    }
   }
 
   const xffTokens = extractHeaderTokens(
