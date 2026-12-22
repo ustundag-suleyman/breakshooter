@@ -1,0 +1,572 @@
+import { PLAYER_PHYSICS, SERVER_TICK_DT } from './constants.js';
+import { AVM_MAP_COLLIDERS } from './map.js';
+import type {
+  AABB,
+  MapCollider,
+  PlayerMoveInput,
+  PlayerPhysicsState,
+  RaycastHit,
+  Vec3,
+  WeaponConfig,
+} from './types.js';
+
+const SKIN_EPS = 1e-4;
+const RAY_EPS = 1e-9;
+
+export function getPlayerHeight(isCrouching: boolean): number {
+  return isCrouching ? PLAYER_PHYSICS.crouchingHeight : PLAYER_PHYSICS.standingHeight;
+}
+
+export function getPlayerEyeHeight(isCrouching: boolean): number {
+  return isCrouching ? PLAYER_PHYSICS.crouchingEyeHeight : PLAYER_PHYSICS.standingEyeHeight;
+}
+
+export function getPlayerAABB(
+  x: number,
+  y: number,
+  z: number,
+  isCrouching: boolean
+): AABB {
+  const hw = PLAYER_PHYSICS.halfWidth;
+  return {
+    minX: x - hw,
+    maxX: x + hw,
+    minY: y,
+    maxY: y + getPlayerHeight(isCrouching),
+    minZ: z - hw,
+    maxZ: z + hw,
+  };
+}
+
+/**
+ * Three.js YXZ sağ el kuralı ile birim nişan vektörü:
+ * pitch = 0 -> forward = (-Math.sin(yaw), 0, -Math.cos(yaw))
+ */
+export function getAimDirection(yaw: number, pitch: number): Vec3 {
+  const clampedPitch = clampPitch(pitch);
+  const cosPitch = Math.cos(clampedPitch);
+  return {
+    x: -cosPitch * Math.sin(yaw),
+    y: Math.sin(clampedPitch),
+    z: -cosPitch * Math.cos(yaw),
+  };
+}
+
+export function clampPitch(pitch: number): number {
+  if (!Number.isFinite(pitch)) return 0;
+  return Math.max(-PLAYER_PHYSICS.maxPitchRad, Math.min(PLAYER_PHYSICS.maxPitchRad, pitch));
+}
+
+export function normalizeYaw(yaw: number): number {
+  if (!Number.isFinite(yaw)) return 0;
+  let result = yaw % (Math.PI * 2);
+  if (result > Math.PI) result -= Math.PI * 2;
+  if (result < -Math.PI) result += Math.PI * 2;
+  return result;
+}
+
+export function aabbIntersects(a: AABB, b: AABB): boolean {
+  return (
+    a.minX < b.maxX &&
+    a.maxX > b.minX &&
+    a.minY < b.maxY &&
+    a.maxY > b.minY &&
+    a.minZ < b.maxZ &&
+    a.maxZ > b.minZ
+  );
+}
+
+/**
+ * Eğilmiş oyuncunun ayağa kalkabilmesi için (1.25m -> 1.80m) üst boşluğun açık olup olmadığını kontrol eder.
+ */
+export function canStandUp(
+  x: number,
+  y: number,
+  z: number,
+  colliders: readonly AABB[] = AVM_MAP_COLLIDERS
+): boolean {
+  const hw = PLAYER_PHYSICS.halfWidth - SKIN_EPS;
+  const standingBox: AABB = {
+    minX: x - hw,
+    maxX: x + hw,
+    minY: y + SKIN_EPS,
+    maxY: y + PLAYER_PHYSICS.standingHeight - SKIN_EPS,
+    minZ: z - hw,
+    maxZ: z + hw,
+  };
+
+  for (let i = 0; i < colliders.length; i += 1) {
+    if (aabbIntersects(standingBox, colliders[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function stepSinglePhysicsTick(
+  state: PlayerPhysicsState,
+  input: PlayerMoveInput,
+  dt: number,
+  colliders: readonly AABB[]
+): PlayerPhysicsState {
+  const yaw = normalizeYaw(input.yaw);
+  const pitch = clampPitch(input.pitch);
+
+  // 1. Eğilme / üst boşluk kontrolüyle kalkma
+  let isCrouching = state.isCrouching;
+  if (input.crouch) {
+    isCrouching = true;
+  } else if (isCrouching && canStandUp(state.x, state.y, state.z, colliders)) {
+    isCrouching = false;
+  }
+
+  const hw = PLAYER_PHYSICS.halfWidth;
+  const height = getPlayerHeight(isCrouching);
+
+  // 2. Yatay hareket hızı (eğilirken koşma uygulanmaz)
+  const rawForward = Number.isFinite(input.forward)
+    ? Math.max(-1, Math.min(1, input.forward))
+    : 0;
+  const rawStrafe = Number.isFinite(input.strafe)
+    ? Math.max(-1, Math.min(1, input.strafe))
+    : 0;
+
+  const fwdX = -Math.sin(yaw);
+  const fwdZ = -Math.cos(yaw);
+  const rightX = Math.cos(yaw);
+  const rightZ = -Math.sin(yaw);
+
+  let wishX = fwdX * rawForward + rightX * rawStrafe;
+  let wishZ = fwdZ * rawForward + rightZ * rawStrafe;
+  const wishLen = Math.hypot(wishX, wishZ);
+  if (wishLen > 1) {
+    wishX /= wishLen;
+    wishZ /= wishLen;
+  }
+
+  const baseSpeed = isCrouching
+    ? PLAYER_PHYSICS.crouchSpeed
+    : input.sprint
+      ? PLAYER_PHYSICS.sprintSpeed
+      : PLAYER_PHYSICS.walkSpeed;
+
+  const speedMult =
+    Number.isFinite(state.moveSpeedMultiplier) && state.moveSpeedMultiplier > 0
+      ? state.moveSpeedMultiplier
+      : 1.0;
+
+  let vx = wishX * baseSpeed * speedMult;
+  let vz = wishZ * baseSpeed * speedMult;
+
+  // 3. Zıplama + sabit yerçekimi için tam kinematik dikey entegrasyon (dt-bağımsız 1.068m tepe)
+  let vy = Number.isFinite(state.vy) ? state.vy : 0;
+  let isGrounded = state.isGrounded;
+
+  if (input.jump && isGrounded) {
+    vy = PLAYER_PHYSICS.jumpVelocity;
+    isGrounded = false;
+  }
+
+  const nextVy = vy - PLAYER_PHYSICS.gravity * dt;
+  const dy = 0.5 * (vy + nextVy) * dt;
+  vy = nextVy;
+
+  let x = state.x;
+  let y = state.y;
+  let z = state.z;
+
+  // 4. Eksen bazlı AABB kayma: X ekseni
+  const dx = vx * dt;
+  let nextX = x + dx;
+  if (dx !== 0) {
+    const minYCheck = y + SKIN_EPS;
+    const maxYCheck = y + height - SKIN_EPS;
+    const minZCheck = z - hw + SKIN_EPS;
+    const maxZCheck = z + hw - SKIN_EPS;
+
+    for (let i = 0; i < colliders.length; i += 1) {
+      const box = colliders[i];
+      if (
+        maxYCheck <= box.minY ||
+        minYCheck >= box.maxY ||
+        maxZCheck <= box.minZ ||
+        minZCheck >= box.maxZ
+      ) {
+        continue;
+      }
+
+      if (nextX + hw > box.minX && nextX - hw < box.maxX) {
+        if (dx > 0) {
+          nextX = Math.min(nextX, box.minX - hw);
+          vx = 0;
+        } else {
+          nextX = Math.max(nextX, box.maxX + hw);
+          vx = 0;
+        }
+      }
+    }
+  }
+  x = nextX;
+
+  // 5. Eksen bazlı AABB kayma: Z ekseni
+  const dz = vz * dt;
+  let nextZ = z + dz;
+  if (dz !== 0) {
+    const minYCheck = y + SKIN_EPS;
+    const maxYCheck = y + height - SKIN_EPS;
+    const minXCheck = x - hw + SKIN_EPS;
+    const maxXCheck = x + hw - SKIN_EPS;
+
+    for (let i = 0; i < colliders.length; i += 1) {
+      const box = colliders[i];
+      if (
+        maxYCheck <= box.minY ||
+        minYCheck >= box.maxY ||
+        maxXCheck <= box.minX ||
+        minXCheck >= box.maxX
+      ) {
+        continue;
+      }
+
+      if (nextZ + hw > box.minZ && nextZ - hw < box.maxZ) {
+        if (dz > 0) {
+          nextZ = Math.min(nextZ, box.minZ - hw);
+          vz = 0;
+        } else {
+          nextZ = Math.max(nextZ, box.maxZ + hw);
+          vz = 0;
+        }
+      }
+    }
+  }
+  z = nextZ;
+
+  // 6. Eksen bazlı AABB çözümü: Y ekseni
+  let nextY = y + dy;
+  isGrounded = false;
+  const minXCheck = x - hw + SKIN_EPS;
+  const maxXCheck = x + hw - SKIN_EPS;
+  const minZCheck = z - hw + SKIN_EPS;
+  const maxZCheck = z + hw - SKIN_EPS;
+
+  for (let i = 0; i < colliders.length; i += 1) {
+    const box = colliders[i];
+    if (
+      maxXCheck <= box.minX ||
+      minXCheck >= box.maxX ||
+      maxZCheck <= box.minZ ||
+      minZCheck >= box.maxZ
+    ) {
+      continue;
+    }
+
+    if (nextY < box.maxY && nextY + height > box.minY) {
+      if (dy <= 0) {
+        if (nextY < box.maxY && y >= box.maxY - 0.15) {
+          nextY = Math.max(nextY, box.maxY);
+          vy = 0;
+          isGrounded = true;
+        }
+      } else if (nextY + height > box.minY && y + height <= box.minY + 0.15) {
+        nextY = Math.min(nextY, box.minY - height);
+        vy = 0;
+      }
+    }
+  }
+  y = nextY;
+
+  return {
+    x,
+    y,
+    z,
+    vx,
+    vy,
+    vz,
+    yaw,
+    pitch,
+    isCrouching,
+    isGrounded,
+    moveSpeedMultiplier: speedMult,
+  };
+}
+
+/**
+ * Sunucu (60 Hz otorite) ve istemci (prediction + Poligon) için ortak deterministik 3D hareket fiziği.
+ */
+export function stepPlayerPhysics(
+  state: PlayerPhysicsState,
+  input: PlayerMoveInput,
+  dt: number,
+  colliders: readonly AABB[] = AVM_MAP_COLLIDERS
+): PlayerPhysicsState {
+  if (!Number.isFinite(dt) || dt <= 0) {
+    return {
+      ...state,
+      yaw: normalizeYaw(input.yaw),
+      pitch: clampPitch(input.pitch),
+    };
+  }
+
+  const clampedDt = Math.min(0.1, dt);
+  if (clampedDt <= SERVER_TICK_DT + 1e-6) {
+    return stepSinglePhysicsTick(state, input, clampedDt, colliders);
+  }
+
+  const substeps = Math.ceil(clampedDt / SERVER_TICK_DT);
+  const subDt = clampedDt / substeps;
+  let current = state;
+  for (let i = 0; i < substeps; i += 1) {
+    current = stepSinglePhysicsTick(current, input, subDt, colliders);
+  }
+  return current;
+}
+
+/**
+ * Kay-Kajiya slab yöntemi ile ışın-AABB kesişim testi.
+ */
+export function raycastAABB(
+  origin: Vec3,
+  dir: Vec3,
+  maxDist: number,
+  box: AABB
+): RaycastHit | null {
+  if (!Number.isFinite(maxDist) || maxDist < 0) {
+    return null;
+  }
+
+  let tMin = -Infinity;
+  let tMax = Infinity;
+  let hitAxis: 'x' | 'y' | 'z' = 'x';
+  let hitSign = 0;
+
+  // X slab
+  if (Math.abs(dir.x) < RAY_EPS) {
+    if (origin.x < box.minX || origin.x > box.maxX) return null;
+  } else {
+    const inv = 1 / dir.x;
+    let t1 = (box.minX - origin.x) * inv;
+    let t2 = (box.maxX - origin.x) * inv;
+    let sign = -1;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+      sign = 1;
+    }
+    if (t1 > tMin) {
+      tMin = t1;
+      hitAxis = 'x';
+      hitSign = sign;
+    }
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) return null;
+  }
+
+  // Y slab
+  if (Math.abs(dir.y) < RAY_EPS) {
+    if (origin.y < box.minY || origin.y > box.maxY) return null;
+  } else {
+    const inv = 1 / dir.y;
+    let t1 = (box.minY - origin.y) * inv;
+    let t2 = (box.maxY - origin.y) * inv;
+    let sign = -1;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+      sign = 1;
+    }
+    if (t1 > tMin) {
+      tMin = t1;
+      hitAxis = 'y';
+      hitSign = sign;
+    }
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) return null;
+  }
+
+  // Z slab
+  if (Math.abs(dir.z) < RAY_EPS) {
+    if (origin.z < box.minZ || origin.z > box.maxZ) return null;
+  } else {
+    const inv = 1 / dir.z;
+    let t1 = (box.minZ - origin.z) * inv;
+    let t2 = (box.maxZ - origin.z) * inv;
+    let sign = -1;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+      sign = 1;
+    }
+    if (t1 > tMin) {
+      tMin = t1;
+      hitAxis = 'z';
+      hitSign = sign;
+    }
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) return null;
+  }
+
+  if (tMax < 0) return null;
+  const distance = tMin >= 0 ? tMin : 0;
+  if (distance > maxDist) return null;
+
+  return {
+    hit: true,
+    distance,
+    point: {
+      x: origin.x + dir.x * distance,
+      y: origin.y + dir.y * distance,
+      z: origin.z + dir.z * distance,
+    },
+    normal: {
+      x: hitAxis === 'x' ? hitSign : 0,
+      y: hitAxis === 'y' ? hitSign : 0,
+      z: hitAxis === 'z' ? hitSign : 0,
+    },
+  };
+}
+
+/**
+ * Harita AABB kutuları üzerinde en yakın ışın kesişimini döndürür (duvar arkası engel testi).
+ */
+export function raycastMap(
+  origin: Vec3,
+  dir: Vec3,
+  maxDist: number,
+  colliders: readonly MapCollider[] = AVM_MAP_COLLIDERS
+): RaycastHit | null {
+  let closest: RaycastHit | null = null;
+  let bestDist = maxDist;
+
+  for (let i = 0; i < colliders.length; i += 1) {
+    const collider = colliders[i];
+    const hit = raycastAABB(origin, dir, bestDist, collider);
+    if (hit && hit.distance < bestDist) {
+      bestDist = hit.distance;
+      closest = {
+        ...hit,
+        colliderId: collider.id,
+      };
+    }
+  }
+
+  return closest;
+}
+
+/**
+ * Tek gövde kutusu (headshot çarpanı yok) ile oyuncu/hedef manken ışın kesişimi.
+ */
+export function raycastPlayerBox(
+  origin: Vec3,
+  dir: Vec3,
+  maxDist: number,
+  playerPos: Vec3,
+  isCrouching: boolean
+): RaycastHit | null {
+  const box = getPlayerAABB(playerPos.x, playerPos.y, playerPos.z, isCrouching);
+  return raycastAABB(origin, dir, maxDist, box);
+}
+
+/**
+ * Silah mesafe hasar düşüşü hesabı (tüm vücut eşit hasar, headshot çarpanı YOK).
+ */
+export function calculateWeaponDamage(
+  weapon: WeaponConfig,
+  distanceMeters: number
+): number {
+  const dist = Math.max(0, distanceMeters);
+  if (dist <= weapon.falloffStartMeters) {
+    return weapon.damagePerPellet;
+  }
+  if (dist >= weapon.falloffEndMeters) {
+    return Math.max(1, Math.round(weapon.damagePerPellet * weapon.minDamageRatio));
+  }
+  const t =
+    (dist - weapon.falloffStartMeters) /
+    (weapon.falloffEndMeters - weapon.falloffStartMeters);
+  const ratio = 1 - t * (1 - weapon.minDamageRatio);
+  return Math.max(1, Math.round(weapon.damagePerPellet * ratio));
+}
+
+/**
+ * Birim yön vektörüne koni içinde deterministik/rastgele saçma sapması uygular.
+ */
+export function applySpreadToDirection(
+  dir: Vec3,
+  spreadRad: number,
+  angleRad: number,
+  radialFraction: number
+): Vec3 {
+  if (spreadRad <= 0 || radialFraction <= 0) {
+    return dir;
+  }
+
+  // dir'e dik iki birim eksen (right, up) oluştur
+  const refX = Math.abs(dir.y) > 0.99 ? 1 : 0;
+  const refY = Math.abs(dir.y) > 0.99 ? 0 : 1;
+  const refZ = 0;
+
+  let rx = dir.y * refZ - dir.z * refY;
+  let ry = dir.z * refX - dir.x * refZ;
+  let rz = dir.x * refY - dir.y * refX;
+  const rLen = Math.hypot(rx, ry, rz) || 1;
+  rx /= rLen;
+  ry /= rLen;
+  rz /= rLen;
+
+  const ux = ry * dir.z - rz * dir.y;
+  const uy = rz * dir.x - rx * dir.z;
+  const uz = rx * dir.y - ry * dir.x;
+
+  const tanOffset = Math.tan(spreadRad * radialFraction);
+  const cosA = Math.cos(angleRad);
+  const sinA = Math.sin(angleRad);
+
+  const ox = dir.x + (rx * cosA + ux * sinA) * tanOffset;
+  const oy = dir.y + (ry * cosA + uy * sinA) * tanOffset;
+  const oz = dir.z + (rz * cosA + uz * sinA) * tanOffset;
+  const len = Math.hypot(ox, oy, oz) || 1;
+
+  return { x: ox / len, y: oy / len, z: oz / len };
+}
+
+/**
+ * Silahın tek bir atışında üreteceği tüm mermi/saçma yön vektörlerini oluşturur.
+ * 12 Cal. (8 saçma) için merkez + dengeli halka dağılımı; tek mermili silahlarda eğilmede %25 daha dar dağılım.
+ */
+export function generatePelletDirections(
+  baseDir: Vec3,
+  weapon: WeaponConfig,
+  isCrouching: boolean,
+  rng: () => number = Math.random
+): Vec3[] {
+  const effectiveSpread = isCrouching ? weapon.baseSpreadRad * 0.75 : weapon.baseSpreadRad;
+
+  if (weapon.pellets <= 1) {
+    const angle = rng() * Math.PI * 2;
+    const radius = Math.sqrt(rng());
+    return [applySpreadToDirection(baseDir, effectiveSpread, angle, radius)];
+  }
+
+  const directions: Vec3[] = [];
+  // 1 merkez saçma (dar sapma)
+  directions.push(
+    applySpreadToDirection(baseDir, effectiveSpread * 0.25, rng() * Math.PI * 2, Math.sqrt(rng()))
+  );
+
+  // Kalan saçmalar eşit açısal sektörler + hafif rastgele sapma
+  const ringCount = weapon.pellets - 1;
+  const sectorStep = (Math.PI * 2) / ringCount;
+  const phaseOffset = rng() * Math.PI * 2;
+
+  for (let i = 0; i < ringCount; i += 1) {
+    const jitter = (rng() - 0.5) * sectorStep * 0.5;
+    const angle = phaseOffset + i * sectorStep + jitter;
+    const radius = 0.4 + rng() * 0.6;
+    directions.push(applySpreadToDirection(baseDir, effectiveSpread, angle, radius));
+  }
+
+  return directions;
+}

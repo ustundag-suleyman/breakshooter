@@ -1,0 +1,1060 @@
+import {
+  AVM_MAP_COLLIDERS,
+  DEPLOY_TIMEOUT_SECONDS,
+  MATCH_END_CONFIG,
+  MAX_LAG_COMPENSATION_MS,
+  PLAYER_PHYSICS,
+  POSITION_HISTORY_MS,
+  SPAWN_POINTS,
+  WEAPONS,
+  calculateWeaponDamage,
+  generatePelletDirections,
+  getAimDirection,
+  getPlayerEyeHeight,
+  isValidWeaponId,
+  raycastMap,
+  raycastPlayerBox,
+  sanitizePlayerInput,
+  sanitizeShootPacket,
+  stepPlayerPhysics,
+  type AckResponse,
+  type MapCollider,
+  type MatchDamageTakenEvent,
+  type MatchEndCondition,
+  type MatchEndedEvent,
+  type MatchFormat,
+  type MatchHitConfirmEvent,
+  type MatchKillFeedEvent,
+  type MatchOvertimeEvent,
+  type MatchShotEvent,
+  type MatchSnapshot,
+  type PlayerDeathInfo,
+  type PlayerInputPacket,
+  type PlayerMatchStat,
+  type PlayerNetState,
+  type PlayerShootPacket,
+  type RoomStatus,
+  type ShotHitInfo,
+  type SpawnPoint,
+  type TeamId,
+  type Vec3,
+  type WeaponId,
+} from '@breakshooter/shared';
+
+export interface MatchPlayerInit {
+  id: string;
+  nickname: string;
+  team: TeamId;
+  weaponId: WeaponId;
+  ping?: number;
+}
+
+export interface MatchEngineHooks {
+  onShot?: (event: MatchShotEvent) => void;
+  onHitConfirm?: (shooterId: string, event: MatchHitConfirmEvent) => void;
+  onDamageTaken?: (victimId: string, event: MatchDamageTakenEvent) => void;
+  onKillFeed?: (event: MatchKillFeedEvent) => void;
+  onOvertime?: (event: MatchOvertimeEvent) => void;
+  onMatchEnded?: (event: MatchEndedEvent) => void;
+}
+
+export interface MatchEngineOptions {
+  format: MatchFormat;
+  endCondition: MatchEndCondition;
+  players: readonly MatchPlayerInit[];
+  hooks?: MatchEngineHooks;
+  nowMs?: number;
+  colliders?: readonly MapCollider[];
+  spawnPoints?: readonly SpawnPoint[];
+  rng?: () => number;
+}
+
+interface InternalPlayer {
+  id: string;
+  nickname: string;
+  team: TeamId;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  yaw: number;
+  pitch: number;
+  hp: number;
+  isAlive: boolean;
+  awaitingDeploy: boolean;
+  deployRemainingMs: number;
+  isCrouching: boolean;
+  isGrounded: boolean;
+  weaponId: WeaponId;
+  pendingWeaponId: WeaponId;
+  ammo: number;
+  isReloading: boolean;
+  reloadRemainingMs: number;
+  nextShotAllowedAtMs: number;
+  spawnProtected: boolean;
+  spawnProtectionRemainingMs: number;
+  respawnRemainingMs: number;
+  kills: number;
+  deaths: number;
+  ping: number;
+  lastProcessedSeq: number;
+  lastDeath: PlayerDeathInfo | null;
+  inputQueue: PlayerInputPacket[];
+  inputTimeBudgetSec: number;
+}
+
+interface PlayerPoseRecord {
+  x: number;
+  y: number;
+  z: number;
+  isCrouching: boolean;
+  isAlive: boolean;
+}
+
+interface PositionHistoryFrame {
+  timestampMs: number;
+  poses: Map<string, PlayerPoseRecord>;
+}
+
+const MAX_INPUT_QUEUE = 12;
+const MAX_INPUT_BUDGET_SEC = 0.12;
+const HISTORY_RETENTION_MS = POSITION_HISTORY_MS + 60;
+const CLOCK_SKEW_FALLBACK_MS = 5_000;
+
+function round3(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+export class MatchEngine {
+  private readonly format: MatchFormat;
+  private readonly endCondition: MatchEndCondition;
+  private readonly targetKills: number | null;
+  private readonly colliders: readonly MapCollider[];
+  private readonly spawnPoints: readonly SpawnPoint[];
+  private readonly hooks: MatchEngineHooks;
+  private readonly rng: () => number;
+  private readonly players = new Map<string, InternalPlayer>();
+  private readonly history: PositionHistoryFrame[] = [];
+
+  private status: RoomStatus = 'playing';
+  private scoreRed = 0;
+  private scoreBlue = 0;
+  private remainingSeconds: number | null;
+  private elapsedSeconds = 0;
+  private isOvertime = false;
+  private currentTimeMs: number;
+  private killFeedSeq = 0;
+  private spawnCounter: Record<TeamId, number> = { red: 0, blue: 0 };
+
+  constructor(options: MatchEngineOptions) {
+    this.format = options.format;
+    this.endCondition = options.endCondition;
+    const endCfg = MATCH_END_CONFIG[options.endCondition];
+    this.targetKills = endCfg.targetKills;
+    this.remainingSeconds = endCfg.durationSeconds;
+    this.colliders = options.colliders ?? AVM_MAP_COLLIDERS;
+    this.spawnPoints = options.spawnPoints ?? SPAWN_POINTS;
+    this.hooks = options.hooks ?? {};
+    this.rng = options.rng ?? Math.random;
+    this.currentTimeMs = options.nowMs ?? Date.now();
+
+    const teamIndex: Record<TeamId, number> = { red: 0, blue: 0 };
+
+    for (const init of options.players) {
+      const weapon = WEAPONS[init.weaponId];
+      const teamSpawns = this.spawnPoints.filter((sp) => sp.team === init.team);
+      const previewSpawn =
+        teamSpawns.length > 0
+          ? teamSpawns[teamIndex[init.team] % teamSpawns.length]
+          : this.pickSpawnPoint(init.team, init.id);
+      teamIndex[init.team] += 1;
+
+      this.players.set(init.id, {
+        id: init.id,
+        nickname: init.nickname,
+        team: init.team,
+        x: previewSpawn.x,
+        y: previewSpawn.y,
+        z: previewSpawn.z,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        yaw: previewSpawn.yaw,
+        pitch: 0,
+        hp: PLAYER_PHYSICS.maxHp,
+        isAlive: false,
+        awaitingDeploy: true,
+        deployRemainingMs: DEPLOY_TIMEOUT_SECONDS * 1000,
+        isCrouching: false,
+        isGrounded: true,
+        weaponId: init.weaponId,
+        pendingWeaponId: init.weaponId,
+        ammo: weapon.magazineSize,
+        isReloading: false,
+        reloadRemainingMs: 0,
+        nextShotAllowedAtMs: 0,
+        spawnProtected: false,
+        spawnProtectionRemainingMs: 0,
+        respawnRemainingMs: 0,
+        kills: 0,
+        deaths: 0,
+        ping: init.ping ?? 0,
+        lastProcessedSeq: 0,
+        lastDeath: null,
+        inputQueue: [],
+        inputTimeBudgetSec: 0.05,
+      });
+    }
+
+    this.recordHistoryFrame(this.currentTimeMs);
+  }
+
+  public getStatus(): RoomStatus {
+    return this.status;
+  }
+
+  public isFinished(): boolean {
+    return this.status === 'finished';
+  }
+
+  public getScores(): { red: number; blue: number } {
+    return { red: this.scoreRed, blue: this.scoreBlue };
+  }
+
+  public updatePlayerPing(playerId: string, ping: number): void {
+    const player = this.players.get(playerId);
+    if (!player) return;
+    player.ping = Math.max(0, Math.min(999, Math.round(ping)));
+  }
+
+  /**
+   * Yalnızca oyuncu doğmadan önce (awaitingDeploy) veya ölüyken (isAlive === false) silah seçer.
+   * Canlıyken (isAlive === true) kesinlikle reddedilir.
+   */
+  public selectWeapon(
+    playerId: string,
+    weaponId: WeaponId
+  ): AckResponse<{ weaponId: WeaponId }> {
+    const player = this.players.get(playerId);
+    if (!player) {
+      return {
+        ok: false,
+        error: { code: 'PLAYER_NOT_FOUND', message: 'Oyuncu maçta bulunamadı.' },
+      };
+    }
+
+    if (!isValidWeaponId(weaponId)) {
+      return {
+        ok: false,
+        error: { code: 'INVALID_WEAPON', message: 'Geçersiz silah seçimi.' },
+      };
+    }
+
+    if (player.isAlive) {
+      return {
+        ok: false,
+        error: {
+          code: 'CANNOT_CHANGE_WEAPON_ALIVE',
+          message: 'Canlıyken silah değiştirilemez.',
+        },
+      };
+    }
+
+    player.pendingWeaponId = weaponId;
+    if (player.awaitingDeploy) {
+      player.weaponId = weaponId;
+      player.ammo = WEAPONS[weaponId].magazineSize;
+    }
+
+    return { ok: true, data: { weaponId } };
+  }
+
+  /**
+   * Maça ilk girişte (awaitingDeploy === true) en fazla 5 sn içinde anında doğuş tetikler.
+   * Ölüm geri sayımı sırasında (awaitingDeploy === false) kullanılamaz.
+   */
+  public deploy(
+    playerId: string,
+    weaponId?: WeaponId
+  ): AckResponse<{ ok: true }> {
+    if (this.status === 'finished') {
+      return {
+        ok: false,
+        error: { code: 'INVALID_STATE', message: 'Maç sona erdi.' },
+      };
+    }
+
+    const player = this.players.get(playerId);
+    if (!player) {
+      return {
+        ok: false,
+        error: { code: 'PLAYER_NOT_FOUND', message: 'Oyuncu maçta bulunamadı.' },
+      };
+    }
+
+    if (!player.awaitingDeploy || player.isAlive) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_STATE',
+          message: 'Anında doğuş yalnızca maç başlangıcında kullanılabilir.',
+        },
+      };
+    }
+
+    if (weaponId !== undefined) {
+      if (!isValidWeaponId(weaponId)) {
+        return {
+          ok: false,
+          error: { code: 'INVALID_WEAPON', message: 'Geçersiz silah seçimi.' },
+        };
+      }
+      player.pendingWeaponId = weaponId;
+    }
+
+    this.spawnPlayer(player);
+    this.recordHistoryFrame(this.currentTimeMs);
+    return { ok: true, data: { ok: true } };
+  }
+
+  public enqueueInput(playerId: string, rawInput: unknown): boolean {
+    if (this.status === 'finished') return false;
+    const player = this.players.get(playerId);
+    if (!player || !player.isAlive) return false;
+
+    const sanitized = sanitizePlayerInput(rawInput);
+    if (!sanitized) return false;
+
+    if (sanitized.seq <= player.lastProcessedSeq) {
+      return false;
+    }
+
+    if (player.inputQueue.length >= MAX_INPUT_QUEUE) {
+      player.inputQueue.shift();
+    }
+    player.inputQueue.push(sanitized);
+    return true;
+  }
+
+  public handleReload(playerId: string): AckResponse<{ ok: true }> {
+    if (this.status === 'finished') {
+      return {
+        ok: false,
+        error: { code: 'INVALID_STATE', message: 'Maç sona erdi.' },
+      };
+    }
+
+    const player = this.players.get(playerId);
+    if (!player) {
+      return {
+        ok: false,
+        error: { code: 'PLAYER_NOT_FOUND', message: 'Oyuncu maçta bulunamadı.' },
+      };
+    }
+
+    if (!player.isAlive) {
+      return {
+        ok: false,
+        error: { code: 'INVALID_STATE', message: 'Ölüyken şarjör doldurulamaz.' },
+      };
+    }
+
+    const weapon = WEAPONS[player.weaponId];
+    if (player.isReloading || player.ammo >= weapon.magazineSize) {
+      return { ok: true, data: { ok: true } };
+    }
+
+    player.isReloading = true;
+    player.reloadRemainingMs = weapon.reloadSeconds * 1000;
+    return { ok: true, data: { ok: true } };
+  }
+
+  /**
+   * Gecikme telafili (200 ms geçmiş tamponlu) hitscan ateş işleyici.
+   */
+  public handleShoot(
+    playerId: string,
+    rawPacket: unknown,
+    nowMs = this.currentTimeMs
+  ): boolean {
+    if (this.status !== 'playing' && this.status !== 'overtime') {
+      return false;
+    }
+
+    const packet = sanitizeShootPacket(rawPacket);
+    if (!packet) return false;
+
+    const shooter = this.players.get(playerId);
+    if (!shooter || !shooter.isAlive) {
+      return false;
+    }
+
+    const weapon = WEAPONS[shooter.weaponId];
+    if (shooter.isReloading) {
+      return false;
+    }
+
+    if (nowMs < shooter.nextShotAllowedAtMs) {
+      return false;
+    }
+
+    if (shooter.ammo <= 0) {
+      shooter.isReloading = true;
+      shooter.reloadRemainingMs = weapon.reloadSeconds * 1000;
+      return false;
+    }
+
+    // Atış onaylandı: nişan açısını güncelle, mermiyi düş, atış hızı kilidini kur
+    shooter.yaw = packet.yaw;
+    shooter.pitch = packet.pitch;
+    shooter.ammo -= 1;
+    shooter.nextShotAllowedAtMs = nowMs + 1000 / weapon.fireRatePerSec - 1;
+
+    // İlk ateşle birlikte 2 sn doğuş koruması anında biter
+    if (shooter.spawnProtected) {
+      shooter.spawnProtected = false;
+      shooter.spawnProtectionRemainingMs = 0;
+    }
+
+    // Şarjör boşaldıysa otomatik şarjör doldurma başlat (sınırsız yedek mermi)
+    if (shooter.ammo === 0) {
+      shooter.isReloading = true;
+      shooter.reloadRemainingMs = weapon.reloadSeconds * 1000;
+    }
+
+    const origin: Vec3 = {
+      x: shooter.x,
+      y: shooter.y + getPlayerEyeHeight(shooter.isCrouching),
+      z: shooter.z,
+    };
+
+    const baseDir = getAimDirection(packet.yaw, packet.pitch);
+    const pelletDirs = generatePelletDirections(
+      baseDir,
+      weapon,
+      shooter.isCrouching,
+      this.rng
+    );
+
+    const rewoundPoses = this.getRewoundPoses(packet.clientTimeMs, nowMs, shooter.ping);
+    const hits: ShotHitInfo[] = [];
+    const damageByVictim = new Map<string, number>();
+
+    for (let p = 0; p < pelletDirs.length; p += 1) {
+      const dir = pelletDirs[p];
+      const wallHit = raycastMap(origin, dir, weapon.maxRangeMeters, this.colliders);
+      const maxTargetDist = wallHit ? wallHit.distance : weapon.maxRangeMeters;
+
+      let closestVictimId: string | null = null;
+      let closestDist = maxTargetDist;
+      let closestPoint: Vec3 = wallHit
+        ? wallHit.point
+        : {
+            x: origin.x + dir.x * weapon.maxRangeMeters,
+            y: origin.y + dir.y * weapon.maxRangeMeters,
+            z: origin.z + dir.z * weapon.maxRangeMeters,
+          };
+
+      for (const candidate of this.players.values()) {
+        if (candidate.id === shooter.id) continue;
+        // Dost ateşi KESİNLİKLE kapalı
+        if (candidate.team === shooter.team) continue;
+        if (!candidate.isAlive) continue;
+
+        const pose = rewoundPoses.get(candidate.id) ?? {
+          x: candidate.x,
+          y: candidate.y,
+          z: candidate.z,
+          isCrouching: candidate.isCrouching,
+          isAlive: candidate.isAlive,
+        };
+        if (!pose.isAlive) continue;
+
+        // Tüm vücut tek AABB: headshot ekstra hasar YOK; duvar arkası maxTargetDist ile engelli
+        const hit = raycastPlayerBox(
+          origin,
+          dir,
+          closestDist,
+          { x: pose.x, y: pose.y, z: pose.z },
+          pose.isCrouching
+        );
+
+        if (hit && hit.distance < closestDist) {
+          closestDist = hit.distance;
+          closestPoint = hit.point;
+          closestVictimId = candidate.id;
+        }
+      }
+
+      if (closestVictimId) {
+        hits.push({
+          endPoint: {
+            x: round3(closestPoint.x),
+            y: round3(closestPoint.y),
+            z: round3(closestPoint.z),
+          },
+          hitPlayerId: closestVictimId,
+          hitWall: false,
+        });
+
+        const dmg = calculateWeaponDamage(weapon, closestDist);
+        damageByVictim.set(
+          closestVictimId,
+          (damageByVictim.get(closestVictimId) ?? 0) + dmg
+        );
+      } else {
+        hits.push({
+          endPoint: {
+            x: round3(closestPoint.x),
+            y: round3(closestPoint.y),
+            z: round3(closestPoint.z),
+          },
+          hitWall: Boolean(wallHit),
+        });
+      }
+    }
+
+    this.hooks.onShot?.({
+      shooterId: shooter.id,
+      weaponId: shooter.weaponId,
+      origin: {
+        x: round3(origin.x),
+        y: round3(origin.y),
+        z: round3(origin.z),
+      },
+      hits,
+    });
+
+    for (const [victimId, totalDamage] of damageByVictim.entries()) {
+      if (this.isFinished()) break;
+
+      const victim = this.players.get(victimId);
+      if (!victim || !victim.isAlive) continue;
+
+      // 2 saniye doğuş koruması aktifse hasar almaz
+      if (victim.spawnProtected) {
+        continue;
+      }
+
+      victim.hp = Math.max(0, victim.hp - totalDamage);
+      const isKill = victim.hp === 0;
+
+      this.hooks.onHitConfirm?.(shooter.id, {
+        targetId: victim.id,
+        damage: totalDamage,
+        isKill,
+      });
+
+      this.hooks.onDamageTaken?.(victim.id, {
+        attackerId: shooter.id,
+        attackerName: shooter.nickname,
+        attackerX: round3(shooter.x),
+        attackerZ: round3(shooter.z),
+        weaponId: shooter.weaponId,
+        damage: totalDamage,
+        newHp: victim.hp,
+        isFatal: isKill,
+      });
+
+      if (isKill) {
+        this.applyKill(shooter, victim, nowMs);
+      }
+    }
+
+    return true;
+  }
+
+  /**
+   * 60 Hz sabit adımlı sunucu otoriteli simülasyon.
+   */
+  public step(dt: number, nowMs = this.currentTimeMs + Math.round(dt * 1000)): void {
+    if (this.status === 'finished') return;
+
+    this.currentTimeMs = nowMs;
+    this.elapsedSeconds += dt;
+    const dtMs = dt * 1000;
+
+    for (const player of this.players.values()) {
+      if (player.awaitingDeploy) {
+        player.deployRemainingMs = Math.max(0, player.deployRemainingMs - dtMs);
+        if (player.deployRemainingMs <= 0) {
+          this.spawnPlayer(player);
+        }
+        continue;
+      }
+
+      if (!player.isAlive) {
+        player.respawnRemainingMs = Math.max(0, player.respawnRemainingMs - dtMs);
+        if (player.respawnRemainingMs <= 0) {
+          this.spawnPlayer(player);
+        }
+        continue;
+      }
+
+      // 2 sn doğuş koruması geri sayımı
+      if (player.spawnProtected) {
+        player.spawnProtectionRemainingMs = Math.max(
+          0,
+          player.spawnProtectionRemainingMs - dtMs
+        );
+        if (player.spawnProtectionRemainingMs <= 0) {
+          player.spawnProtected = false;
+        }
+      }
+
+      // Şarjör doldurma geri sayımı
+      if (player.isReloading) {
+        player.reloadRemainingMs = Math.max(0, player.reloadRemainingMs - dtMs);
+        if (player.reloadRemainingMs <= 0) {
+          player.isReloading = false;
+          player.ammo = WEAPONS[player.weaponId].magazineSize;
+        }
+      }
+
+      // Fizik entegrasyonu (hız hilesine karşı zaman bütçesi sınırlı)
+      player.inputTimeBudgetSec = Math.min(
+        MAX_INPUT_BUDGET_SEC,
+        player.inputTimeBudgetSec + dt
+      );
+
+      const moveSpeedMultiplier = WEAPONS[player.weaponId].moveSpeedMultiplier;
+
+      if (player.inputQueue.length > 0) {
+        while (player.inputQueue.length > 0) {
+          const nextInput = player.inputQueue[0];
+          if (nextInput.dt > player.inputTimeBudgetSec + 1e-4) {
+            break;
+          }
+          player.inputQueue.shift();
+          player.inputTimeBudgetSec = Math.max(
+            0,
+            player.inputTimeBudgetSec - nextInput.dt
+          );
+
+          const nextState = stepPlayerPhysics(
+            {
+              x: player.x,
+              y: player.y,
+              z: player.z,
+              vx: player.vx,
+              vy: player.vy,
+              vz: player.vz,
+              yaw: player.yaw,
+              pitch: player.pitch,
+              isCrouching: player.isCrouching,
+              isGrounded: player.isGrounded,
+              moveSpeedMultiplier,
+            },
+            nextInput,
+            nextInput.dt,
+            this.colliders
+          );
+
+          player.x = nextState.x;
+          player.y = nextState.y;
+          player.z = nextState.z;
+          player.vx = nextState.vx;
+          player.vy = nextState.vy;
+          player.vz = nextState.vz;
+          player.yaw = nextState.yaw;
+          player.pitch = nextState.pitch;
+          player.isCrouching = nextState.isCrouching;
+          player.isGrounded = nextState.isGrounded;
+          player.lastProcessedSeq = nextInput.seq;
+        }
+      } else {
+        const idleState = stepPlayerPhysics(
+          {
+            x: player.x,
+            y: player.y,
+            z: player.z,
+            vx: player.vx,
+            vy: player.vy,
+            vz: player.vz,
+            yaw: player.yaw,
+            pitch: player.pitch,
+            isCrouching: player.isCrouching,
+            isGrounded: player.isGrounded,
+            moveSpeedMultiplier,
+          },
+          {
+            forward: 0,
+            strafe: 0,
+            sprint: false,
+            crouch: player.isCrouching,
+            jump: false,
+            yaw: player.yaw,
+            pitch: player.pitch,
+          },
+          dt,
+          this.colliders
+        );
+
+        player.x = idleState.x;
+        player.y = idleState.y;
+        player.z = idleState.z;
+        player.vx = idleState.vx;
+        player.vy = idleState.vy;
+        player.vz = idleState.vz;
+        player.isCrouching = idleState.isCrouching;
+        player.isGrounded = idleState.isGrounded;
+      }
+    }
+
+    this.recordHistoryFrame(nowMs);
+
+    // Süre bazlı maç kontrolü + eşitlikte "Son Vuruş" uzatması
+    if (this.status === 'playing' && this.remainingSeconds !== null) {
+      this.remainingSeconds = Math.max(0, this.remainingSeconds - dt);
+      if (this.remainingSeconds <= 0) {
+        if (this.scoreRed > this.scoreBlue) {
+          this.finishMatch('red', false);
+        } else if (this.scoreBlue > this.scoreRed) {
+          this.finishMatch('blue', false);
+        } else {
+          this.status = 'overtime';
+          this.isOvertime = true;
+          this.hooks.onOvertime?.({ message: 'SON VURUŞ' });
+        }
+      }
+    }
+  }
+
+  public removePlayer(playerId: string): void {
+    const removed = this.players.delete(playerId);
+    if (!removed || this.status === 'finished') return;
+
+    let redCount = 0;
+    let blueCount = 0;
+    for (const p of this.players.values()) {
+      if (p.team === 'red') redCount += 1;
+      else blueCount += 1;
+    }
+
+    if (redCount === 0 && blueCount > 0) {
+      this.finishMatch('blue', this.isOvertime);
+    } else if (blueCount === 0 && redCount > 0) {
+      this.finishMatch('red', this.isOvertime);
+    }
+  }
+
+  public getPlayerState(playerId: string): PlayerNetState | null {
+    const p = this.players.get(playerId);
+    return p ? this.toPlayerNetState(p) : null;
+  }
+
+  public getSnapshot(nowMs = this.currentTimeMs): MatchSnapshot {
+    const players: PlayerNetState[] = [];
+    for (const p of this.players.values()) {
+      players.push(this.toPlayerNetState(p));
+    }
+
+    return {
+      serverTimeMs: nowMs,
+      status: this.status,
+      scoreRed: this.scoreRed,
+      scoreBlue: this.scoreBlue,
+      remainingSeconds:
+        this.remainingSeconds !== null ? round3(this.remainingSeconds) : null,
+      elapsedSeconds: round3(this.elapsedSeconds),
+      isOvertime: this.isOvertime,
+      targetKills: this.targetKills,
+      endCondition: this.endCondition,
+      players,
+    };
+  }
+
+  private applyKill(
+    shooter: InternalPlayer,
+    victim: InternalPlayer,
+    nowMs: number
+  ): void {
+    victim.isAlive = false;
+    victim.awaitingDeploy = false;
+    victim.respawnRemainingMs = PLAYER_PHYSICS.respawnSeconds * 1000;
+    victim.spawnProtected = false;
+    victim.spawnProtectionRemainingMs = 0;
+    victim.isReloading = false;
+    victim.reloadRemainingMs = 0;
+    victim.vx = 0;
+    victim.vy = 0;
+    victim.vz = 0;
+    victim.inputQueue.length = 0;
+    victim.deaths += 1;
+    victim.lastDeath = {
+      killerId: shooter.id,
+      killerName: shooter.nickname,
+      killerTeam: shooter.team,
+      weaponId: shooter.weaponId,
+    };
+
+    shooter.kills += 1;
+    if (shooter.team === 'red') {
+      this.scoreRed += 1;
+    } else {
+      this.scoreBlue += 1;
+    }
+
+    this.hooks.onKillFeed?.({
+      id: `kf_${++this.killFeedSeq}_${nowMs}`,
+      killerId: shooter.id,
+      killerName: shooter.nickname,
+      killerTeam: shooter.team,
+      victimId: victim.id,
+      victimName: victim.nickname,
+      victimTeam: victim.team,
+      weaponId: shooter.weaponId,
+      timestamp: nowMs,
+    });
+
+    // Son Vuruş uzatmasında ilk öldürme maçı hemen bitirir
+    if (this.status === 'overtime') {
+      this.finishMatch(shooter.team, true);
+      return;
+    }
+
+    // Öldürme hedefli maçlarda hedefe ulaşıldığında maç biter
+    if (this.targetKills !== null) {
+      if (this.scoreRed >= this.targetKills) {
+        this.finishMatch('red', false);
+      } else if (this.scoreBlue >= this.targetKills) {
+        this.finishMatch('blue', false);
+      }
+    }
+  }
+
+  private finishMatch(winnerTeam: TeamId, isOvertimeWin: boolean): void {
+    if (this.status === 'finished') return;
+    this.status = 'finished';
+
+    const stats: PlayerMatchStat[] = [];
+    for (const p of this.players.values()) {
+      stats.push({
+        id: p.id,
+        nickname: p.nickname,
+        team: p.team,
+        kills: p.kills,
+        deaths: p.deaths,
+        ping: p.ping,
+      });
+    }
+
+    stats.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+
+    this.hooks.onMatchEnded?.({
+      winnerTeam,
+      isOvertimeWin,
+      scoreRed: this.scoreRed,
+      scoreBlue: this.scoreBlue,
+      durationSeconds: Math.max(0, Math.round(this.elapsedSeconds)),
+      format: this.format,
+      endCondition: this.endCondition,
+      stats,
+    });
+  }
+
+  private spawnPlayer(player: InternalPlayer): void {
+    const keepInitialSlot = player.awaitingDeploy;
+    const spawn = keepInitialSlot
+      ? { x: player.x, y: player.y, z: player.z, yaw: player.yaw }
+      : this.pickSpawnPoint(player.team, player.id);
+    const chosenWeapon = player.pendingWeaponId;
+    const weaponCfg = WEAPONS[chosenWeapon];
+
+    player.x = spawn.x;
+    player.y = spawn.y;
+    player.z = spawn.z;
+    player.vx = 0;
+    player.vy = 0;
+    player.vz = 0;
+    player.yaw = spawn.yaw;
+    player.pitch = 0;
+    player.hp = PLAYER_PHYSICS.maxHp;
+    player.isAlive = true;
+    player.awaitingDeploy = false;
+    player.deployRemainingMs = 0;
+    player.respawnRemainingMs = 0;
+    player.isCrouching = false;
+    player.isGrounded = true;
+    player.weaponId = chosenWeapon;
+    player.ammo = weaponCfg.magazineSize;
+    player.isReloading = false;
+    player.reloadRemainingMs = 0;
+    player.nextShotAllowedAtMs = 0;
+    player.spawnProtected = true;
+    player.spawnProtectionRemainingMs =
+      PLAYER_PHYSICS.spawnProtectionSeconds * 1000;
+    player.lastDeath = null;
+    player.inputQueue.length = 0;
+    player.inputTimeBudgetSec = 0.05;
+  }
+
+  private pickSpawnPoint(team: TeamId, excludePlayerId: string): SpawnPoint {
+    const candidates = this.spawnPoints.filter((sp) => sp.team === team);
+    if (candidates.length === 0) {
+      return {
+        id: `${team}_fallback`,
+        team,
+        x: 0,
+        y: 0,
+        z: team === 'red' ? -23.5 : 23.5,
+        yaw: team === 'red' ? Math.PI : 0,
+      };
+    }
+
+    const aliveTeammates: InternalPlayer[] = [];
+    for (const p of this.players.values()) {
+      if (p.id !== excludePlayerId && p.team === team && p.isAlive) {
+        aliveTeammates.push(p);
+      }
+    }
+
+    if (aliveTeammates.length === 0) {
+      const idx = this.spawnCounter[team] % candidates.length;
+      this.spawnCounter[team] += 1;
+      return candidates[idx];
+    }
+
+    // Canlı takım arkadaşlarına en uzak doğuş noktasını seç
+    let bestSpawn = candidates[0];
+    let bestMinDistSq = -1;
+    for (const sp of candidates) {
+      let minDistSq = Infinity;
+      for (const mate of aliveTeammates) {
+        const dx = sp.x - mate.x;
+        const dz = sp.z - mate.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < minDistSq) minDistSq = d2;
+      }
+      if (minDistSq > bestMinDistSq) {
+        bestMinDistSq = minDistSq;
+        bestSpawn = sp;
+      }
+    }
+
+    return bestSpawn;
+  }
+
+  private recordHistoryFrame(timestampMs: number): void {
+    const poses = new Map<string, PlayerPoseRecord>();
+    for (const p of this.players.values()) {
+      poses.set(p.id, {
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        isCrouching: p.isCrouching,
+        isAlive: p.isAlive,
+      });
+    }
+
+    const last = this.history[this.history.length - 1];
+    if (last && last.timestampMs === timestampMs) {
+      last.poses = poses;
+    } else {
+      this.history.push({ timestampMs, poses });
+    }
+
+    const cutoff = timestampMs - HISTORY_RETENTION_MS;
+    while (this.history.length > 2 && this.history[0].timestampMs < cutoff) {
+      this.history.shift();
+    }
+  }
+
+  private getRewoundPoses(
+    clientTimeMs: number,
+    nowMs: number,
+    shooterPingMs: number
+  ): Map<string, PlayerPoseRecord> {
+    if (this.history.length === 0) {
+      return new Map();
+    }
+
+    let targetTimeMs: number;
+    if (Math.abs(nowMs - clientTimeMs) <= CLOCK_SKEW_FALLBACK_MS) {
+      targetTimeMs = Math.max(
+        nowMs - MAX_LAG_COMPENSATION_MS,
+        Math.min(nowMs, clientTimeMs)
+      );
+    } else {
+      const halfRtt = Math.max(0, Math.min(MAX_LAG_COMPENSATION_MS, shooterPingMs / 2));
+      targetTimeMs = nowMs - halfRtt;
+    }
+
+    if (targetTimeMs <= this.history[0].timestampMs) {
+      return this.history[0].poses;
+    }
+
+    const newest = this.history[this.history.length - 1];
+    if (targetTimeMs >= newest.timestampMs) {
+      return newest.poses;
+    }
+
+    let prev = this.history[0];
+    let next = newest;
+    for (let i = 1; i < this.history.length; i += 1) {
+      if (this.history[i].timestampMs >= targetTimeMs) {
+        prev = this.history[i - 1];
+        next = this.history[i];
+        break;
+      }
+    }
+
+    const span = next.timestampMs - prev.timestampMs;
+    const alpha = span > 0 ? (targetTimeMs - prev.timestampMs) / span : 1;
+    const interpolated = new Map<string, PlayerPoseRecord>();
+
+    for (const [id, nextPose] of next.poses.entries()) {
+      const prevPose = prev.poses.get(id);
+      if (!prevPose) {
+        interpolated.set(id, nextPose);
+        continue;
+      }
+      interpolated.set(id, {
+        x: prevPose.x + (nextPose.x - prevPose.x) * alpha,
+        y: prevPose.y + (nextPose.y - prevPose.y) * alpha,
+        z: prevPose.z + (nextPose.z - prevPose.z) * alpha,
+        isCrouching: alpha < 0.5 ? prevPose.isCrouching : nextPose.isCrouching,
+        isAlive: prevPose.isAlive && nextPose.isAlive,
+      });
+    }
+
+    return interpolated;
+  }
+
+  private toPlayerNetState(p: InternalPlayer): PlayerNetState {
+    return {
+      id: p.id,
+      nickname: p.nickname,
+      team: p.team,
+      x: round3(p.x),
+      y: round3(p.y),
+      z: round3(p.z),
+      vx: round3(p.vx),
+      vy: round3(p.vy),
+      vz: round3(p.vz),
+      yaw: round3(p.yaw),
+      pitch: round3(p.pitch),
+      hp: p.hp,
+      isAlive: p.isAlive,
+      awaitingDeploy: p.awaitingDeploy,
+      deployRemainingMs: Math.round(p.deployRemainingMs),
+      isCrouching: p.isCrouching,
+      isGrounded: p.isGrounded,
+      weaponId: p.weaponId,
+      pendingWeaponId: p.pendingWeaponId,
+      ammo: p.ammo,
+      isReloading: p.isReloading,
+      reloadRemainingMs: Math.round(p.reloadRemainingMs),
+      spawnProtected: p.spawnProtected,
+      spawnProtectionRemainingMs: Math.round(p.spawnProtectionRemainingMs),
+      respawnRemainingMs: Math.round(p.respawnRemainingMs),
+      kills: p.kills,
+      deaths: p.deaths,
+      ping: p.ping,
+      lastProcessedSeq: p.lastProcessedSeq,
+      lastDeath: p.lastDeath ? { ...p.lastDeath } : null,
+    };
+  }
+}

@@ -1,0 +1,108 @@
+:root {
+  /* === Ana Arka Plan (#484141) & Yüzeyler === */
+  --bg-canvas-void: #1C1818;
+  --bg-inset: #262121;
+  --bg-surface: #332D2D;
+  --bg-elevated: #3E3737;
+  --bg-primary: #484141;
+  --bg-interactive: #524A4A;
+  --bg-interactive-active: #5E5555;
+  --bg-glass: rgba(34, 29, 29, 0.84);
+  --bg-backdrop: rgba(24, 20, 20, 0.78);
+
+  /* === Kenarlıklar === */
+  --border-subtle: rgba(250, 247, 245, 0.09);
+  --border-default: rgba(250, 247, 245, 0.16);
+  --border-strong: rgba(250, 247, 245, 0.30);
+  --border-accent: rgba(218, 70, 62, 0.65);
+
+  /* === Ana Marka / Vurgu (#DA463E) === */
+  --accent-primary: #DA463E;
+  --accent-hover: #C83B33;
+  --accent-active: #B8312A;
+  --accent-strong: #C83B33;
+  --accent-text: #FF9A94;
+  --accent-tint: rgba(218, 70, 62, 0.18);
+  --accent-glow: rgba(218, 70, 62, 0.34);
+  --text-on-accent: #FFFFFF;
+
+  /* === Takımlar (Kırmızı / Mavi / İzleyici) === */
+  --team-red: #E5484D;
+  --team-red-text: #FF9A94;
+  --team-red-tint: rgba(229, 72, 77, 0.16);
+  --team-red-border: rgba(255, 122, 115, 0.48);
+
+  --team-blue: #3B82F6;
+  --team-blue-text: #8CC4FF;
+  --team-blue-tint: rgba(59, 130, 246, 0.18);
+  --team-blue-border: rgba(140, 196, 255, 0.48);
+
+  --spectator: #A8A09E;
+  --spectator-tint: rgba(168, 160, 158, 0.14);
+  --spectator-border: rgba(216, 208, 206, 0.28);
+
+  /* === Metin === */
+  --text-primary: #FAF7F5;
+  --text-secondary: #D8D0CE;
+  --text-muted: #BDB3B1;
+  --text-disabled: #7F7574;
+
+  /* === Anlamsal Durumlar === */
+  --status-success: #4ADE80;
+  --status-success-tint: rgba(74, 222, 128, 0.14);
+  --status-success-border: rgba(74, 222, 128, 0.38);
+
+  --status-warning: #FBBF24;
+  --status-warning-tint: rgba(251, 191, 36, 0.16);
+  --status-warning-border: rgba(251, 191, 36, 0.48);
+
+  --status-danger: #FF9088;
+  --status-danger-tint: rgba(218, 70, 62, 0.20);
+  --status-danger-border: rgba(255, 144, 136, 0.50);
+
+  --status-info: #67CEFF;
+  --status-info-tint: rgba(103, 206, 255, 0.15);
+  --status-info-border: rgba(103, 206, 255, 0.42);
+
+  /* === Tipografi === */
+  --font-display: 'Space Grotesk', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* === Boşluk (4px ölçeği) === */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* === Köşe Yarıçapları === */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-full: 9999px;
+
+  /* === Gölge & Katman === */
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.32);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.62);
+  --shadow-hud: 0 6px 20px rgba(0, 0, 0, 0.44);
+  --shadow-accent: 0 0 20px rgba(218, 70, 62, 0.34);
+  --blur-glass: blur(10px);
+
+  --z-canvas: 0;
+  --z-hud: 20;
+  --z-killfeed: 25;
+  --z-scoreboard: 35;
+  --z-death: 40;
+  --z-modal: 50;
+  --z-toast: 70;
+
+  /* === Hareket === */
+  --duration-fast: 110ms;
+  --duration-normal: 180ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}

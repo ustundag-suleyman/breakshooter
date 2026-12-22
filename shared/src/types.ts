@@ -1,0 +1,358 @@
+export type TeamId = 'red' | 'blue';
+export type LobbyRole = TeamId | 'spectator';
+export type MatchFormat = '1v1' | '2v2' | '3v3';
+export type MatchEndCondition = 'kills_10' | 'kills_25' | 'time_180' | 'time_300';
+export type RoomStatus = 'waiting' | 'playing' | 'overtime' | 'finished';
+export type WeaponId = 'shotgun' | 'rifle' | 'smg';
+
+export interface WeaponConfig {
+  id: WeaponId;
+  name: string;
+  shortName: string;
+  damagePerPellet: number;
+  pellets: number;
+  fireRatePerSec: number;
+  magazineSize: number;
+  reloadSeconds: number;
+  moveSpeedMultiplier: number;
+  baseSpreadRad: number;
+  falloffStartMeters: number;
+  falloffEndMeters: number;
+  minDamageRatio: number;
+  maxRangeMeters: number;
+}
+
+export interface MatchEndConfig {
+  id: MatchEndCondition;
+  mode: 'kills' | 'time';
+  targetKills: number | null;
+  durationSeconds: number | null;
+  label: string;
+  shortLabel: string;
+}
+
+export type MapZone = 'shell' | 'spawn' | 'atrium' | 'shops' | 'food';
+
+export type ColliderCategory =
+  | 'floor'
+  | 'ceiling'
+  | 'wall'
+  | 'pillar'
+  | 'cover_med'
+  | 'cover_low';
+
+export type MapMaterialId =
+  | 'mall_floor_tile'
+  | 'mall_ceiling_grid'
+  | 'mall_wall_base'
+  | 'spawn_wall_red'
+  | 'spawn_wall_blue'
+  | 'mall_column'
+  | 'shop_facade_teal'
+  | 'shop_facade_coral'
+  | 'food_facade_warm'
+  | 'cover_wood_bench'
+  | 'cover_counter_tile'
+  | 'cover_planter_green'
+  | 'fountain_stone'
+  | 'fountain_water';
+
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface AABB {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export interface MapCollider extends AABB {
+  id: string;
+  zone: MapZone;
+  category: ColliderCategory;
+  material: MapMaterialId;
+}
+
+export interface SpawnPoint {
+  id: string;
+  team: TeamId;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+
+export interface PoligonSpawn {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+
+export interface PoligonTarget {
+  id: string;
+  zone: MapZone;
+  x: number;
+  y: number;
+  z: number;
+  stance: 'standing' | 'crouching';
+  height: number;
+  maxHp: number;
+}
+
+export interface PlayerPhysicsState {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  yaw: number;
+  pitch: number;
+  isCrouching: boolean;
+  isGrounded: boolean;
+  moveSpeedMultiplier: number;
+}
+
+export interface PlayerMoveInput {
+  forward: number;
+  strafe: number;
+  sprint: boolean;
+  crouch: boolean;
+  jump: boolean;
+  yaw: number;
+  pitch: number;
+}
+
+export interface RaycastHit {
+  hit: true;
+  distance: number;
+  point: Vec3;
+  normal: Vec3;
+  colliderId?: string;
+}
+
+export type ErrorCode =
+  | 'INVALID_NICKNAME'
+  | 'INVALID_ROOM_NAME'
+  | 'INVALID_PASSWORD'
+  | 'INVALID_SETTINGS'
+  | 'INVALID_WEAPON'
+  | 'INVALID_ROLE'
+  | 'INVALID_MESSAGE'
+  | 'ROOM_NOT_FOUND'
+  | 'ROOM_FULL'
+  | 'TEAM_FULL'
+  | 'NOT_IN_ROOM'
+  | 'NOT_HOST'
+  | 'INVALID_STATE'
+  | 'INSUFFICIENT_PLAYERS'
+  | 'CANNOT_CHANGE_WEAPON_ALIVE'
+  | 'PLAYER_NOT_FOUND'
+  | 'RATE_LIMITED'
+  | 'KICKED';
+
+export interface ApiError {
+  code: ErrorCode;
+  message: string;
+}
+
+export type AckResponse<T = { ok: true }> =
+  | { ok: true; data: T }
+  | { ok: false; error: ApiError };
+
+export type AckCallback<T = { ok: true }> = (response: AckResponse<T>) => void;
+
+export interface RoomPlayer {
+  id: string;
+  nickname: string;
+  role: LobbyRole;
+  weaponId: WeaponId;
+  isHost: boolean;
+  ping: number;
+  joinedAt: number;
+}
+
+export interface ChatMessage {
+  id: string;
+  senderId: string | null;
+  senderName: string;
+  senderRole: LobbyRole | 'system';
+  message: string;
+  timestamp: number;
+  isSystem: boolean;
+}
+
+export interface RoomSummary {
+  code: string;
+  name: string;
+  format: MatchFormat;
+  endCondition: MatchEndCondition;
+  status: RoomStatus;
+  hasPassword: boolean;
+  hostName: string;
+  playerCount: number;
+  maxPlayers: number;
+  redCount: number;
+  blueCount: number;
+  spectatorCount: number;
+  createdAt: number;
+}
+
+export interface RoomState {
+  code: string;
+  name: string;
+  format: MatchFormat;
+  endCondition: MatchEndCondition;
+  status: RoomStatus;
+  hasPassword: boolean;
+  hostId: string;
+  maxTeamSize: number;
+  players: RoomPlayer[];
+  chat: ChatMessage[];
+  createdAt: number;
+}
+
+export interface PlayerInputPacket {
+  seq: number;
+  dt: number;
+  forward: number;
+  strafe: number;
+  sprint: boolean;
+  crouch: boolean;
+  jump: boolean;
+  yaw: number;
+  pitch: number;
+}
+
+export interface PlayerShootPacket {
+  seq: number;
+  clientTimeMs: number;
+  yaw: number;
+  pitch: number;
+}
+
+export interface PlayerDeathInfo {
+  killerId: string;
+  killerName: string;
+  killerTeam: TeamId;
+  weaponId: WeaponId;
+}
+
+export interface PlayerNetState {
+  id: string;
+  nickname: string;
+  team: TeamId;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  yaw: number;
+  pitch: number;
+  hp: number;
+  isAlive: boolean;
+  awaitingDeploy: boolean;
+  deployRemainingMs: number;
+  isCrouching: boolean;
+  isGrounded: boolean;
+  weaponId: WeaponId;
+  pendingWeaponId: WeaponId;
+  ammo: number;
+  isReloading: boolean;
+  reloadRemainingMs: number;
+  spawnProtected: boolean;
+  spawnProtectionRemainingMs: number;
+  respawnRemainingMs: number;
+  kills: number;
+  deaths: number;
+  ping: number;
+  lastProcessedSeq: number;
+  lastDeath: PlayerDeathInfo | null;
+}
+
+export interface MatchSnapshot {
+  serverTimeMs: number;
+  status: RoomStatus;
+  scoreRed: number;
+  scoreBlue: number;
+  remainingSeconds: number | null;
+  elapsedSeconds: number;
+  isOvertime: boolean;
+  targetKills: number | null;
+  endCondition: MatchEndCondition;
+  players: PlayerNetState[];
+}
+
+export interface ShotHitInfo {
+  endPoint: Vec3;
+  hitPlayerId?: string;
+  hitWall: boolean;
+}
+
+export interface MatchShotEvent {
+  shooterId: string;
+  weaponId: WeaponId;
+  origin: Vec3;
+  hits: ShotHitInfo[];
+}
+
+export interface MatchHitConfirmEvent {
+  targetId: string;
+  damage: number;
+  isKill: boolean;
+}
+
+export interface MatchDamageTakenEvent {
+  attackerId: string;
+  attackerName: string;
+  attackerX: number;
+  attackerZ: number;
+  weaponId: WeaponId;
+  damage: number;
+  newHp: number;
+  isFatal: boolean;
+}
+
+export interface MatchKillFeedEvent {
+  id: string;
+  killerId: string;
+  killerName: string;
+  killerTeam: TeamId;
+  victimId: string;
+  victimName: string;
+  victimTeam: TeamId;
+  weaponId: WeaponId;
+  timestamp: number;
+}
+
+export interface MatchOvertimeEvent {
+  message: 'SON VURUŞ';
+}
+
+export interface PlayerMatchStat {
+  id: string;
+  nickname: string;
+  team: TeamId;
+  kills: number;
+  deaths: number;
+  ping: number;
+}
+
+export interface MatchEndedEvent {
+  winnerTeam: TeamId;
+  isOvertimeWin: boolean;
+  scoreRed: number;
+  scoreBlue: number;
+  durationSeconds: number;
+  format: MatchFormat;
+  endCondition: MatchEndCondition;
+  stats: PlayerMatchStat[];
+}

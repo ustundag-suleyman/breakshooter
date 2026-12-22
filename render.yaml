@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: breakshooter-backend
+    runtime: node
+    region: frankfurt
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build --workspace=@breakshooter/shared && npm run build --workspace=@breakshooter/backend
+    startCommand: npm run start --workspace=@breakshooter/backend
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CORS_ORIGIN
+        sync: false

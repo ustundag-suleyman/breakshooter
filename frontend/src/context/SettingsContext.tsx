@@ -1,0 +1,67 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { AudioEngine } from '../game/AudioEngine.ts';
+import {
+  clampGameSettings,
+  loadGameSettings,
+  saveGameSettings,
+  type GameSettings,
+} from '../game/settings.ts';
+
+interface SettingsContextValue {
+  settings: GameSettings;
+  audioEngine: AudioEngine;
+  updateSettings: (partial: Partial<GameSettings>) => void;
+  toggleMute: () => void;
+}
+
+const SettingsContext = createContext<SettingsContextValue | null>(null);
+
+export function SettingsProvider({ children }: { children: ReactNode }) {
+  const [settings, setSettings] = useState<GameSettings>(() => loadGameSettings());
+  const audioRef = useRef<AudioEngine | null>(null);
+  if (!audioRef.current) {
+    audioRef.current = new AudioEngine();
+  }
+
+  useEffect(() => {
+    audioRef.current?.setVolume(settings.volume, settings.muted);
+    saveGameSettings(settings);
+  }, [settings]);
+
+  const updateSettings = useCallback((partial: Partial<GameSettings>) => {
+    setSettings((prev) => clampGameSettings({ ...prev, ...partial }));
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    setSettings((prev) => clampGameSettings({ ...prev, muted: !prev.muted }));
+  }, []);
+
+  const value = useMemo<SettingsContextValue>(
+    () => ({
+      settings,
+      audioEngine: audioRef.current!,
+      updateSettings,
+      toggleMute,
+    }),
+    [settings, updateSettings, toggleMute]
+  );
+
+  return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
+}
+
+export function useSettings(): SettingsContextValue {
+  const ctx = useContext(SettingsContext);
+  if (!ctx) {
+    throw new Error('useSettings must be used within SettingsProvider');
+  }
+  return ctx;
+}

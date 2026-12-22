@@ -1,0 +1,180 @@
+import type {
+  AckCallback,
+  ChatMessage,
+  LobbyRole,
+  MatchDamageTakenEvent,
+  MatchEndCondition,
+  MatchEndedEvent,
+  MatchFormat,
+  MatchHitConfirmEvent,
+  MatchKillFeedEvent,
+  MatchOvertimeEvent,
+  MatchShotEvent,
+  MatchSnapshot,
+  PlayerInputPacket,
+  PlayerShootPacket,
+  RoomState,
+  RoomSummary,
+  WeaponId,
+} from './types.js';
+
+export interface CreateRoomPayload {
+  nickname: string;
+  roomName: string;
+  format: MatchFormat;
+  endCondition: MatchEndCondition;
+  password?: string;
+  weaponId?: WeaponId;
+}
+
+export interface JoinRoomPayload {
+  nickname: string;
+  code: string;
+  password?: string;
+  weaponId?: WeaponId;
+}
+
+export interface SetRolePayload {
+  role: LobbyRole;
+  targetPlayerId?: string;
+}
+
+export interface UpdateRoomSettingsPayload {
+  roomName?: string;
+  format?: MatchFormat;
+  endCondition?: MatchEndCondition;
+}
+
+export interface ClientToServerEvents {
+  /** Açık ve şifreli odaların özet listesini ister (şifre asla dönmez) */
+  'room:list': (ack: AckCallback<{ rooms: RoomSummary[] }>) => void;
+
+  /** Davet linki (/room/:code) için oda özetini sorgular */
+  'room:check': (
+    payload: { code: string },
+    ack: AckCallback<{ room: RoomSummary }>
+  ) => void;
+
+  /** Yeni oda oluşturur ve host olarak katılır */
+  'room:create': (
+    payload: CreateRoomPayload,
+    ack: AckCallback<{ room: RoomState; playerId: string }>
+  ) => void;
+
+  /** 6 karakter kod (ve varsa şifre) ile odaya katılır */
+  'room:join': (
+    payload: JoinRoomPayload,
+    ack: AckCallback<{ room: RoomState; playerId: string; snapshot?: MatchSnapshot }>
+  ) => void;
+
+  /** Mevcut odadan ayrılır (host devri / boş oda temizliği) */
+  'room:leave': (ack?: AckCallback<{ ok: true }>) => void;
+
+  /** Oyuncu kendi rolünü, host başka oyuncunun rolünü değiştirir */
+  'lobby:set_role': (
+    payload: SetRolePayload,
+    ack?: AckCallback<{ ok: true }>
+  ) => void;
+
+  /** Lobide başlangıç silahını seçer */
+  'lobby:select_weapon': (
+    payload: { weaponId: WeaponId },
+    ack?: AckCallback<{ weaponId: WeaponId }>
+  ) => void;
+
+  /** Yalnızca host: oda formatı, bitiş koşulu veya oda adını günceller */
+  'lobby:update_settings': (
+    payload: UpdateRoomSettingsPayload,
+    ack?: AckCallback<{ ok: true }>
+  ) => void;
+
+  /** Yalnızca host: odadan oyuncu çıkarır */
+  'lobby:kick': (
+    payload: { targetPlayerId: string },
+    ack?: AckCallback<{ ok: true }>
+  ) => void;
+
+  /** Lobi/oda sohbetine düz metin mesaj gönderir (1–200 karakter, rate-limited) */
+  'lobby:chat': (
+    payload: { message: string },
+    ack?: AckCallback<{ chatMessage: ChatMessage }>
+  ) => void;
+
+  /** Yalnızca host: her iki takımda en az 1 oyuncu varken maçı başlatır */
+  'match:start': (ack?: AckCallback<{ ok: true }>) => void;
+
+  /** Yalnızca host: maç bitince odayı lobiye döndürür */
+  'match:return_lobby': (ack?: AckCallback<{ ok: true }>) => void;
+
+  /** 60 Hz hareket girdisi */
+  'player:input': (input: PlayerInputPacket) => void;
+
+  /** Hitscan ateş isteği (sunucu hız/şarjör/reload/lag-comp doğrular) */
+  'player:shoot': (payload: PlayerShootPacket) => void;
+
+  /** Şarjör doldurma (R) */
+  'player:reload': (ack?: AckCallback<{ ok: true }>) => void;
+
+  /** Maçta yalnızca doğmadan önce (awaitingDeploy) veya ölüyken (isAlive === false) silah seçimi */
+  'player:select_weapon': (
+    payload: { weaponId: WeaponId },
+    ack?: AckCallback<{ weaponId: WeaponId }>
+  ) => void;
+
+  /** Maça ilk girişte (awaitingDeploy) en fazla 5 sn içinde anında doğuş tetikler */
+  'player:deploy': (
+    payload?: { weaponId?: WeaponId },
+    ack?: AckCallback<{ ok: true }>
+  ) => void;
+
+  /** Canlı RTT (ms) ölçümü */
+  'net:ping': (
+    payload: { sentAt: number },
+    ack: (res: { sentAt: number; serverTimeMs: number }) => void
+  ) => void;
+
+  /** İstemci tarafından ölçülen RTT (ms) bilgisini skor tablosu için bildirir */
+  'net:report_ping': (payload: { ping: number }) => void;
+}
+
+export interface ServerToClientEvents {
+  /** Açık odalar listesi güncellendiğinde lobi tarayıcılarına yayınlanır */
+  'rooms:update': (rooms: RoomSummary[]) => void;
+
+  /** Oda ayarları, oyuncular, roller, host, sohbet veya durum değiştiğinde oda üyelerine yayınlanır */
+  'room:state': (room: RoomState) => void;
+
+  /** Host tarafından odadan çıkarılan oyuncuya gönderilir */
+  'room:kicked': (payload: { reason: string }) => void;
+
+  /** 20–30 Hz sunucu otoriteli maç durumu anlık görüntüsü */
+  'match:snapshot': (snapshot: MatchSnapshot) => void;
+
+  /** 3P namlu parlaması, mermi izi ve duvar/oyuncu kıvılcımları için atış yayını */
+  'match:shot': (event: MatchShotEvent) => void;
+
+  /** Yalnızca ateş edene: beyaz/kırmızı hitmarker ve ses onayı */
+  'match:hit_confirm': (event: MatchHitConfirmEvent) => void;
+
+  /** Yalnızca vurulana: hasar yön göstergesi, ekran sarsıntısı ve ölümde öldüren/silah bilgisi */
+  'match:damage_taken': (event: MatchDamageTakenEvent) => void;
+
+  /** Canlı öldürme akışı (Kill Feed) */
+  'match:kill_feed': (event: MatchKillFeedEvent) => void;
+
+  /** Süre eşitliğinde Son Vuruş uzatması başlangıç bildirimi */
+  'match:overtime': (event: MatchOvertimeEvent) => void;
+
+  /** Maç sonu kazanan takım ve istatistik özeti */
+  'match:ended': (event: MatchEndedEvent) => void;
+}
+
+export interface InterServerEvents {
+  // İleride yatay ölçekleme adaptörleri için ayrılmıştır
+}
+
+export interface SocketData {
+  playerId: string;
+  nickname: string | null;
+  roomCode: string | null;
+}
