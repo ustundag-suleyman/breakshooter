@@ -4,6 +4,64 @@ export type MatchFormat = '1v1' | '2v2' | '3v3' | '4v4';
 export type MatchEndCondition = 'kills_10' | 'kills_25' | 'time_180' | 'time_300';
 export type RoomStatus = 'waiting' | 'playing' | 'overtime' | 'finished';
 export type WeaponId = 'shotgun' | 'rifle' | 'smg';
+export type EquipmentSlot = 'primary' | 'knife' | 'grenade';
+export type CombatSourceId = WeaponId | 'knife' | 'grenade';
+
+export interface CombatSourceMeta {
+  id: CombatSourceId;
+  typeLabel: string;
+  name: string;
+  shortName: string;
+}
+
+export interface KnifeConfig {
+  id: 'knife';
+  typeLabel: string;
+  name: string;
+  shortName: string;
+  damage: number;
+  rangeMeters: number;
+  cooldownMs: number;
+  coneHalfAngleRad: number;
+  moveSpeedMultiplier: number;
+}
+
+export interface GrenadeConfig {
+  id: 'grenade';
+  typeLabel: string;
+  name: string;
+  shortName: string;
+  maxCarry: number;
+  poligonRegenSeconds: number;
+  maxDamage: number;
+  minDamage: number;
+  fullDamageRadiusMeters: number;
+  blastRadiusMeters: number;
+  fuseSeconds: number;
+  throwSpeed: number;
+  throwUpwardBoost: number;
+  gravity: number;
+  bounceRestitution: number;
+  groundFriction: number;
+  radiusMeters: number;
+  throwAnimMs: number;
+}
+
+export interface GrenadePhysicsState {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+}
+
+export interface GrenadeNetState extends GrenadePhysicsState {
+  id: string;
+  ownerId: string;
+  team: TeamId;
+  fuseRemainingMs: number;
+}
 
 export interface WeaponConfig {
   id: WeaponId;
@@ -150,6 +208,7 @@ export type ErrorCode =
   | 'INVALID_PASSWORD'
   | 'INVALID_SETTINGS'
   | 'INVALID_WEAPON'
+  | 'INVALID_SLOT'
   | 'INVALID_ROLE'
   | 'INVALID_MESSAGE'
   | 'ROOM_NOT_FOUND'
@@ -249,7 +308,7 @@ export interface PlayerDeathInfo {
   killerId: string;
   killerName: string;
   killerTeam: TeamId;
-  weaponId: WeaponId;
+  weaponId: CombatSourceId;
 }
 
 export interface PlayerNetState {
@@ -272,6 +331,8 @@ export interface PlayerNetState {
   isGrounded: boolean;
   weaponId: WeaponId;
   pendingWeaponId: WeaponId;
+  activeSlot: EquipmentSlot;
+  grenades: number;
   ammo: number;
   reserveAmmo: number;
   isReloading: boolean;
@@ -283,6 +344,7 @@ export interface PlayerNetState {
   respawnRemainingMs: number;
   kills: number;
   deaths: number;
+  damageDealt: number;
   ping: number;
   lastProcessedSeq: number;
   lastDeath: PlayerDeathInfo | null;
@@ -299,6 +361,7 @@ export interface MatchSnapshot {
   targetKills: number | null;
   endCondition: MatchEndCondition;
   players: PlayerNetState[];
+  grenades: GrenadeNetState[];
 }
 
 export interface ShotHitInfo {
@@ -318,6 +381,7 @@ export interface MatchHitConfirmEvent {
   targetId: string;
   damage: number;
   isKill: boolean;
+  source?: CombatSourceId;
 }
 
 export interface MatchDamageTakenEvent {
@@ -325,7 +389,7 @@ export interface MatchDamageTakenEvent {
   attackerName: string;
   attackerX: number;
   attackerZ: number;
-  weaponId: WeaponId;
+  weaponId: CombatSourceId;
   damage: number;
   newHp: number;
   isFatal: boolean;
@@ -339,12 +403,39 @@ export interface MatchKillFeedEvent {
   victimId: string;
   victimName: string;
   victimTeam: TeamId;
-  weaponId: WeaponId;
+  weaponId: CombatSourceId;
   timestamp: number;
+}
+
+export interface MatchMeleeEvent {
+  attackerId: string;
+  team: TeamId;
+  origin: Vec3;
+  yaw: number;
+  pitch: number;
+  hitPlayerId?: string;
+}
+
+export interface MatchGrenadeExplodeEvent {
+  id: string;
+  ownerId: string;
+  team: TeamId;
+  position: Vec3;
+  radius: number;
 }
 
 export interface MatchOvertimeEvent {
   message: 'SON VURUŞ';
+}
+
+export interface MatchMvpInfo {
+  playerId: string;
+  nickname: string;
+  team: TeamId;
+  kills: number;
+  deaths: number;
+  damageDealt: number;
+  kdRatio: number;
 }
 
 export interface PlayerMatchStat {
@@ -353,6 +444,8 @@ export interface PlayerMatchStat {
   team: TeamId;
   kills: number;
   deaths: number;
+  damageDealt: number;
+  kdRatio: number;
   ping: number;
 }
 
@@ -364,6 +457,7 @@ export interface MatchEndedEvent {
   durationSeconds: number;
   format: MatchFormat;
   endCondition: MatchEndCondition;
+  mvp: MatchMvpInfo | null;
   stats: PlayerMatchStat[];
   afkHostTimeoutSeconds: number;
 }

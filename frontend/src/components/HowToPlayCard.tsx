@@ -23,7 +23,7 @@ export function HowToPlayCard() {
           <div className="how-to-play-item">
             <div className="how-to-play-item-head">
               <span className="how-to-play-label">Koş</span>
-              <span className="how-to-play-note">Dayanıklılık harcar</span>
+              <span className="how-to-play-note">3 sn koşu · 10 sn dolum</span>
             </div>
             <span className="control-keys">
               <kbd>Shift</kbd>
@@ -53,10 +53,30 @@ export function HowToPlayCard() {
 
           <div className="how-to-play-item">
             <div className="how-to-play-item-head">
-              <span className="how-to-play-label">Ateş</span>
+              <span className="how-to-play-label">Ateş / Vur / At</span>
             </div>
             <span className="control-keys">
               <kbd>Sol Tık</kbd>
+            </span>
+          </div>
+
+          <div className="how-to-play-item">
+            <div className="how-to-play-item-head">
+              <span className="how-to-play-label">Yakınlaştır (1.25x)</span>
+              <span className="how-to-play-note">Basılı tut (ana silah)</span>
+            </div>
+            <span className="control-keys">
+              <kbd>Sağ Tık</kbd>
+            </span>
+          </div>
+
+          <div className="how-to-play-item">
+            <div className="how-to-play-item-head">
+              <span className="how-to-play-label">Ekipman Değiştir</span>
+              <span className="how-to-play-note">Silah / Bıçak / Bomba</span>
+            </div>
+            <span className="control-keys">
+              <kbd>Scroll</kbd>
             </span>
           </div>
 
@@ -72,6 +92,18 @@ export function HowToPlayCard() {
         </div>
 
         <div className="how-to-play-shortcuts" aria-label="Maç içi kısayollar">
+          <span className="how-to-play-shortcut">
+            <span className="control-keys">
+              <kbd>1</kbd>
+              <kbd>2</kbd>
+              <kbd>3</kbd>
+            </span>
+            <span>Slot</span>
+          </span>
+          <span className="how-to-play-shortcut">
+            <kbd>Q</kbd>
+            <span>Hızlı Geçiş</span>
+          </span>
           <span className="how-to-play-shortcut">
             <kbd>Tab</kbd>
             <span>Skor</span>

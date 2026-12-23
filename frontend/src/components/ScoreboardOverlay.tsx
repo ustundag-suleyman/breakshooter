@@ -14,7 +14,12 @@ interface ScoreboardOverlayProps {
 }
 
 function sortTeamPlayers(players: PlayerNetState[]): PlayerNetState[] {
-  return [...players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+  return [...players].sort(
+    (a, b) =>
+      b.kills - a.kills ||
+      (b.damageDealt ?? 0) - (a.damageDealt ?? 0) ||
+      a.deaths - b.deaths
+  );
 }
 
 export function ScoreboardOverlay({
@@ -55,6 +60,9 @@ export function ScoreboardOverlay({
           </td>
           <td className="num tabular-nums">{p.kills}</td>
           <td className="num tabular-nums">{p.deaths}</td>
+          <td className="num tabular-nums" style={{ color: 'var(--accent-text)' }}>
+            {Math.round(p.damageDealt ?? 0)}
+          </td>
           <td className={`num tabular-nums ${getPingClass(p.ping)}`}>{p.ping} ms</td>
         </tr>
       );
@@ -80,7 +88,10 @@ export function ScoreboardOverlay({
           <div className="scoreboard-team">
             <div className="scoreboard-team-head">
               <span className="kf-red">KIRMIZI TAKIM</span>
-              <span className="kf-red tabular-nums" style={{ fontFamily: 'var(--font-mono)', fontSize: 19 }}>
+              <span
+                className="kf-red tabular-nums"
+                style={{ fontFamily: 'var(--font-mono)', fontSize: 19 }}
+              >
                 {snapshot.scoreRed}
               </span>
             </div>
@@ -90,6 +101,7 @@ export function ScoreboardOverlay({
                   <th>Oyuncu</th>
                   <th className="num">K</th>
                   <th className="num">D</th>
+                  <th className="num">Hasar</th>
                   <th className="num">Ping</th>
                 </tr>
               </thead>
@@ -100,7 +112,10 @@ export function ScoreboardOverlay({
           <div className="scoreboard-team">
             <div className="scoreboard-team-head">
               <span className="kf-blue">MAVİ TAKIM</span>
-              <span className="kf-blue tabular-nums" style={{ fontFamily: 'var(--font-mono)', fontSize: 19 }}>
+              <span
+                className="kf-blue tabular-nums"
+                style={{ fontFamily: 'var(--font-mono)', fontSize: 19 }}
+              >
                 {snapshot.scoreBlue}
               </span>
             </div>
@@ -110,6 +125,7 @@ export function ScoreboardOverlay({
                   <th>Oyuncu</th>
                   <th className="num">K</th>
                   <th className="num">D</th>
+                  <th className="num">Hasar</th>
                   <th className="num">Ping</th>
                 </tr>
               </thead>

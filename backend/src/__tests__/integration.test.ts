@@ -7,7 +7,10 @@ import {
   WEAPONS,
   type AckResponse,
   type ClientToServerEvents,
+  type EquipmentSlot,
   type MatchEndedEvent,
+  type MatchGrenadeExplodeEvent,
+  type MatchMeleeEvent,
   type MatchShotEvent,
   type MatchSnapshot,
   type RoomState,
@@ -59,7 +62,7 @@ function waitForEvent<K extends keyof ServerToClientEvents>(
   });
 }
 
-describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.2)', () => {
+describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.3)', () => {
   let server: BreakshooterServerInstance | null = null;
   const sockets: TestSocket[] = [];
   const originalNodeEnv = process.env.NODE_ENV;
@@ -118,7 +121,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.2)', () => {
     };
     expect(healthJson.service).toBe('breakshooter');
     expect(healthJson.version).toBe(APP_VERSION);
-    expect(healthJson.version).toBe('v0.2');
+    expect(healthJson.version).toBe('v0.3');
     expect(healthJson.status).toBe('ok');
 
     const host = await connectClient(baseUrl);
@@ -256,11 +259,15 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.2)', () => {
     )) as MatchSnapshot;
     const hostNet = updatedSnap.players.find((p) => p.id === host.id)!;
     expect(hostNet.isAlive).toBe(true);
-    expect(hostNet.ammo).toBe(5);
+    expect(hostNet.ammo).toBe(3);
     expect(hostNet.reserveAmmo).toBe(WEAPONS.shotgun.reserveAmmo);
+    expect(hostNet.activeSlot).toBe('primary');
+    expect(hostNet.grenades).toBe(1);
+    expect(hostNet.damageDealt).toBe(0);
     expect(hostNet.stamina).toBeLessThanOrEqual(100);
     expect(hostNet.sprintExhausted).toBe(false);
     expect(hostNet.spawnProtected).toBe(false);
+    expect(updatedSnap.grenades).toEqual([]);
 
     const endedPromise = waitForEvent(guest, 'match:ended');
     const hostTransferPromise = waitForEvent(
@@ -276,6 +283,13 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.2)', () => {
     const ended = (await endedPromise) as MatchEndedEvent;
     expect(ended.winnerTeam).toBe('blue');
     expect(ended.afkHostTimeoutSeconds).toBe(AFK_HOST_TIMEOUT_SECONDS);
+    expect(ended.mvp).not.toBeNull();
+    expect(ended.mvp?.playerId).toBe(guest.id);
+    expect(ended.stats[0]).toMatchObject({
+      id: guest.id,
+      damageDealt: 0,
+      kdRatio: 0,
+    });
 
     const transferredState = (await hostTransferPromise) as RoomState;
     expect(transferredState.hostId).toBe(guest.id);
@@ -949,5 +963,127 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.2)', () => {
 
     const kickedPayload = (await kickedPromise) as { reason: string };
     expect(kickedPayload.reason).toContain('çıkarıldın');
+  });
+
+  it('v0.3 Socket.IO: player:switch_slot (reload iptali), player:melee (match:melee) ve player:throw_grenade (snapshot.grenades + match:grenade_explode) uçtan uca çalışır', async () => {
+    server = createBreakshooterServer({ enableGameLoop: true });
+    const port = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const host = await connectClient(baseUrl);
+    const guest = await connectClient(baseUrl);
+    sockets.push(host, guest);
+
+    const created = await new Promise<
+      AckResponse<{ room: RoomState; playerId: string }>
+    >((resolve) => {
+      host.emit(
+        'room:create',
+        {
+          nickname: 'Komando',
+          roomName: 'v0.3 Combat Test',
+          format: '1v1',
+          endCondition: 'kills_10',
+          weaponId: 'shotgun',
+        },
+        resolve
+      );
+    });
+    if (!created.ok) throw new Error('create failed');
+    const code = created.data.room.code;
+
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      guest.emit('room:join', { nickname: 'Rakip', code }, resolve);
+    });
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      host.emit('match:start', resolve);
+    });
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      host.emit('player:deploy', {}, resolve);
+    });
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      guest.emit('player:deploy', {}, resolve);
+    });
+
+    // 1 el ateş edip reload başlat, sonra bıçağa geç -> reload iptal olur
+    host.emit('player:shoot', {
+      seq: 1,
+      clientTimeMs: Date.now(),
+      yaw: Math.PI,
+      pitch: 0,
+    });
+    await waitForEvent(
+      host,
+      'match:snapshot',
+      (snap) => snap.players.some((p) => p.id === host.id && p.ammo === 3)
+    );
+
+    const reloadAck = await new Promise<AckResponse<{ ok: true }>>((resolve) => {
+      host.emit('player:reload', resolve);
+    });
+    expect(reloadAck.ok).toBe(true);
+
+    const knifeSwitchAck = await new Promise<AckResponse<{ slot: EquipmentSlot }>>(
+      (resolve) => {
+        host.emit('player:switch_slot', { slot: 'knife' }, resolve);
+      }
+    );
+    expect(knifeSwitchAck.ok).toBe(true);
+    if (knifeSwitchAck.ok) expect(knifeSwitchAck.data.slot).toBe('knife');
+
+    // Bıçak savur -> guest match:melee olayını alır
+    const meleePromise = waitForEvent(guest, 'match:melee');
+    host.emit('player:melee', {
+      seq: 2,
+      clientTimeMs: Date.now(),
+      yaw: Math.PI,
+      pitch: 0,
+    });
+    const meleeEvent = (await meleePromise) as MatchMeleeEvent;
+    expect(meleeEvent.attackerId).toBe(host.id);
+    expect(meleeEvent.team).toBe('red');
+
+    // Bomba slotuna geç ve fırlat -> snapshot.grenades 1 olur, 2 sn sonra match:grenade_explode yayınlanır
+    const grenadeSwitchAck = await new Promise<AckResponse<{ slot: EquipmentSlot }>>(
+      (resolve) => {
+        host.emit('player:switch_slot', { slot: 'grenade' }, resolve);
+      }
+    );
+    expect(grenadeSwitchAck.ok).toBe(true);
+
+    const thrownSnapPromise = waitForEvent(
+      guest,
+      'match:snapshot',
+      (snap) => snap.grenades.length === 1
+    );
+    const explodePromise = waitForEvent(guest, 'match:grenade_explode', undefined, 4000);
+
+    host.emit('player:throw_grenade', {
+      seq: 3,
+      clientTimeMs: Date.now(),
+      yaw: Math.PI,
+      pitch: 0,
+    });
+
+    const thrownSnap = (await thrownSnapPromise) as MatchSnapshot;
+    expect(thrownSnap.grenades).toHaveLength(1);
+    expect(thrownSnap.grenades[0].ownerId).toBe(host.id);
+    const hostAfterThrow = thrownSnap.players.find((p) => p.id === host.id)!;
+    expect(hostAfterThrow.grenades).toBe(0);
+    expect(hostAfterThrow.activeSlot).toBe('primary');
+    expect(hostAfterThrow.isReloading).toBe(false);
+
+    // 0 bombayla tekrar grenade slotuna geçiş reddedilir
+    const blockedSwitch = await new Promise<AckResponse<{ slot: EquipmentSlot }>>(
+      (resolve) => {
+        host.emit('player:switch_slot', { slot: 'grenade' }, resolve);
+      }
+    );
+    expect(blockedSwitch.ok).toBe(false);
+
+    const explodeEvent = (await explodePromise) as MatchGrenadeExplodeEvent;
+    expect(explodeEvent.ownerId).toBe(host.id);
+    expect(explodeEvent.team).toBe('red');
+    expect(explodeEvent.radius).toBe(5);
   });
 });

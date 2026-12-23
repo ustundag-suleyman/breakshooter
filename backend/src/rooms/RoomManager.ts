@@ -21,6 +21,7 @@ import {
   type AckResponse,
   type ChatMessage,
   type CreateRoomPayload,
+  type EquipmentSlot,
   type ErrorCode,
   type JoinRoomPayload,
   type LobbyRole,
@@ -28,8 +29,10 @@ import {
   type MatchEndCondition,
   type MatchEndedEvent,
   type MatchFormat,
+  type MatchGrenadeExplodeEvent,
   type MatchHitConfirmEvent,
   type MatchKillFeedEvent,
+  type MatchMeleeEvent,
   type MatchOvertimeEvent,
   type MatchShotEvent,
   type MatchSnapshot,
@@ -60,6 +63,11 @@ export interface RoomManagerHooks {
     options?: { volatile?: boolean }
   ) => void;
   onMatchShot?: (roomCode: string, event: MatchShotEvent) => void;
+  onMatchMelee?: (roomCode: string, event: MatchMeleeEvent) => void;
+  onMatchGrenadeExplode?: (
+    roomCode: string,
+    event: MatchGrenadeExplodeEvent
+  ) => void;
   onMatchHitConfirm?: (shooterId: string, event: MatchHitConfirmEvent) => void;
   onMatchDamageTaken?: (victimId: string, event: MatchDamageTakenEvent) => void;
   onMatchKillFeed?: (roomCode: string, event: MatchKillFeedEvent) => void;
@@ -751,6 +759,15 @@ export class RoomManager {
       players: activePlayers,
       hooks: {
         onShot: (event) => this.hooks.onMatchShot?.(roomCode, event),
+        onMelee: (event) => this.hooks.onMatchMelee?.(roomCode, event),
+        onGrenadeExplode: (event) => {
+          this.hooks.onMatchGrenadeExplode?.(roomCode, event);
+          if (room.engine) {
+            this.hooks.onMatchSnapshot?.(roomCode, room.engine.getSnapshot(), {
+              volatile: false,
+            });
+          }
+        },
         onHitConfirm: (shooterId, event) =>
           this.hooks.onMatchHitConfirm?.(shooterId, event),
         onDamageTaken: (victimId, event) =>
@@ -850,7 +867,41 @@ export class RoomManager {
     if (!room || !room.engine) {
       return fail('INVALID_STATE', 'Aktif bir maçta değilsin.');
     }
-    return room.engine.handleReload(playerId);
+    return room.engine.handleReload(playerId, Date.now());
+  }
+
+  public handlePlayerSwitchSlot(
+    playerId: string,
+    slot: EquipmentSlot
+  ): AckResponse<{ slot: EquipmentSlot }> {
+    const room = this.getRoomForPlayer(playerId);
+    if (!room || !room.engine) {
+      return fail('INVALID_STATE', 'Aktif bir maçta değilsin.');
+    }
+    const result = room.engine.switchSlot(playerId, slot);
+    if (result.ok) {
+      this.hooks.onMatchSnapshot?.(room.code, room.engine.getSnapshot(), {
+        volatile: false,
+      });
+    }
+    return result;
+  }
+
+  public handlePlayerMelee(playerId: string, rawPacket: unknown): void {
+    const room = this.getRoomForPlayer(playerId);
+    if (!room || !room.engine) return;
+    room.engine.handleMelee(playerId, rawPacket, Date.now());
+  }
+
+  public handlePlayerThrowGrenade(playerId: string, rawPacket: unknown): void {
+    const room = this.getRoomForPlayer(playerId);
+    if (!room || !room.engine) return;
+    const thrown = room.engine.handleThrowGrenade(playerId, rawPacket, Date.now());
+    if (thrown) {
+      this.hooks.onMatchSnapshot?.(room.code, room.engine.getSnapshot(), {
+        volatile: false,
+      });
+    }
   }
 
   public handlePlayerSelectWeapon(

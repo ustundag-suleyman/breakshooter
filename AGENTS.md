@@ -2,7 +2,7 @@
 
 ## Proje Adı ve Sürüm
 - **Proje / Oyun Adı**: `breakshooter` (arayüzde, sayfa başlığında, dokümantasyonda ve paket meta verilerinde `breakshooter` adı kullanılır)
-- **Aktif Sürüm Hedefi**: `v0.2` (`package.json` sürümü `0.2.0`, uygulamada görünen `APP_VERSION = 'v0.2'`; v0.2 revize kapsamı `docs/V0_2_SPEC.md` içindedir)
+- **Aktif Sürüm Hedefi**: `v0.3` (`package.json` sürümü `0.3.0`, uygulamada görünen `APP_VERSION = 'v0.3'`; v0.3 kapsamı `docs/V0_3_SPEC.md` içindedir)
 
 ## Ortak Kök Klasör ve Depo
 - **Kök Klasör**: `/Users/suleymanustundag/OpenBot/Shared/breakshooter`

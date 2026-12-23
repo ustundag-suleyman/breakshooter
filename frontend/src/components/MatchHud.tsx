@@ -2,6 +2,9 @@ import {
   PLAYER_PHYSICS,
   WEAPONS,
   WEAPON_LIST,
+  getCombatSourceMeta,
+  type CombatSourceId,
+  type EquipmentSlot,
   type MatchKillFeedEvent,
   type WeaponId,
 } from '@breakshooter/shared';
@@ -37,32 +40,110 @@ interface MatchHudProps {
   onOpenMenu: () => void;
   onToggleScoreboard: () => void;
   onSelectPoligonWeapon?: (weaponId: WeaponId) => void;
+  onSelectSlot?: (slot: EquipmentSlot) => void;
 }
 
 const RELOAD_RING_RADIUS = 18;
 const RELOAD_RING_CIRCUMFERENCE = 2 * Math.PI * RELOAD_RING_RADIUS;
 
 function DynamicCrosshair({
+  activeSlot,
   weaponId,
   spreadPx,
+  adsBlend,
+  meleeSwingActive,
   dimmed,
 }: {
+  activeSlot: EquipmentSlot;
   weaponId: WeaponId;
   spreadPx: number;
+  adsBlend: number;
+  meleeSwingActive: boolean;
   dimmed: boolean;
 }) {
   const size = 120;
   const c = size / 2;
   const opacity = dimmed ? 0.35 : 1;
 
-  if (weaponId === 'shotgun') {
-    const r = Math.max(11, 14 + spreadPx * 0.85);
+  if (activeSlot === 'knife') {
+    const tickOffset = meleeSwingActive ? 14 : 10;
     return (
       <svg
         width={size}
         height={size}
         viewBox={`0 0 ${size} ${size}`}
-        style={{ position: 'absolute', pointerEvents: 'none', opacity, transition: 'opacity 100ms linear' }}
+        style={{ position: 'absolute', pointerEvents: 'none', opacity }}
+        aria-hidden="true"
+      >
+        <g style={{ filter: 'drop-shadow(0 0 1.5px rgba(0,0,0,0.9))' }}>
+          <polygon
+            points={`${c},${c - 2.6} ${c + 2.6},${c} ${c},${c + 2.6} ${c - 2.6},${c}`}
+            fill="#FAF7F5"
+          />
+          <line
+            x1={c - tickOffset - 4}
+            y1={c}
+            x2={c - tickOffset}
+            y2={c}
+            stroke="#FAF7F5"
+            strokeWidth="2"
+            strokeLinecap="square"
+          />
+          <line
+            x1={c + tickOffset}
+            y1={c}
+            x2={c + tickOffset + 4}
+            y2={c}
+            stroke="#FAF7F5"
+            strokeWidth="2"
+            strokeLinecap="square"
+          />
+        </g>
+      </svg>
+    );
+  }
+
+  if (activeSlot === 'grenade') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        style={{ position: 'absolute', pointerEvents: 'none', opacity }}
+        aria-hidden="true"
+      >
+        <g style={{ filter: 'drop-shadow(0 0 1.5px rgba(0,0,0,0.9))' }}>
+          <circle
+            cx={c}
+            cy={c}
+            r="12"
+            fill="none"
+            stroke="#FAF7F5"
+            strokeWidth="1.8"
+            strokeDasharray="4 4"
+            opacity="0.85"
+          />
+          <circle cx={c} cy={c} r="1.8" fill="#FAF7F5" />
+        </g>
+      </svg>
+    );
+  }
+
+  if (weaponId === 'shotgun') {
+    // ADS 1.25x'te r: 14 -> 11.0 daralır
+    const baseR = 14 - 3.0 * adsBlend;
+    const r = Math.max(9.5, baseR + spreadPx * (0.85 - 0.25 * adsBlend));
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        style={{
+          position: 'absolute',
+          pointerEvents: 'none',
+          opacity,
+          transition: 'opacity 100ms linear',
+        }}
         aria-hidden="true"
       >
         {[0, 90, 180, 270].map((deg) => (
@@ -83,16 +164,25 @@ function DynamicCrosshair({
   }
 
   const isSmg = weaponId === 'smg';
-  const baseGap = isSmg ? 8 : 6;
-  const gap = Math.max(4, baseGap + spreadPx * (isSmg ? 0.95 : 0.85));
-  const len = isSmg ? 6 : 8;
+  // ADS 1.25x daralması: rifle gap 6->3.5 / len 8->6.5; smg gap 8->5.0 / len 6->5.0
+  const baseGap = isSmg ? 8 - 3.0 * adsBlend : 6 - 2.5 * adsBlend;
+  const gap = Math.max(
+    2.8,
+    baseGap + spreadPx * ((isSmg ? 0.95 : 0.85) * (1 - 0.35 * adsBlend))
+  );
+  const len = isSmg ? 6 - 1.0 * adsBlend : 8 - 1.5 * adsBlend;
 
   return (
     <svg
       width={size}
       height={size}
       viewBox={`0 0 ${size} ${size}`}
-      style={{ position: 'absolute', pointerEvents: 'none', opacity, transition: 'opacity 100ms linear' }}
+      style={{
+        position: 'absolute',
+        pointerEvents: 'none',
+        opacity,
+        transition: 'opacity 100ms linear',
+      }}
       aria-hidden="true"
     >
       <g
@@ -172,6 +262,25 @@ function PixelHeartGlyph({ critical }: { critical: boolean }) {
   );
 }
 
+function PixelBoltGlyph({ color }: { color: string }) {
+  return (
+    <svg
+      width={11}
+      height={11}
+      viewBox="0 0 10 10"
+      shapeRendering="crispEdges"
+      className="hud-stamina-glyph"
+      aria-hidden="true"
+    >
+      <rect x="5" y="0" width="3" height="2" fill={color} />
+      <rect x="4" y="2" width="3" height="2" fill={color} />
+      <rect x="2" y="4" width="6" height="2" fill={color} />
+      <rect x="3" y="6" width="3" height="2" fill={color} />
+      <rect x="2" y="8" width="3" height="2" fill={color} />
+    </svg>
+  );
+}
+
 export function MatchHud({
   hud,
   pingMs,
@@ -188,20 +297,35 @@ export function MatchHud({
   onOpenMenu,
   onToggleScoreboard,
   onSelectPoligonWeapon,
+  onSelectSlot,
 }: MatchHudProps) {
   const showCombatPanels =
     hud.mode === 'poligon' || (!hud.isSpectator && hud.isAlive && !hud.awaitingDeploy);
 
   const ammoRatio = hud.maxAmmo > 0 ? hud.ammo / hud.maxAmmo : 0;
   const bothEmpty = hud.ammo === 0 && hud.reserveAmmo === 0;
-  const ammoClass =
-    hud.ammo === 0 ? 'empty' : ammoRatio <= 0.25 ? 'low' : '';
+  const ammoClass = hud.ammo === 0 ? 'empty' : ammoRatio <= 0.25 ? 'low' : '';
 
   const staminaPercent = Math.max(
     0,
     Math.min(100, (hud.stamina / Math.max(1, hud.maxStamina)) * 100)
   );
-  const showStaminaBar = hud.stamina < 99.5 || hud.sprintExhausted;
+
+  let staminaStateClass = 'ready';
+  let staminaGlyphColor = '#FAF7F5';
+  if (hud.sprintExhausted) {
+    staminaStateClass = 'exhausted';
+    staminaGlyphColor = '#FF5A52';
+  } else if (hud.isSprinting && staminaPercent <= 25) {
+    staminaStateClass = 'low';
+    staminaGlyphColor = '#FBBF24';
+  } else if (hud.isSprinting) {
+    staminaStateClass = 'sprinting';
+    staminaGlyphColor = '#FAF7F5';
+  } else if (staminaPercent < 99.5) {
+    staminaStateClass = 'regen';
+    staminaGlyphColor = '#B8E6FF';
+  }
 
   const shieldPercent = Math.max(
     0,
@@ -217,15 +341,56 @@ export function MatchHud({
       ? (hud.damageIndicatorAngleRad * 180) / Math.PI
       : 0;
 
+  const activeSpriteId: CombatSourceId =
+    hud.activeSlot === 'primary' ? hud.weaponId : hud.activeSlot;
+
+  const isPoligonGrenadeRegen =
+    hud.mode === 'poligon' && hud.grenades === 0 && hud.grenadeRegenRemainingSec > 0.01;
+  const poligonGrenadeRegenPercent = isPoligonGrenadeRegen
+    ? Math.max(
+        0,
+        Math.min(
+          100,
+          (1 - hud.grenadeRegenRemainingSec / Math.max(0.1, hud.grenadeRegenTotalSec)) *
+            100
+        )
+      )
+    : 0;
+
+  const activeEquipmentAria =
+    hud.activeSlot === 'knife'
+      ? 'Taktik Bıçak'
+      : hud.activeSlot === 'grenade'
+        ? `El Bombası, ${hud.grenades} adet`
+        : `${WEAPONS[hud.weaponId].name}, ${hud.ammo} / ${hud.reserveAmmo}`;
+
+  const showCriticalCornerBreath =
+    hud.mode === 'multiplayer' && !hud.isSpectator && hud.isAlive && hud.hp <= 30;
+
   return (
     <div
       className={`hud-layer${isTablet ? ' is-tablet' : ''}${isPhone ? ' is-phone' : ''}`}
     >
-      {/* Hasar kenar vinyeti */}
-      {hud.damageIndicatorOpacity > 0.01 && (
+      {/* v0.3: 4 Köşe Yumuşak Kırmızı Hasar Vinyeti (merkez nişangah %100 şeffaf) */}
+      {hud.damageCornerOpacity > 0.005 && (
         <div
-          className="damage-vignette"
-          style={{ opacity: hud.damageIndicatorOpacity * 0.7 }}
+          className="damage-corner-vignette"
+          style={{ opacity: hud.damageCornerOpacity }}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* v0.3: <= 30 HP Kritik Can Düşük Ritimli Köşe Nefesi */}
+      {showCriticalCornerBreath && (
+        <div className="damage-corner-critical" aria-hidden="true" />
+      )}
+
+      {/* v0.3: Sağ Tık 1.25x ADS Hafif Odak Çerçevesi */}
+      {hud.adsBlend > 0.01 && (
+        <div
+          className="ads-focus-vignette"
+          style={{ opacity: hud.adsBlend }}
+          aria-hidden="true"
         />
       )}
 
@@ -269,12 +434,14 @@ export function MatchHud({
                 </span>
               )}
             </div>
-            <div className="hud-poligon-weapons" role="group" aria-label="Poligon silah seçici">
+            <div className="hud-poligon-weapons" role="group" aria-label="Poligon silah ve ekipman seçici">
               {WEAPON_LIST.map((w, idx) => (
                 <button
                   key={w.id}
                   type="button"
-                  className={`hud-poligon-weapon-pill${hud.weaponId === w.id ? ' active' : ''}`}
+                  className={`hud-poligon-weapon-pill${
+                    hud.activeSlot === 'primary' && hud.weaponId === w.id ? ' active' : ''
+                  }`}
                   title={`${w.typeLabel} — ${w.name}`}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
@@ -285,6 +452,38 @@ export function MatchHud({
                   <span className="hud-poligon-weapon-key">[{idx + 1}]</span> {w.name}
                 </button>
               ))}
+              <button
+                type="button"
+                className={`hud-poligon-weapon-pill hud-poligon-equip-pill${
+                  hud.activeSlot === 'knife' ? ' active' : ''
+                }`}
+                title="Yakın Dövüş — Taktik Bıçak (50 Hasar)"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectSlot?.('knife');
+                }}
+              >
+                <span className="hud-poligon-weapon-key">[4]</span> Bıçak
+              </button>
+              <button
+                type="button"
+                className={`hud-poligon-weapon-pill hud-poligon-equip-pill${
+                  hud.activeSlot === 'grenade' ? ' active' : ''
+                }${hud.grenades === 0 ? ' depleted' : ''}`}
+                title="Patlayıcı — El Bombası (30 Tam Hasar, 4 sn yenilenme)"
+                disabled={hud.grenades === 0}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectSlot?.('grenade');
+                }}
+              >
+                <span className="hud-poligon-weapon-key">[5]</span>{' '}
+                {isPoligonGrenadeRegen
+                  ? `Bomba (${hud.grenadeRegenRemainingSec.toFixed(1)}s)`
+                  : `Bomba ×${hud.grenades}`}
+              </button>
             </div>
           </div>
         ) : (
@@ -406,7 +605,7 @@ export function MatchHud({
             {killFeed.map((item) => {
               const involvesLocal =
                 item.killerId === localPlayerId || item.victimId === localPlayerId;
-              const wCfg = WEAPONS[item.weaponId];
+              const srcMeta = getCombatSourceMeta(item.weaponId);
               return (
                 <div
                   key={item.id}
@@ -417,9 +616,9 @@ export function MatchHud({
                   </span>
                   <span
                     className="kill-feed-weapon"
-                    title={`${wCfg.typeLabel} — ${wCfg.name}`}
+                    title={`${srcMeta.typeLabel} — ${srcMeta.name}`}
                   >
-                    {wCfg.shortName}
+                    {srcMeta.shortName}
                   </span>
                   <span style={{ color: 'var(--text-muted)' }}>→</span>
                   <span className={item.victimTeam === 'red' ? 'kf-red' : 'kf-blue'}>
@@ -436,8 +635,11 @@ export function MatchHud({
       {showCombatPanels && (
         <div className="hud-center-reticle">
           <DynamicCrosshair
+            activeSlot={hud.activeSlot}
             weaponId={hud.weaponId}
             spreadPx={hud.crosshairSpreadPx}
+            adsBlend={hud.adsBlend}
+            meleeSwingActive={hud.meleeSwingActive}
             dimmed={hud.isReloading}
           />
 
@@ -491,7 +693,7 @@ export function MatchHud({
             </div>
           )}
 
-          {/* Hasar Yön Göstergesi (Saldırgan açısına dönük 60° kırmızı yay) */}
+          {/* Hasar Yön Göstergesi (Saldırgan açısına dönük 60° kırmızı yay, z-index 4) */}
           {hud.damageIndicatorAngleRad !== null && hud.damageIndicatorOpacity > 0.01 && (
             <svg
               className="damage-arc-svg"
@@ -515,7 +717,7 @@ export function MatchHud({
         </div>
       )}
 
-      {/* Sol Alt: Kutusuz Pixel-Art Can + Koşullu Dayanıklılık Çizgisi */}
+      {/* Sol Alt: YALNIZCA Kutusuz Pixel-Art Can (Stamina barı v0.3'te alt ortaya taşındı) */}
       {showCombatPanels && (
         <div className="hud-pixel-hp" aria-label={`Can ${hud.hp}`}>
           <div className="hud-pixel-hp-row">
@@ -527,41 +729,126 @@ export function MatchHud({
             </span>
             <span className="hud-pixel-hp-unit">HP</span>
           </div>
+        </div>
+      )}
 
-          <div
-            className={`hud-stamina-track${showStaminaBar ? ' visible' : ''}${hud.sprintExhausted ? ' exhausted' : ''}`}
-            aria-hidden={!showStaminaBar}
-          >
-            <div
-              className="hud-stamina-fill"
-              style={{ width: `${staminaPercent}%` }}
-            />
-            {hud.sprintExhausted && (
+      {/* Alt Orta: Bağımsız Kutusuz Pixel-Art Hızlı Koşma (Stamina) Barı (3 sn / 10 sn / %20) */}
+      {showCombatPanels && (
+        <div
+          className={`hud-stamina-wrap state-${staminaStateClass}`}
+          role="meter"
+          aria-label="Hızlı koşma dayanıklılığı"
+          aria-valuemin={0}
+          aria-valuemax={hud.maxStamina}
+          aria-valuenow={Math.round(hud.stamina)}
+        >
+          {hud.sprintExhausted && (
+            <span className="hud-stamina-exhausted-label">YORGUN</span>
+          )}
+          <div className="hud-stamina-row">
+            <PixelBoltGlyph color={staminaGlyphColor} />
+            <div className="hud-stamina-track">
+              <div
+                className="hud-stamina-fill"
+                style={{ width: `${staminaPercent}%` }}
+              />
               <span className="hud-stamina-threshold" aria-hidden="true" />
-            )}
+            </div>
           </div>
         </div>
       )}
 
-      {/* Sağ Alt: Kutusuz Pixel-Art Silah Görseli + Şarjör / Yedek Sayacı */}
+      {/* Sağ Alt: Kutusuz Pixel-Art Ekipman Görseli + Sayaç + Scroll Slot Şeridi */}
       {showCombatPanels && (
-        <div
-          className="hud-pixel-weapon"
-          aria-label={`${WEAPONS[hud.weaponId].name}, ${hud.ammo} / ${hud.reserveAmmo}`}
-        >
+        <div className="hud-pixel-weapon" aria-label={activeEquipmentAria}>
           <WeaponPixelSprite
-            weaponId={hud.weaponId}
+            weaponId={activeSpriteId}
             width={128}
             height={48}
             className="hud-weapon-sprite"
           />
-          <div className={`hud-pixel-ammo tabular-nums${bothEmpty ? ' depleted' : ''}`}>
-            <span className={`hud-pixel-ammo-mag ${ammoClass}`}>{hud.ammo}</span>
-            <span className="hud-pixel-ammo-sep">/</span>
-            <span className={`hud-pixel-ammo-res${bothEmpty ? ' empty' : ''}`}>
-              {hud.reserveAmmo}
-            </span>
-          </div>
+
+          {hud.activeSlot === 'primary' ? (
+            <div className={`hud-pixel-ammo tabular-nums${bothEmpty ? ' depleted' : ''}`}>
+              <span className={`hud-pixel-ammo-mag ${ammoClass}`}>{hud.ammo}</span>
+              <span className="hud-pixel-ammo-sep">/</span>
+              <span className={`hud-pixel-ammo-res${bothEmpty ? ' empty' : ''}`}>
+                {hud.reserveAmmo}
+              </span>
+            </div>
+          ) : hud.activeSlot === 'knife' ? (
+            <div className="hud-pixel-equip-counter">
+              <span className="hud-pixel-equip-label">BIÇAK</span>
+              <span className="hud-pixel-equip-inf">∞</span>
+            </div>
+          ) : (
+            <div className="hud-pixel-equip-counter">
+              <span className="hud-pixel-equip-label">BOMBA</span>
+              <span
+                className={`hud-pixel-equip-qty tabular-nums${
+                  hud.grenades === 0 ? ' empty' : ''
+                }`}
+              >
+                ×{hud.grenades}
+              </span>
+            </div>
+          )}
+
+          {/* Kompakt Ekipman Slot Şeridi (Tablette yerine dokunmatik .touch-slot-strip gösterilir) */}
+          {!isTablet && (
+            <>
+              <div className="hud-slot-strip" aria-label="Ekipman slotları">
+                <div
+                  className={`hud-slot-item${hud.activeSlot === 'primary' ? ' active' : ''}`}
+                >
+                  <span className="hud-slot-key">[1]</span>
+                  <WeaponPixelSprite weaponId={hud.weaponId} width={28} height={12} />
+                </div>
+
+                <div
+                  className={`hud-slot-item${hud.activeSlot === 'knife' ? ' active' : ''}`}
+                >
+                  <span className="hud-slot-key">
+                    {hud.mode === 'poligon' ? '[4]' : '[2]'}
+                  </span>
+                  <WeaponPixelSprite weaponId="knife" width={22} height={12} />
+                </div>
+
+                <div
+                  className={`hud-slot-item${hud.activeSlot === 'grenade' ? ' active' : ''}${
+                    hud.grenades === 0 ? ' depleted' : ''
+                  }`}
+                >
+                  <span className="hud-slot-key">
+                    {hud.mode === 'poligon' ? '[5]' : '[3]'}
+                  </span>
+                  <WeaponPixelSprite weaponId="grenade" width={16} height={12} />
+                  {isPoligonGrenadeRegen ? (
+                    <span className="hud-slot-regen-text tabular-nums">
+                      {hud.grenadeRegenRemainingSec.toFixed(1)}s
+                    </span>
+                  ) : (
+                    <span
+                      className={`hud-slot-qty tabular-nums${
+                        hud.grenades === 0 ? ' empty' : ''
+                      }`}
+                    >
+                      ×{hud.grenades}
+                    </span>
+                  )}
+                  {isPoligonGrenadeRegen && (
+                    <span
+                      className="hud-slot-regen-bar"
+                      style={{ width: `${poligonGrenadeRegenPercent}%` }}
+                      aria-hidden="true"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {!isPhone && <div className="hud-scroll-hint">↕ Scroll</div>}
+            </>
+          )}
         </div>
       )}
 

@@ -1,7 +1,12 @@
 import * as THREE from 'three';
-import type { TeamId, WeaponId } from '@breakshooter/shared';
+import type { EquipmentSlot, TeamId, WeaponId } from '@breakshooter/shared';
 import type { TextureAtlas } from './TextureAtlas.ts';
-import { buildWeaponMesh, disposeObjectTree } from './WeaponModels.ts';
+import {
+  buildGrenadeMesh,
+  buildKnifeMesh,
+  buildWeaponMesh,
+  disposeObjectTree,
+} from './WeaponModels.ts';
 
 function createNameplateSprite(nickname: string, team: TeamId): THREE.Sprite {
   const canvas = document.createElement('canvas');
@@ -51,9 +56,11 @@ function createNameplateSprite(nickname: string, team: TeamId): THREE.Sprite {
   return sprite;
 }
 
+const MELEE_3P_SWING_DURATION_SEC = 0.28;
+
 /**
  * Gerçek insan oranlı (1.80m ayakta / 1.25m eğilirken) eklemli 3D pixel-art karakter.
- * Kaynak: design/DESIGN_SYSTEM.md §5
+ * v0.3: 3P elde aktif ekipman (ana silah / Taktik Bıçak / El Bombası) + 280 ms bıçak savurma animasyonu.
  */
 export class CharacterRig {
   public readonly root = new THREE.Group();
@@ -70,13 +77,17 @@ export class CharacterRig {
   private readonly shieldMaterial: THREE.MeshBasicMaterial;
   private readonly bodyMaterials: THREE.MeshLambertMaterial[] = [];
   private readonly weaponMeshes: Record<WeaponId, ReturnType<typeof buildWeaponMesh>>;
+  private readonly knifeMesh: ReturnType<typeof buildKnifeMesh>;
+  private readonly grenadeMesh: ReturnType<typeof buildGrenadeMesh>;
   private readonly nameplate: THREE.Sprite | null;
 
   private currentWeapon: WeaponId = 'rifle';
+  private currentSlot: EquipmentSlot = 'primary';
   private crouchBlend = 0;
   private walkPhase = 0;
   private hitFlashRemaining = 0;
   private muzzleFlashRemaining = 0;
+  private meleeSwingRemaining = 0;
   private shieldPulse = 0;
 
   constructor(
@@ -112,10 +123,9 @@ export class CharacterRig {
     rightLegMesh.position.y = -0.4;
     this.rightLegPivot.add(rightLegMesh);
 
-    // Üst gövde grubu (eğilince -0.55m iner)
     this.root.add(this.leftLegPivot, this.rightLegPivot, this.upperRoot);
 
-    // Gövde (0.50 × 0.62 × 0.28 m), Y = 0.80..1.42 (merkez 1.11)
+    // Gövde (0.50 × 0.62 × 0.28 m), Y = 0.80..1.42
     const torsoMesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.5, 0.62, 0.28),
       torsoMat
@@ -123,21 +133,21 @@ export class CharacterRig {
     torsoMesh.position.y = 1.11;
     this.upperRoot.add(torsoMesh);
 
-    // Kafa + Kask (0.36 × 0.38 × 0.36 m), pivot Y = 1.42 -> üstü 1.80m
+    // Kafa + Kask (0.36 × 0.38 × 0.36 m)
     this.headPivot.position.set(0, 1.42, 0);
     const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.38, 0.36), [
-      headSideMat,  // +X
-      headSideMat,  // -X
-      headSideMat,  // +Y
-      headSideMat,  // -Y
-      headSideMat,  // +Z (arka)
-      headFrontMat, // -Z (ön vizör & yüz)
+      headSideMat,
+      headSideMat,
+      headSideMat,
+      headSideMat,
+      headSideMat,
+      headFrontMat,
     ]);
     headMesh.position.y = 0.19;
     this.headPivot.add(headMesh);
     this.upperRoot.add(this.headPivot);
 
-    // Sol & Sağ Kol (0.18 × 0.60 × 0.18 m), omuz pivotu (±0.34, 1.36, 0)
+    // Sol & Sağ Kol
     const armGeom = new THREE.BoxGeometry(0.18, 0.6, 0.18);
     this.leftArmPivot.position.set(-0.34, 1.36, 0);
     const leftArmMesh = new THREE.Mesh(armGeom, limbMat);
@@ -151,7 +161,7 @@ export class CharacterRig {
     this.rightArmPivot.add(rightArmMesh);
     this.rightArmPivot.rotation.set(1.15, 0, 0.05);
 
-    // 3P Silah Yuvası
+    // 3P Silah & Ekipman Yuvası
     this.weaponSocket.position.set(0.24, 1.18, -0.36);
     this.weaponMeshes = {
       shotgun: buildWeaponMesh('shotgun'),
@@ -163,9 +173,22 @@ export class CharacterRig {
       this.weaponSocket.add(this.weaponMeshes[id].group);
     }
 
+    this.knifeMesh = buildKnifeMesh();
+    this.knifeMesh.group.scale.setScalar(1.25);
+    this.knifeMesh.group.position.set(0.06, -0.02, -0.04);
+    this.knifeMesh.group.rotation.set(0.2, 0.1, 0);
+    this.knifeMesh.group.visible = false;
+    this.weaponSocket.add(this.knifeMesh.group);
+
+    this.grenadeMesh = buildGrenadeMesh(false);
+    this.grenadeMesh.group.scale.setScalar(1.35);
+    this.grenadeMesh.group.position.set(0.06, 0.0, -0.02);
+    this.grenadeMesh.group.visible = false;
+    this.weaponSocket.add(this.grenadeMesh.group);
+
     this.upperRoot.add(this.leftArmPivot, this.rightArmPivot, this.weaponSocket);
 
-    // 2 sn Doğuş Koruması yarı saydam kalkan kutusu (0.86 × 1.90 × 0.86 m)
+    // 2 sn Doğuş Koruması yarı saydam kalkan kutusu
     this.shieldMaterial = new THREE.MeshBasicMaterial({
       color: 0x67ceff,
       transparent: true,
@@ -181,7 +204,6 @@ export class CharacterRig {
     this.shieldMesh.visible = false;
     this.root.add(this.shieldMesh);
 
-    // Yalnızca takım arkadaşlarında üst isim etiketi (DESIGN_SYSTEM.md §5.4)
     if (isTeammate) {
       this.nameplate = createNameplateSprite(nickname, team);
       this.nameplate.position.set(0, 2.1, 0);
@@ -192,11 +214,22 @@ export class CharacterRig {
   }
 
   public setWeapon(weaponId: WeaponId): void {
-    if (this.currentWeapon === weaponId) return;
-    this.weaponMeshes[this.currentWeapon].group.visible = false;
+    this.setEquipment(weaponId, this.currentSlot);
+  }
+
+  public setEquipment(weaponId: WeaponId, activeSlot: EquipmentSlot): void {
+    if (this.currentWeapon === weaponId && this.currentSlot === activeSlot) return;
+
     this.weaponMeshes[this.currentWeapon].muzzleFlash.visible = false;
     this.currentWeapon = weaponId;
-    this.weaponMeshes[weaponId].group.visible = true;
+    this.currentSlot = activeSlot;
+
+    for (const id of ['shotgun', 'rifle', 'smg'] as const) {
+      this.weaponMeshes[id].group.visible =
+        activeSlot === 'primary' && id === weaponId;
+    }
+    this.knifeMesh.group.visible = activeSlot === 'knife';
+    this.grenadeMesh.group.visible = activeSlot === 'grenade';
   }
 
   public triggerHitFlash(): void {
@@ -208,10 +241,15 @@ export class CharacterRig {
   }
 
   public triggerMuzzleFlash(): void {
+    if (this.currentSlot !== 'primary') return;
     this.muzzleFlashRemaining = 0.05;
     const flash = this.weaponMeshes[this.currentWeapon].muzzleFlash;
     flash.visible = true;
     flash.rotation.z = Math.random() * Math.PI * 2;
+  }
+
+  public triggerMeleeSwing(): void {
+    this.meleeSwingRemaining = MELEE_3P_SWING_DURATION_SEC;
   }
 
   public update(
@@ -240,7 +278,7 @@ export class CharacterRig {
     const blendStep = Math.min(1, dt / 0.12);
     this.crouchBlend += (targetCrouch - this.crouchBlend) * blendStep;
 
-    const legScaleY = 1 - this.crouchBlend * 0.44; // 1.0 -> 0.56 (0.45m)
+    const legScaleY = 1 - this.crouchBlend * 0.44;
     this.leftLegPivot.scale.y = legScaleY;
     this.rightLegPivot.scale.y = legScaleY;
     this.leftLegPivot.position.y = 0.8 * legScaleY;
@@ -271,8 +309,33 @@ export class CharacterRig {
     // Kafa ve silah nişan pitch takibi (±0.55 rad)
     const clampedHeadPitch = Math.max(-0.55, Math.min(0.55, pose.pitch));
     this.headPivot.rotation.x = clampedHeadPitch;
-    this.weaponSocket.rotation.x = clampedHeadPitch * 0.65;
-    this.rightArmPivot.rotation.x = 1.15 + clampedHeadPitch * 0.5;
+
+    // 3P Bıçak savurma kol animasyonu (280 ms: +1.15 -> +2.05 -> +0.85 -> +1.15)
+    let rightArmRotX = 1.15 + clampedHeadPitch * 0.5;
+    let rightArmRotY = 0;
+    let socketRotY = 0;
+    if (this.meleeSwingRemaining > 0) {
+      this.meleeSwingRemaining = Math.max(0, this.meleeSwingRemaining - dt);
+      const p = 1 - this.meleeSwingRemaining / MELEE_3P_SWING_DURATION_SEC;
+      if (p < 0.28) {
+        const t = p / 0.28;
+        rightArmRotX = 1.15 + 0.90 * t;
+        rightArmRotY = -0.2 * t;
+      } else if (p < 0.65) {
+        const t = (p - 0.28) / 0.37;
+        rightArmRotX = 2.05 - 1.20 * t;
+        rightArmRotY = -0.2 - 0.35 * t;
+        socketRotY = 0.75 * t;
+      } else {
+        const t = (p - 0.65) / 0.35;
+        rightArmRotX = 0.85 + 0.30 * t;
+        rightArmRotY = -0.55 * (1 - t);
+        socketRotY = 0.75 * (1 - t);
+      }
+    }
+
+    this.weaponSocket.rotation.set(clampedHeadPitch * 0.65, socketRotY, 0);
+    this.rightArmPivot.rotation.set(rightArmRotX, rightArmRotY, 0.05);
     this.leftArmPivot.rotation.x = 1.05 + clampedHeadPitch * 0.5;
 
     // İsim etiketi eğilince aşağı iner

@@ -17,7 +17,7 @@
   --border-strong: rgba(250, 247, 245, 0.30);
   --border-accent: rgba(218, 70, 62, 0.65);
 
-  /* === Ana Marka / Vurgu (#DA463E) === */
+  /* === Ana Marka / Vurgu (#DA463E) & MVP Altın === */
   --accent-primary: #DA463E;
   --accent-hover: #C83B33;
   --accent-active: #B8312A;
@@ -26,6 +26,13 @@
   --accent-tint: rgba(218, 70, 62, 0.18);
   --accent-glow: rgba(218, 70, 62, 0.34);
   --text-on-accent: #FFFFFF;
+
+  --mvp-gold: #FBBF24;
+  --mvp-gold-text: #FDE68A;
+  --mvp-gold-tint: rgba(251, 191, 36, 0.16);
+  --mvp-gold-row: rgba(251, 191, 36, 0.10);
+  --mvp-gold-border: rgba(251, 191, 36, 0.56);
+  --mvp-gold-glow: rgba(251, 191, 36, 0.18);
 
   /* === Takımlar (Kırmızı / Mavi / İzleyici) === */
   --team-red: #E5484D;
@@ -67,9 +74,14 @@
 
   --hud-hp-critical: #FF5A52;
   --hud-stamina-fill: #FAF7F5;
-  --hud-stamina-exhausted: #FF9088;
+  --hud-stamina-low: #FBBF24;
+  --hud-stamina-regen: #B8E6FF;
+  --hud-stamina-exhausted: #FF5A52;
+  --hud-damage-corner: rgba(218, 70, 62, 0.78);
+  --hud-damage-corner-mid: rgba(184, 34, 28, 0.34);
   --hud-damage-float: #FFF3D6;
   --hud-damage-kill: #FF6B63;
+  --hud-ads-focus: rgba(18, 14, 14, 0.16);
   --hud-shadow-pixel:
     2px 2px 0 rgba(16, 12, 12, 0.94),
     -1px -1px 0 rgba(16, 12, 12, 0.78),

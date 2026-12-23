@@ -1627,6 +1627,16 @@ kbd {
   max-width: 600px;
 }
 
+.modal-card.match-end {
+  max-width: 720px;
+  max-height: calc(100vh - 32px);
+}
+
+.match-end-body {
+  gap: 14px;
+  overflow-y: auto;
+}
+
 .modal-card.shake {
   animation: bs-shake 220ms ease-in-out;
 }
@@ -1706,17 +1716,51 @@ kbd {
   pointer-events: none;
 }
 
-/* Damage red vignette */
-.damage-vignette {
+/* v0.3: 4-Corner Soft Red Damage Vignette (center crosshair 100% clear) */
+.damage-corner-vignette {
   position: absolute;
   inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 38% 38% at 0% 0%, var(--hud-damage-corner) 0%, var(--hud-damage-corner-mid) 48%, transparent 78%),
+    radial-gradient(ellipse 38% 38% at 100% 0%, var(--hud-damage-corner) 0%, var(--hud-damage-corner-mid) 48%, transparent 78%),
+    radial-gradient(ellipse 38% 38% at 0% 100%, var(--hud-damage-corner) 0%, var(--hud-damage-corner-mid) 48%, transparent 78%),
+    radial-gradient(ellipse 38% 38% at 100% 100%, var(--hud-damage-corner) 0%, var(--hud-damage-corner-mid) 48%, transparent 78%);
+  will-change: opacity;
+}
+
+/* v0.3: Critical HP (<= 30) gentle low-rhythm corner breath */
+.damage-corner-critical {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 32% 32% at 0% 0%, rgba(218, 70, 62, 0.56) 0%, rgba(184, 34, 28, 0.20) 50%, transparent 78%),
+    radial-gradient(ellipse 32% 32% at 100% 0%, rgba(218, 70, 62, 0.56) 0%, rgba(184, 34, 28, 0.20) 50%, transparent 78%),
+    radial-gradient(ellipse 32% 32% at 0% 100%, rgba(218, 70, 62, 0.56) 0%, rgba(184, 34, 28, 0.20) 50%, transparent 78%),
+    radial-gradient(ellipse 32% 32% at 100% 100%, rgba(218, 70, 62, 0.56) 0%, rgba(184, 34, 28, 0.20) 50%, transparent 78%);
+  animation: bs-critical-corner-breath 2s ease-in-out infinite;
+}
+
+@keyframes bs-critical-corner-breath {
+  0%, 100% { opacity: 0.16; }
+  50% { opacity: 0.36; }
+}
+
+/* v0.3: Subtle ADS 1.25x Focus Frame */
+.ads-focus-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   pointer-events: none;
   background: radial-gradient(
     circle at 50% 50%,
-    transparent 52%,
-    rgba(218, 70, 62, 0.36) 100%
+    transparent 64%,
+    var(--hud-ads-focus) 100%
   );
-  transition: opacity 90ms linear;
+  will-change: opacity;
 }
 
 /* Top-left spawn protection */
@@ -1838,7 +1882,8 @@ kbd {
 
 /* Poligon Top Capsule */
 .hud-poligon-capsule {
-  padding: 9px 18px;
+  max-width: min(488px, calc(100vw - 32px));
+  padding: 8px 14px;
   border-radius: var(--radius-lg);
   background: var(--bg-glass);
   border: 1px solid var(--status-info-border);
@@ -1848,6 +1893,12 @@ kbd {
   flex-direction: column;
   align-items: center;
   gap: 5px;
+}
+
+@media (min-width: 1440px) {
+  .hud-poligon-capsule {
+    max-width: 640px;
+  }
 }
 
 .hud-poligon-row {
@@ -1905,6 +1956,11 @@ kbd {
   border-color: var(--border-accent);
   color: var(--accent-text);
   font-weight: 700;
+}
+
+.hud-poligon-weapon-pill.depleted {
+  opacity: 0.55;
+  color: var(--status-info);
 }
 
 .hud-poligon-weapon-key {
@@ -2064,6 +2120,7 @@ kbd {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
+  z-index: 4;
   width: 260px;
   height: 260px;
   display: flex;
@@ -2136,16 +2193,16 @@ kbd {
   }
 }
 
-/* Bottom-Left: Boxless Pixel-Art HP + Conditional Stamina Line */
+/* Bottom-Left: Boxless Pixel-Art HP Only (v0.3: Stamina moved to bottom-center) */
 .hud-pixel-hp {
   position: absolute;
   left: 26px;
   bottom: 24px;
+  z-index: 3;
   pointer-events: none;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
 }
 
 .hud-pixel-hp-row {
@@ -2188,49 +2245,109 @@ kbd {
   50% { opacity: 0.68; }
 }
 
-.hud-stamina-track {
-  position: relative;
-  width: 112px;
-  height: 5px;
-  background: rgba(16, 12, 12, 0.58);
-  box-shadow:
-    0 0 0 1px rgba(16, 12, 12, 0.92),
-    2px 2px 0 rgba(16, 12, 12, 0.82);
-  border-radius: 0;
-  opacity: 0;
-  transition: opacity 120ms linear;
-  overflow: hidden;
+/* Bottom-Center: Independent Boxless Pixel-Art Sprint Stamina Bar (3s drain / 10s regen / 20% threshold) */
+.hud-stamina-wrap {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition: opacity 140ms linear;
 }
 
-.hud-stamina-track.visible {
+.hud-stamina-wrap.state-ready {
+  opacity: 0.58;
+}
+
+.hud-stamina-wrap.state-sprinting,
+.hud-stamina-wrap.state-low,
+.hud-stamina-wrap.state-exhausted {
   opacity: 1;
+}
+
+.hud-stamina-wrap.state-regen {
+  opacity: 0.9;
+}
+
+.hud-stamina-exhausted-label {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: var(--status-danger);
+  text-shadow: var(--hud-shadow-pixel);
+  animation: bs-hp-pulse 720ms ease-in-out infinite;
+}
+
+.hud-stamina-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-stamina-glyph {
+  flex-shrink: 0;
+  filter: drop-shadow(1px 1px 0 rgba(16, 12, 12, 0.94));
+}
+
+.hud-stamina-track {
+  position: relative;
+  width: 188px;
+  height: 6px;
+  background: rgba(16, 12, 12, 0.62);
+  box-shadow:
+    0 0 0 1px rgba(16, 12, 12, 0.94),
+    2px 2px 0 rgba(16, 12, 12, 0.88);
+  border-radius: 0;
+  overflow: hidden;
 }
 
 .hud-stamina-fill {
   height: 100%;
   background: var(--hud-stamina-fill);
-  transition: width 50ms linear;
+  transition: width 45ms linear, background-color 120ms linear;
 }
 
-.hud-stamina-track.exhausted .hud-stamina-fill {
+.hud-stamina-wrap.state-low .hud-stamina-fill {
+  background: var(--hud-stamina-low);
+}
+
+.hud-stamina-wrap.state-regen .hud-stamina-fill {
+  background: var(--hud-stamina-regen);
+}
+
+.hud-stamina-wrap.state-exhausted .hud-stamina-fill {
   background: var(--hud-stamina-exhausted);
   animation: bs-hp-pulse 720ms ease-in-out infinite;
 }
 
 .hud-stamina-threshold {
   position: absolute;
-  left: 25%;
+  left: 20%;
   top: 0;
   bottom: 0;
-  width: 1px;
-  background: rgba(250, 247, 245, 0.9);
+  width: 2px;
+  background: rgba(250, 247, 245, 0.28);
+  pointer-events: none;
 }
 
-/* Bottom-Right: Boxless Pixel-Art Weapon Sprite + Ammo / Reserve */
+.hud-stamina-wrap.state-exhausted .hud-stamina-threshold {
+  background: #FAF7F5;
+  box-shadow: 0 0 4px #FFFFFF;
+}
+
+/* Bottom-Right: Boxless Pixel-Art Equipment Sprite + Counter + Scroll Slot Strip */
 .hud-pixel-weapon {
   position: absolute;
   right: 26px;
   bottom: 24px;
+  z-index: 3;
   pointer-events: none;
   display: flex;
   flex-direction: column;
@@ -2284,6 +2401,152 @@ kbd {
 
 .hud-pixel-ammo.depleted {
   animation: bs-hp-pulse 820ms ease-in-out infinite;
+}
+
+.hud-pixel-equip-counter {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 1;
+  text-shadow: var(--hud-shadow-pixel);
+}
+
+.hud-pixel-equip-label {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--text-primary);
+}
+
+.hud-pixel-equip-inf {
+  font-family: var(--font-pixel);
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.hud-pixel-equip-qty {
+  font-family: var(--font-pixel);
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.hud-pixel-equip-qty.empty {
+  color: var(--status-danger);
+}
+
+.hud-slot-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.hud-slot-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  background: rgba(20, 16, 16, 0.44);
+  border-bottom: 2px solid rgba(250, 247, 245, 0.16);
+  color: var(--text-secondary);
+  opacity: 0.65;
+  overflow: hidden;
+}
+
+.hud-slot-item.active {
+  background: rgba(218, 70, 62, 0.22);
+  border-bottom-color: var(--accent-primary);
+  color: var(--text-primary);
+  opacity: 1;
+}
+
+.hud-slot-item.depleted {
+  opacity: 0.46;
+}
+
+.hud-slot-key {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.hud-slot-item.active .hud-slot-key {
+  color: var(--accent-text);
+}
+
+.hud-slot-qty {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.hud-slot-qty.empty {
+  color: var(--status-danger);
+}
+
+.hud-slot-regen-text {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--status-info);
+}
+
+.hud-slot-regen-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--status-info);
+  transition: width 50ms linear;
+}
+
+.hud-scroll-hint {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: rgba(250, 247, 245, 0.62);
+  text-shadow: var(--hud-shadow-pixel);
+  margin-top: 1px;
+}
+
+/* Tablet HUD refinements for zero overlap at 1024x768 */
+.hud-layer.is-tablet .hud-stamina-wrap {
+  bottom: 26px;
+}
+
+.hud-layer.is-tablet .hud-stamina-track {
+  width: 176px;
+}
+
+.hud-layer.is-tablet .hud-pixel-weapon {
+  right: 24px;
+  bottom: 18px;
+  gap: 2px;
+}
+
+.hud-layer.is-tablet .hud-weapon-sprite {
+  width: 104px;
+  height: 39px;
+}
+
+.hud-layer.is-tablet .hud-pixel-ammo-mag {
+  font-size: 28px;
+}
+
+.hud-layer.is-tablet .hud-pixel-ammo-sep,
+.hud-layer.is-tablet .hud-pixel-ammo-res {
+  font-size: 17px;
+}
+
+.hud-layer.is-tablet .hud-pixel-equip-qty {
+  font-size: 26px;
 }
 
 /* === Tablet Touch Controls Layer (Tablet Only, >= 600px Short Side) === */
@@ -2362,13 +2625,48 @@ kbd {
 .touch-action-cluster {
   position: absolute;
   right: 24px;
-  bottom: 126px;
+  bottom: 150px;
   z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 12px;
   pointer-events: none;
+}
+
+.touch-slot-strip {
+  position: absolute;
+  right: 24px;
+  bottom: 98px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.touch-slot-btn {
+  min-height: 40px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  background: rgba(28, 24, 24, 0.64);
+  border: 1.5px solid rgba(250, 247, 245, 0.24);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  touch-action: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
+}
+
+.touch-slot-btn.active {
+  border-color: var(--accent-primary);
+  background: rgba(218, 70, 62, 0.30);
+  color: #FFFFFF;
+}
+
+.touch-slot-btn.dimmed {
+  opacity: 0.44;
 }
 
 .touch-action-row {
@@ -2487,6 +2785,15 @@ kbd {
 .hud-layer.is-phone .hud-pixel-weapon,
 .hud-layer.is-phone .hud-spectator-pill {
   bottom: 54px;
+}
+
+.hud-layer.is-phone .hud-stamina-wrap {
+  bottom: 58px;
+}
+
+.hud-layer.is-phone .hud-stamina-track {
+  width: 136px;
+  height: 5px;
 }
 
 /* Spectator Bottom Pill */
@@ -2694,6 +3001,22 @@ kbd {
   box-shadow: inset 3px 0 0 var(--accent-primary);
 }
 
+.scoreboard-table tr.is-mvp td {
+  background: var(--mvp-gold-row);
+}
+
+.scoreboard-table tr.is-mvp td:first-child {
+  box-shadow: inset 3px 0 0 var(--mvp-gold);
+}
+
+.scoreboard-table tr.is-mvp.is-self td {
+  background: linear-gradient(90deg, var(--mvp-gold-row), rgba(218, 70, 62, 0.14));
+}
+
+.scoreboard-table tr.is-mvp.is-self td:first-child {
+  box-shadow: inset 3px 0 0 var(--mvp-gold);
+}
+
 .scoreboard-spectators {
   padding: 10px 18px;
   border-top: 1px solid var(--border-subtle);
@@ -2767,13 +3090,189 @@ kbd {
   gap: 18px;
 }
 
+.match-end-mvp-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 16px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--mvp-gold-border);
+  border-left: 4px solid var(--mvp-gold);
+  background: linear-gradient(
+    135deg,
+    var(--mvp-gold-tint) 0%,
+    rgba(38, 33, 33, 0.92) 58%,
+    rgba(218, 70, 62, 0.10) 100%
+  );
+  box-shadow: 0 0 24px var(--mvp-gold-glow);
+}
+
+.mvp-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mvp-crown-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  background: rgba(251, 191, 36, 0.20);
+  border: 1px solid var(--mvp-gold-border);
+  color: var(--mvp-gold-text);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+}
+
+.mvp-player-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mvp-player-name {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.mvp-team-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.mvp-team-pill.red {
+  background: var(--team-red-tint);
+  border: 1px solid var(--team-red-border);
+  color: var(--team-red-text);
+}
+
+.mvp-team-pill.blue {
+  background: var(--team-blue-tint);
+  border: 1px solid var(--team-blue-border);
+  color: var(--team-blue-text);
+}
+
+.mvp-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(60px, auto));
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.mvp-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(24, 20, 20, 0.56);
+  border: 1px solid var(--border-subtle);
+}
+
+.mvp-metric-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.mvp-metric-val {
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.15;
+}
+
+.mvp-metric-val.gold {
+  color: var(--mvp-gold-text);
+}
+
+.mvp-metric-val.positive {
+  color: var(--status-success);
+}
+
+.mvp-metric-val.damage {
+  color: var(--accent-text);
+}
+
 .match-end-table-wrap {
   background: var(--bg-inset);
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
   padding: 8px 12px;
-  max-height: 310px;
+  max-height: 290px;
   overflow-y: auto;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.match-end-table th,
+.match-end-table td {
+  white-space: nowrap;
+}
+
+.rank-cell {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.rank-cell.is-first {
+  color: var(--mvp-gold);
+}
+
+.table-team-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.table-team-cell.red {
+  color: var(--team-red-text);
+}
+
+.table-team-cell.blue {
+  color: var(--team-blue-text);
+}
+
+.table-player-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.table-player-nick {
+  font-weight: 600;
+}
+
+.mvp-mini-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--mvp-gold);
+  color: #1B1612;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
 }
 
 .afk-host-notice {
@@ -3063,12 +3562,13 @@ kbd {
 
   .hud-poligon-weapons {
     width: 100%;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: 4px;
+    justify-content: center;
   }
 
   .hud-poligon-weapon-pill {
-    padding: 4px 6px;
+    padding: 3px 6px;
     font-size: 10px;
     line-height: 1.2;
     white-space: nowrap;
@@ -3110,7 +3610,6 @@ kbd {
   .hud-pixel-hp {
     left: 14px;
     bottom: 16px;
-    gap: 4px;
   }
 
   .hud-pixel-hp-num {
@@ -3122,7 +3621,8 @@ kbd {
   }
 
   .hud-stamina-track {
-    width: 92px;
+    width: 144px;
+    height: 5px;
   }
 
   .hud-pixel-weapon {
@@ -3132,17 +3632,41 @@ kbd {
   }
 
   .hud-weapon-sprite {
-    width: 96px;
-    height: 36px;
+    width: 88px;
+    height: 33px;
   }
 
   .hud-pixel-ammo-mag {
-    font-size: 26px;
+    font-size: 24px;
   }
 
   .hud-pixel-ammo-sep,
   .hud-pixel-ammo-res {
-    font-size: 16px;
+    font-size: 15px;
+  }
+
+  .hud-pixel-equip-label {
+    font-size: 13px;
+  }
+
+  .hud-pixel-equip-qty,
+  .hud-pixel-equip-inf {
+    font-size: 22px;
+  }
+
+  .hud-slot-strip {
+    gap: 4px;
+    margin-top: 2px;
+  }
+
+  .hud-slot-item {
+    height: 22px;
+    padding: 0 5px;
+    gap: 3px;
+  }
+
+  .hud-scroll-hint {
+    display: none;
   }
 
   .phone-info-banner {
@@ -3161,6 +3685,61 @@ kbd {
   .hud-layer.is-phone .hud-pixel-weapon,
   .hud-layer.is-phone .hud-spectator-pill {
     bottom: 72px;
+  }
+
+  /* Portrait phone: bottom-center stamina clears banner (10..56px) + bottom HUD (72..157px) */
+  .hud-layer.is-phone .hud-stamina-wrap {
+    bottom: 168px;
+  }
+
+  .hud-layer.is-phone .hud-stamina-track {
+    width: 144px;
+    height: 5px;
+  }
+
+  .modal-card.match-end {
+    max-height: calc(100vh - 20px);
+  }
+
+  .match-end-body {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .match-end-winner {
+    font-size: 21px;
+  }
+
+  .match-end-scoreline {
+    font-size: 30px;
+  }
+
+  .match-end-mvp-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 11px 12px;
+  }
+
+  .mvp-player-name {
+    font-size: 17px;
+  }
+
+  .mvp-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .match-end-table-wrap {
+    padding: 6px 8px;
+  }
+
+  .match-end-table {
+    font-size: 11.5px;
+  }
+
+  .match-end-table th,
+  .match-end-table td {
+    padding: 6px 5px;
   }
 
   .hud-spectator-pill {
@@ -3192,12 +3771,21 @@ kbd {
   }
 
   .hud-layer.is-phone .hud-weapon-sprite {
-    width: 96px;
-    height: 36px;
+    width: 88px;
+    height: 33px;
   }
 
   .hud-layer.is-phone .hud-pixel-ammo-mag {
-    font-size: 26px;
+    font-size: 24px;
+  }
+
+  .hud-layer.is-phone .hud-stamina-wrap {
+    bottom: 58px;
+  }
+
+  .hud-layer.is-phone .hud-stamina-track {
+    width: 136px;
+    height: 5px;
   }
 }
 
@@ -3208,5 +3796,9 @@ kbd {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .damage-corner-critical {
+    opacity: 0.24;
   }
 }

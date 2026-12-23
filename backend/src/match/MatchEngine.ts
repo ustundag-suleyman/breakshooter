@@ -2,30 +2,45 @@ import {
   AFK_HOST_TIMEOUT_SECONDS,
   AVM_MAP_COLLIDERS,
   DEPLOY_TIMEOUT_SECONDS,
+  GRENADE_CONFIG,
+  KNIFE_CONFIG,
   MATCH_END_CONFIG,
   MAX_LAG_COMPENSATION_MS,
   PLAYER_PHYSICS,
   POSITION_HISTORY_MS,
   SPAWN_POINTS,
   WEAPONS,
+  calculateGrenadeDamage,
   calculateWeaponDamage,
+  createThrownGrenadeState,
   generatePelletDirections,
   getAimDirection,
   getPlayerEyeHeight,
+  getPlayerHeight,
+  isValidEquipmentSlot,
   isValidWeaponId,
+  raycastAABB,
   raycastMap,
   raycastPlayerBox,
   sanitizePlayerInput,
   sanitizeShootPacket,
+  stepGrenadePhysics,
   stepPlayerPhysics,
+  type AABB,
   type AckResponse,
+  type CombatSourceId,
+  type EquipmentSlot,
+  type GrenadeNetState,
   type MapCollider,
   type MatchDamageTakenEvent,
   type MatchEndCondition,
   type MatchEndedEvent,
   type MatchFormat,
+  type MatchGrenadeExplodeEvent,
   type MatchHitConfirmEvent,
   type MatchKillFeedEvent,
+  type MatchMeleeEvent,
+  type MatchMvpInfo,
   type MatchOvertimeEvent,
   type MatchShotEvent,
   type MatchSnapshot,
@@ -52,6 +67,8 @@ export interface MatchPlayerInit {
 
 export interface MatchEngineHooks {
   onShot?: (event: MatchShotEvent) => void;
+  onMelee?: (event: MatchMeleeEvent) => void;
+  onGrenadeExplode?: (event: MatchGrenadeExplodeEvent) => void;
   onHitConfirm?: (shooterId: string, event: MatchHitConfirmEvent) => void;
   onDamageTaken?: (victimId: string, event: MatchDamageTakenEvent) => void;
   onKillFeed?: (event: MatchKillFeedEvent) => void;
@@ -90,6 +107,8 @@ interface InternalPlayer {
   isGrounded: boolean;
   weaponId: WeaponId;
   pendingWeaponId: WeaponId;
+  activeSlot: EquipmentSlot;
+  grenades: number;
   ammo: number;
   reserveAmmo: number;
   isReloading: boolean;
@@ -98,16 +117,32 @@ interface InternalPlayer {
   sprintExhausted: boolean;
   staminaRegenDelayRemaining: number;
   nextShotAllowedAtMs: number;
+  nextMeleeAllowedAtMs: number;
+  actionLockUntilMs: number;
   spawnProtected: boolean;
   spawnProtectionRemainingMs: number;
   respawnRemainingMs: number;
   kills: number;
   deaths: number;
+  damageDealt: number;
   ping: number;
   lastProcessedSeq: number;
   lastDeath: PlayerDeathInfo | null;
   inputQueue: PlayerInputPacket[];
   inputTimeBudgetSec: number;
+}
+
+interface InternalGrenade {
+  id: string;
+  ownerId: string;
+  team: TeamId;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  fuseRemainingMs: number;
 }
 
 interface PlayerPoseRecord {
@@ -141,6 +176,7 @@ export class MatchEngine {
   private readonly hooks: MatchEngineHooks;
   private readonly rng: () => number;
   private readonly players = new Map<string, InternalPlayer>();
+  private readonly grenades: InternalGrenade[] = [];
   private readonly history: PositionHistoryFrame[] = [];
 
   private status: RoomStatus = 'playing';
@@ -151,6 +187,7 @@ export class MatchEngine {
   private isOvertime = false;
   private currentTimeMs: number;
   private killFeedSeq = 0;
+  private grenadeSeq = 0;
   private spawnCounter: Record<TeamId, number> = { red: 0, blue: 0 };
 
   constructor(options: MatchEngineOptions) {
@@ -196,6 +233,8 @@ export class MatchEngine {
         isGrounded: true,
         weaponId: init.weaponId,
         pendingWeaponId: init.weaponId,
+        activeSlot: 'primary',
+        grenades: GRENADE_CONFIG.maxCarry,
         ammo: weapon.magazineSize,
         reserveAmmo: weapon.reserveAmmo,
         isReloading: false,
@@ -204,11 +243,14 @@ export class MatchEngine {
         sprintExhausted: false,
         staminaRegenDelayRemaining: 0,
         nextShotAllowedAtMs: 0,
+        nextMeleeAllowedAtMs: 0,
+        actionLockUntilMs: 0,
         spawnProtected: false,
         spawnProtectionRemainingMs: 0,
         respawnRemainingMs: 0,
         kills: 0,
         deaths: 0,
+        damageDealt: 0,
         ping: init.ping ?? 0,
         lastProcessedSeq: 0,
         lastDeath: null,
@@ -348,7 +390,61 @@ export class MatchEngine {
     return true;
   }
 
-  public handleReload(playerId: string): AckResponse<{ ok: true }> {
+  public switchSlot(
+    playerId: string,
+    slot: EquipmentSlot
+  ): AckResponse<{ slot: EquipmentSlot }> {
+    if (this.status === 'finished') {
+      return {
+        ok: false,
+        error: { code: 'INVALID_STATE', message: 'Maç sona erdi.' },
+      };
+    }
+
+    const player = this.players.get(playerId);
+    if (!player) {
+      return {
+        ok: false,
+        error: { code: 'PLAYER_NOT_FOUND', message: 'Oyuncu maçta bulunamadı.' },
+      };
+    }
+
+    if (!player.isAlive) {
+      return {
+        ok: false,
+        error: { code: 'INVALID_STATE', message: 'Ölüyken ekipman değiştirilemez.' },
+      };
+    }
+
+    if (!isValidEquipmentSlot(slot)) {
+      return {
+        ok: false,
+        error: { code: 'INVALID_SLOT', message: 'Geçersiz ekipman slotu.' },
+      };
+    }
+
+    if (slot === 'grenade' && player.grenades <= 0) {
+      return {
+        ok: false,
+        error: { code: 'INVALID_STATE', message: 'El bombası kalmadı.' },
+      };
+    }
+
+    if (player.activeSlot !== slot) {
+      player.activeSlot = slot;
+      if (player.isReloading) {
+        player.isReloading = false;
+        player.reloadRemainingMs = 0;
+      }
+    }
+
+    return { ok: true, data: { slot: player.activeSlot } };
+  }
+
+  public handleReload(
+    playerId: string,
+    nowMs = this.currentTimeMs
+  ): AckResponse<{ ok: true }> {
     if (this.status === 'finished') {
       return {
         ok: false,
@@ -368,6 +464,26 @@ export class MatchEngine {
       return {
         ok: false,
         error: { code: 'INVALID_STATE', message: 'Ölüyken şarjör doldurulamaz.' },
+      };
+    }
+
+    if (player.activeSlot !== 'primary') {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_STATE',
+          message: 'Şarjör yalnızca ana silah seçiliyken doldurulabilir.',
+        },
+      };
+    }
+
+    if (nowMs < player.actionLockUntilMs) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_STATE',
+          message: 'Fırlatma işlemi tamamlanmadan şarjör doldurulamaz.',
+        },
       };
     }
 
@@ -405,6 +521,14 @@ export class MatchEngine {
 
     const shooter = this.players.get(playerId);
     if (!shooter || !shooter.isAlive) {
+      return false;
+    }
+
+    if (shooter.activeSlot !== 'primary') {
+      return false;
+    }
+
+    if (nowMs < shooter.actionLockUntilMs) {
       return false;
     }
 
@@ -553,35 +677,220 @@ export class MatchEngine {
       const victim = this.players.get(victimId);
       if (!victim || !victim.isAlive) continue;
 
-      // 2 saniye doğuş koruması aktifse hasar almaz
-      if (victim.spawnProtected) {
+      this.applyDamage(
+        shooter,
+        victim,
+        totalDamage,
+        shooter.weaponId,
+        shooter.x,
+        shooter.z,
+        nowMs
+      );
+    }
+
+    return true;
+  }
+
+  /**
+   * Taktik Bıçak yakın dövüş saldırısı (50 hasar, 2.3 m menzil, 22° tarama konisi, 625 ms cooldown, duvar engeli).
+   */
+  public handleMelee(
+    playerId: string,
+    rawPacket: unknown,
+    nowMs = this.currentTimeMs
+  ): boolean {
+    if (this.status !== 'playing' && this.status !== 'overtime') {
+      return false;
+    }
+
+    const packet = sanitizeShootPacket(rawPacket);
+    if (!packet) return false;
+
+    const attacker = this.players.get(playerId);
+    if (!attacker || !attacker.isAlive) {
+      return false;
+    }
+
+    if (attacker.activeSlot !== 'knife') {
+      return false;
+    }
+
+    if (nowMs < attacker.actionLockUntilMs || nowMs < attacker.nextMeleeAllowedAtMs) {
+      return false;
+    }
+
+    attacker.yaw = packet.yaw;
+    attacker.pitch = packet.pitch;
+    attacker.nextMeleeAllowedAtMs = nowMs + KNIFE_CONFIG.cooldownMs;
+
+    if (attacker.spawnProtected) {
+      attacker.spawnProtected = false;
+      attacker.spawnProtectionRemainingMs = 0;
+    }
+
+    const origin: Vec3 = {
+      x: attacker.x,
+      y: attacker.y + getPlayerEyeHeight(attacker.isCrouching),
+      z: attacker.z,
+    };
+    const aimDir = getAimDirection(packet.yaw, packet.pitch);
+    const cosCone = Math.cos(KNIFE_CONFIG.coneHalfAngleRad);
+    const rewoundPoses = this.getRewoundPoses(
+      packet.clientTimeMs,
+      nowMs,
+      attacker.ping
+    );
+
+    let bestVictim: InternalPlayer | null = null;
+    let bestDist = Infinity;
+
+    for (const candidate of this.players.values()) {
+      if (candidate.id === attacker.id) continue;
+      if (candidate.team === attacker.team) continue;
+      if (!candidate.isAlive) continue;
+
+      const pose = rewoundPoses.get(candidate.id) ?? {
+        x: candidate.x,
+        y: candidate.y,
+        z: candidate.z,
+        isCrouching: candidate.isCrouching,
+        isAlive: candidate.isAlive,
+      };
+      if (!pose.isAlive) continue;
+
+      const targetHeight = getPlayerHeight(pose.isCrouching);
+      const targetY = Math.max(
+        pose.y + 0.1,
+        Math.min(pose.y + targetHeight, origin.y)
+      );
+      const dx = pose.x - origin.x;
+      const dy = targetY - origin.y;
+      const dz = pose.z - origin.z;
+      const dist = Math.hypot(dx, dy, dz);
+
+      if (dist > KNIFE_CONFIG.rangeMeters || dist >= bestDist) {
         continue;
       }
 
-      victim.hp = Math.max(0, victim.hp - totalDamage);
-      const isKill = victim.hp === 0;
+      if (dist >= 1e-4) {
+        const dir: Vec3 = { x: dx / dist, y: dy / dist, z: dz / dist };
+        const dot = dir.x * aimDir.x + dir.y * aimDir.y + dir.z * aimDir.z;
+        if (dot < cosCone) {
+          continue;
+        }
 
-      this.hooks.onHitConfirm?.(shooter.id, {
-        targetId: victim.id,
-        damage: totalDamage,
-        isKill,
-      });
-
-      this.hooks.onDamageTaken?.(victim.id, {
-        attackerId: shooter.id,
-        attackerName: shooter.nickname,
-        attackerX: round3(shooter.x),
-        attackerZ: round3(shooter.z),
-        weaponId: shooter.weaponId,
-        damage: totalDamage,
-        newHp: victim.hp,
-        isFatal: isKill,
-      });
-
-      if (isKill) {
-        this.applyKill(shooter, victim, nowMs);
+        const wallHit = raycastMap(origin, dir, dist, this.colliders);
+        if (wallHit) {
+          continue;
+        }
       }
+
+      bestDist = dist;
+      bestVictim = candidate;
     }
+
+    const effectiveHitId =
+      bestVictim && !bestVictim.spawnProtected ? bestVictim.id : undefined;
+
+    this.hooks.onMelee?.({
+      attackerId: attacker.id,
+      team: attacker.team,
+      origin: {
+        x: round3(origin.x),
+        y: round3(origin.y),
+        z: round3(origin.z),
+      },
+      yaw: round3(packet.yaw),
+      pitch: round3(packet.pitch),
+      hitPlayerId: effectiveHitId,
+    });
+
+    if (bestVictim) {
+      this.applyDamage(
+        attacker,
+        bestVictim,
+        KNIFE_CONFIG.damage,
+        'knife',
+        attacker.x,
+        attacker.z,
+        nowMs
+      );
+    }
+
+    return true;
+  }
+
+  /**
+   * El bombası fırlatma: doğuşta 1 adet, 0 iken sessiz ret, güvenli fırlatma noktası + primary slota dönüş + 250 ms kilit.
+   */
+  public handleThrowGrenade(
+    playerId: string,
+    rawPacket: unknown,
+    nowMs = this.currentTimeMs
+  ): boolean {
+    if (this.status !== 'playing' && this.status !== 'overtime') {
+      return false;
+    }
+
+    const packet = sanitizeShootPacket(rawPacket);
+    if (!packet) return false;
+
+    const thrower = this.players.get(playerId);
+    if (!thrower || !thrower.isAlive) {
+      return false;
+    }
+
+    if (thrower.activeSlot !== 'grenade') {
+      return false;
+    }
+
+    if (thrower.grenades <= 0) {
+      return false;
+    }
+
+    if (nowMs < thrower.actionLockUntilMs) {
+      return false;
+    }
+
+    thrower.yaw = packet.yaw;
+    thrower.pitch = packet.pitch;
+    thrower.grenades -= 1;
+    thrower.activeSlot = 'primary';
+    thrower.actionLockUntilMs = nowMs + GRENADE_CONFIG.throwAnimMs;
+    if (thrower.isReloading) {
+      thrower.isReloading = false;
+      thrower.reloadRemainingMs = 0;
+    }
+
+    if (thrower.spawnProtected) {
+      thrower.spawnProtected = false;
+      thrower.spawnProtectionRemainingMs = 0;
+    }
+
+    const eyeOrigin: Vec3 = {
+      x: thrower.x,
+      y: thrower.y + getPlayerEyeHeight(thrower.isCrouching),
+      z: thrower.z,
+    };
+    const spawnState = createThrownGrenadeState(
+      eyeOrigin,
+      packet.yaw,
+      packet.pitch,
+      this.colliders
+    );
+
+    this.grenades.push({
+      id: `grn_${++this.grenadeSeq}_${nowMs}`,
+      ownerId: thrower.id,
+      team: thrower.team,
+      x: spawnState.x,
+      y: spawnState.y,
+      z: spawnState.z,
+      vx: spawnState.vx,
+      vy: spawnState.vy,
+      vz: spawnState.vz,
+      fuseRemainingMs: GRENADE_CONFIG.fuseSeconds * 1000,
+    });
 
     return true;
   }
@@ -643,7 +952,7 @@ export class MatchEngine {
         player.inputTimeBudgetSec + dt
       );
 
-      const moveSpeedMultiplier = WEAPONS[player.weaponId].moveSpeedMultiplier;
+      const moveSpeedMultiplier = this.getMoveSpeedMultiplier(player);
 
       if (player.inputQueue.length > 0) {
         while (player.inputQueue.length > 0) {
@@ -741,6 +1050,37 @@ export class MatchEngine {
 
     this.recordHistoryFrame(nowMs);
 
+    // 60 Hz el bombası fiziği, düşman çarpma sekmesi ve 2.0 sn fünye patlaması
+    if (this.grenades.length > 0) {
+      const exploded: InternalGrenade[] = [];
+      for (let i = this.grenades.length - 1; i >= 0; i -= 1) {
+        const grenade = this.grenades[i];
+        const prevPos: Vec3 = { x: grenade.x, y: grenade.y, z: grenade.z };
+        const next = stepGrenadePhysics(grenade, dt, this.colliders);
+        grenade.x = next.x;
+        grenade.y = next.y;
+        grenade.z = next.z;
+        grenade.vx = next.vx;
+        grenade.vy = next.vy;
+        grenade.vz = next.vz;
+
+        this.resolveGrenadeEnemyImpact(grenade, prevPos);
+
+        grenade.fuseRemainingMs = Math.max(0, grenade.fuseRemainingMs - dtMs);
+        if (grenade.fuseRemainingMs <= 0) {
+          this.grenades.splice(i, 1);
+          exploded.push(grenade);
+        }
+      }
+
+      for (const grenade of exploded) {
+        if (this.isFinished()) break;
+        this.detonateGrenade(grenade, nowMs);
+      }
+    }
+
+    if (this.isFinished()) return;
+
     // Süre bazlı maç kontrolü + eşitlikte "Son Vuruş" uzatması
     if (this.status === 'playing' && this.remainingSeconds !== null) {
       this.remainingSeconds = Math.max(0, this.remainingSeconds - dt);
@@ -760,7 +1100,15 @@ export class MatchEngine {
 
   public removePlayer(playerId: string): void {
     const removed = this.players.delete(playerId);
-    if (!removed || this.status === 'finished') return;
+    if (!removed) return;
+
+    for (let i = this.grenades.length - 1; i >= 0; i -= 1) {
+      if (this.grenades[i].ownerId === playerId) {
+        this.grenades.splice(i, 1);
+      }
+    }
+
+    if (this.status === 'finished') return;
 
     let redCount = 0;
     let blueCount = 0;
@@ -787,6 +1135,19 @@ export class MatchEngine {
       players.push(this.toPlayerNetState(p));
     }
 
+    const grenades: GrenadeNetState[] = this.grenades.map((g) => ({
+      id: g.id,
+      ownerId: g.ownerId,
+      team: g.team,
+      x: round3(g.x),
+      y: round3(g.y),
+      z: round3(g.z),
+      vx: round3(g.vx),
+      vy: round3(g.vy),
+      vz: round3(g.vz),
+      fuseRemainingMs: Math.round(g.fuseRemainingMs),
+    }));
+
     return {
       serverTimeMs: nowMs,
       status: this.status,
@@ -799,12 +1160,243 @@ export class MatchEngine {
       targetKills: this.targetKills,
       endCondition: this.endCondition,
       players,
+      grenades,
     };
   }
 
-  private applyKill(
-    shooter: InternalPlayer,
+  private getMoveSpeedMultiplier(player: InternalPlayer): number {
+    if (player.activeSlot === 'knife') {
+      return KNIFE_CONFIG.moveSpeedMultiplier;
+    }
+    if (player.activeSlot === 'grenade') {
+      return 1.0;
+    }
+    return WEAPONS[player.weaponId].moveSpeedMultiplier;
+  }
+
+  private resolveGrenadeEnemyImpact(
+    grenade: InternalGrenade,
+    prevPos: Vec3
+  ): void {
+    const moveX = grenade.x - prevPos.x;
+    const moveY = grenade.y - prevPos.y;
+    const moveZ = grenade.z - prevPos.z;
+    const moveDist = Math.hypot(moveX, moveY, moveZ);
+    const speed = Math.hypot(grenade.vx, grenade.vy, grenade.vz);
+    if (moveDist < 1e-4 || speed < 1.5) return;
+
+    const moveDir: Vec3 = {
+      x: moveX / moveDist,
+      y: moveY / moveDist,
+      z: moveZ / moveDist,
+    };
+    const r = GRENADE_CONFIG.radiusMeters;
+    const hw = PLAYER_PHYSICS.halfWidth;
+
+    let closestDist = moveDist;
+    let closestPoint: Vec3 | null = null;
+    let closestNormal: Vec3 | null = null;
+
+    for (const candidate of this.players.values()) {
+      if (candidate.id === grenade.ownerId || candidate.team === grenade.team) {
+        continue;
+      }
+      if (!candidate.isAlive) continue;
+
+      const expandedBox: AABB = {
+        minX: candidate.x - hw - r,
+        maxX: candidate.x + hw + r,
+        minY: candidate.y - r,
+        maxY: candidate.y + getPlayerHeight(candidate.isCrouching) + r,
+        minZ: candidate.z - hw - r,
+        maxZ: candidate.z + hw + r,
+      };
+
+      const hit = raycastAABB(prevPos, moveDir, closestDist, expandedBox);
+      if (hit && hit.distance <= closestDist) {
+        closestDist = hit.distance;
+        closestPoint = hit.point;
+        closestNormal = hit.normal;
+      }
+    }
+
+    if (closestPoint && closestNormal) {
+      grenade.x = closestPoint.x + closestNormal.x * 0.02;
+      grenade.y = Math.max(r, closestPoint.y + closestNormal.y * 0.02);
+      grenade.z = closestPoint.z + closestNormal.z * 0.02;
+      grenade.vx *= -0.03;
+      grenade.vz *= -0.03;
+      grenade.vy = Math.min(grenade.vy * 0.15, 0.15);
+    }
+  }
+
+  private hasBlastLineOfSight(
+    blastOrigin: Vec3,
+    victim: InternalPlayer
+  ): boolean {
+    const chestY = victim.y + (victim.isCrouching ? 0.65 : 0.95);
+    const headY = victim.y + getPlayerEyeHeight(victim.isCrouching);
+    const sampleTargets: Vec3[] = [
+      { x: victim.x, y: chestY, z: victim.z },
+      { x: victim.x, y: headY, z: victim.z },
+    ];
+
+    for (const target of sampleTargets) {
+      const dx = target.x - blastOrigin.x;
+      const dy = target.y - blastOrigin.y;
+      const dz = target.z - blastOrigin.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist < 0.05) {
+        return true;
+      }
+      const dir: Vec3 = { x: dx / dist, y: dy / dist, z: dz / dist };
+      const wallHit = raycastMap(
+        blastOrigin,
+        dir,
+        Math.max(0, dist - 0.02),
+        this.colliders
+      );
+      if (!wallHit) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private detonateGrenade(grenade: InternalGrenade, nowMs: number): void {
+    const pos: Vec3 = {
+      x: round3(grenade.x),
+      y: round3(grenade.y),
+      z: round3(grenade.z),
+    };
+
+    this.hooks.onGrenadeExplode?.({
+      id: grenade.id,
+      ownerId: grenade.ownerId,
+      team: grenade.team,
+      position: pos,
+      radius: GRENADE_CONFIG.blastRadiusMeters,
+    });
+
+    const owner = this.players.get(grenade.ownerId);
+    if (!owner) return;
+
+    const upHit = raycastMap(
+      { x: grenade.x, y: grenade.y, z: grenade.z },
+      { x: 0, y: 1, z: 0 },
+      0.15,
+      this.colliders
+    );
+    const blastOrigin: Vec3 = {
+      x: grenade.x,
+      y: grenade.y + (upHit ? Math.max(0, upHit.distance - 0.02) : 0.15),
+      z: grenade.z,
+    };
+
+    const affected: Array<{
+      victim: InternalPlayer;
+      damage: number;
+      dist: number;
+    }> = [];
+
+    for (const victim of this.players.values()) {
+      // Kendi bombası, dost ateşi ve doğuş koruması hasar almaz
+      if (victim.id === grenade.ownerId || victim.team === grenade.team) {
+        continue;
+      }
+      if (!victim.isAlive || victim.spawnProtected) {
+        continue;
+      }
+
+      const victimHeight = getPlayerHeight(victim.isCrouching);
+      const clampedY = Math.max(
+        victim.y,
+        Math.min(victim.y + victimHeight, grenade.y)
+      );
+      const dist = Math.hypot(
+        grenade.x - victim.x,
+        grenade.y - clampedY,
+        grenade.z - victim.z
+      );
+      if (dist > GRENADE_CONFIG.blastRadiusMeters) {
+        continue;
+      }
+
+      if (!this.hasBlastLineOfSight(blastOrigin, victim)) {
+        continue;
+      }
+
+      const damage = calculateGrenadeDamage(dist);
+      if (damage > 0) {
+        affected.push({ victim, damage, dist });
+      }
+    }
+
+    affected.sort((a, b) => a.dist - b.dist);
+
+    for (const entry of affected) {
+      if (this.isFinished()) break;
+      this.applyDamage(
+        owner,
+        entry.victim,
+        entry.damage,
+        'grenade',
+        grenade.x,
+        grenade.z,
+        nowMs
+      );
+    }
+  }
+
+  private applyDamage(
+    attacker: InternalPlayer,
     victim: InternalPlayer,
+    rawDamage: number,
+    source: CombatSourceId,
+    damageOriginX: number,
+    damageOriginZ: number,
+    nowMs: number
+  ): void {
+    if (this.isFinished() || !victim.isAlive || victim.spawnProtected) {
+      return;
+    }
+    if (rawDamage <= 0) {
+      return;
+    }
+
+    const effectiveDamage = Math.min(rawDamage, victim.hp);
+    victim.hp = Math.max(0, victim.hp - rawDamage);
+    attacker.damageDealt += effectiveDamage;
+    const isKill = victim.hp === 0;
+
+    this.hooks.onHitConfirm?.(attacker.id, {
+      targetId: victim.id,
+      damage: rawDamage,
+      isKill,
+      source,
+    });
+
+    this.hooks.onDamageTaken?.(victim.id, {
+      attackerId: attacker.id,
+      attackerName: attacker.nickname,
+      attackerX: round3(damageOriginX),
+      attackerZ: round3(damageOriginZ),
+      weaponId: source,
+      damage: rawDamage,
+      newHp: victim.hp,
+      isFatal: isKill,
+    });
+
+    if (isKill) {
+      this.applyKill(attacker, victim, source, nowMs);
+    }
+  }
+
+  private applyKill(
+    attacker: InternalPlayer,
+    victim: InternalPlayer,
+    source: CombatSourceId,
     nowMs: number
   ): void {
     victim.isAlive = false;
@@ -814,20 +1406,21 @@ export class MatchEngine {
     victim.spawnProtectionRemainingMs = 0;
     victim.isReloading = false;
     victim.reloadRemainingMs = 0;
+    victim.actionLockUntilMs = 0;
     victim.vx = 0;
     victim.vy = 0;
     victim.vz = 0;
     victim.inputQueue.length = 0;
     victim.deaths += 1;
     victim.lastDeath = {
-      killerId: shooter.id,
-      killerName: shooter.nickname,
-      killerTeam: shooter.team,
-      weaponId: shooter.weaponId,
+      killerId: attacker.id,
+      killerName: attacker.nickname,
+      killerTeam: attacker.team,
+      weaponId: source,
     };
 
-    shooter.kills += 1;
-    if (shooter.team === 'red') {
+    attacker.kills += 1;
+    if (attacker.team === 'red') {
       this.scoreRed += 1;
     } else {
       this.scoreBlue += 1;
@@ -835,19 +1428,19 @@ export class MatchEngine {
 
     this.hooks.onKillFeed?.({
       id: `kf_${++this.killFeedSeq}_${nowMs}`,
-      killerId: shooter.id,
-      killerName: shooter.nickname,
-      killerTeam: shooter.team,
+      killerId: attacker.id,
+      killerName: attacker.nickname,
+      killerTeam: attacker.team,
       victimId: victim.id,
       victimName: victim.nickname,
       victimTeam: victim.team,
-      weaponId: shooter.weaponId,
+      weaponId: source,
       timestamp: nowMs,
     });
 
     // Son Vuruş uzatmasında ilk öldürme maçı hemen bitirir
     if (this.status === 'overtime') {
-      this.finishMatch(shooter.team, true);
+      this.finishMatch(attacker.team, true);
       return;
     }
 
@@ -864,20 +1457,54 @@ export class MatchEngine {
   private finishMatch(winnerTeam: TeamId, isOvertimeWin: boolean): void {
     if (this.status === 'finished') return;
     this.status = 'finished';
+    this.grenades.length = 0;
 
     const stats: PlayerMatchStat[] = [];
     for (const p of this.players.values()) {
+      const kdRatio =
+        p.deaths === 0 ? p.kills : Number((p.kills / p.deaths).toFixed(2));
       stats.push({
         id: p.id,
         nickname: p.nickname,
         team: p.team,
         kills: p.kills,
         deaths: p.deaths,
+        damageDealt: Math.round(p.damageDealt),
+        kdRatio,
         ping: p.ping,
       });
     }
 
-    stats.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    // Deterministik 5 kademeli genel sıralama:
+    // 1. kills azalan -> 2. damageDealt azalan -> 3. deaths artan -> 4. kazanan takım -> 5. alfabetik nickname
+    stats.sort((a, b) => {
+      if (b.kills !== a.kills) return b.kills - a.kills;
+      if (b.damageDealt !== a.damageDealt) return b.damageDealt - a.damageDealt;
+      if (a.deaths !== b.deaths) return a.deaths - b.deaths;
+      const teamRankA = a.team === winnerTeam ? 0 : 1;
+      const teamRankB = b.team === winnerTeam ? 0 : 1;
+      if (teamRankA !== teamRankB) return teamRankA - teamRankB;
+      const nickCmp = a.nickname.localeCompare(b.nickname, 'tr', {
+        sensitivity: 'base',
+      });
+      if (nickCmp !== 0) return nickCmp;
+      const exactCmp = a.nickname.localeCompare(b.nickname, 'tr');
+      if (exactCmp !== 0) return exactCmp;
+      return a.id.localeCompare(b.id);
+    });
+
+    const top = stats[0] ?? null;
+    const mvp: MatchMvpInfo | null = top
+      ? {
+          playerId: top.id,
+          nickname: top.nickname,
+          team: top.team,
+          kills: top.kills,
+          deaths: top.deaths,
+          damageDealt: top.damageDealt,
+          kdRatio: top.kdRatio,
+        }
+      : null;
 
     this.hooks.onMatchEnded?.({
       winnerTeam,
@@ -887,6 +1514,7 @@ export class MatchEngine {
       durationSeconds: Math.max(0, Math.round(this.elapsedSeconds)),
       format: this.format,
       endCondition: this.endCondition,
+      mvp,
       stats,
       afkHostTimeoutSeconds: AFK_HOST_TIMEOUT_SECONDS,
     });
@@ -916,6 +1544,8 @@ export class MatchEngine {
     player.isCrouching = false;
     player.isGrounded = true;
     player.weaponId = chosenWeapon;
+    player.activeSlot = 'primary';
+    player.grenades = GRENADE_CONFIG.maxCarry;
     player.ammo = weaponCfg.magazineSize;
     player.reserveAmmo = weaponCfg.reserveAmmo;
     player.isReloading = false;
@@ -924,6 +1554,8 @@ export class MatchEngine {
     player.sprintExhausted = false;
     player.staminaRegenDelayRemaining = 0;
     player.nextShotAllowedAtMs = 0;
+    player.nextMeleeAllowedAtMs = 0;
+    player.actionLockUntilMs = 0;
     player.spawnProtected = true;
     player.spawnProtectionRemainingMs =
       PLAYER_PHYSICS.spawnProtectionSeconds * 1000;
@@ -1085,6 +1717,8 @@ export class MatchEngine {
       isGrounded: p.isGrounded,
       weaponId: p.weaponId,
       pendingWeaponId: p.pendingWeaponId,
+      activeSlot: p.activeSlot,
+      grenades: p.grenades,
       ammo: p.ammo,
       reserveAmmo: p.reserveAmmo,
       isReloading: p.isReloading,
@@ -1096,6 +1730,7 @@ export class MatchEngine {
       respawnRemainingMs: Math.round(p.respawnRemainingMs),
       kills: p.kills,
       deaths: p.deaths,
+      damageDealt: Math.round(p.damageDealt),
       ping: p.ping,
       lastProcessedSeq: p.lastProcessedSeq,
       lastDeath: p.lastDeath ? { ...p.lastDeath } : null,

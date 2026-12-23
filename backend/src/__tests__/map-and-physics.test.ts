@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ADS_ZOOM_FACTOR,
   APP_VERSION,
   AVM_MAP_COLLIDERS,
+  COMBAT_SOURCES,
+  EQUIPMENT_SLOTS,
+  GRENADE_CONFIG,
+  KNIFE_CONFIG,
   MAP_MATERIAL_IDS,
   PLAYER_PHYSICS,
   POLIGON_SPAWN,
@@ -10,15 +15,19 @@ import {
   SPAWN_POINTS,
   WEAPONS,
   aabbIntersects,
+  calculateGrenadeDamage,
   canStandUp,
+  createThrownGrenadeState,
   generatePelletDirections,
   getAimDirection,
+  getCombatSourceMeta,
   getPlayerAABB,
   getPlayerEyeHeight,
   getPlayerHeight,
   raycastAABB,
   raycastMap,
   raycastPlayerBox,
+  stepGrenadePhysics,
   stepPlayerPhysics,
   type AABB,
   type PlayerPhysicsState,
@@ -50,9 +59,24 @@ function makeStandingState(
   };
 }
 
-describe('AVM Harita Geometrisi, v0.2 Yükseklikleri ve Bütünlüğü', () => {
-  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.2 zıplama yükseklikleri içerir', () => {
-    expect(APP_VERSION).toBe('v0.2');
+describe('AVM Harita Geometrisi, v0.3 Sabitleri ve Bütünlüğü', () => {
+  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.3 sabitleri içerir', () => {
+    expect(APP_VERSION).toBe('v0.3');
+    expect(ADS_ZOOM_FACTOR).toBe(1.25);
+    expect(EQUIPMENT_SLOTS).toEqual(['primary', 'knife', 'grenade']);
+    expect(KNIFE_CONFIG.damage).toBe(50);
+    expect(KNIFE_CONFIG.rangeMeters).toBe(2.3);
+    expect(KNIFE_CONFIG.cooldownMs).toBe(625);
+    expect(KNIFE_CONFIG.moveSpeedMultiplier).toBe(1.12);
+    expect(GRENADE_CONFIG.maxCarry).toBe(1);
+    expect(GRENADE_CONFIG.maxDamage).toBe(30);
+    expect(GRENADE_CONFIG.minDamage).toBe(8);
+    expect(GRENADE_CONFIG.fullDamageRadiusMeters).toBe(1.5);
+    expect(GRENADE_CONFIG.blastRadiusMeters).toBe(5.0);
+    expect(GRENADE_CONFIG.fuseSeconds).toBe(2.0);
+    expect(COMBAT_SOURCES.knife.name).toBe('Taktik Bıçak');
+    expect(getCombatSourceMeta('grenade').name).toBe('El Bombası');
+    expect(getCombatSourceMeta('shotgun').name).toBe('Beretta Superpoze');
     expect(AVM_MAP_COLLIDERS).toHaveLength(58);
 
     const ids = new Set<string>();
@@ -413,7 +437,12 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
     expect(state.z).toBeLessThan(0.9);
   });
 
-  it('koşu dayanıklılığı (stamina) 4 sn tam koşuda biter, sprintExhausted %25 dolana kadar koşuyu kilitler', () => {
+  it('v0.3 koşu dayanıklılığı (stamina) 3.0 sn koşuda biter, 0 gecikmeyle 10.0 sn tam dolar ve %20 eşiğine kadar yorgun kilitler', () => {
+    expect(PLAYER_PHYSICS.staminaDrainPerSec).toBeCloseTo(100 / 3, 6);
+    expect(PLAYER_PHYSICS.staminaRegenPerSec).toBe(10);
+    expect(PLAYER_PHYSICS.staminaRegenDelaySec).toBe(0);
+    expect(PLAYER_PHYSICS.staminaExhaustedRecoveryThreshold).toBe(20);
+
     const openFloor: AABB[] = [
       { minX: -200, maxX: 200, minY: -0.5, maxY: 0, minZ: -200, maxZ: 200 },
     ];
@@ -432,8 +461,8 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
     expect(state.stamina).toBe(100);
     expect(state.sprintExhausted).toBe(false);
 
-    // 2.0 sn koşu -> ~50 stamina harcanır (25/sn)
-    for (let i = 0; i < 120; i += 1) {
+    // 1.5 sn (90 tick) koşu -> tam 50 stamina harcanır
+    for (let i = 0; i < 90; i += 1) {
       state = stepPlayerPhysics(
         state,
         { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, yaw: 0, pitch: 0 },
@@ -441,12 +470,12 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
         openFloor
       );
     }
-    expect(state.stamina).toBeCloseTo(50, 1);
+    expect(state.stamina).toBeCloseTo(50, 2);
     expect(state.sprintExhausted).toBe(false);
     expect(Math.abs(state.vz)).toBeCloseTo(PLAYER_PHYSICS.sprintSpeed, 2);
 
-    // 2.0 sn daha koşu -> 0'a iner ve sprintExhausted = true olur
-    for (let i = 0; i < 120; i += 1) {
+    // 1.5 sn daha (toplam 3.0 sn / 180 tick) koşu -> 0'a iner ve sprintExhausted = true olur
+    for (let i = 0; i < 90; i += 1) {
       state = stepPlayerPhysics(
         state,
         { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, yaw: 0, pitch: 0 },
@@ -457,8 +486,19 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
     expect(state.stamina).toBe(0);
     expect(state.sprintExhausted).toBe(true);
 
-    // 0.30 sn boyunca (delay = 0.45 sn) Shift basılı olsa bile yürüyüş hızında kalır ve stamina henüz dolmaz
-    for (let i = 0; i < 18; i += 1) {
+    // 0 gecikme: ilk tickte bile Shift basılı tutulsa yürüyüş hızında kalır ve dolum hemen başlar
+    state = stepPlayerPhysics(
+      state,
+      { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(Math.abs(state.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed, 2);
+    expect(state.stamina).toBeCloseTo(10 / 60, 4);
+    expect(state.sprintExhausted).toBe(true);
+
+    // 1.9 sn'ye tamamla (113 tick daha -> toplam 114 tick = 1.9 sn -> 19 stamina < 20): hala yorgun
+    for (let i = 0; i < 113; i += 1) {
       state = stepPlayerPhysics(
         state,
         { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, yaw: 0, pitch: 0 },
@@ -466,26 +506,12 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
         openFloor
       );
     }
-    expect(Math.abs(state.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed, 2);
-    expect(state.stamina).toBe(0);
-    expect(state.sprintExhausted).toBe(true);
-
-    // 1.0 sn daha (toplam 1.30 sn -> 0.45 sn delay + 0.85 sn * 18 = ~15.3 stamina < 25): hala yorgun, koşamaz!
-    for (let i = 0; i < 60; i += 1) {
-      state = stepPlayerPhysics(
-        state,
-        { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, yaw: 0, pitch: 0 },
-        SERVER_TICK_DT,
-        openFloor
-      );
-    }
-    expect(state.stamina).toBeGreaterThan(14);
-    expect(state.stamina).toBeLessThan(25);
+    expect(state.stamina).toBeCloseTo(19, 2);
     expect(state.sprintExhausted).toBe(true);
     expect(Math.abs(state.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed, 2);
 
-    // 0.65 sn daha (stamina >= 25 olur) -> sprintExhausted kalkar ve tekrar koşabilir!
-    for (let i = 0; i < 39; i += 1) {
+    // 0.1 sn daha (6 tick -> tam 2.0 sn / 120 tick -> 20 stamina): yorgunluk kalkar!
+    for (let i = 0; i < 6; i += 1) {
       state = stepPlayerPhysics(
         state,
         { forward: 1, strafe: 0, sprint: false, crouch: false, jump: false, yaw: 0, pitch: 0 },
@@ -493,9 +519,22 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
         openFloor
       );
     }
-    expect(state.stamina).toBeGreaterThanOrEqual(25);
+    expect(state.stamina).toBeCloseTo(20, 2);
     expect(state.sprintExhausted).toBe(false);
 
+    // 8.0 sn daha (toplam 10.0 sn / 600 tick) dolum -> tam 100.0 stamina
+    for (let i = 0; i < 480; i += 1) {
+      state = stepPlayerPhysics(
+        state,
+        { forward: 0, strafe: 0, sprint: false, crouch: false, jump: false, yaw: 0, pitch: 0 },
+        SERVER_TICK_DT,
+        openFloor
+      );
+    }
+    expect(state.stamina).toBe(100);
+    expect(state.sprintExhausted).toBe(false);
+
+    // Tekrar koşulabilir
     state = stepPlayerPhysics(
       state,
       { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, yaw: 0, pitch: 0 },
@@ -606,5 +645,77 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(hit).not.toBeNull();
     expect(hit!.distance).toBeCloseTo(4, 5);
     expect(hit!.normal).toEqual({ x: 0, y: 0, z: -1 });
+  });
+});
+
+describe('El Bombası Fiziği (stepGrenadePhysics) ve Hasar Düşüşü (calculateGrenadeDamage)', () => {
+  it('calculateGrenadeDamage <= 1.5m tam 30, 1.5–5.0m doğrusal düşüş (min 8) ve > 5.0m 0 döndürür', () => {
+    expect(calculateGrenadeDamage(0)).toBe(30);
+    expect(calculateGrenadeDamage(1.0)).toBe(30);
+    expect(calculateGrenadeDamage(1.5)).toBe(30);
+    expect(calculateGrenadeDamage(3.25)).toBe(19);
+    expect(calculateGrenadeDamage(5.0)).toBe(8);
+    expect(calculateGrenadeDamage(5.001)).toBe(0);
+    expect(calculateGrenadeDamage(12)).toBe(0);
+  });
+
+  it('stepGrenadePhysics duvar, tavan ve zemin sekmesini restitution=0.42 ve sürtünmeyle uygular, duvardan geçmez', () => {
+    // 1. Duvar sekmesi: doğu duvarına (minX = 18.0, açık koridor z = -5.0) doğru fırlat
+    let wallGrenade = createThrownGrenadeState(
+      { x: 16.5, y: 1.62, z: -5.0 },
+      -Math.PI / 2, // +X yönü
+      0,
+      AVM_MAP_COLLIDERS
+    );
+    expect(wallGrenade.vx).toBeGreaterThan(15);
+
+    let bouncedBack = false;
+    for (let i = 0; i < 120; i += 1) {
+      wallGrenade = stepGrenadePhysics(wallGrenade, SERVER_TICK_DT, AVM_MAP_COLLIDERS);
+      expect(wallGrenade.x).toBeLessThanOrEqual(18.0 - GRENADE_CONFIG.radiusMeters + 1e-4);
+      if (wallGrenade.vx < 0) {
+        bouncedBack = true;
+      }
+    }
+    expect(bouncedBack).toBe(true);
+    expect(wallGrenade.y).toBeCloseTo(GRENADE_CONFIG.radiusMeters, 2);
+
+    // 2. Duvara yapışık oyuncunun gözünden (shell_wall_e önünde z = -5.0) fırlatıldığında duvar içine gömülmez
+    const tightSpawn = createThrownGrenadeState(
+      { x: 17.64, y: 1.62, z: -5.0 },
+      -Math.PI / 2,
+      0,
+      AVM_MAP_COLLIDERS
+    );
+    const r = GRENADE_CONFIG.radiusMeters;
+    const spawnBox: AABB = {
+      minX: tightSpawn.x - r,
+      maxX: tightSpawn.x + r,
+      minY: tightSpawn.y - r,
+      maxY: tightSpawn.y + r,
+      minZ: tightSpawn.z - r,
+      maxZ: tightSpawn.z + r,
+    };
+    for (const box of AVM_MAP_COLLIDERS) {
+      expect(aabbIntersects(spawnBox, box)).toBe(false);
+    }
+
+    // 3. Tavan sekmesi: yukarı fırlatıldığında 6.0m tavandan seker
+    let ceilingGrenade = createThrownGrenadeState(
+      { x: 0, y: 1.62, z: -10 },
+      0,
+      PLAYER_PHYSICS.maxPitchRad,
+      AVM_MAP_COLLIDERS
+    );
+    let hitCeiling = false;
+    for (let i = 0; i < 60; i += 1) {
+      const prevVy = ceilingGrenade.vy;
+      ceilingGrenade = stepGrenadePhysics(ceilingGrenade, SERVER_TICK_DT, AVM_MAP_COLLIDERS);
+      expect(ceilingGrenade.y).toBeLessThanOrEqual(6.0 - r + 1e-4);
+      if (prevVy > 0 && ceilingGrenade.vy < 0 && ceilingGrenade.y > 5.0) {
+        hitCeiling = true;
+      }
+    }
+    expect(hitCeiling).toBe(true);
   });
 });

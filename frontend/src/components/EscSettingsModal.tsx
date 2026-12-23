@@ -189,7 +189,7 @@ export function EscSettingsModal({
       {mode === 'poligon' && poligonWeaponId && onSelectPoligonWeapon && (
         <div className="settings-row">
           <span className="field-label">
-            Poligon Silahı (oyun içi 1 / 2 / 3 ile değiştir veya mermiyi yenile)
+            Poligon Silahı (1/2/3 ana silah · 4 bıçak · 5 bomba · Scroll)
           </span>
           <WeaponCardGrid
             selectedWeaponId={poligonWeaponId}

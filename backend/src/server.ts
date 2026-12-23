@@ -171,6 +171,12 @@ export function createBreakshooterServer(
       onMatchShot: (roomCode, event) => {
         io.to(socketRoomKey(roomCode)).emit('match:shot', event);
       },
+      onMatchMelee: (roomCode, event) => {
+        io.to(socketRoomKey(roomCode)).emit('match:melee', event);
+      },
+      onMatchGrenadeExplode: (roomCode, event) => {
+        io.to(socketRoomKey(roomCode)).emit('match:grenade_explode', event);
+      },
       onMatchHitConfirm: (shooterId, event) => {
         io.to(shooterId).emit('match:hit_confirm', event);
       },
@@ -509,6 +515,36 @@ export function createBreakshooterServer(
         }
         const result = roomManager.handlePlayerReload(socket.id);
         ack?.(result);
+      });
+
+      socket.on('player:switch_slot', (payload, ack) => {
+        if (!rateLimiter.allowSlotSwitch(socket.id)) {
+          ack?.({
+            ok: false,
+            error: {
+              code: 'RATE_LIMITED',
+              message: 'Çok fazla istek gönderdin.',
+            },
+          });
+          return;
+        }
+        const result = roomManager.handlePlayerSwitchSlot(
+          socket.id,
+          payload?.slot
+        );
+        ack?.(result);
+      });
+
+      socket.on('player:melee', (payload) => {
+        if (!payload || typeof payload !== 'object') return;
+        if (!rateLimiter.allowMelee(socket.id)) return;
+        roomManager.handlePlayerMelee(socket.id, payload);
+      });
+
+      socket.on('player:throw_grenade', (payload) => {
+        if (!payload || typeof payload !== 'object') return;
+        if (!rateLimiter.allowGrenade(socket.id)) return;
+        roomManager.handlePlayerThrowGrenade(socket.id, payload);
       });
 
       socket.on('player:select_weapon', (payload, ack) => {

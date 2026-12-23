@@ -1,4 +1,6 @@
 import {
+  COMBAT_SOURCE_IDS,
+  EQUIPMENT_SLOTS,
   LOBBY_ROLES,
   MATCH_END_CONDITIONS,
   MATCH_FORMATS,
@@ -9,6 +11,8 @@ import {
 } from './constants.js';
 import { clampPitch, normalizeYaw } from './physics.js';
 import type {
+  CombatSourceId,
+  EquipmentSlot,
   LobbyRole,
   MatchEndCondition,
   MatchFormat,
@@ -173,6 +177,16 @@ export function isValidMatchEndCondition(value: unknown): value is MatchEndCondi
 
 export function isValidWeaponId(value: unknown): value is WeaponId {
   return typeof value === 'string' && (WEAPON_IDS as readonly string[]).includes(value);
+}
+
+export function isValidEquipmentSlot(value: unknown): value is EquipmentSlot {
+  return typeof value === 'string' && (EQUIPMENT_SLOTS as readonly string[]).includes(value);
+}
+
+export function isValidCombatSourceId(value: unknown): value is CombatSourceId {
+  return (
+    typeof value === 'string' && (COMBAT_SOURCE_IDS as readonly string[]).includes(value)
+  );
 }
 
 export function sanitizePlayerInput(raw: unknown): PlayerInputPacket | null {

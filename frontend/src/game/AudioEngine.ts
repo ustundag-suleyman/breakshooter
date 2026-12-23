@@ -1,12 +1,13 @@
-import type { WeaponId } from '@breakshooter/shared';
+import type { CombatSourceId, WeaponId } from '@breakshooter/shared';
 
 /**
- * v0.2 Düşük Gecikmeli & Çok Katmanlı Prosedürel Web Audio Motoru:
+ * v0.3 Düşük Gecikmeli & Çok Katmanlı Prosedürel Web Audio Motoru:
  * - `AudioContext({ latencyHint: 'interactive' })` + ilk jestte 1-örneklik sessiz warm-up
  * - 3 silah için çok katmanlı atış + AVM salon yansıması (slapback)
- * - Silaha özel çok aşamalı metalik şarjör sesleri (iptal destekli)
- * - Kuru tetik (0/0 boş mermi)
- * - Belirgin biçimde ayrışan Oyuncu İsabeti vs Duvar İsabeti sesleri
+ * - Silaha ve eksik fişek sayısına (1–4) faz-kilitli metalik şarjör sesleri (iptal destekli)
+ * - Silah patlamasını delen belirgin rakip isabet & öldürücü çift tınılı bitiriş onayı
+ * - Tamamen ayrışan kuru duvar/beton isabet sesi
+ * - Taktik bıçak savurma ve el bombası pim/atış/sekme/patlama sesleri
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -72,8 +73,8 @@ export class AudioEngine {
       this.masterGain.gain.value = this.muted ? 0 : this.volume;
       this.masterGain.connect(this.ctx.destination);
 
-      // 0.40 sn paylaşımlı beyaz gürültü tamponu (tek seferlik üretim, sıfır GC yükü)
-      const length = Math.floor(this.ctx.sampleRate * 0.4);
+      // 0.60 sn paylaşımlı beyaz gürültü tamponu (patlama ve yankılar dahil, sıfır GC)
+      const length = Math.floor(this.ctx.sampleRate * 0.6);
       const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < length; i += 1) {
@@ -148,10 +149,10 @@ export class AudioEngine {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(25, freqStart), startTime);
+    osc.frequency.setValueAtTime(Math.max(20, freqStart), startTime);
     if (freqEnd !== freqStart) {
       osc.frequency.exponentialRampToValueAtTime(
-        Math.max(25, freqEnd),
+        Math.max(20, freqEnd),
         startTime + Math.max(0.008, durationSec)
       );
     }
@@ -169,7 +170,7 @@ export class AudioEngine {
   }
 
   /**
-   * 3 silah için çok katmanlı gerçekçi atış sesi + AVM salon yansıması (DESIGN_SYSTEM.md §6.4 B).
+   * 3 silah için çok katmanlı gerçekçi atış sesi + AVM salon yansıması.
    */
   public playShot(weaponId: WeaponId, distanceAttenuation = 1.0): void {
     if (!this.canPlay() || distanceAttenuation <= 0.04) return;
@@ -180,31 +181,26 @@ export class AudioEngine {
     const g = Math.max(0.05, Math.min(1, distanceAttenuation));
 
     if (weaponId === 'shotgun') {
-      // Beretta Superpoze: derin çift namlu patlaması + ağız çatlağı + 45ms AVM salon yansıması
       this.scheduleTone(ctx, now, 0.17, 'triangle', 115, 34, 0.72 * g);
       this.scheduleTone(ctx, now, 0.08, 'sine', 78, 28, 0.45 * g);
       this.scheduleNoiseBurst(ctx, now, 0.145, 'lowpass', 1800, 420, 0.66 * g, 0.8);
       this.scheduleNoiseBurst(ctx, now, 0.032, 'bandpass', 2400, 1200, 0.34 * g, 1.1);
-      // AVM salon yansıması (45ms gecikme, 900Hz alçak geçiren, %24 seviye)
       this.scheduleNoiseBurst(ctx, now + 0.045, 0.19, 'lowpass', 900, 320, 0.24 * g, 0.7);
       return;
     }
 
     if (weaponId === 'rifle') {
-      // Sarsılmaz MPT-76: 7.62 supersonic crack + mekanik sürgü gövdesi + 38ms AVM slapback
       this.scheduleNoiseBurst(ctx, now, 0.028, 'bandpass', 3200, 1100, 0.56 * g, 1.1);
       this.scheduleTone(ctx, now, 0.082, 'sawtooth', 210, 78, 0.34 * g);
       this.scheduleNoiseBurst(ctx, now, 0.085, 'lowpass', 1650, 480, 0.36 * g, 0.8);
-      // AVM salon slapback (38ms gecikme, %18 seviye)
       this.scheduleNoiseBurst(ctx, now + 0.038, 0.13, 'lowpass', 980, 380, 0.18 * g, 0.7);
       return;
     }
 
-    // M11 UZI: sıkı 9mm patlama + hızlı metalik bolt tıklaması + yüksek geçiren gürültü + 30ms yansıma
+    // M11 UZI
     this.scheduleTone(ctx, now, 0.048, 'square', 360, 125, 0.24 * g);
     this.scheduleTone(ctx, now, 0.016, 'triangle', 2600, 1700, 0.22 * g);
     this.scheduleNoiseBurst(ctx, now, 0.046, 'highpass', 2200, 1600, 0.32 * g, 0.9);
-    // Hafif AVM yansıması (30ms gecikme, %14 seviye)
     this.scheduleNoiseBurst(ctx, now + 0.030, 0.085, 'lowpass', 1100, 440, 0.14 * g, 0.7);
   }
 
@@ -223,7 +219,7 @@ export class AudioEngine {
   }
 
   /**
-   * Devam eden çok aşamalı şarjör seslerini anında iptal eder (ölüm, silah değişimi, çıkış).
+   * Devam eden çok aşamalı şarjör seslerini anında iptal eder (slot değişimi, ölüm, çıkış).
    */
   public cancelReload(): void {
     for (let i = 0; i < this.activeReloadNodes.length; i += 1) {
@@ -237,9 +233,10 @@ export class AudioEngine {
   }
 
   /**
-   * Silaha özel çok aşamalı metalik şarjör doldurma zaman çizelgesi (DESIGN_SYSTEM.md §6.4 B).
+   * v0.3 Silaha ve eksik fişek sayısına faz-kilitli metalik şarjör doldurma zaman çizelgesi
+   * (DESIGN_SYSTEM.md §7).
    */
-  public playReload(weaponId: WeaponId): void {
+  public playReload(weaponId: WeaponId, shellCount = 4): void {
     this.cancelReload();
     if (!this.canPlay()) return;
     const ctx = this.ensureContext();
@@ -248,53 +245,81 @@ export class AudioEngine {
     const now = ctx.currentTime;
 
     if (weaponId === 'shotgun') {
-      // Beretta Superpoze (1.6s): 0.05s baskül kırma -> 0.55s & 0.95s 2 fişek -> 1.42s ağır çelik kapama
-      // 0.05s: mandal + kırma
-      this.scheduleTone(ctx, now + 0.05, 0.032, 'square', 920, 560, 0.16, true);
-      this.scheduleNoiseBurst(ctx, now + 0.06, 0.05, 'bandpass', 1800, 1200, 0.14, 2.0, true);
-      // 0.55s: 1. fişek sürtünme + tık
-      this.scheduleNoiseBurst(ctx, now + 0.52, 0.045, 'bandpass', 2400, 1600, 0.11, 1.8, true);
-      this.scheduleTone(ctx, now + 0.55, 0.025, 'triangle', 1280, 740, 0.17, true);
-      // 0.95s: 2. fişek sürtünme + tık
-      this.scheduleNoiseBurst(ctx, now + 0.92, 0.045, 'bandpass', 2500, 1700, 0.11, 1.8, true);
-      this.scheduleTone(ctx, now + 0.95, 0.025, 'triangle', 1360, 780, 0.17, true);
-      // 1.42s: ağır çelik baskül kapama
-      this.scheduleTone(ctx, now + 1.42, 0.055, 'triangle', 460, 150, 0.28, true);
-      this.scheduleTone(ctx, now + 1.425, 0.03, 'square', 1550, 920, 0.2, true);
-      this.scheduleNoiseBurst(ctx, now + 1.42, 0.045, 'bandpass', 2200, 900, 0.2, 1.5, true);
+      // Beretta Superpoze (1.6s): 0.06s kırma -> N adet (1..4) kırmızı 12 cal fişek -> 1.42s tok kapanış
+      const count = Math.max(1, Math.min(4, Math.round(shellCount)));
+      // 0.06s: Üst mandal klik + namlu kırma metalik açılış
+      this.scheduleTone(ctx, now + 0.06, 0.026, 'square', 1150, 720, 0.17, true);
+      this.scheduleTone(ctx, now + 0.075, 0.065, 'triangle', 620, 280, 0.2, true);
+      this.scheduleNoiseBurst(ctx, now + 0.07, 0.06, 'bandpass', 1900, 1100, 0.16, 2.0, true);
+
+      // Eksik fişek sayısı kadar (1..4) tek tek plastik/pirinç sürtünme + hazne oturma tıkı
+      for (let i = 0; i < count; i += 1) {
+        const t = (0.20 + (i + 0.72) * (0.60 / count)) * 1.6;
+        const slideStart = Math.max(0.14, t - 0.045);
+        this.scheduleNoiseBurst(
+          ctx,
+          now + slideStart,
+          0.032,
+          'bandpass',
+          2600,
+          1650,
+          0.13,
+          1.9,
+          true
+        );
+        this.scheduleTone(
+          ctx,
+          now + t,
+          0.024,
+          'triangle',
+          1340 + 45 * i,
+          760,
+          0.2,
+          true
+        );
+        this.scheduleTone(ctx, now + t + 0.004, 0.036, 'sine', 310, 180, 0.18, true);
+      }
+
+      // 1.42s: Ağır çelik namlu kapanış + kilit
+      this.scheduleTone(ctx, now + 1.42, 0.058, 'triangle', 440, 140, 0.3, true);
+      this.scheduleTone(ctx, now + 1.425, 0.028, 'square', 1620, 960, 0.21, true);
+      this.scheduleNoiseBurst(ctx, now + 1.42, 0.048, 'bandpass', 2200, 850, 0.22, 1.5, true);
       return;
     }
 
     if (weaponId === 'rifle') {
-      // Sarsılmaz MPT-76 (1.8s): 0.12s mandal -> 0.35s çıkarma sürtünmesi -> 1.05s tok oturtma -> 1.48s sürgü şaklaması
-      this.scheduleTone(ctx, now + 0.12, 0.022, 'square', 1420, 980, 0.15, true);
-      this.scheduleNoiseBurst(ctx, now + 0.34, 0.09, 'bandpass', 1900, 950, 0.14, 2.2, true);
-      this.scheduleTone(ctx, now + 0.35, 0.035, 'triangle', 540, 320, 0.14, true);
-      // 1.05s: tok şarjör oturtma
-      this.scheduleTone(ctx, now + 1.05, 0.042, 'triangle', 380, 165, 0.26, true);
-      this.scheduleTone(ctx, now + 1.06, 0.022, 'square', 1120, 760, 0.17, true);
-      this.scheduleNoiseBurst(ctx, now + 1.05, 0.035, 'bandpass', 1600, 900, 0.16, 1.6, true);
-      // 1.48s: sürgü / kurma kolu çekip bırakma şaklaması
-      this.scheduleNoiseBurst(ctx, now + 1.46, 0.05, 'highpass', 2600, 1900, 0.15, 1.4, true);
-      this.scheduleTone(ctx, now + 1.48, 0.026, 'square', 1850, 1280, 0.18, true);
-      this.scheduleTone(ctx, now + 1.57, 0.034, 'square', 1320, 820, 0.22, true);
-      this.scheduleNoiseBurst(ctx, now + 1.57, 0.035, 'bandpass', 2800, 1400, 0.18, 1.6, true);
+      // Sarsılmaz MPT-76 (1.8s): 0.12s mandal -> 0.32s çıkarma -> 1.18s tok oturtma -> 1.38s/1.54s kurma kolu
+      this.scheduleTone(ctx, now + 0.12, 0.022, 'square', 1420, 980, 0.16, true);
+      this.scheduleNoiseBurst(ctx, now + 0.32, 0.095, 'bandpass', 1900, 950, 0.15, 2.2, true);
+      this.scheduleTone(ctx, now + 0.33, 0.038, 'triangle', 540, 320, 0.15, true);
+
+      // 1.18s: Yeni 7.62 şarjör tok oturtma
+      this.scheduleTone(ctx, now + 1.18, 0.044, 'triangle', 380, 165, 0.28, true);
+      this.scheduleTone(ctx, now + 1.19, 0.024, 'square', 1120, 760, 0.19, true);
+      this.scheduleNoiseBurst(ctx, now + 1.18, 0.036, 'bandpass', 1600, 900, 0.18, 1.6, true);
+
+      // 1.38s çekiş -> 1.54s yaylı bırakma metalik şaklaması
+      this.scheduleNoiseBurst(ctx, now + 1.38, 0.055, 'highpass', 2600, 1900, 0.15, 1.4, true);
+      this.scheduleTone(ctx, now + 1.39, 0.028, 'square', 1850, 1280, 0.18, true);
+      this.scheduleTone(ctx, now + 1.54, 0.036, 'square', 1320, 820, 0.24, true);
+      this.scheduleNoiseBurst(ctx, now + 1.54, 0.042, 'bandpass', 2800, 1400, 0.2, 1.6, true);
       return;
     }
 
-    // M11 UZI (1.4s): 0.10s kabza çıkarma -> 0.78s dikey oturtma -> 1.18s üst kurma kolu çekme
-    this.scheduleTone(ctx, now + 0.10, 0.022, 'square', 1650, 1120, 0.15, true);
-    this.scheduleNoiseBurst(ctx, now + 0.13, 0.075, 'bandpass', 2400, 1300, 0.13, 2.0, true);
-    // 0.78s: dikey şarjör klik & oturtma
-    this.scheduleTone(ctx, now + 0.78, 0.034, 'triangle', 520, 240, 0.23, true);
-    this.scheduleTone(ctx, now + 0.79, 0.02, 'square', 1520, 1080, 0.18, true);
-    // 1.18s: üst kurma kolu çekip bırakma
-    this.scheduleNoiseBurst(ctx, now + 1.16, 0.04, 'highpass', 2800, 2200, 0.14, 1.5, true);
-    this.scheduleTone(ctx, now + 1.18, 0.024, 'square', 2100, 1480, 0.18, true);
-    this.scheduleTone(ctx, now + 1.25, 0.028, 'square', 1480, 960, 0.2, true);
+    // M11 UZI (1.4s): 0.10s kabza kilidi -> 0.20s hızlı çıkarma -> 0.90s dikey oturtma -> 1.04s/1.16s üst sürgü
+    this.scheduleTone(ctx, now + 0.10, 0.020, 'square', 1650, 1120, 0.16, true);
+    this.scheduleNoiseBurst(ctx, now + 0.20, 0.075, 'bandpass', 2400, 1300, 0.15, 2.0, true);
+    // 0.90s: Hızlı dikey oturtma
+    this.scheduleTone(ctx, now + 0.90, 0.036, 'triangle', 520, 240, 0.25, true);
+    this.scheduleTone(ctx, now + 0.91, 0.022, 'square', 1520, 1080, 0.2, true);
+    // 1.04s üst sürgü çekiş -> 1.16s tok metalik bolt bırakma
+    this.scheduleNoiseBurst(ctx, now + 1.04, 0.042, 'highpass', 2800, 2200, 0.15, 1.5, true);
+    this.scheduleTone(ctx, now + 1.05, 0.024, 'square', 2100, 1480, 0.18, true);
+    this.scheduleTone(ctx, now + 1.16, 0.030, 'square', 1480, 960, 0.23, true);
+    this.scheduleNoiseBurst(ctx, now + 1.16, 0.032, 'bandpass', 2600, 1400, 0.17, 1.6, true);
   }
 
-  /** Poligon silah seçme/yenileme kısa mekanik onayı */
+  /** Ekipman/silah geçiş kısa mekanik onayı */
   public playEquipClick(): void {
     if (!this.canPlay()) return;
     const ctx = this.ensureContext();
@@ -306,52 +331,130 @@ export class AudioEngine {
   }
 
   /**
-   * Oyuncuya (veya hedef mankene) isabet sesi:
-   * Tok organik gövde darbesi + keskin hitmarker tiki (duvar isabetinden tamamen ayrışır).
+   * v0.3 Belirgin Rakip İsabet Sesi (DESIGN_SYSTEM.md §7):
+   * Silah patlamasının arasından anında seçilen yüksek tınılı onay tiki +
+   * organik gövde tok darbesi + öldürmede belirgin C6->G6 çift tınılı bitiriş.
+   * Duvar isabetinden frekans ve karakter olarak tamamen ayrışır.
    */
-  public playHit(isKill: boolean): void {
+  public playHit(isKill: boolean, source?: CombatSourceId): void {
     if (!this.canPlay()) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
 
     const now = ctx.currentTime;
 
-    // 1. Organik tok darbe (145 -> 72 Hz, 45ms)
-    this.scheduleTone(ctx, now, 0.045, 'sine', 145, 72, 0.42);
-    this.scheduleTone(ctx, now, 0.036, 'triangle', 195, 92, 0.22);
+    // 1. Silah patlamasını delen yüksek onay tiki (2450->1780 Hz + 3900->2600 Hz parlak tıklama)
+    this.scheduleTone(ctx, now, 0.026, 'triangle', 2450, 1780, 0.56);
+    this.scheduleTone(ctx, now, 0.018, 'triangle', 3900, 2600, 0.28);
 
-    // 2. Keskin hitmarker onay tiki (1680 -> 1240 Hz, 28ms)
-    this.scheduleTone(ctx, now, 0.028, 'triangle', 1680, 1240, 0.40);
+    // 2. Organik gövde tok darbesi (165->78 Hz)
+    this.scheduleTone(ctx, now, 0.048, 'sine', 165, 78, 0.44);
 
+    // 3. Kaynak bazlı karakteristik doku (bıçak kesmesi / bomba patlama teyidi)
+    if (source === 'knife') {
+      this.scheduleTone(ctx, now, 0.055, 'sawtooth', 1450, 620, 0.22);
+      this.scheduleNoiseBurst(ctx, now, 0.055, 'bandpass', 1450, 620, 0.28, 1.3);
+    } else if (source === 'grenade') {
+      this.scheduleTone(ctx, now, 0.036, 'triangle', 2100, 1850, 0.28);
+    }
+
+    // 4. Öldürücü vuruş: belirgin çift tınılı bitiriş onayı (C6 -> G6)
     if (isKill) {
-      // Öldürücü vuruş: sıcak çift harmonik (880 Hz + 1320 Hz, 105ms)
-      this.scheduleTone(ctx, now + 0.014, 0.105, 'sine', 880, 860, 0.30);
-      this.scheduleTone(ctx, now + 0.038, 0.11, 'sine', 1320, 1290, 0.28);
+      this.scheduleTone(ctx, now + 0.012, 0.095, 'sine', 1046.5, 1040, 0.34);
+      this.scheduleTone(ctx, now + 0.052, 0.135, 'sine', 1567.98, 1560, 0.36);
     }
   }
 
   /**
    * Duvara / AVM mimari yüzeyine isabet sesi:
-   * Kuru beton/taş/fayans çatlağı + ince sekme tınısı (oyuncu darbesindeki tok bas ve hitmarker tiki YOK).
+   * Kuru beton/fayans çatlağı + mat taş sekmesi (oyuncu isabetindeki bas darbe, 2450 Hz tick ve C6/G6 YOK).
    */
   public playWallImpact(distanceMeters: number): void {
     if (!this.canPlay() || distanceMeters > 28) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
 
-    // Logaritmik mesafe sönümü (<= 28m)
     const clampedDist = Math.max(0.5, Math.min(28, distanceMeters));
     const attenuation = Math.max(
       0.06,
       1 - Math.log(1 + clampedDist * 0.55) / Math.log(1 + 28 * 0.55)
     );
-    const g = attenuation * 0.62;
     const now = ctx.currentTime;
 
-    // Kuru beton/taş çatlağı (2400–4800 Hz yüksek geçiren 24ms gürültü)
-    this.scheduleNoiseBurst(ctx, now, 0.024, 'highpass', 2900, 4400, 0.38 * g, 0.9);
-    // İnce taş/fayans sekme tınısı (1950 -> 950 Hz, 36ms)
-    this.scheduleTone(ctx, now + 0.004, 0.036, 'sine', 1950, 950, 0.14 * g);
+    // Kuru beton/fayans çatlağı (2800–4600 Hz, maks gain 0.24)
+    this.scheduleNoiseBurst(ctx, now, 0.022, 'highpass', 2800, 4600, 0.24 * attenuation, 0.9);
+    // Mat taş sekmesi (1450 -> 820 Hz, maks gain 0.10)
+    this.scheduleTone(ctx, now + 0.004, 0.028, 'sine', 1450, 820, 0.10 * attenuation);
+  }
+
+  /**
+   * Taktik Bıçak savurma sesi (hızlı hava yarma swoosh + hafif çelik fısıltısı).
+   */
+  public playMeleeSwing(distanceAttenuation = 1.0): void {
+    if (!this.canPlay() || distanceAttenuation <= 0.04) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain || !this.noiseBuffer) return;
+
+    const now = ctx.currentTime;
+    const g = Math.max(0.05, Math.min(1, distanceAttenuation));
+
+    this.scheduleNoiseBurst(ctx, now, 0.042, 'bandpass', 950, 2800, 0.28 * g, 1.4);
+    this.scheduleNoiseBurst(ctx, now + 0.036, 0.082, 'bandpass', 2800, 520, 0.30 * g, 1.2);
+    this.scheduleTone(ctx, now + 0.012, 0.024, 'sine', 3100, 2400, 0.09 * g);
+  }
+
+  /**
+   * El bombası pim çekme ve fırlatma sesi.
+   */
+  public playGrenadeThrow(distanceAttenuation = 1.0): void {
+    if (!this.canPlay() || distanceAttenuation <= 0.04) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain || !this.noiseBuffer) return;
+
+    const now = ctx.currentTime;
+    const g = Math.max(0.05, Math.min(1, distanceAttenuation));
+
+    this.scheduleTone(ctx, now, 0.016, 'triangle', 3200, 2400, 0.2 * g);
+    this.scheduleNoiseBurst(ctx, now + 0.018, 0.085, 'bandpass', 680, 1400, 0.24 * g, 1.1);
+  }
+
+  /**
+   * El bombası zemin/duvar sekme tıkı (hız ve mesafeye duyarlı).
+   */
+  public playGrenadeBounce(distanceMeters: number, impactSpeed = 4.0): void {
+    if (!this.canPlay() || distanceMeters > 26) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain || !this.noiseBuffer) return;
+
+    const distAtten = Math.max(0.08, 1 - distanceMeters / 26);
+    const speedScale = Math.max(0.25, Math.min(1, impactSpeed / 7.5));
+    const g = distAtten * speedScale;
+    const now = ctx.currentTime;
+
+    this.scheduleTone(ctx, now, 0.028, 'triangle', 820, 440, 0.26 * g);
+    this.scheduleNoiseBurst(ctx, now, 0.018, 'bandpass', 2100, 1200, 0.14 * g, 1.8);
+  }
+
+  /**
+   * El bombası alan patlaması: derin alt bas şok dalgası + enkaz patlaması + 70 ms AVM yankısı.
+   */
+  public playGrenadeExplode(distanceMeters: number): void {
+    if (!this.canPlay() || distanceMeters > 40) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain || !this.noiseBuffer) return;
+
+    const clamped = Math.max(0, Math.min(36, distanceMeters));
+    const g = Math.max(0.12, 1 - (clamped / 36) * 0.85);
+    const now = ctx.currentTime;
+
+    // Alt bas şok dalgası (95->24 Hz, 420 ms)
+    this.scheduleTone(ctx, now, 0.42, 'triangle', 95, 24, 0.78 * g);
+    this.scheduleTone(ctx, now, 0.36, 'sine', 72, 22, 0.62 * g);
+    // Enkaz patlaması (1200->180 Hz, 460 ms)
+    this.scheduleNoiseBurst(ctx, now, 0.46, 'lowpass', 1200, 180, 0.74 * g, 0.75);
+    this.scheduleNoiseBurst(ctx, now, 0.09, 'bandpass', 2200, 700, 0.34 * g, 0.9);
+    // 70 ms AVM salon yankısı (640->210 Hz, 320 ms)
+    this.scheduleNoiseBurst(ctx, now + 0.07, 0.32, 'lowpass', 640, 210, 0.32 * g, 0.7);
   }
 
   /** Hasar yeme darbe sesi */

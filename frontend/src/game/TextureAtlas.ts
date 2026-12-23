@@ -395,10 +395,47 @@ function generateDummyTextures(): { torso: THREE.CanvasTexture; head: THREE.Canv
   };
 }
 
+/**
+ * 16×16 kırmızı 12 cal pixel-art fişek kovanı dokusu (DESIGN_SYSTEM.md §6.2 A):
+ * Yatay 2px yiv şeritleri (#DA463E / #B82822), üst ışık yansıması (#F06058),
+ * ön koyu kapatma bandı (#6E1616) ve arka pirinç geçişi (#E4B84D).
+ */
+export function createShotgunShellTexture(): THREE.Texture {
+  if (typeof document === 'undefined') {
+    const fallback = new THREE.DataTexture(
+      new Uint8Array([0xda, 0x46, 0x3e, 0xff]),
+      1,
+      1
+    );
+    fallback.magFilter = THREE.NearestFilter;
+    fallback.minFilter = THREE.NearestFilter;
+    fallback.generateMipmaps = false;
+    fallback.colorSpace = THREE.SRGBColorSpace;
+    fallback.needsUpdate = true;
+    return fallback;
+  }
+
+  const [c, ctx] = createCanvas(16);
+  px(ctx, 0, 0, 16, 16, '#DA463E');
+  // Yatay 2px yiv şeritleri
+  for (let y = 0; y < 16; y += 4) {
+    px(ctx, 0, y + 2, 16, 2, '#B82822');
+  }
+  // Üst ışık yansıması (2px)
+  px(ctx, 0, 0, 16, 2, '#F06058');
+  // Ön koyu kırmızı kapalı ağız bandı (2px)
+  px(ctx, 0, 0, 2, 16, '#6E1616');
+  // Arka pirinç geçişi (3px)
+  px(ctx, 13, 0, 3, 16, '#E4B84D');
+  px(ctx, 13, 0, 1, 16, '#A67C23');
+  return configurePixelTexture(c, false);
+}
+
 export class TextureAtlas {
   private readonly mapTextures = new Map<MapMaterialId, THREE.CanvasTexture>();
   private readonly teamSkins = new Map<TeamId, CharacterSkinTextures>();
   private dummyTextures: { torso: THREE.CanvasTexture; head: THREE.CanvasTexture } | null = null;
+  private shotgunShellTexture: THREE.Texture | null = null;
 
   public getMapTexture(materialId: MapMaterialId): THREE.CanvasTexture {
     let tex = this.mapTextures.get(materialId);
@@ -425,6 +462,13 @@ export class TextureAtlas {
     return this.dummyTextures;
   }
 
+  public getShotgunShellTexture(): THREE.Texture {
+    if (!this.shotgunShellTexture) {
+      this.shotgunShellTexture = createShotgunShellTexture();
+    }
+    return this.shotgunShellTexture;
+  }
+
   public dispose(): void {
     for (const tex of this.mapTextures.values()) {
       tex.dispose();
@@ -444,6 +488,11 @@ export class TextureAtlas {
       this.dummyTextures.torso.dispose();
       this.dummyTextures.head.dispose();
       this.dummyTextures = null;
+    }
+
+    if (this.shotgunShellTexture) {
+      this.shotgunShellTexture.dispose();
+      this.shotgunShellTexture = null;
     }
   }
 }

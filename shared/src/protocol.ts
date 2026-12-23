@@ -1,13 +1,16 @@
 import type {
   AckCallback,
   ChatMessage,
+  EquipmentSlot,
   LobbyRole,
   MatchDamageTakenEvent,
   MatchEndCondition,
   MatchEndedEvent,
   MatchFormat,
+  MatchGrenadeExplodeEvent,
   MatchHitConfirmEvent,
   MatchKillFeedEvent,
+  MatchMeleeEvent,
   MatchOvertimeEvent,
   MatchShotEvent,
   MatchSnapshot,
@@ -127,6 +130,18 @@ export interface ClientToServerEvents {
   /** Şarjör doldurma (R) */
   'player:reload': (ack?: AckCallback<{ ok: true }>) => void;
 
+  /** Aktif ekipman slotunu değiştirir (primary / knife / grenade); devam eden şarjör iptal olur */
+  'player:switch_slot': (
+    payload: { slot: EquipmentSlot },
+    ack?: AckCallback<{ slot: EquipmentSlot }>
+  ) => void;
+
+  /** Taktik bıçak yakın dövüş saldırısı (sunucu cooldown, menzil, koni ve duvar engeli doğrular) */
+  'player:melee': (payload: PlayerShootPacket) => void;
+
+  /** El bombası fırlatma (sunucu bomba stoğu ve güvenli fırlatma noktasını doğrular) */
+  'player:throw_grenade': (payload: PlayerShootPacket) => void;
+
   /** Maçta yalnızca doğmadan önce (awaitingDeploy) veya ölüyken (isAlive === false) silah seçimi */
   'player:select_weapon': (
     payload: { weaponId: WeaponId },
@@ -164,6 +179,12 @@ export interface ServerToClientEvents {
 
   /** 3P namlu parlaması, mermi izi ve duvar/oyuncu kıvılcımları için atış yayını */
   'match:shot': (event: MatchShotEvent) => void;
+
+  /** 3P bıçak savurma animasyonu ve yakın ses yayını */
+  'match:melee': (event: MatchMeleeEvent) => void;
+
+  /** El bombası patlama efekti ve sesi yayını */
+  'match:grenade_explode': (event: MatchGrenadeExplodeEvent) => void;
 
   /** Yalnızca ateş edene: beyaz/kırmızı hitmarker ve ses onayı */
   'match:hit_confirm': (event: MatchHitConfirmEvent) => void;

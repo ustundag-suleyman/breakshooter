@@ -30,7 +30,6 @@ export function MatchEndOverlay({
 
   const [afkRemaining, setAfkRemaining] = useState(totalAfkSeconds);
 
-  // Host değiştiğinde veya yeni maç bittiğinde 15 sn AFK geri sayımını sıfırla
   useEffect(() => {
     setAfkRemaining(totalAfkSeconds);
     const startedAt = Date.now();
@@ -43,10 +42,13 @@ export function MatchEndOverlay({
     };
   }, [hostId, totalAfkSeconds]);
 
+  const mvp = ended.mvp ?? null;
+
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Maç sonu özeti">
-      <div className="modal-card wide">
-        <div className="modal-body" style={{ gap: 16 }}>
+      <div className="modal-card match-end">
+        <div className="modal-body match-end-body">
+          {/* Kazanan Takım & Skor */}
           <div className="match-end-banner">
             <h2 className={`match-end-winner ${ended.winnerTeam}`}>
               ★ {winnerLabel} ★
@@ -64,37 +66,115 @@ export function MatchEndOverlay({
             </div>
           </div>
 
+          {/* Altın MAÇIN MVP'Sİ Vurgu Kartı */}
+          {mvp && (
+            <section className="match-end-mvp-card" aria-label="Maçın MVP oyuncusu">
+              <div className="mvp-identity">
+                <span className="mvp-crown-badge">
+                  <CrownIcon size={12} />
+                  <span>MAÇIN MVP&apos;Sİ</span>
+                </span>
+                <div className="mvp-player-row">
+                  <span className="mvp-player-name">{mvp.nickname}</span>
+                  <span className={`mvp-team-pill ${mvp.team}`}>
+                    <span className={`team-dot ${mvp.team}`} />
+                    {mvp.team === 'red' ? 'Kırmızı Takım' : 'Mavi Takım'}
+                  </span>
+                  {mvp.playerId === localPlayerId && (
+                    <span className="self-tag">(Sen)</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="mvp-metrics">
+                <div className="mvp-metric">
+                  <span className="mvp-metric-label">ÖLDÜRME</span>
+                  <span className="mvp-metric-val gold tabular-nums">{mvp.kills}</span>
+                </div>
+                <div className="mvp-metric">
+                  <span className="mvp-metric-label">ÖLME</span>
+                  <span className="mvp-metric-val tabular-nums">{mvp.deaths}</span>
+                </div>
+                <div className="mvp-metric">
+                  <span className="mvp-metric-label">K/D</span>
+                  <span
+                    className={`mvp-metric-val tabular-nums${mvp.kdRatio >= 1 ? ' positive' : ''}`}
+                  >
+                    {mvp.kdRatio.toFixed(2)}
+                  </span>
+                </div>
+                <div className="mvp-metric">
+                  <span className="mvp-metric-label">HASAR</span>
+                  <span className="mvp-metric-val damage tabular-nums">
+                    {Math.round(mvp.damageDealt)}
+                  </span>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* 8 Sütunlu Genel Sıralama Tablosu */}
           <div className="match-end-table-wrap">
-            <table className="scoreboard-table">
+            <table className="scoreboard-table match-end-table">
               <thead>
                 <tr>
+                  <th className="num">#</th>
                   <th>Takım</th>
                   <th>Oyuncu</th>
-                  <th className="num">Öldürme (K)</th>
-                  <th className="num">Ölme (D)</th>
+                  <th className="num">Öldürme</th>
+                  <th className="num">Ölme</th>
+                  <th className="num">K/D</th>
+                  <th className="num">Hasar</th>
                   <th className="num">Ping</th>
                 </tr>
               </thead>
               <tbody>
-                {ended.stats.map((row) => {
+                {ended.stats.map((row, idx) => {
                   const isSelf = row.id === localPlayerId;
                   const rowIsHost = row.id === hostId;
+                  const rowIsMvp = mvp !== null && row.id === mvp.playerId;
+                  const rankStr = String(idx + 1).padStart(2, '0');
+                  const rowClass = [
+                    rowIsMvp ? 'is-mvp' : '',
+                    isSelf ? 'is-self' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ');
+
                   return (
-                    <tr key={row.id} className={isSelf ? 'is-self' : undefined}>
-                      <td>
-                        <span className={`team-dot ${row.team}`} />
+                    <tr key={row.id} className={rowClass || undefined}>
+                      <td className={`num tabular-nums rank-cell${idx === 0 ? ' is-first' : ''}`}>
+                        {rankStr}
                       </td>
                       <td>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                        <span
+                          className={`table-team-cell ${row.team}`}
+                          aria-label={row.team === 'red' ? 'Kırmızı Takım' : 'Mavi Takım'}
+                        >
+                          <span className={`team-dot ${row.team}`} />
+                          <span>{row.team === 'red' ? 'Kırm.' : 'Mavi'}</span>
+                        </span>
+                      </td>
+                      <td>
+                        <span className="table-player-cell">
+                          {rowIsMvp && <span className="mvp-mini-badge">MVP</span>}
                           {rowIsHost && (
                             <CrownIcon size={11} style={{ color: 'var(--status-warning)' }} />
                           )}
-                          <span>{row.nickname}</span>
+                          <span className="table-player-nick">{row.nickname}</span>
                           {isSelf && <span className="self-tag">(Sen)</span>}
                         </span>
                       </td>
                       <td className="num tabular-nums">{row.kills}</td>
                       <td className="num tabular-nums">{row.deaths}</td>
+                      <td
+                        className={`num tabular-nums${row.kdRatio >= 1 ? ' perf-good' : ''}`}
+                      >
+                        {row.kdRatio.toFixed(2)}
+                      </td>
+                      <td className="num tabular-nums" style={{ color: 'var(--accent-text)' }}>
+                        {Math.round(row.damageDealt)}
+                      </td>
                       <td className={`num tabular-nums ${getPingClass(row.ping)}`}>
                         {row.ping} ms
                       </td>

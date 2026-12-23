@@ -1,22 +1,34 @@
 import * as THREE from 'three';
 import {
   AVM_MAP_COLLIDERS,
+  GRENADE_CONFIG,
+  KNIFE_CONFIG,
   PLAYER_PHYSICS,
   POLIGON_SPAWN,
   POLIGON_TARGETS,
   SERVER_TICK_DT,
   WEAPONS,
+  calculateGrenadeDamage,
   calculateWeaponDamage,
   clampPitch,
+  createThrownGrenadeState,
   generatePelletDirections,
   getAimDirection,
   getPlayerEyeHeight,
   normalizeYaw,
+  raycastAABB,
   raycastMap,
   raycastPlayerBox,
+  stepGrenadePhysics,
   stepPlayerPhysics,
+  type AABB,
+  type EquipmentSlot,
+  type GrenadeNetState,
+  type GrenadePhysicsState,
   type MatchDamageTakenEvent,
+  type MatchGrenadeExplodeEvent,
   type MatchHitConfirmEvent,
+  type MatchMeleeEvent,
   type MatchShotEvent,
   type MatchSnapshot,
   type PlayerInputPacket,
@@ -30,6 +42,20 @@ import {
 import type { AudioEngine } from './AudioEngine.ts';
 import { CharacterRig } from './CharacterRig.ts';
 import { EffectsPool } from './EffectsPool.ts';
+import {
+  ADS_CAMERA_FOV_DEG,
+  ADS_SENSITIVITY_MULTIPLIER,
+  BASE_CAMERA_FOV_DEG,
+  WHEEL_MIN_DELTA_Y,
+  WHEEL_SWITCH_DEBOUNCE_MS,
+  canUseAds,
+  computeDamageCornerDecaySec,
+  computeDamageCornerPeak,
+  computeReloadShellCount,
+  cycleEquipmentSlot,
+  getSlotMoveSpeedMultiplier,
+  resolveQuickToggleSlot,
+} from './equipment.ts';
 import { buildAvmMapScene, type BuiltMapScene } from './MapBuilder.ts';
 import { PoligonDummy } from './PoligonDummy.ts';
 import {
@@ -40,7 +66,12 @@ import {
 } from './PredictionController.ts';
 import { getTargetPixelRatio, type GameSettings } from './settings.ts';
 import { TextureAtlas } from './TextureAtlas.ts';
-import { ViewmodelController } from './WeaponModels.ts';
+import {
+  ViewmodelController,
+  buildGrenadeMesh,
+  disposeObjectTree,
+  type GrenadeBuildResult,
+} from './WeaponModels.ts';
 
 export type GameMode = 'multiplayer' | 'poligon';
 
@@ -62,6 +93,7 @@ export interface HudTelemetry {
   respawnRemainingMs: number;
   isCrouching: boolean;
   isGrounded: boolean;
+  isSprinting: boolean;
   stamina: number;
   maxStamina: number;
   sprintExhausted: boolean;
@@ -69,6 +101,12 @@ export interface HudTelemetry {
   spectatingName: string | null;
   weaponId: WeaponId;
   pendingWeaponId: WeaponId;
+  activeSlot: EquipmentSlot;
+  grenades: number;
+  grenadeRegenRemainingSec: number;
+  grenadeRegenTotalSec: number;
+  adsBlend: number;
+  meleeSwingActive: boolean;
   ammo: number;
   maxAmmo: number;
   reserveAmmo: number;
@@ -81,6 +119,7 @@ export interface HudTelemetry {
   hitmarkerSeq: number;
   damageIndicatorAngleRad: number | null;
   damageIndicatorOpacity: number;
+  damageCornerOpacity: number;
   lastDeath: PlayerNetState['lastDeath'];
   // Poligon telemetry
   poligonKills: number;
@@ -101,6 +140,9 @@ export interface GameEngineCallbacks {
   onSendInput?: (packet: PlayerInputPacket) => void;
   onSendShoot?: (packet: PlayerShootPacket) => void;
   onSendReload?: () => void;
+  onSendSwitchSlot?: (slot: EquipmentSlot) => void;
+  onSendMelee?: (packet: PlayerShootPacket) => void;
+  onSendThrowGrenade?: (packet: PlayerShootPacket) => void;
   getServerClockOffsetMs?: () => number;
 }
 
@@ -115,18 +157,37 @@ export interface GameEngineOptions {
   initialSnapshot?: MatchSnapshot | null;
 }
 
+interface LocalPoligonGrenade extends GrenadePhysicsState {
+  id: string;
+  fuseRemainingMs: number;
+  bounceSoundCooldownSec: number;
+}
+
+interface RemoteGrenadeTrack {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  fuseRemainingMs: number;
+  bounceSoundCooldownSec: number;
+}
+
 const BASE_MOUSE_RAD_PER_PX = 0.0022;
 const TOUCH_LOOK_RAD_PER_PX = 0.0044;
-const HUD_PUSH_INTERVAL_SEC = 0.05; // ~20 Hz React HUD senkronu (60+ FPS renderi bölmez)
+const HUD_PUSH_INTERVAL_SEC = 0.05; // ~20 Hz React HUD senkronu
 const STEP_DIST_WALK = 2.05;
 const STEP_DIST_SPRINT = 2.45;
 const DRY_FIRE_COOLDOWN_MS = 260;
 const AIR_CROSSHAIR_SPREAD_PX = 20;
+const ADS_LERP_RATE = 26; // ~110 ms 75° <-> 60° geçiş
+const WORLD_GRENADE_POOL_SIZE = 12;
 
 /**
  * Saf Three.js 3D Pixel-Art FPS Oyun Motoru (React Three Fiber YOK).
- * Çok oyunculu (prediction/reconciliation + interpolation) ve yerel Poligon Antrenman
- * modunu tek temiz çekirdekte çalıştırır.
+ * v0.3: Sağ tık 1.25x ADS, Taktik Bıçak, El Bombası (+ 3D dünya fiziği & patlama),
+ * Scroll/klavye slot geçişi, kırmızı 12 cal fişek reload ve 4 köşe hasar vinyeti.
  */
 export class GameEngine {
   private readonly container: HTMLElement;
@@ -142,11 +203,13 @@ export class GameEngine {
   private readonly mapScene: BuiltMapScene;
   private readonly viewmodel: ViewmodelController;
   private readonly effects: EffectsPool;
+  private readonly worldGrenadePool: GrenadeBuildResult[] = [];
 
   // Çok oyunculu durum
   private readonly prediction: LocalPredictionController;
   private readonly interpolator = new RemotePlayerInterpolator();
   private readonly remoteRigs = new Map<string, CharacterRig>();
+  private readonly remoteGrenades = new Map<string, RemoteGrenadeTrack>();
   private latestSnapshot: MatchSnapshot | null = null;
   private localTeam: TeamId | null = null;
   private isSpectator = false;
@@ -158,30 +221,51 @@ export class GameEngine {
   private lastReloadTotalMs = 1800;
   private localReloadAudioAtMs = 0;
 
-  // Poligon durumu (sonlu şarjör + yedek mermi + stamina)
+  // Poligon durumu (sonlu şarjör + yedek + stamina + bıçak + 4sn yenilenen el bombası)
   private readonly dummies: PoligonDummy[] = [];
+  private readonly poligonGrenades: LocalPoligonGrenade[] = [];
+  private poligonGrenadeSeq = 0;
   private poligonState: PlayerPhysicsState;
   private poligonWeaponId: WeaponId;
+  private poligonActiveSlot: EquipmentSlot = 'primary';
+  private poligonGrenadeStock: number = GRENADE_CONFIG.maxCarry;
+  private poligonGrenadeRegenRemSec = 0;
   private poligonAmmo: number;
   private poligonReserveAmmo: number;
   private poligonIsReloading = false;
   private poligonReloadRemSec = 0;
   private poligonNextShotAtMs = 0;
+  private poligonNextMeleeAtMs = 0;
   private poligonKills = 0;
   private poligonLastDamageText: string | null = null;
 
-  // Çok oyunculu yerel ateş tahmini (0 ms ses/tepme + çift ses engeli)
+  // Çok oyunculu yerel ateş/slot/bıçak/bomba tahmini (0 ms tepki + çift ses engeli)
   private mpNextShotAtMs = 0;
+  private mpNextMeleeAtMs = 0;
   private mpShootSeq = 1;
   private mpLocalWeaponId: WeaponId;
+  private mpLocalActiveSlot: EquipmentSlot = 'primary';
+  private mpSlotGraceUntilMs = 0;
+  private mpGrenadeThrowLockUntilMs = 0;
   private nextDryFireAtMs = 0;
 
-  // Giriş & kamera (masaüstü Pointer Lock + tablet dokunmatik)
+  // Ortak ekipman & animasyon zamanlayıcıları
+  private previousSlot: EquipmentSlot = 'knife';
+  private grenadeThrowAnimRemSec = 0;
+  private meleeSwingHudRemSec = 0;
+  private lastWheelSwitchAtMs = 0;
+  private ledClockSec = 0;
+
+  // Giriş, ADS & kamera (masaüstü Pointer Lock + tablet dokunmatik)
   private settings: GameSettings;
   private pointerLocked = false;
   private touchMode = false;
   private inputBlocked = false;
   private firingHeld = false;
+  private adsHeld = false;
+  private touchAdsHeld = false;
+  private adsBlend = 0;
+  private lastAppliedFov = BASE_CAMERA_FOV_DEG;
   private touchFiring = false;
   private touchForward = 0;
   private touchStrafe = 0;
@@ -192,8 +276,9 @@ export class GameEngine {
   private yaw: number;
   private pitch = 0;
   private smoothEyeHeight: number = PLAYER_PHYSICS.standingEyeHeight;
+  private isCurrentlySprinting = false;
 
-  // Vuruş hissiyatı efektleri
+  // Vuruş hissiyatı efektleri & 4 köşe hasar vinyeti
   private hitmarkerKind: 'none' | 'hit' | 'kill' = 'none';
   private hitmarkerRemainingSec = 0;
   private hitmarkerSeq = 0;
@@ -201,7 +286,14 @@ export class GameEngine {
   private damageAttackerX = 0;
   private damageAttackerZ = 0;
   private damageIndicatorRemSec = 0;
+  private damageCornerOpacity = 0;
+  private damageCornerPeak = 0;
+  private damageCornerElapsedSec = 0;
+  private damageCornerRiseSec = 0.04;
+  private damageCornerDecaySec = 0.36;
   private screenShakeRemSec = 0;
+  private screenShakeTotalSec = 0.085;
+  private screenShakeAmp = 0.012;
   private reducedMotion = false;
   private crosshairKickPx = 0;
   private airSpreadPx = 0;
@@ -264,18 +356,18 @@ export class GameEngine {
     );
     this.container.appendChild(this.renderer.domElement);
 
-    // 2. Sahne & Kamera
+    // 2. Sahne & Kamera (75° taban FOV, ADS'te 60°)
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x1c1818);
 
     const aspect =
       Math.max(1, this.container.clientWidth) /
       Math.max(1, this.container.clientHeight);
-    this.camera = new THREE.PerspectiveCamera(75, aspect, 0.04, 120);
+    this.camera = new THREE.PerspectiveCamera(BASE_CAMERA_FOV_DEG, aspect, 0.04, 120);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
-    // 3. Hafif 3-noktalı AVM ışıklandırması (DESIGN_SYSTEM.md §4.1, castShadow = false)
+    // 3. Hafif 3-noktalı AVM ışıklandırması (castShadow = false)
     const hemi = new THREE.HemisphereLight(0xfffdf5, 0x5c534e, 1.15);
     const dirKey = new THREE.DirectionalLight(0xfff6e8, 0.72);
     dirKey.position.set(0.45, 1.0, 0.35);
@@ -290,15 +382,23 @@ export class GameEngine {
     this.mapScene = buildAvmMapScene(this.atlas, AVM_MAP_COLLIDERS);
     this.scene.add(this.mapScene.group);
 
-    // 5. 1P Viewmodel & Pooled Efektler
-    this.viewmodel = new ViewmodelController();
+    // 5. 1P Viewmodel, Pooled Efektler & Dünya El Bombası Havuzu
+    this.viewmodel = new ViewmodelController(this.atlas.getShotgunShellTexture());
     this.viewmodel.setWeapon(options.initialWeaponId);
     this.camera.add(this.viewmodel.root);
 
     this.effects = new EffectsPool();
     this.scene.add(this.effects.group);
 
-    // 6. Başlangıç fizik durumu (stamina dahil)
+    for (let i = 0; i < WORLD_GRENADE_POOL_SIZE; i += 1) {
+      const g = buildGrenadeMesh(true);
+      g.group.scale.setScalar(1.45);
+      g.group.visible = false;
+      this.scene.add(g.group);
+      this.worldGrenadePool.push(g);
+    }
+
+    // 6. Başlangıç fizik durumu
     this.yaw = POLIGON_SPAWN.yaw;
     this.poligonState = {
       x: POLIGON_SPAWN.x,
@@ -311,7 +411,7 @@ export class GameEngine {
       pitch: 0,
       isCrouching: false,
       isGrounded: true,
-      moveSpeedMultiplier: WEAPONS[this.poligonWeaponId].moveSpeedMultiplier,
+      moveSpeedMultiplier: getSlotMoveSpeedMultiplier(this.poligonWeaponId, 'primary'),
       stamina: PLAYER_PHYSICS.maxStamina,
       sprintExhausted: false,
       staminaRegenDelayRemaining: 0,
@@ -358,6 +458,7 @@ export class GameEngine {
       this.touchCrouch = false;
       this.touchJump = false;
       this.touchFiring = false;
+      this.touchAdsHeld = false;
     } else if (this.pointerLocked) {
       this.exitPointerLock();
     }
@@ -377,17 +478,25 @@ export class GameEngine {
     this.touchJump = jumping;
   }
 
+  public setTouchAds(held: boolean): void {
+    this.touchAdsHeld = held;
+    if (held) {
+      this.audio.unlock();
+    }
+  }
+
   public setTouchFiring(firing: boolean): void {
     this.touchFiring = firing;
     if (firing && this.isControlActive() && !this.inputBlocked) {
       this.audio.unlock();
-      this.tryFire(performance.now());
+      this.tryPrimaryAction(performance.now());
     }
   }
 
   public applyTouchLookDelta(dx: number, dy: number): void {
     if (!this.touchMode || this.inputBlocked || this.isSpectator) return;
-    const sens = this.settings.mouseSensitivity * TOUCH_LOOK_RAD_PER_PX;
+    const adsSensScale = 1 - (1 - ADS_SENSITIVITY_MULTIPLIER) * this.adsBlend;
+    const sens = this.settings.mouseSensitivity * TOUCH_LOOK_RAD_PER_PX * adsSensScale;
     this.yaw = normalizeYaw(this.yaw - dx * sens);
     this.pitch = clampPitch(this.pitch - dy * sens);
   }
@@ -397,6 +506,8 @@ export class GameEngine {
     if (blocked) {
       this.keys.clear();
       this.firingHeld = false;
+      this.adsHeld = false;
+      this.touchAdsHeld = false;
       this.touchFiring = false;
       this.touchForward = 0;
       this.touchStrafe = 0;
@@ -417,9 +528,7 @@ export class GameEngine {
       try {
         const maybePromise = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
         if (maybePromise && typeof maybePromise.catch === 'function') {
-          maybePromise.catch(() => {
-            // Kullanıcı veya tarayıcı reddettiyse sessizce yoksay
-          });
+          maybePromise.catch(() => {});
         }
       } catch {
         // Ignore pointer lock rejection
@@ -434,22 +543,99 @@ export class GameEngine {
   }
 
   /**
-   * Poligon Antrenman'da 1/2/3 (aynı silah dahil) ile silah seçimi ve tam şarjör/yedek yenileme.
+   * Poligon Antrenman'da 1/2/3 (aynı silah dahil) ile ana silah seçimi, primary slota geçiş ve tam mermi yenileme.
    */
   public setPoligonWeapon(weaponId: WeaponId): void {
     if (this.mode !== 'poligon') return;
     const cfg = WEAPONS[weaponId];
+    if (this.poligonActiveSlot !== 'primary') {
+      this.previousSlot = this.poligonActiveSlot;
+    }
     this.poligonWeaponId = weaponId;
+    this.poligonActiveSlot = 'primary';
     this.poligonAmmo = cfg.magazineSize;
     this.poligonReserveAmmo = cfg.reserveAmmo;
     this.poligonIsReloading = false;
     this.poligonReloadRemSec = 0;
-    this.poligonState.moveSpeedMultiplier = cfg.moveSpeedMultiplier;
+    this.poligonState.moveSpeedMultiplier = getSlotMoveSpeedMultiplier(weaponId, 'primary');
     this.viewmodel.setWeapon(weaponId);
+    this.viewmodel.setActiveSlot('primary');
     this.viewmodel.setReloadState(false, 0);
     this.audio.cancelReload();
     this.audio.playEquipClick();
     this.pushHudTelemetry();
+  }
+
+  /**
+   * Aktif ekipman slotunu değiştirir (`primary` | `knife` | `grenade`).
+   * Şarjör doldurma ve sağ tık ADS anında iptal edilir.
+   */
+  public switchSlot(slot: EquipmentSlot): void {
+    if (this.inputBlocked || this.isSpectator) return;
+    if (this.grenadeThrowAnimRemSec > 0) return;
+
+    if (this.mode === 'poligon') {
+      if (slot === 'grenade' && this.poligonGrenadeStock <= 0) {
+        return;
+      }
+      if (this.poligonActiveSlot === slot) return;
+
+      this.previousSlot = this.poligonActiveSlot;
+      this.poligonActiveSlot = slot;
+      this.poligonIsReloading = false;
+      this.poligonReloadRemSec = 0;
+      this.poligonState.moveSpeedMultiplier = getSlotMoveSpeedMultiplier(
+        this.poligonWeaponId,
+        slot
+      );
+      if (slot !== 'primary') {
+        this.adsHeld = false;
+        this.touchAdsHeld = false;
+      }
+      this.audio.cancelReload();
+      this.audio.playEquipClick();
+      this.viewmodel.setActiveSlot(slot);
+      this.viewmodel.setReloadState(false, 0);
+      this.pushHudTelemetry();
+      return;
+    }
+
+    const localNet = this.getLocalNetPlayer();
+    if (!localNet || !localNet.isAlive || localNet.awaitingDeploy) return;
+    const availableGrenades = this.getEffectiveMpGrenades(localNet);
+    if (slot === 'grenade' && availableGrenades <= 0) return;
+
+    const currentSlot = this.getEffectiveMpActiveSlot(localNet);
+    if (currentSlot === slot) return;
+
+    this.previousSlot = currentSlot;
+    this.mpLocalActiveSlot = slot;
+    this.mpSlotGraceUntilMs = performance.now() + 240;
+
+    if (slot !== 'primary') {
+      this.adsHeld = false;
+      this.touchAdsHeld = false;
+    }
+    this.audio.cancelReload();
+    this.audio.playEquipClick();
+    this.viewmodel.setActiveSlot(slot);
+    this.viewmodel.setReloadState(false, 0);
+    this.callbacks.onSendSwitchSlot?.(slot);
+    this.pushHudTelemetry();
+  }
+
+  private getEffectiveMpActiveSlot(localNet: PlayerNetState): EquipmentSlot {
+    if (performance.now() < this.mpSlotGraceUntilMs) {
+      return this.mpLocalActiveSlot;
+    }
+    return localNet.activeSlot ?? 'primary';
+  }
+
+  private getEffectiveMpGrenades(localNet: PlayerNetState): number {
+    if (performance.now() < this.mpGrenadeThrowLockUntilMs) {
+      return 0;
+    }
+    return typeof localNet.grenades === 'number' ? localNet.grenades : 0;
   }
 
   /** Sunucu 30 Hz anlık görüntüsünü uygular */
@@ -458,6 +644,7 @@ export class GameEngine {
 
     this.latestSnapshot = snapshot;
     this.interpolator.pushSnapshot(snapshot.serverTimeMs, snapshot.players);
+    this.syncRemoteGrenadesFromSnapshot(snapshot.grenades ?? []);
 
     const localNet = snapshot.players.find((p) => p.id === this.localPlayerId) ?? null;
 
@@ -481,6 +668,12 @@ export class GameEngine {
       this.viewmodel.setWeapon(localNet.weaponId);
 
       if (!nowAlive) {
+        this.mpLocalActiveSlot = 'primary';
+        this.mpSlotGraceUntilMs = 0;
+        this.mpGrenadeThrowLockUntilMs = 0;
+        this.grenadeThrowAnimRemSec = 0;
+        this.adsHeld = false;
+        this.touchAdsHeld = false;
         this.prediction.reset({
           x: localNet.x,
           y: localNet.y,
@@ -492,7 +685,7 @@ export class GameEngine {
           pitch: 0,
           isCrouching: false,
           isGrounded: true,
-          moveSpeedMultiplier: WEAPONS[localNet.weaponId].moveSpeedMultiplier,
+          moveSpeedMultiplier: getSlotMoveSpeedMultiplier(localNet.weaponId, 'primary'),
           stamina: PLAYER_PHYSICS.maxStamina,
           sprintExhausted: false,
           staminaRegenDelayRemaining: 0,
@@ -508,11 +701,17 @@ export class GameEngine {
           this.audio.cancelReload();
         }
         this.prevIsReloading = false;
+        this.viewmodel.setActiveSlot('primary');
         this.viewmodel.setVisible(false);
       } else {
         if (!wasInitialized || !prevAlive) {
           this.yaw = localNet.yaw;
           this.pitch = 0;
+          this.mpLocalActiveSlot = localNet.activeSlot ?? 'primary';
+          this.mpSlotGraceUntilMs = 0;
+          this.mpGrenadeThrowLockUntilMs = 0;
+          this.grenadeThrowAnimRemSec = 0;
+          this.previousSlot = 'knife';
           this.prediction.reset({
             x: localNet.x,
             y: localNet.y,
@@ -524,15 +723,23 @@ export class GameEngine {
             pitch: 0,
             isCrouching: localNet.isCrouching,
             isGrounded: localNet.isGrounded,
-            moveSpeedMultiplier: WEAPONS[localNet.weaponId].moveSpeedMultiplier,
+            moveSpeedMultiplier: getSlotMoveSpeedMultiplier(
+              localNet.weaponId,
+              this.mpLocalActiveSlot
+            ),
             stamina: localNet.stamina ?? PLAYER_PHYSICS.maxStamina,
             sprintExhausted: Boolean(localNet.sprintExhausted),
             staminaRegenDelayRemaining: 0,
           });
         } else {
+          if (performance.now() >= this.mpSlotGraceUntilMs) {
+            this.mpLocalActiveSlot = localNet.activeSlot ?? 'primary';
+          }
           this.prediction.reconcile(localNet);
         }
 
+        const effectiveSlot = this.getEffectiveMpActiveSlot(localNet);
+        this.viewmodel.setActiveSlot(effectiveSlot);
         this.viewmodel.setVisible(true);
 
         if (this.prevSpawnProtected && !localNet.spawnProtected) {
@@ -542,19 +749,30 @@ export class GameEngine {
 
         // Sunucu reload başlangıcı: yerel 0 ms ses zaten başlamadıysa çal
         if (!this.prevIsReloading && localNet.isReloading) {
+          const shellCount = computeReloadShellCount(
+            localNet.weaponId,
+            localNet.ammo,
+            localNet.reserveAmmo
+          );
+          this.viewmodel.setReloadShellCount(shellCount);
           this.lastReloadTotalMs = Math.max(
             200,
             WEAPONS[localNet.weaponId].reloadSeconds * 1000
           );
           if (performance.now() - this.localReloadAudioAtMs > 450) {
-            this.audio.playReload(localNet.weaponId);
+            this.audio.playReload(localNet.weaponId, shellCount);
+          }
+        } else if (this.prevIsReloading && !localNet.isReloading) {
+          // Sunucu şarjörü erken iptal ettiyse zamanlanmış ara sesleri temizle
+          if (performance.now() - this.localReloadAudioAtMs > 250) {
+            this.audio.cancelReload();
           }
         }
         this.prevIsReloading = localNet.isReloading;
       }
     }
 
-    // Diğer oyuncuların 3D karakter riglerini senkronize et
+    // Diğer oyuncuların 3D karakter riglerini ve 3P aktif ekipmanını senkronize et
     const activeIds = new Set<string>();
     for (let i = 0; i < snapshot.players.length; i += 1) {
       const p = snapshot.players[i];
@@ -572,7 +790,7 @@ export class GameEngine {
         this.remoteRigs.set(p.id, rig);
         this.scene.add(rig.root);
       }
-      rig.setWeapon(p.weaponId);
+      rig.setEquipment(p.weaponId, p.activeSlot ?? 'primary');
     }
 
     for (const [id, rig] of this.remoteRigs.entries()) {
@@ -586,11 +804,66 @@ export class GameEngine {
     this.pushHudTelemetry();
   }
 
+  private syncRemoteGrenadesFromSnapshot(grenades: readonly GrenadeNetState[]): void {
+    const seen = new Set<string>();
+    for (let i = 0; i < grenades.length; i += 1) {
+      const g = grenades[i];
+      seen.add(g.id);
+      const prev = this.remoteGrenades.get(g.id);
+      if (!prev) {
+        this.remoteGrenades.set(g.id, {
+          x: g.x,
+          y: g.y,
+          z: g.z,
+          vx: g.vx,
+          vy: g.vy,
+          vz: g.vz,
+          fuseRemainingMs: g.fuseRemainingMs,
+          bounceSoundCooldownSec: 0,
+        });
+        if (g.ownerId !== this.localPlayerId || this.isSpectator) {
+          const dist = Math.hypot(
+            g.x - this.camera.position.x,
+            g.y - this.camera.position.y,
+            g.z - this.camera.position.z
+          );
+          const atten = Math.max(0.1, 1 - dist / 28);
+          this.audio.playGrenadeThrow(atten * 0.75);
+        }
+      } else {
+        // Sekme tespiti (hız eksen yönü değişimi)
+        const bouncedY = prev.vy < -1.1 && g.vy > 0.35;
+        const bouncedX = Math.abs(prev.vx) > 1.8 && Math.sign(prev.vx) !== Math.sign(g.vx);
+        const bouncedZ = Math.abs(prev.vz) > 1.8 && Math.sign(prev.vz) !== Math.sign(g.vz);
+        if ((bouncedY || bouncedX || bouncedZ) && prev.bounceSoundCooldownSec <= 0) {
+          const dist = Math.hypot(
+            g.x - this.camera.position.x,
+            g.y - this.camera.position.y,
+            g.z - this.camera.position.z
+          );
+          const impactSpeed = Math.hypot(prev.vx, prev.vy, prev.vz);
+          this.audio.playGrenadeBounce(dist, impactSpeed);
+          prev.bounceSoundCooldownSec = 0.14;
+        }
+        prev.x = g.x;
+        prev.y = g.y;
+        prev.z = g.z;
+        prev.vx = g.vx;
+        prev.vy = g.vy;
+        prev.vz = g.vz;
+        prev.fuseRemainingMs = g.fuseRemainingMs;
+      }
+    }
+
+    for (const id of this.remoteGrenades.keys()) {
+      if (!seen.has(id)) {
+        this.remoteGrenades.delete(id);
+      }
+    }
+  }
+
   /**
-   * Sunucudan gelen atış olayı:
-   * - Yerel oyuncu için (isSelf): atış ve duvar isabet sesleri 0 ms yerel tetiklemede çalındığı için
-   *   çift ses ENGELLENİR; yalnızca yetkili mermi izi ve kıvılcım çizilir.
-   * - Diğer oyuncular için: 3P namlu parlaması + mesafeye göre atış ve duvar isabet sesi çalınır.
+   * Sunucudan gelen atış olayı (yerel oyuncu için ses dedupe).
    */
   public handleShotEvent(event: MatchShotEvent): void {
     if (this.disposed) return;
@@ -650,27 +923,96 @@ export class GameEngine {
     }
   }
 
-  /** Yalnızca ateş edene gelen isabet/öldürme onayı (hitmarker + oyuncu isabet sesi + kayan hasar) */
+  /** Sunucudan gelen 3P Taktik Bıçak savurma olayı */
+  public handleMeleeEvent(event: MatchMeleeEvent): void {
+    if (this.disposed) return;
+
+    const isSelf = event.attackerId === this.localPlayerId && !this.isSpectator;
+    if (!isSelf) {
+      const rig = this.remoteRigs.get(event.attackerId);
+      if (rig) {
+        rig.triggerMeleeSwing();
+      }
+      const dist = Math.hypot(
+        event.origin.x - this.camera.position.x,
+        event.origin.y - this.camera.position.y,
+        event.origin.z - this.camera.position.z
+      );
+      const attenuation = Math.max(0.08, 1 - dist / 18);
+      this.audio.playMeleeSwing(attenuation * 0.85);
+    }
+
+    if (event.hitPlayerId) {
+      const hitRig = this.remoteRigs.get(event.hitPlayerId);
+      if (hitRig) {
+        hitRig.triggerHitFlash();
+        this.effects.spawnSparks(
+          {
+            x: hitRig.root.position.x,
+            y: hitRig.root.position.y + 1.1,
+            z: hitRig.root.position.z,
+          },
+          'hit'
+        );
+      }
+    }
+  }
+
+  /** Sunucudan gelen El Bombası patlama olayı */
+  public handleGrenadeExplode(event: MatchGrenadeExplodeEvent): void {
+    if (this.disposed) return;
+    this.remoteGrenades.delete(event.id);
+    this.triggerExplosionVisualsAndAudio(event.position);
+  }
+
+  private triggerExplosionVisualsAndAudio(position: Vec3): void {
+    this.effects.spawnExplosion(position);
+    const dist = Math.hypot(
+      position.x - this.camera.position.x,
+      position.y - this.camera.position.y,
+      position.z - this.camera.position.z
+    );
+    this.audio.playGrenadeExplode(dist);
+
+    if (dist <= 8 && !this.reducedMotion) {
+      const amp = Math.max(0.15, Math.min(1, 1 - dist / 8)) * 0.035;
+      this.screenShakeAmp = Math.max(this.screenShakeAmp, amp);
+      this.screenShakeTotalSec = 0.22;
+      this.screenShakeRemSec = Math.max(this.screenShakeRemSec, 0.22);
+    }
+  }
+
+  /** Yalnızca ateş edene / vurana gelen isabet ve öldürme onayı */
   public handleHitConfirm(event: MatchHitConfirmEvent): void {
     if (this.disposed) return;
     this.hitmarkerKind = event.isKill ? 'kill' : 'hit';
     this.hitmarkerRemainingSec = event.isKill ? 0.22 : 0.12;
     this.hitmarkerSeq += 1;
-    this.audio.playHit(event.isKill);
+    this.audio.playHit(event.isKill, event.source);
     if (event.damage > 0) {
       this.emitFloatingDamage(event.damage, event.isKill);
     }
     this.pushHudTelemetry();
   }
 
-  /** Yalnızca hasar alana gelen yön göstergesi + ekran sarsıntısı */
+  /** Yalnızca hasar alana gelen yön yayı + 4 köşe hasar vinyeti + hafif ekran sarsıntısı */
   public handleDamageTaken(event: MatchDamageTakenEvent): void {
     if (this.disposed) return;
     this.damageAttackerX = event.attackerX;
     this.damageAttackerZ = event.attackerZ;
     this.damageIndicatorRemSec = 0.55;
+
+    // 4 köşe yumuşak kırmızı parlama eğrisi (DESIGN_SYSTEM.md §3.3 C)
+    const nextPeak = computeDamageCornerPeak(event.damage);
+    this.damageCornerPeak = Math.max(this.damageCornerOpacity, nextPeak);
+    this.damageCornerRiseSec = 0.04;
+    this.damageCornerDecaySec = computeDamageCornerDecaySec(event.damage);
+    this.damageCornerElapsedSec = 0;
+
     if (!this.reducedMotion) {
-      this.screenShakeRemSec = 0.085;
+      this.screenShakeAmp = Math.max(this.screenShakeAmp, 0.012);
+      this.screenShakeTotalSec = 0.085;
+      this.screenShakeRemSec = Math.max(this.screenShakeRemSec, 0.085);
     }
     this.audio.playDamageTaken();
     this.pushHudTelemetry();
@@ -703,6 +1045,7 @@ export class GameEngine {
     window.addEventListener('mousemove', this.onMouseMove);
     window.addEventListener('mousedown', this.onMouseDown);
     window.addEventListener('mouseup', this.onMouseUp);
+    window.addEventListener('wheel', this.onWheel, { passive: false });
     document.addEventListener('pointerlockchange', this.onPointerLockChange);
     this.renderer.domElement.addEventListener('contextmenu', this.onContextMenu);
   }
@@ -715,6 +1058,7 @@ export class GameEngine {
     window.removeEventListener('mousemove', this.onMouseMove);
     window.removeEventListener('mousedown', this.onMouseDown);
     window.removeEventListener('mouseup', this.onMouseUp);
+    window.removeEventListener('wheel', this.onWheel);
     document.removeEventListener('pointerlockchange', this.onPointerLockChange);
     this.renderer.domElement.removeEventListener('contextmenu', this.onContextMenu);
   }
@@ -737,6 +1081,7 @@ export class GameEngine {
     if (!locked) {
       this.keys.clear();
       this.firingHeld = false;
+      this.adsHeld = false;
     }
     this.callbacks.onPointerLockChange(locked);
   };
@@ -744,6 +1089,37 @@ export class GameEngine {
   private readonly onWindowBlur = (): void => {
     this.keys.clear();
     this.firingHeld = false;
+    this.adsHeld = false;
+    this.touchAdsHeld = false;
+  };
+
+  private readonly onWheel = (e: WheelEvent): void => {
+    if (this.inputBlocked || this.isSpectator || !this.isControlActive()) return;
+    if (Math.abs(e.deltaY) < WHEEL_MIN_DELTA_Y) return;
+    e.preventDefault();
+
+    const nowMs = performance.now();
+    if (nowMs - this.lastWheelSwitchAtMs < WHEEL_SWITCH_DEBOUNCE_MS) return;
+
+    const dir: 1 | -1 = e.deltaY > 0 ? 1 : -1;
+    let currentSlot: EquipmentSlot;
+    let grenades: number;
+
+    if (this.mode === 'poligon') {
+      currentSlot = this.poligonActiveSlot;
+      grenades = this.poligonGrenadeStock;
+    } else {
+      const localNet = this.getLocalNetPlayer();
+      if (!localNet || !localNet.isAlive || localNet.awaitingDeploy) return;
+      currentSlot = this.getEffectiveMpActiveSlot(localNet);
+      grenades = this.getEffectiveMpGrenades(localNet);
+    }
+
+    const nextSlot = cycleEquipmentSlot(currentSlot, dir, grenades);
+    if (nextSlot !== currentSlot) {
+      this.lastWheelSwitchAtMs = nowMs;
+      this.switchSlot(nextSlot);
+    }
   };
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
@@ -753,7 +1129,7 @@ export class GameEngine {
       return;
     }
 
-    // Poligon Antrenman'da 1/2/3 ile anlık silah değiştirme / tam mermi yenileme
+    // Poligon Antrenman kısayolları: 1/2/3 ana silah + primary, 4 Bıçak, 5 El Bombası, Q hızlı geçiş
     if (this.mode === 'poligon') {
       if (e.code === 'Digit1' || e.key === '1') {
         this.setPoligonWeapon('shotgun');
@@ -767,6 +1143,23 @@ export class GameEngine {
         this.setPoligonWeapon('smg');
         return;
       }
+      if (e.code === 'Digit4' || e.key === '4') {
+        this.switchSlot('knife');
+        return;
+      }
+      if (e.code === 'Digit5' || e.key === '5') {
+        this.switchSlot('grenade');
+        return;
+      }
+      if (e.code === 'KeyQ' && !e.repeat) {
+        const next = resolveQuickToggleSlot(
+          this.poligonActiveSlot,
+          this.previousSlot,
+          this.poligonGrenadeStock
+        );
+        this.switchSlot(next);
+        return;
+      }
     }
 
     if (!this.isControlActive()) return;
@@ -776,6 +1169,34 @@ export class GameEngine {
     }
 
     this.keys.add(e.code);
+
+    if (this.mode === 'multiplayer' && !this.isSpectator && !e.repeat) {
+      const localNet = this.getLocalNetPlayer();
+      if (localNet && localNet.isAlive && !localNet.awaitingDeploy) {
+        if (e.code === 'Digit1' || e.key === '1') {
+          this.switchSlot('primary');
+          return;
+        }
+        if (e.code === 'Digit2' || e.key === '2') {
+          this.switchSlot('knife');
+          return;
+        }
+        if (e.code === 'Digit3' || e.key === '3') {
+          this.switchSlot('grenade');
+          return;
+        }
+        if (e.code === 'KeyQ') {
+          const cur = this.getEffectiveMpActiveSlot(localNet);
+          const next = resolveQuickToggleSlot(
+            cur,
+            this.previousSlot,
+            this.getEffectiveMpGrenades(localNet)
+          );
+          this.switchSlot(next);
+          return;
+        }
+      }
+    }
 
     if (e.code === 'KeyR' && !e.repeat) {
       this.triggerReload();
@@ -790,7 +1211,8 @@ export class GameEngine {
     if (!this.pointerLocked || this.inputBlocked) return;
     if (this.isSpectator) return;
 
-    const sens = this.settings.mouseSensitivity * BASE_MOUSE_RAD_PER_PX;
+    const adsSensScale = 1 - (1 - ADS_SENSITIVITY_MULTIPLIER) * this.adsBlend;
+    const sens = this.settings.mouseSensitivity * BASE_MOUSE_RAD_PER_PX * adsSensScale;
     this.yaw = normalizeYaw(this.yaw - e.movementX * sens);
     this.pitch = clampPitch(this.pitch - e.movementY * sens);
   };
@@ -799,23 +1221,25 @@ export class GameEngine {
     if (this.inputBlocked || this.touchMode) return;
     if (!this.pointerLocked) return;
 
-    // İzleyici modunda Sol/Sağ tık ile canlı oyuncu değiştirme
     if (this.isSpectator) {
       if (e.button === 0) this.cycleSpectate(1);
       else if (e.button === 2) this.cycleSpectate(-1);
       return;
     }
 
-    // Yalnızca Sol Tık ateş (sağ tık yakınlaştırma YOK)
     if (e.button === 0) {
       this.firingHeld = true;
-      this.tryFire(performance.now());
+      this.tryPrimaryAction(performance.now());
+    } else if (e.button === 2) {
+      this.adsHeld = true;
     }
   };
 
   private readonly onMouseUp = (e: MouseEvent): void => {
     if (e.button === 0) {
       this.firingHeld = false;
+    } else if (e.button === 2) {
+      this.adsHeld = false;
     }
   };
 
@@ -839,7 +1263,10 @@ export class GameEngine {
   }
 
   public triggerReload(): void {
+    if (this.grenadeThrowAnimRemSec > 0) return;
+
     if (this.mode === 'poligon') {
+      if (this.poligonActiveSlot !== 'primary') return;
       const cfg = WEAPONS[this.poligonWeaponId];
       if (
         this.poligonIsReloading ||
@@ -848,32 +1275,409 @@ export class GameEngine {
       ) {
         return;
       }
+      const shellCount = computeReloadShellCount(
+        this.poligonWeaponId,
+        this.poligonAmmo,
+        this.poligonReserveAmmo
+      );
       this.poligonIsReloading = true;
       this.poligonReloadRemSec = cfg.reloadSeconds;
-      this.audio.playReload(this.poligonWeaponId);
+      this.adsHeld = false;
+      this.touchAdsHeld = false;
+      this.viewmodel.setReloadShellCount(shellCount);
+      this.audio.playReload(this.poligonWeaponId, shellCount);
       this.pushHudTelemetry();
       return;
     }
 
     const localNet = this.getLocalNetPlayer();
     if (!localNet || !localNet.isAlive || localNet.isReloading) return;
+    if (this.getEffectiveMpActiveSlot(localNet) !== 'primary') return;
     if (localNet.ammo >= WEAPONS[localNet.weaponId].magazineSize) return;
     if (localNet.reserveAmmo <= 0) return;
 
-    // 0 ms yerel çok aşamalı şarjör sesi başlat
+    const shellCount = computeReloadShellCount(
+      localNet.weaponId,
+      localNet.ammo,
+      localNet.reserveAmmo
+    );
     this.localReloadAudioAtMs = performance.now();
     this.lastReloadTotalMs = Math.max(
       200,
       WEAPONS[localNet.weaponId].reloadSeconds * 1000
     );
-    this.audio.playReload(localNet.weaponId);
+    this.adsHeld = false;
+    this.touchAdsHeld = false;
+    this.viewmodel.setReloadShellCount(shellCount);
+    this.audio.playReload(localNet.weaponId, shellCount);
     this.callbacks.onSendReload?.();
   }
 
-  /**
-   * Çok oyunculuda yerel ateş anında 0 ms duvar isabeti ön kontrolü:
-   * Işın bir rakibe değil doğrudan harita duvarına vuruyorsa anında duvar sesi çalar.
-   */
+  /** Aktif ekipman slotuna göre ateş / bıçak savurma / bomba fırlatma */
+  private tryPrimaryAction(nowPerfMs: number): void {
+    if (this.grenadeThrowAnimRemSec > 0) return;
+
+    if (this.mode === 'poligon') {
+      if (this.poligonActiveSlot === 'knife') {
+        this.tryMeleePoligon(nowPerfMs);
+      } else if (this.poligonActiveSlot === 'grenade') {
+        this.tryThrowGrenadePoligon(nowPerfMs);
+      } else {
+        this.tryFirePoligon(nowPerfMs);
+      }
+      return;
+    }
+
+    const localNet = this.getLocalNetPlayer();
+    if (!localNet || !localNet.isAlive || localNet.awaitingDeploy) return;
+    const slot = this.getEffectiveMpActiveSlot(localNet);
+
+    if (slot === 'knife') {
+      this.tryMeleeMultiplayer(nowPerfMs);
+    } else if (slot === 'grenade') {
+      this.tryThrowGrenadeMultiplayer(nowPerfMs, localNet);
+    } else {
+      this.tryFireMultiplayer(nowPerfMs, localNet);
+    }
+  }
+
+  private buildShootPacket(): PlayerShootPacket {
+    const offsetMs = this.callbacks.getServerClockOffsetMs?.() ?? 0;
+    const estimatedServerNow = Date.now() + offsetMs;
+    const clientTimeMs = Math.round(estimatedServerNow - INTERPOLATION_DELAY_MS);
+    return {
+      seq: this.mpShootSeq++,
+      clientTimeMs,
+      yaw: this.yaw,
+      pitch: this.pitch,
+    };
+  }
+
+  private tryMeleeMultiplayer(nowPerfMs: number): void {
+    if (nowPerfMs < this.mpNextMeleeAtMs) return;
+    this.mpNextMeleeAtMs = nowPerfMs + KNIFE_CONFIG.cooldownMs;
+    this.meleeSwingHudRemSec = 0.22;
+
+    this.viewmodel.triggerMelee();
+    this.audio.playMeleeSwing(1.0);
+    this.callbacks.onSendMelee?.(this.buildShootPacket());
+  }
+
+  private tryMeleePoligon(nowPerfMs: number): void {
+    if (nowPerfMs < this.poligonNextMeleeAtMs) return;
+    this.poligonNextMeleeAtMs = nowPerfMs + KNIFE_CONFIG.cooldownMs;
+    this.meleeSwingHudRemSec = 0.22;
+
+    this.viewmodel.triggerMelee();
+    this.audio.playMeleeSwing(1.0);
+
+    const origin: Vec3 = {
+      x: this.poligonState.x,
+      y: this.poligonState.y + getPlayerEyeHeight(this.poligonState.isCrouching),
+      z: this.poligonState.z,
+    };
+    const aimDir = getAimDirection(this.yaw, this.pitch);
+    const cosCone = Math.cos(KNIFE_CONFIG.coneHalfAngleRad);
+
+    let bestDummy: PoligonDummy | null = null;
+    let bestDist = Infinity;
+
+    for (let i = 0; i < this.dummies.length; i += 1) {
+      const dummy = this.dummies[i];
+      if (!dummy.isAlive) continue;
+
+      const targetY = Math.max(
+        dummy.spec.y + 0.1,
+        Math.min(dummy.spec.y + dummy.spec.height, origin.y)
+      );
+      const dx = dummy.spec.x - origin.x;
+      const dy = targetY - origin.y;
+      const dz = dummy.spec.z - origin.z;
+      const dist = Math.hypot(dx, dy, dz);
+
+      if (dist > KNIFE_CONFIG.rangeMeters || dist >= bestDist) continue;
+
+      if (dist >= 1e-4) {
+        const dir: Vec3 = { x: dx / dist, y: dy / dist, z: dz / dist };
+        const dot = dir.x * aimDir.x + dir.y * aimDir.y + dir.z * aimDir.z;
+        if (dot < cosCone) continue;
+
+        const wallHit = raycastMap(origin, dir, dist, AVM_MAP_COLLIDERS);
+        if (wallHit) continue;
+      }
+
+      bestDist = dist;
+      bestDummy = dummy;
+    }
+
+    if (bestDummy) {
+      const hitPoint: Vec3 = {
+        x: bestDummy.spec.x,
+        y: bestDummy.spec.y + bestDummy.spec.height * 0.6,
+        z: bestDummy.spec.z,
+      };
+      this.effects.spawnSparks(hitPoint, 'hit');
+      const res = bestDummy.applyDamage(KNIFE_CONFIG.damage);
+      if (res.destroyed) {
+        this.poligonKills += 1;
+        this.effects.spawnSparks(hitPoint, 'break');
+        this.audio.playTargetBreak();
+      }
+      this.hitmarkerKind = res.destroyed ? 'kill' : 'hit';
+      this.hitmarkerRemainingSec = res.destroyed ? 0.22 : 0.12;
+      this.hitmarkerSeq += 1;
+      this.audio.playHit(res.destroyed, 'knife');
+      this.emitFloatingDamage(KNIFE_CONFIG.damage, res.destroyed);
+      this.poligonLastDamageText = `Son Hasar: Bıçak ${KNIFE_CONFIG.damage} HP`;
+    }
+
+    this.pushHudTelemetry();
+  }
+
+  private tryThrowGrenadeMultiplayer(
+    nowPerfMs: number,
+    localNet: PlayerNetState
+  ): void {
+    if (this.getEffectiveMpGrenades(localNet) <= 0) return;
+
+    this.mpGrenadeThrowLockUntilMs = nowPerfMs + 450;
+    this.grenadeThrowAnimRemSec = GRENADE_CONFIG.throwAnimMs / 1000;
+    this.mpLocalActiveSlot = 'primary';
+    this.mpSlotGraceUntilMs = nowPerfMs + 350;
+    this.adsHeld = false;
+    this.touchAdsHeld = false;
+    this.firingHeld = false;
+
+    this.viewmodel.triggerGrenadeThrow();
+    this.viewmodel.setActiveSlot('primary');
+    this.audio.cancelReload();
+    this.audio.playGrenadeThrow(1.0);
+    this.callbacks.onSendThrowGrenade?.(this.buildShootPacket());
+    this.pushHudTelemetry();
+  }
+
+  private tryThrowGrenadePoligon(_nowPerfMs: number): void {
+    if (this.poligonGrenadeStock <= 0) return;
+
+    this.poligonGrenadeStock = 0;
+    this.poligonGrenadeRegenRemSec = GRENADE_CONFIG.poligonRegenSeconds;
+    this.grenadeThrowAnimRemSec = GRENADE_CONFIG.throwAnimMs / 1000;
+    this.poligonActiveSlot = 'primary';
+    this.poligonState.moveSpeedMultiplier = getSlotMoveSpeedMultiplier(
+      this.poligonWeaponId,
+      'primary'
+    );
+    this.adsHeld = false;
+    this.touchAdsHeld = false;
+    this.firingHeld = false;
+
+    const eyeOrigin: Vec3 = {
+      x: this.poligonState.x,
+      y: this.poligonState.y + getPlayerEyeHeight(this.poligonState.isCrouching),
+      z: this.poligonState.z,
+    };
+    const spawn = createThrownGrenadeState(
+      eyeOrigin,
+      this.yaw,
+      this.pitch,
+      AVM_MAP_COLLIDERS
+    );
+
+    this.poligonGrenades.push({
+      id: `poligon_grn_${++this.poligonGrenadeSeq}`,
+      ...spawn,
+      fuseRemainingMs: GRENADE_CONFIG.fuseSeconds * 1000,
+      bounceSoundCooldownSec: 0,
+    });
+
+    this.viewmodel.triggerGrenadeThrow();
+    this.viewmodel.setActiveSlot('primary');
+    this.audio.cancelReload();
+    this.audio.playGrenadeThrow(1.0);
+    this.pushHudTelemetry();
+  }
+
+  private stepPoligonGrenades(dt: number): void {
+    if (this.poligonGrenades.length === 0) return;
+
+    const dtMs = dt * 1000;
+    const r = GRENADE_CONFIG.radiusMeters;
+    const hw = PLAYER_PHYSICS.halfWidth;
+
+    for (let i = this.poligonGrenades.length - 1; i >= 0; i -= 1) {
+      const g = this.poligonGrenades[i];
+      if (g.bounceSoundCooldownSec > 0) {
+        g.bounceSoundCooldownSec = Math.max(0, g.bounceSoundCooldownSec - dt);
+      }
+
+      const prevPos: Vec3 = { x: g.x, y: g.y, z: g.z };
+      const prevVx = g.vx;
+      const prevVy = g.vy;
+      const prevVz = g.vz;
+
+      const next = stepGrenadePhysics(g, dt, AVM_MAP_COLLIDERS);
+      g.x = next.x;
+      g.y = next.y;
+      g.z = next.z;
+      g.vx = next.vx;
+      g.vy = next.vy;
+      g.vz = next.vz;
+
+      // Mankenlere çarpma sekmesi (sunucu resolveGrenadeEnemyImpact eşleniği)
+      const moveX = g.x - prevPos.x;
+      const moveY = g.y - prevPos.y;
+      const moveZ = g.z - prevPos.z;
+      const moveDist = Math.hypot(moveX, moveY, moveZ);
+      const speed = Math.hypot(g.vx, g.vy, g.vz);
+      let bouncedDummy = false;
+
+      if (moveDist >= 1e-4 && speed >= 1.5) {
+        const moveDir: Vec3 = {
+          x: moveX / moveDist,
+          y: moveY / moveDist,
+          z: moveZ / moveDist,
+        };
+        let closestDist = moveDist;
+        let closestPoint: Vec3 | null = null;
+        let closestNormal: Vec3 | null = null;
+
+        for (let d = 0; d < this.dummies.length; d += 1) {
+          const dummy = this.dummies[d];
+          if (!dummy.isAlive) continue;
+          const expandedBox: AABB = {
+            minX: dummy.spec.x - hw - r,
+            maxX: dummy.spec.x + hw + r,
+            minY: dummy.spec.y - r,
+            maxY: dummy.spec.y + dummy.spec.height + r,
+            minZ: dummy.spec.z - hw - r,
+            maxZ: dummy.spec.z + hw + r,
+          };
+          const hit = raycastAABB(prevPos, moveDir, closestDist, expandedBox);
+          if (hit && hit.distance <= closestDist) {
+            closestDist = hit.distance;
+            closestPoint = hit.point;
+            closestNormal = hit.normal;
+          }
+        }
+
+        if (closestPoint && closestNormal) {
+          g.x = closestPoint.x + closestNormal.x * 0.02;
+          g.y = Math.max(r, closestPoint.y + closestNormal.y * 0.02);
+          g.z = closestPoint.z + closestNormal.z * 0.02;
+          g.vx *= -0.03;
+          g.vz *= -0.03;
+          g.vy = Math.min(g.vy * 0.15, 0.15);
+          bouncedDummy = true;
+        }
+      }
+
+      // Sekme sesi
+      const bouncedWallOrFloor =
+        (prevVy < -1.1 && g.vy > 0.35) ||
+        (Math.abs(prevVx) > 1.8 && Math.sign(prevVx) !== Math.sign(g.vx)) ||
+        (Math.abs(prevVz) > 1.8 && Math.sign(prevVz) !== Math.sign(g.vz));
+
+      if ((bouncedWallOrFloor || bouncedDummy) && g.bounceSoundCooldownSec <= 0) {
+        const dist = Math.hypot(
+          g.x - this.camera.position.x,
+          g.y - this.camera.position.y,
+          g.z - this.camera.position.z
+        );
+        this.audio.playGrenadeBounce(dist, Math.hypot(prevVx, prevVy, prevVz));
+        g.bounceSoundCooldownSec = 0.12;
+      }
+
+      g.fuseRemainingMs = Math.max(0, g.fuseRemainingMs - dtMs);
+      if (g.fuseRemainingMs <= 0) {
+        this.poligonGrenades.splice(i, 1);
+        this.detonatePoligonGrenade(g);
+      }
+    }
+  }
+
+  private detonatePoligonGrenade(g: LocalPoligonGrenade): void {
+    const pos: Vec3 = { x: g.x, y: g.y, z: g.z };
+    this.triggerExplosionVisualsAndAudio(pos);
+
+    const blastOrigin: Vec3 = {
+      x: g.x,
+      y: Math.max(0.15, g.y + 0.15),
+      z: g.z,
+    };
+
+    let totalDamage = 0;
+    let hitsCount = 0;
+    let anyKill = false;
+
+    for (let i = 0; i < this.dummies.length; i += 1) {
+      const dummy = this.dummies[i];
+      if (!dummy.isAlive) continue;
+
+      const centerY = dummy.spec.y + dummy.spec.height * 0.55;
+      const dist = Math.hypot(
+        dummy.spec.x - blastOrigin.x,
+        centerY - blastOrigin.y,
+        dummy.spec.z - blastOrigin.z
+      );
+      if (dist > GRENADE_CONFIG.blastRadiusMeters) continue;
+
+      // Duvar arkası görüş hattı kontrolü (chest & head)
+      const chestY = dummy.spec.y + (dummy.spec.stance === 'crouching' ? 0.65 : 0.95);
+      const headY = dummy.spec.y + dummy.spec.height * 0.9;
+      const targets: Vec3[] = [
+        { x: dummy.spec.x, y: chestY, z: dummy.spec.z },
+        { x: dummy.spec.x, y: headY, z: dummy.spec.z },
+      ];
+      let hasLos = false;
+      for (let t = 0; t < targets.length; t += 1) {
+        const dx = targets[t].x - blastOrigin.x;
+        const dy = targets[t].y - blastOrigin.y;
+        const dz = targets[t].z - blastOrigin.z;
+        const dLen = Math.hypot(dx, dy, dz);
+        if (dLen < 0.05) {
+          hasLos = true;
+          break;
+        }
+        const dir: Vec3 = { x: dx / dLen, y: dy / dLen, z: dz / dLen };
+        if (!raycastMap(blastOrigin, dir, dLen, AVM_MAP_COLLIDERS)) {
+          hasLos = true;
+          break;
+        }
+      }
+      if (!hasLos) continue;
+
+      const dmg = calculateGrenadeDamage(dist);
+      if (dmg <= 0) continue;
+
+      hitsCount += 1;
+      totalDamage += dmg;
+      const res = dummy.applyDamage(dmg);
+      if (res.destroyed) {
+        anyKill = true;
+        this.poligonKills += 1;
+        this.effects.spawnSparks(
+          { x: dummy.spec.x, y: centerY, z: dummy.spec.z },
+          'break'
+        );
+        this.audio.playTargetBreak();
+      }
+    }
+
+    if (totalDamage > 0) {
+      this.hitmarkerKind = anyKill ? 'kill' : 'hit';
+      this.hitmarkerRemainingSec = anyKill ? 0.22 : 0.12;
+      this.hitmarkerSeq += 1;
+      this.audio.playHit(anyKill, 'grenade');
+      this.emitFloatingDamage(totalDamage, anyKill);
+      this.poligonLastDamageText =
+        hitsCount > 1
+          ? `Son Hasar: Bomba (${hitsCount} hedef) = ${totalDamage} HP`
+          : `Son Hasar: Bomba ${totalDamage} HP`;
+    }
+
+    this.pushHudTelemetry();
+  }
+
   private predictLocalWallImpactSound(weaponId: WeaponId): void {
     const st = this.prediction.getState();
     const origin: Vec3 = {
@@ -886,7 +1690,6 @@ export class GameEngine {
     const wallHit = raycastMap(origin, dir, maxDist, AVM_MAP_COLLIDERS);
     if (!wallHit) return;
 
-    // Daha yakında bir rakip varsa duvar isabet sesi çalma (oyuncu isabeti olacak)
     const offsetMs = this.callbacks.getServerClockOffsetMs?.() ?? 0;
     const renderServerTimeMs = Date.now() + offsetMs - INTERPOLATION_DELAY_MS;
     if (this.latestSnapshot) {
@@ -912,17 +1715,9 @@ export class GameEngine {
     this.audio.playWallImpact(wallHit.distance);
   }
 
-  private tryFire(nowPerfMs: number): void {
-    if (this.mode === 'poligon') {
-      this.tryFirePoligon(nowPerfMs);
-      return;
-    }
-
-    const localNet = this.getLocalNetPlayer();
-    if (!localNet || !localNet.isAlive || localNet.awaitingDeploy) return;
+  private tryFireMultiplayer(nowPerfMs: number, localNet: PlayerNetState): void {
     if (localNet.isReloading) return;
 
-    // 0/0 boş mermi: metalik kuru tetik sesi, reload başlatılmaz
     if (localNet.ammo <= 0) {
       if (localNet.reserveAmmo <= 0) {
         if (nowPerfMs >= this.nextDryFireAtMs) {
@@ -940,7 +1735,6 @@ export class GameEngine {
     const weapon = WEAPONS[localNet.weaponId];
     this.mpNextShotAtMs = nowPerfMs + 1000 / weapon.fireRatePerSec;
 
-    // 0 ms yerel tepki: atış sesi + duvar öngörü sesi + geri tepme + namlu parlaması + nişangah açılması
     this.audio.playShot(localNet.weaponId, 1.0);
     this.predictLocalWallImpactSound(localNet.weaponId);
     this.viewmodel.triggerFire();
@@ -949,23 +1743,21 @@ export class GameEngine {
       this.crosshairKickPx + (localNet.weaponId === 'shotgun' ? 12 : 4.5)
     );
 
-    // Son mermiyi sıktıysa ve yedek mermi varsa 0 ms reload sesini peşinen hazırla
     if (localNet.ammo === 1 && localNet.reserveAmmo > 0) {
+      const shellCount = computeReloadShellCount(
+        localNet.weaponId,
+        0,
+        localNet.reserveAmmo
+      );
       this.localReloadAudioAtMs = nowPerfMs;
       this.lastReloadTotalMs = Math.max(200, weapon.reloadSeconds * 1000);
-      this.audio.playReload(localNet.weaponId);
+      this.adsHeld = false;
+      this.touchAdsHeld = false;
+      this.viewmodel.setReloadShellCount(shellCount);
+      this.audio.playReload(localNet.weaponId, shellCount);
     }
 
-    const offsetMs = this.callbacks.getServerClockOffsetMs?.() ?? 0;
-    const estimatedServerNow = Date.now() + offsetMs;
-    const clientTimeMs = Math.round(estimatedServerNow - INTERPOLATION_DELAY_MS);
-
-    this.callbacks.onSendShoot?.({
-      seq: this.mpShootSeq++,
-      clientTimeMs,
-      yaw: this.yaw,
-      pitch: this.pitch,
-    });
+    this.callbacks.onSendShoot?.(this.buildShootPacket());
   }
 
   private tryFirePoligon(nowPerfMs: number): void {
@@ -997,9 +1789,17 @@ export class GameEngine {
     );
 
     if (this.poligonAmmo === 0 && this.poligonReserveAmmo > 0) {
+      const shellCount = computeReloadShellCount(
+        weapon.id,
+        0,
+        this.poligonReserveAmmo
+      );
       this.poligonIsReloading = true;
       this.poligonReloadRemSec = weapon.reloadSeconds;
-      this.audio.playReload(weapon.id);
+      this.adsHeld = false;
+      this.touchAdsHeld = false;
+      this.viewmodel.setReloadShellCount(shellCount);
+      this.audio.playReload(weapon.id, shellCount);
     }
 
     const origin: Vec3 = {
@@ -1016,7 +1816,6 @@ export class GameEngine {
     };
 
     const baseDir = getAimDirection(this.yaw, this.pitch);
-    // Havadayken (!isGrounded) airSpreadMultiplier uygulanır
     const pelletDirs = generatePelletDirections(
       baseDir,
       weapon,
@@ -1097,7 +1896,7 @@ export class GameEngine {
       this.hitmarkerKind = anyKill ? 'kill' : 'hit';
       this.hitmarkerRemainingSec = anyKill ? 0.22 : 0.12;
       this.hitmarkerSeq += 1;
-      this.audio.playHit(anyKill);
+      this.audio.playHit(anyKill, weapon.id);
       this.emitFloatingDamage(totalDamageDealt, anyKill);
       this.poligonLastDamageText =
         weapon.pellets > 1
@@ -1157,6 +1956,67 @@ export class GameEngine {
     return null;
   }
 
+  private updateWorldGrenadeMeshes(dt: number): void {
+    this.ledClockSec += dt;
+
+    let poolIdx = 0;
+
+    if (this.mode === 'poligon') {
+      for (let i = 0; i < this.poligonGrenades.length && poolIdx < WORLD_GRENADE_POOL_SIZE; i += 1) {
+        const g = this.poligonGrenades[i];
+        this.applyWorldGrenadeVisual(this.worldGrenadePool[poolIdx++], g, dt);
+      }
+    } else {
+      for (const track of this.remoteGrenades.values()) {
+        if (poolIdx >= WORLD_GRENADE_POOL_SIZE) break;
+        if (track.bounceSoundCooldownSec > 0) {
+          track.bounceSoundCooldownSec = Math.max(0, track.bounceSoundCooldownSec - dt);
+        }
+        // Snapshotlar arası pürüzsüz fizik ilerlemesi (60+ FPS akıcılık)
+        const stepped = stepGrenadePhysics(track, dt, AVM_MAP_COLLIDERS);
+        track.x = stepped.x;
+        track.y = stepped.y;
+        track.z = stepped.z;
+        track.vx = stepped.vx;
+        track.vy = stepped.vy;
+        track.vz = stepped.vz;
+        track.fuseRemainingMs = Math.max(0, track.fuseRemainingMs - dt * 1000);
+        this.applyWorldGrenadeVisual(this.worldGrenadePool[poolIdx++], track, dt);
+      }
+    }
+
+    for (let i = poolIdx; i < WORLD_GRENADE_POOL_SIZE; i += 1) {
+      this.worldGrenadePool[i].group.visible = false;
+    }
+  }
+
+  private applyWorldGrenadeVisual(
+    slot: GrenadeBuildResult,
+    g: { x: number; y: number; z: number; vx: number; vy: number; vz: number; fuseRemainingMs: number },
+    dt: number
+  ): void {
+    slot.group.visible = true;
+    slot.group.position.set(g.x, g.y, g.z);
+
+    const speed = Math.hypot(g.vx, g.vy, g.vz);
+    if (speed > 0.15) {
+      slot.group.rotation.x += dt * speed * 1.4;
+      slot.group.rotation.z += dt * speed * 1.1;
+    }
+
+    // Fünye kısaldıkça 4 Hz -> 12 Hz hızlanan kırmızı uyarı LED'i
+    if (slot.ledMesh && slot.ledMaterial) {
+      const fuseRatio = Math.max(
+        0,
+        Math.min(1, g.fuseRemainingMs / (GRENADE_CONFIG.fuseSeconds * 1000))
+      );
+      const blinkHz = 4 + (1 - fuseRatio) * 8;
+      const blinkOn = Math.sin(this.ledClockSec * Math.PI * 2 * blinkHz) > 0;
+      slot.ledMesh.visible = blinkOn;
+      slot.ledMaterial.color.setHex(fuseRatio < 0.3 ? 0xff7068 : 0xff4d45);
+    }
+  }
+
   private readonly frameLoop = (nowMs: number): void => {
     if (this.disposed) return;
 
@@ -1174,18 +2034,35 @@ export class GameEngine {
       this.fpsWindowStartMs = nowMs;
     }
 
-    // Basılı tutarak sürekli ateş (masaüstü + tablet)
+    // Fırlatma & bıçak zamanlayıcıları
+    if (this.grenadeThrowAnimRemSec > 0) {
+      this.grenadeThrowAnimRemSec = Math.max(0, this.grenadeThrowAnimRemSec - dt);
+    }
+    if (this.meleeSwingHudRemSec > 0) {
+      this.meleeSwingHudRemSec = Math.max(0, this.meleeSwingHudRemSec - dt);
+    }
+
+    // Basılı tutarak sürekli ateş / yakın dövüş (bomba tek atış olduğundan firingHeld temizlenir)
     const wantFire = this.touchMode ? this.touchFiring : this.firingHeld;
     if (wantFire && this.isControlActive() && !this.inputBlocked) {
-      this.tryFire(nowMs);
+      this.tryPrimaryAction(nowMs);
     }
 
     // 60 Hz sabit adımlı fizik
     this.physicsAccumSec = Math.min(0.1, this.physicsAccumSec + dt);
     const move = this.readMoveInput();
     let localGrounded = true;
+    let adsEligible = false;
 
     if (this.mode === 'poligon') {
+      // Poligon 4.0 sn bomba yenilenmesi
+      if (this.poligonGrenadeStock < GRENADE_CONFIG.maxCarry && this.poligonGrenadeRegenRemSec > 0) {
+        this.poligonGrenadeRegenRemSec = Math.max(0, this.poligonGrenadeRegenRemSec - dt);
+        if (this.poligonGrenadeRegenRemSec <= 0) {
+          this.poligonGrenadeStock = GRENADE_CONFIG.maxCarry;
+        }
+      }
+
       if (this.poligonIsReloading) {
         this.poligonReloadRemSec -= dt;
         if (this.poligonReloadRemSec <= 0) {
@@ -1201,6 +2078,11 @@ export class GameEngine {
         }
       }
 
+      this.poligonState.moveSpeedMultiplier = getSlotMoveSpeedMultiplier(
+        this.poligonWeaponId,
+        this.poligonActiveSlot
+      );
+
       while (this.physicsAccumSec >= SERVER_TICK_DT) {
         this.physicsAccumSec -= SERVER_TICK_DT;
         this.poligonState = stepPlayerPhysics(
@@ -1213,6 +2095,7 @@ export class GameEngine {
           SERVER_TICK_DT,
           AVM_MAP_COLLIDERS
         );
+        this.stepPoligonGrenades(SERVER_TICK_DT);
       }
 
       localGrounded = this.poligonState.isGrounded;
@@ -1222,7 +2105,19 @@ export class GameEngine {
         !this.poligonState.sprintExhausted &&
         this.poligonState.stamina > 0 &&
         move.sprint &&
-        horizSpeed > 6.3;
+        horizSpeed > 6.0;
+      this.isCurrentlySprinting = effectiveSprint;
+
+      adsEligible = canUseAds({
+        held: this.touchMode ? this.touchAdsHeld : this.adsHeld,
+        controlActive: this.isControlActive(),
+        inputBlocked: this.inputBlocked,
+        isSpectator: false,
+        isAlive: true,
+        activeSlot: this.poligonActiveSlot,
+        isReloading: this.poligonIsReloading,
+        isThrowingGrenade: this.grenadeThrowAnimRemSec > 0,
+      });
 
       this.updateFootsteps(
         dt,
@@ -1261,7 +2156,8 @@ export class GameEngine {
       const localNet = this.getLocalNetPlayer();
 
       if (localNet && localNet.isAlive && !localNet.awaitingDeploy && !this.isSpectator) {
-        const speedMult = WEAPONS[localNet.weaponId].moveSpeedMultiplier;
+        const effectiveSlot = this.getEffectiveMpActiveSlot(localNet);
+        const speedMult = getSlotMoveSpeedMultiplier(localNet.weaponId, effectiveSlot);
         while (this.physicsAccumSec >= SERVER_TICK_DT) {
           this.physicsAccumSec -= SERVER_TICK_DT;
           const packet = this.prediction.applyLocalStep(
@@ -1291,7 +2187,19 @@ export class GameEngine {
           !st.sprintExhausted &&
           st.stamina > 0 &&
           move.sprint &&
-          horizSpeed > 6.3;
+          horizSpeed > 6.0;
+        this.isCurrentlySprinting = effectiveSprint;
+
+        adsEligible = canUseAds({
+          held: this.touchMode ? this.touchAdsHeld : this.adsHeld,
+          controlActive: this.isControlActive(),
+          inputBlocked: this.inputBlocked,
+          isSpectator: false,
+          isAlive: true,
+          activeSlot: effectiveSlot,
+          isReloading: localNet.isReloading,
+          isThrowingGrenade: this.grenadeThrowAnimRemSec > 0,
+        });
 
         this.updateFootsteps(dt, horizSpeed, st.isGrounded, st.isCrouching, effectiveSprint);
         this.updateFirstPersonCamera(dt, pos.x, pos.y, pos.z, st.isCrouching);
@@ -1303,6 +2211,8 @@ export class GameEngine {
         this.viewmodel.update(dt, horizSpeed, st.isGrounded, st.isCrouching);
       } else {
         this.physicsAccumSec = 0;
+        this.isCurrentlySprinting = false;
+        adsEligible = false;
         if (this.isSpectator) {
           this.updateSpectatorCamera();
         } else if (localNet) {
@@ -1325,7 +2235,26 @@ export class GameEngine {
       }
     }
 
-    // Havada (+20px) yumuşak nişangah genişleme & yere inince hızlı toparlama (#21)
+    // Sağ tık 1.25x ADS yumuşak geçiş (~110 ms: 75° <-> 60°)
+    const targetAds = adsEligible ? 1 : 0;
+    const adsStep = 1 - Math.exp(-ADS_LERP_RATE * dt);
+    this.adsBlend += (targetAds - this.adsBlend) * adsStep;
+    if (targetAds === 0 && this.adsBlend < 0.004) this.adsBlend = 0;
+    if (targetAds === 1 && this.adsBlend > 0.996) this.adsBlend = 1;
+
+    this.viewmodel.setAdsBlend(this.adsBlend);
+    const targetFov =
+      BASE_CAMERA_FOV_DEG + (ADS_CAMERA_FOV_DEG - BASE_CAMERA_FOV_DEG) * this.adsBlend;
+    if (Math.abs(targetFov - this.lastAppliedFov) > 0.01) {
+      this.camera.fov = targetFov;
+      this.camera.updateProjectionMatrix();
+      this.lastAppliedFov = targetFov;
+    }
+
+    // Dünya el bombaları (Poligon + Çok Oyunculu)
+    this.updateWorldGrenadeMeshes(dt);
+
+    // Havada (+20px) yumuşak nişangah genişleme
     const targetAirSpread = localGrounded ? 0 : AIR_CROSSHAIR_SPREAD_PX;
     const airRate = localGrounded ? 18 : 12;
     this.airSpreadPx += (targetAirSpread - this.airSpreadPx) * Math.min(1, dt * airRate);
@@ -1348,14 +2277,38 @@ export class GameEngine {
       this.damageIndicatorRemSec = Math.max(0, this.damageIndicatorRemSec - dt);
     }
 
+    // 4 köşe hasar vinyeti 40 ms yumuşak çıkış -> kübik sönme
+    if (this.damageCornerPeak > 0) {
+      this.damageCornerElapsedSec += dt;
+      if (this.damageCornerElapsedSec <= this.damageCornerRiseSec) {
+        const riseT = this.damageCornerElapsedSec / Math.max(0.001, this.damageCornerRiseSec);
+        this.damageCornerOpacity = Math.max(
+          this.damageCornerOpacity,
+          this.damageCornerPeak * riseT
+        );
+      } else {
+        const decayElapsed = this.damageCornerElapsedSec - this.damageCornerRiseSec;
+        const decayT = Math.min(1, decayElapsed / Math.max(0.01, this.damageCornerDecaySec));
+        const eased = Math.pow(1 - decayT, 2.2);
+        this.damageCornerOpacity = this.damageCornerPeak * eased;
+        if (decayT >= 1 || this.damageCornerOpacity < 0.004) {
+          this.damageCornerOpacity = 0;
+          this.damageCornerPeak = 0;
+        }
+      }
+    }
+
     if (this.screenShakeRemSec > 0) {
       this.screenShakeRemSec = Math.max(0, this.screenShakeRemSec - dt);
+      if (this.screenShakeRemSec <= 0) {
+        this.screenShakeAmp = 0.012;
+      }
     }
 
     // 3D Çizim
     this.renderer.render(this.scene, this.camera);
 
-    // Kısık frekanslı (~20 Hz) React HUD senkronu
+    // ~20 Hz React HUD senkronu
     this.hudAccumSec += dt;
     if (this.hudAccumSec >= HUD_PUSH_INTERVAL_SEC) {
       this.hudAccumSec = 0;
@@ -1397,7 +2350,9 @@ export class GameEngine {
     let shakePitch = 0;
     let shakeRoll = 0;
     if (this.screenShakeRemSec > 0 && !this.reducedMotion) {
-      const intensity = (this.screenShakeRemSec / 0.085) * 0.012;
+      const intensity =
+        (this.screenShakeRemSec / Math.max(0.01, this.screenShakeTotalSec)) *
+        this.screenShakeAmp;
       shakePitch = (Math.random() * 2 - 1) * intensity;
       shakeRoll = (Math.random() * 2 - 1) * intensity;
     }
@@ -1484,6 +2439,7 @@ export class GameEngine {
         respawnRemainingMs: 0,
         isCrouching: this.poligonState.isCrouching,
         isGrounded: this.poligonState.isGrounded,
+        isSprinting: this.isCurrentlySprinting,
         stamina: this.poligonState.stamina,
         maxStamina: PLAYER_PHYSICS.maxStamina,
         sprintExhausted: this.poligonState.sprintExhausted,
@@ -1491,6 +2447,12 @@ export class GameEngine {
         spectatingName: null,
         weaponId: this.poligonWeaponId,
         pendingWeaponId: this.poligonWeaponId,
+        activeSlot: this.poligonActiveSlot,
+        grenades: this.poligonGrenadeStock,
+        grenadeRegenRemainingSec: this.poligonGrenadeRegenRemSec,
+        grenadeRegenTotalSec: GRENADE_CONFIG.poligonRegenSeconds,
+        adsBlend: this.adsBlend,
+        meleeSwingActive: this.meleeSwingHudRemSec > 0,
         ammo: this.poligonAmmo,
         maxAmmo: cfg.magazineSize,
         reserveAmmo: this.poligonReserveAmmo,
@@ -1505,6 +2467,7 @@ export class GameEngine {
         hitmarkerSeq: this.hitmarkerSeq,
         damageIndicatorAngleRad: null,
         damageIndicatorOpacity: 0,
+        damageCornerOpacity: 0,
         lastDeath: null,
         poligonKills: this.poligonKills,
         poligonLastDamageText: this.poligonLastDamageText,
@@ -1521,6 +2484,8 @@ export class GameEngine {
     const snap = this.latestSnapshot;
     const localNet = this.getLocalNetPlayer();
     const activeWeaponId = localNet?.weaponId ?? this.mpLocalWeaponId;
+    const effectiveSlot = localNet ? this.getEffectiveMpActiveSlot(localNet) : 'primary';
+    const effectiveGrenades = localNet ? this.getEffectiveMpGrenades(localNet) : 0;
     const cfg = WEAPONS[activeWeaponId];
     const predState = this.prediction.getState();
     const speed = Math.hypot(predState.vx, predState.vz);
@@ -1538,6 +2503,7 @@ export class GameEngine {
       respawnRemainingMs: localNet?.respawnRemainingMs ?? 0,
       isCrouching: localNet?.isAlive ? predState.isCrouching : false,
       isGrounded: localNet?.isAlive ? predState.isGrounded : true,
+      isSprinting: localNet?.isAlive ? this.isCurrentlySprinting : false,
       stamina: localNet?.isAlive ? predState.stamina : PLAYER_PHYSICS.maxStamina,
       maxStamina: PLAYER_PHYSICS.maxStamina,
       sprintExhausted: localNet?.isAlive ? predState.sprintExhausted : false,
@@ -1545,6 +2511,12 @@ export class GameEngine {
       spectatingName: this.spectatingName,
       weaponId: activeWeaponId,
       pendingWeaponId: localNet?.pendingWeaponId ?? activeWeaponId,
+      activeSlot: effectiveSlot,
+      grenades: effectiveGrenades,
+      grenadeRegenRemainingSec: 0,
+      grenadeRegenTotalSec: GRENADE_CONFIG.poligonRegenSeconds,
+      adsBlend: this.adsBlend,
+      meleeSwingActive: this.meleeSwingHudRemSec > 0,
       ammo: localNet?.ammo ?? cfg.magazineSize,
       maxAmmo: cfg.magazineSize,
       reserveAmmo: localNet?.reserveAmmo ?? cfg.reserveAmmo,
@@ -1562,6 +2534,7 @@ export class GameEngine {
         ? this.computeDamageAngle(predState.x, predState.z)
         : null,
       damageIndicatorOpacity: dmgOpacity,
+      damageCornerOpacity: this.damageCornerOpacity,
       lastDeath: localNet?.lastDeath ?? null,
       poligonKills: 0,
       poligonLastDamageText: null,
@@ -1592,12 +2565,20 @@ export class GameEngine {
       rig.dispose();
     }
     this.remoteRigs.clear();
+    this.remoteGrenades.clear();
+
+    for (let i = 0; i < this.worldGrenadePool.length; i += 1) {
+      this.scene.remove(this.worldGrenadePool[i].group);
+      disposeObjectTree(this.worldGrenadePool[i].group);
+    }
+    this.worldGrenadePool.length = 0;
 
     for (let i = 0; i < this.dummies.length; i += 1) {
       this.scene.remove(this.dummies[i].root);
       this.dummies[i].dispose();
     }
     this.dummies.length = 0;
+    this.poligonGrenades.length = 0;
 
     this.effects.dispose();
     this.viewmodel.dispose();

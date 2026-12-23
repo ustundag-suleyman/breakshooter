@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AFK_HOST_TIMEOUT_SECONDS,
+  GRENADE_CONFIG,
   PLAYER_PHYSICS,
   WEAPONS,
+  type EquipmentSlot,
   type MatchEndedEvent,
   type MatchKillFeedEvent,
   type MatchSnapshot,
+  type PlayerMatchStat,
   type RoomState,
   type WeaponId,
 } from '@breakshooter/shared';
@@ -18,6 +21,7 @@ import {
   type GameMode,
   type HudTelemetry,
 } from '../game/GameEngine.ts';
+import { computeKdRatio, sortMatchStatsAndPickMvp } from '../game/equipment.ts';
 import { useDeviceInputMode } from '../utils/device.ts';
 import { DeathOverlay } from './DeathOverlay.tsx';
 import { DeployOverlay } from './DeployOverlay.tsx';
@@ -51,6 +55,7 @@ function createInitialHud(mode: GameMode, weaponId: WeaponId): HudTelemetry {
     respawnRemainingMs: 0,
     isCrouching: false,
     isGrounded: true,
+    isSprinting: false,
     stamina: PLAYER_PHYSICS.maxStamina,
     maxStamina: PLAYER_PHYSICS.maxStamina,
     sprintExhausted: false,
@@ -58,6 +63,12 @@ function createInitialHud(mode: GameMode, weaponId: WeaponId): HudTelemetry {
     spectatingName: null,
     weaponId,
     pendingWeaponId: weaponId,
+    activeSlot: 'primary',
+    grenades: GRENADE_CONFIG.maxCarry,
+    grenadeRegenRemainingSec: 0,
+    grenadeRegenTotalSec: GRENADE_CONFIG.poligonRegenSeconds,
+    adsBlend: 0,
+    meleeSwingActive: false,
     ammo: cfg.magazineSize,
     maxAmmo: cfg.magazineSize,
     reserveAmmo: cfg.reserveAmmo,
@@ -70,6 +81,7 @@ function createInitialHud(mode: GameMode, weaponId: WeaponId): HudTelemetry {
     hitmarkerSeq: 0,
     damageIndicatorAngleRad: null,
     damageIndicatorOpacity: 0,
+    damageCornerOpacity: 0,
     lastDeath: null,
     poligonKills: 0,
     poligonLastDamageText: null,
@@ -102,6 +114,9 @@ export function GameView({
     sendInput,
     sendShoot,
     sendReload,
+    sendSwitchSlot,
+    sendMelee,
+    sendThrowGrenade,
   } = useSocket();
   const { pushToast } = useToast();
   const deviceMode = useDeviceInputMode();
@@ -113,7 +128,6 @@ export function GameView({
   const pointerLockedRef = useRef(false);
   const programmaticUnlockRef = useRef(false);
 
-  // QA #3: Tüm setTimeout zamanlayıcıları ref'te tutulur ve unmount'ta temizlenir
   const activeTimersRef = useRef<Set<number>>(new Set());
 
   const [hud, setHud] = useState<HudTelemetry>(() =>
@@ -145,7 +159,6 @@ export function GameView({
     return id;
   }, []);
 
-  // Unmount'ta tüm zamanlayıcıları güvenle temizle
   useEffect(() => {
     const timers = activeTimersRef.current;
     return () => {
@@ -156,7 +169,6 @@ export function GameView({
     };
   }, []);
 
-  // Tam ekran durumunu dinle
   useEffect(() => {
     const onFsChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
@@ -173,9 +185,7 @@ export function GameView({
       if (!document.fullscreenElement) {
         const req = document.documentElement.requestFullscreen?.();
         if (req && typeof req.catch === 'function') {
-          req.catch(() => {
-            // Desteklenmeyen veya engellenen tarayıcı ortamında sessizce yoksay
-          });
+          req.catch(() => {});
         }
       } else {
         const exit = document.exitFullscreen?.();
@@ -197,7 +207,7 @@ export function GameView({
     setEscOpen(true);
   }, []);
 
-  // Maç sonu verisi (socket olayı veya oda status='finished' yedek özeti)
+  // Maç sonu verisi (socket olayı veya oda status='finished' yedek özeti — MVP + hasar + K/D dahil)
   const effectiveMatchEnded = useMemo<MatchEndedEvent | null>(() => {
     if (mode !== 'multiplayer') return null;
     if (matchEnded) return matchEnded;
@@ -205,25 +215,29 @@ export function GameView({
       const snap = latestSnapshotRef.current;
       const scoreRed = snap?.scoreRed ?? 0;
       const scoreBlue = snap?.scoreBlue ?? 0;
+      const winnerTeam = scoreRed >= scoreBlue ? 'red' : 'blue';
+      const rawStats: PlayerMatchStat[] = (snap?.players ?? []).map((p) => ({
+        id: p.id,
+        nickname: p.nickname,
+        team: p.team,
+        kills: p.kills,
+        deaths: p.deaths,
+        damageDealt: Math.round(p.damageDealt ?? 0),
+        kdRatio: computeKdRatio(p.kills, p.deaths),
+        ping: p.ping,
+      }));
+      const { sorted, mvp } = sortMatchStatsAndPickMvp(rawStats, winnerTeam);
       return {
-        winnerTeam: scoreRed >= scoreBlue ? 'red' : 'blue',
+        winnerTeam,
         isOvertimeWin: Boolean(snap?.isOvertime),
         scoreRed,
         scoreBlue,
         durationSeconds: Math.round(snap?.elapsedSeconds ?? 0),
         format: room.format,
         endCondition: room.endCondition,
+        mvp,
         afkHostTimeoutSeconds: AFK_HOST_TIMEOUT_SECONDS,
-        stats: (snap?.players ?? [])
-          .map((p) => ({
-            id: p.id,
-            nickname: p.nickname,
-            team: p.team,
-            kills: p.kills,
-            deaths: p.deaths,
-            ping: p.ping,
-          }))
-          .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths),
+        stats: sorted,
       };
     }
     return null;
@@ -276,7 +290,6 @@ export function GameView({
           if (locked) {
             setEscOpen(false);
           } else if (prevLocked && !programmaticUnlockRef.current) {
-            // Kullanıcı aktif oyundan ESC ile fare kilidini bıraktı -> Ayarlar menüsünü aç
             setEscOpen(true);
           }
           programmaticUnlockRef.current = false;
@@ -284,6 +297,9 @@ export function GameView({
         onSendInput: mode === 'multiplayer' ? sendInput : undefined,
         onSendShoot: mode === 'multiplayer' ? sendShoot : undefined,
         onSendReload: mode === 'multiplayer' ? sendReload : undefined,
+        onSendSwitchSlot: mode === 'multiplayer' ? sendSwitchSlot : undefined,
+        onSendMelee: mode === 'multiplayer' ? sendMelee : undefined,
+        onSendThrowGrenade: mode === 'multiplayer' ? sendThrowGrenade : undefined,
         getServerClockOffsetMs,
       },
     });
@@ -295,34 +311,31 @@ export function GameView({
       engineRef.current = null;
       pointerLockedRef.current = false;
     };
-    // Motor yalnızca mode/localPlayerId değiştiğinde yeniden kurulur; settings ve touchMode ayrı effect'lerde güncellenir
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, localPlayerId]);
 
-  // Ayarları motora canlı uygula
   useEffect(() => {
     engineRef.current?.updateSettings(settings);
   }, [settings]);
 
-  // Tablet dokunmatik modunu motora senkronize et
   useEffect(() => {
     engineRef.current?.setTouchMode(isTablet);
     if (!isTablet) {
       setTabletScoreboardOpen(false);
       setTabletCrouching(false);
       engineRef.current?.setTouchCrouch(false);
+      engineRef.current?.setTouchAds(false);
     }
   }, [isTablet]);
 
-  // Ölüm veya maç bitiminde tablet eğilme toggle'ını sıfırla
   useEffect(() => {
     if (!hud.isAlive || isMatchEnded) {
       setTabletCrouching(false);
       engineRef.current?.setTouchCrouch(false);
+      engineRef.current?.setTouchAds(false);
     }
   }, [hud.isAlive, isMatchEnded]);
 
-  // Overlay açıkken oyun girişini bloke et ve gerekirse fare kilidini programatik bırak
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
@@ -337,7 +350,6 @@ export function GameView({
     }
   }, [isOverlayBlockingInput, showDeployOverlay, showDeathOverlay, isMatchEnded]);
 
-  // Çok oyunculu Socket.IO olaylarını doğrudan motora bağla
   useEffect(() => {
     if (mode !== 'multiplayer') return;
 
@@ -350,6 +362,12 @@ export function GameView({
       },
       onShot: (event) => {
         engineRef.current?.handleShotEvent(event);
+      },
+      onMelee: (event) => {
+        engineRef.current?.handleMeleeEvent(event);
+      },
+      onGrenadeExplode: (event) => {
+        engineRef.current?.handleGrenadeExplode(event);
       },
       onHitConfirm: (event) => {
         engineRef.current?.handleHitConfirm(event);
@@ -403,6 +421,10 @@ export function GameView({
     [mode, selectMatchWeapon, pushToast]
   );
 
+  const handleSelectSlot = useCallback((slot: EquipmentSlot) => {
+    engineRef.current?.switchSlot(slot);
+  }, []);
+
   const handleDeploy = useCallback(async () => {
     if (deploying) return;
     setDeploying(true);
@@ -417,7 +439,6 @@ export function GameView({
     }
   }, [deploying, audioEngine, isTablet, isPhone, deployPlayer, hud.pendingWeaponId, pushToast]);
 
-  // Tab skor tablosu, F tam ekran, ESC menüsü ve Deploy/Death 1/2/3 silah kısayolları
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Tab' && mode === 'multiplayer' && !isMatchEnded) {
@@ -525,6 +546,10 @@ export function GameView({
     engineRef.current?.setTouchFiring(firing);
   }, []);
 
+  const handleTouchAds = useCallback((ads: boolean) => {
+    engineRef.current?.setTouchAds(ads);
+  }, []);
+
   const handleTouchJump = useCallback((jumping: boolean) => {
     engineRef.current?.setTouchJump(jumping);
   }, []);
@@ -549,7 +574,6 @@ export function GameView({
     engineRef.current?.cycleSpectate(1);
   }, []);
 
-  // Masaüstünde Pointer Lock ister; tablette bypass edilir; telefonda kısa bilgi bandı gösterilir
   const showPointerLockPrompt =
     !isTablet &&
     !isPhone &&
@@ -585,6 +609,7 @@ export function GameView({
         onSelectPoligonWeapon={
           mode === 'poligon' ? (w) => void handleSelectWeapon(w) : undefined
         }
+        onSelectSlot={handleSelectSlot}
       />
 
       {/* Yalnızca Tablet Dokunmatik Oynanış Katmanı (telefon ve masaüstünde render edilmez) */}
@@ -593,14 +618,20 @@ export function GameView({
           visible={showTabletTouchControls}
           isSpectator={hud.mode === 'multiplayer' && hud.isSpectator}
           isCrouching={tabletCrouching}
+          activeSlot={hud.activeSlot}
+          grenades={hud.grenades}
+          isPoligon={mode === 'poligon'}
+          grenadeRegenRemainingSec={hud.grenadeRegenRemainingSec}
           canReload={hud.ammo < hud.maxAmmo && hud.reserveAmmo > 0}
           isReloading={hud.isReloading}
           onMoveChange={handleTouchMove}
           onLookDelta={handleTouchLook}
           onFireChange={handleTouchFire}
+          onAdsChange={handleTouchAds}
           onJumpChange={handleTouchJump}
           onToggleCrouch={handleTouchToggleCrouch}
           onReload={handleTouchReload}
+          onSelectSlot={handleSelectSlot}
           onSpectatePrev={handleSpectatePrev}
           onSpectateNext={handleSpectateNext}
         />
@@ -630,10 +661,10 @@ export function GameView({
             <div className="pointer-lock-title">Nişan almak için ekrana tıkla</div>
             <div className="pointer-lock-sub">
               {mode === 'poligon'
-                ? 'WASD yürü · Shift koş · Ctrl/C eğil · 1/2/3 silah & mermi yenile · F tam ekran · ESC menü'
+                ? 'WASD yürü · Shift koş · Sağ tık 1.25x · Scroll ekipman · 1-3 silah · 4 bıçak · 5 bomba · ESC menü'
                 : hud.isSpectator
                   ? 'Sol/Sağ tık oyuncu değiştir · Tab skor · F tam ekran · ESC menü'
-                  : 'WASD yürü · Sol tık ateş · R şarjör · Tab skor · F tam ekran · ESC menü'}
+                  : 'WASD yürü · Sol tık ateş · Sağ tık 1.25x · Scroll / 1-3 ekipman · R şarjör · Tab skor · ESC menü'}
             </div>
           </div>
         </div>
@@ -687,7 +718,7 @@ export function GameView({
         onExit={onExit}
       />
 
-      {/* Maç Sonu Ekranı */}
+      {/* Maç Sonu Ekranı (Altın MVP + Genel Tablo) */}
       {effectiveMatchEnded && room && (
         <MatchEndOverlay
           ended={effectiveMatchEnded}

@@ -15,12 +15,15 @@ import type {
   ChatMessage,
   ClientToServerEvents,
   CreateRoomPayload,
+  EquipmentSlot,
   JoinRoomPayload,
   LobbyRole,
   MatchDamageTakenEvent,
   MatchEndedEvent,
+  MatchGrenadeExplodeEvent,
   MatchHitConfirmEvent,
   MatchKillFeedEvent,
+  MatchMeleeEvent,
   MatchOvertimeEvent,
   MatchShotEvent,
   MatchSnapshot,
@@ -42,6 +45,8 @@ type TypedSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 export interface MatchEventSubscribers {
   onSnapshot?: (snapshot: MatchSnapshot) => void;
   onShot?: (event: MatchShotEvent) => void;
+  onMelee?: (event: MatchMeleeEvent) => void;
+  onGrenadeExplode?: (event: MatchGrenadeExplodeEvent) => void;
   onHitConfirm?: (event: MatchHitConfirmEvent) => void;
   onDamageTaken?: (event: MatchDamageTakenEvent) => void;
   onKillFeed?: (event: MatchKillFeedEvent) => void;
@@ -89,6 +94,9 @@ interface SocketContextValue {
   sendInput: (packet: PlayerInputPacket) => void;
   sendShoot: (packet: PlayerShootPacket) => void;
   sendReload: () => void;
+  sendSwitchSlot: (slot: EquipmentSlot) => void;
+  sendMelee: (packet: PlayerShootPacket) => void;
+  sendThrowGrenade: (packet: PlayerShootPacket) => void;
 }
 
 function getBackendUrl(): string {
@@ -236,6 +244,18 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     socket.on('match:shot', (event) => {
       for (const sub of subscribersRef.current) {
         sub.onShot?.(event);
+      }
+    });
+
+    socket.on('match:melee', (event) => {
+      for (const sub of subscribersRef.current) {
+        sub.onMelee?.(event);
+      }
+    });
+
+    socket.on('match:grenade_explode', (event) => {
+      for (const sub of subscribersRef.current) {
+        sub.onGrenadeExplode?.(event);
       }
     });
 
@@ -514,6 +534,27 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const sendSwitchSlot = useCallback((slot: EquipmentSlot) => {
+    const socket = socketRef.current;
+    if (socket && socket.connected) {
+      socket.emit('player:switch_slot', { slot });
+    }
+  }, []);
+
+  const sendMelee = useCallback((packet: PlayerShootPacket) => {
+    const socket = socketRef.current;
+    if (socket && socket.connected) {
+      socket.emit('player:melee', packet);
+    }
+  }, []);
+
+  const sendThrowGrenade = useCallback((packet: PlayerShootPacket) => {
+    const socket = socketRef.current;
+    if (socket && socket.connected) {
+      socket.emit('player:throw_grenade', packet);
+    }
+  }, []);
+
   const clearKickedReason = useCallback(() => setKickedReason(null), []);
 
   const value = useMemo<SocketContextValue>(
@@ -549,6 +590,9 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       sendInput,
       sendShoot,
       sendReload,
+      sendSwitchSlot,
+      sendMelee,
+      sendThrowGrenade,
     }),
     [
       connectionStatus,
@@ -581,6 +625,9 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       sendInput,
       sendShoot,
       sendReload,
+      sendSwitchSlot,
+      sendMelee,
+      sendThrowGrenade,
     ]
   );
 

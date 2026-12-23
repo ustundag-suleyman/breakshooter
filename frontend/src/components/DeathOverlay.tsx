@@ -1,4 +1,8 @@
-import { WEAPONS, type PlayerDeathInfo, type WeaponId } from '@breakshooter/shared';
+import {
+  getCombatSourceMeta,
+  type PlayerDeathInfo,
+  type WeaponId,
+} from '@breakshooter/shared';
 import { formatSecondsDecimal } from '../utils/format.ts';
 import { WeaponCardGrid } from './WeaponCardGrid.tsx';
 
@@ -15,7 +19,7 @@ export function DeathOverlay({
   selectedWeaponId,
   onSelectWeapon,
 }: DeathOverlayProps) {
-  const killerWeapon = lastDeath ? WEAPONS[lastDeath.weaponId] : null;
+  const killerSource = lastDeath ? getCombatSourceMeta(lastDeath.weaponId) : null;
 
   return (
     <div className="combat-overlay" role="dialog" aria-label="Yeniden doğuş ve silah seçimi">
@@ -24,14 +28,14 @@ export function DeathOverlay({
           <div className="combat-countdown tabular-nums">
             ELENDİN · YENİDEN DOĞUŞ: {formatSecondsDecimal(respawnRemainingMs)} sn
           </div>
-          {lastDeath && killerWeapon && (
+          {lastDeath && killerSource && (
             <div className="combat-killer-line">
               <strong className={lastDeath.killerTeam === 'red' ? 'kf-red' : 'kf-blue'}>
                 {lastDeath.killerName}
               </strong>{' '}
               seni{' '}
-              <span className="weapon-type-pill">{killerWeapon.typeLabel}</span>{' '}
-              <strong>{killerWeapon.name}</strong> ile vurdu.
+              <span className="weapon-type-pill">{killerSource.typeLabel}</span>{' '}
+              <strong>{killerSource.name}</strong> ile vurdu.
             </div>
           )}
         </div>
@@ -48,7 +52,8 @@ export function DeathOverlay({
         </div>
 
         <div style={{ textAlign: 'center', fontSize: 12.5, color: 'var(--status-info)' }}>
-          Yeniden doğuşta 2 saniye hasar koruması aktif olur; şarjör ve yedek mermi tam yenilenir.
+          Yeniden doğuşta 2 saniye hasar koruması aktif olur; şarjör, yedek mermi ve 1 el
+          bombası yenilenir.
         </div>
       </div>
     </div>

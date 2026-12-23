@@ -1,13 +1,13 @@
 import {
   AVM_MAP_COLLIDERS,
   PLAYER_PHYSICS,
-  WEAPONS,
   stepPlayerPhysics,
   type AABB,
   type PlayerInputPacket,
   type PlayerNetState,
   type PlayerPhysicsState,
 } from '@breakshooter/shared';
+import { getSlotMoveSpeedMultiplier } from './equipment.ts';
 
 const MAX_PENDING_INPUTS = 90;
 const SNAP_ERROR_DISTANCE = 1.6;
@@ -83,7 +83,10 @@ export class LocalPredictionController {
    * Sunucudan gelen otoriter oyuncu durumuyla mutabakat (reconciliation) yapar.
    */
   public reconcile(serverPlayer: PlayerNetState): void {
-    const moveSpeedMultiplier = WEAPONS[serverPlayer.weaponId].moveSpeedMultiplier;
+    const moveSpeedMultiplier = getSlotMoveSpeedMultiplier(
+      serverPlayer.weaponId,
+      serverPlayer.activeSlot
+    );
     const serverStamina = Number.isFinite(serverPlayer.stamina)
       ? serverPlayer.stamina
       : PLAYER_PHYSICS.maxStamina;

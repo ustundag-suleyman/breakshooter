@@ -1,7 +1,8 @@
-import { PLAYER_PHYSICS, SERVER_TICK_DT } from './constants.js';
+import { GRENADE_CONFIG, PLAYER_PHYSICS, SERVER_TICK_DT } from './constants.js';
 import { AVM_MAP_COLLIDERS } from './map.js';
 import type {
   AABB,
+  GrenadePhysicsState,
   MapCollider,
   PlayerMoveInput,
   PlayerPhysicsState,
@@ -12,6 +13,10 @@ import type {
 
 const SKIN_EPS = 1e-4;
 const RAY_EPS = 1e-9;
+const STAMINA_EPS = 1e-6;
+const GRENADE_REST_VY_THRESHOLD = 0.6;
+const GRENADE_STOP_SPEED_THRESHOLD = 0.05;
+const GRENADE_ROLL_FRICTION_RATE = 5.0;
 
 export function getPlayerHeight(isCrouching: boolean): number {
   return isCrouching ? PLAYER_PHYSICS.crouchingHeight : PLAYER_PHYSICS.standingHeight;
@@ -160,7 +165,7 @@ function stepSinglePhysicsTick(
   if (canSprint) {
     stamina = Math.max(0, stamina - PLAYER_PHYSICS.staminaDrainPerSec * dt);
     staminaRegenDelayRemaining = PLAYER_PHYSICS.staminaRegenDelaySec;
-    if (stamina <= 0) {
+    if (stamina <= STAMINA_EPS) {
       stamina = 0;
       sprintExhausted = true;
     }
@@ -183,9 +188,13 @@ function stepSinglePhysicsTick(
       );
     }
 
+    if (PLAYER_PHYSICS.maxStamina - stamina <= STAMINA_EPS) {
+      stamina = PLAYER_PHYSICS.maxStamina;
+    }
+
     if (
       sprintExhausted &&
-      stamina >= PLAYER_PHYSICS.staminaExhaustedRecoveryThreshold
+      stamina + STAMINA_EPS >= PLAYER_PHYSICS.staminaExhaustedRecoveryThreshold
     ) {
       sprintExhausted = false;
     }
@@ -629,4 +638,265 @@ export function generatePelletDirections(
   }
 
   return directions;
+}
+
+/**
+ * El bombası mesafe bazlı hasar hesabı:
+ * <= 1.5 m -> tam 30; 1.5–5.0 m -> doğrusal düşüş (min 8); > 5.0 m -> 0.
+ */
+export function calculateGrenadeDamage(distanceMeters: number): number {
+  if (!Number.isFinite(distanceMeters) || distanceMeters < 0) {
+    return GRENADE_CONFIG.maxDamage;
+  }
+  if (distanceMeters <= GRENADE_CONFIG.fullDamageRadiusMeters) {
+    return GRENADE_CONFIG.maxDamage;
+  }
+  if (distanceMeters > GRENADE_CONFIG.blastRadiusMeters) {
+    return 0;
+  }
+  const span =
+    GRENADE_CONFIG.blastRadiusMeters - GRENADE_CONFIG.fullDamageRadiusMeters;
+  const t =
+    span > 0 ? (distanceMeters - GRENADE_CONFIG.fullDamageRadiusMeters) / span : 1;
+  const raw =
+    GRENADE_CONFIG.maxDamage - t * (GRENADE_CONFIG.maxDamage - GRENADE_CONFIG.minDamage);
+  return Math.max(GRENADE_CONFIG.minDamage, Math.round(raw));
+}
+
+/**
+ * Oyuncunun göz konumundan duvar/tavan içine gömülmeden güvenli el bombası fırlatma durumunu hesaplar.
+ */
+export function createThrownGrenadeState(
+  eyeOrigin: Vec3,
+  yaw: number,
+  pitch: number,
+  colliders: readonly AABB[] = AVM_MAP_COLLIDERS
+): GrenadePhysicsState {
+  const dir = getAimDirection(yaw, pitch);
+  const r = GRENADE_CONFIG.radiusMeters;
+  const desiredOffset = 0.45;
+  const checkDist = desiredOffset + r + 0.05;
+
+  let minWallHit = checkDist;
+  for (let i = 0; i < colliders.length; i += 1) {
+    const hit = raycastAABB(eyeOrigin, dir, minWallHit, colliders[i]);
+    if (hit && hit.distance < minWallHit) {
+      minWallHit = hit.distance;
+    }
+  }
+
+  const spawnDist =
+    minWallHit < checkDist ? Math.max(0, minWallHit - r - 0.05) : desiredOffset;
+
+  let x = eyeOrigin.x + dir.x * spawnDist;
+  let y = Math.max(r + 0.01, eyeOrigin.y + dir.y * spawnDist);
+  let z = eyeOrigin.z + dir.z * spawnDist;
+
+  if (spawnDist > 0) {
+    const grenadeBox: AABB = {
+      minX: x - r,
+      maxX: x + r,
+      minY: y - r,
+      maxY: y + r,
+      minZ: z - r,
+      maxZ: z + r,
+    };
+    for (let i = 0; i < colliders.length; i += 1) {
+      if (aabbIntersects(grenadeBox, colliders[i])) {
+        x = eyeOrigin.x;
+        y = Math.max(r + 0.01, eyeOrigin.y);
+        z = eyeOrigin.z;
+        break;
+      }
+    }
+  }
+
+  return {
+    x,
+    y,
+    z,
+    vx: dir.x * GRENADE_CONFIG.throwSpeed,
+    vy: dir.y * GRENADE_CONFIG.throwSpeed + GRENADE_CONFIG.throwUpwardBoost,
+    vz: dir.z * GRENADE_CONFIG.throwSpeed,
+  };
+}
+
+function stepSingleGrenadeTick(
+  state: GrenadePhysicsState,
+  dt: number,
+  colliders: readonly AABB[]
+): GrenadePhysicsState {
+  const r = GRENADE_CONFIG.radiusMeters;
+  const restitution = GRENADE_CONFIG.bounceRestitution;
+  const groundFriction = GRENADE_CONFIG.groundFriction;
+
+  let x = state.x;
+  let y = state.y;
+  let z = state.z;
+  let vx = Number.isFinite(state.vx) ? state.vx : 0;
+  let vy = Number.isFinite(state.vy) ? state.vy : 0;
+  let vz = Number.isFinite(state.vz) ? state.vz : 0;
+
+  // 1. Yerçekimi ile kinematik dikey yer değiştirme
+  const nextVy = vy - GRENADE_CONFIG.gravity * dt;
+  const dy = 0.5 * (vy + nextVy) * dt;
+  vy = nextVy;
+
+  // 2. X ekseni çarpışma ve sekme
+  const dx = vx * dt;
+  if (dx !== 0) {
+    let nextX = x + dx;
+    let hitX = false;
+    const minYCheck = y - r + SKIN_EPS;
+    const maxYCheck = y + r - SKIN_EPS;
+    const minZCheck = z - r + SKIN_EPS;
+    const maxZCheck = z + r - SKIN_EPS;
+
+    for (let i = 0; i < colliders.length; i += 1) {
+      const box = colliders[i];
+      if (
+        maxYCheck <= box.minY ||
+        minYCheck >= box.maxY ||
+        maxZCheck <= box.minZ ||
+        minZCheck >= box.maxZ
+      ) {
+        continue;
+      }
+
+      if (nextX + r > box.minX && nextX - r < box.maxX) {
+        if (dx > 0) {
+          nextX = Math.min(nextX, box.minX - r);
+          hitX = true;
+        } else {
+          nextX = Math.max(nextX, box.maxX + r);
+          hitX = true;
+        }
+      }
+    }
+
+    x = nextX;
+    if (hitX) {
+      vx = -vx * restitution;
+    }
+  }
+
+  // 3. Z ekseni çarpışma ve sekme
+  const dz = vz * dt;
+  if (dz !== 0) {
+    let nextZ = z + dz;
+    let hitZ = false;
+    const minYCheck = y - r + SKIN_EPS;
+    const maxYCheck = y + r - SKIN_EPS;
+    const minXCheck = x - r + SKIN_EPS;
+    const maxXCheck = x + r - SKIN_EPS;
+
+    for (let i = 0; i < colliders.length; i += 1) {
+      const box = colliders[i];
+      if (
+        maxYCheck <= box.minY ||
+        minYCheck >= box.maxY ||
+        maxXCheck <= box.minX ||
+        minXCheck >= box.maxX
+      ) {
+        continue;
+      }
+
+      if (nextZ + r > box.minZ && nextZ - r < box.maxZ) {
+        if (dz > 0) {
+          nextZ = Math.min(nextZ, box.minZ - r);
+          hitZ = true;
+        } else {
+          nextZ = Math.max(nextZ, box.maxZ + r);
+          hitZ = true;
+        }
+      }
+    }
+
+    z = nextZ;
+    if (hitZ) {
+      vz = -vz * restitution;
+    }
+  }
+
+  // 4. Y ekseni çarpışma (zemin/siper üstü sekmesi + sürtünme veya tavan sekmesi)
+  let nextY = y + dy;
+  let hitFloor = false;
+  let hitCeiling = false;
+  const minXCheck = x - r + SKIN_EPS;
+  const maxXCheck = x + r - SKIN_EPS;
+  const minZCheck = z - r + SKIN_EPS;
+  const maxZCheck = z + r - SKIN_EPS;
+
+  for (let i = 0; i < colliders.length; i += 1) {
+    const box = colliders[i];
+    if (
+      maxXCheck <= box.minX ||
+      minXCheck >= box.maxX ||
+      maxZCheck <= box.minZ ||
+      minZCheck >= box.maxZ
+    ) {
+      continue;
+    }
+
+    if (nextY - r < box.maxY && nextY + r > box.minY) {
+      if (dy <= 0 && y - r >= box.maxY - 0.15) {
+        nextY = Math.max(nextY, box.maxY + r);
+        hitFloor = true;
+      } else if (dy > 0 && y + r <= box.minY + 0.15) {
+        nextY = Math.min(nextY, box.minY - r);
+        hitCeiling = true;
+      }
+    }
+  }
+  y = nextY;
+
+  if (hitFloor) {
+    const impactSpeed = Math.abs(vy);
+    if (impactSpeed >= GRENADE_REST_VY_THRESHOLD) {
+      vy = impactSpeed * restitution;
+      vx *= groundFriction;
+      vz *= groundFriction;
+    } else {
+      vy = 0;
+      const damp = Math.pow(groundFriction, dt * GRENADE_ROLL_FRICTION_RATE);
+      vx *= damp;
+      vz *= damp;
+    }
+    if (Math.hypot(vx, vz) < GRENADE_STOP_SPEED_THRESHOLD) {
+      vx = 0;
+      vz = 0;
+    }
+  } else if (hitCeiling) {
+    vy = -Math.abs(vy) * restitution;
+  }
+
+  return { x, y, z, vx, vy, vz };
+}
+
+/**
+ * Sunucu (60 Hz otorite) ve Poligon için ortak deterministik el bombası fiziği.
+ * Yerçekimi, duvar/zemin/tavan sekmesi ve zemin sürtünmesi uygular; tünel geçişini alt adımlarla önler.
+ */
+export function stepGrenadePhysics(
+  state: GrenadePhysicsState,
+  dt: number,
+  colliders: readonly AABB[] = AVM_MAP_COLLIDERS
+): GrenadePhysicsState {
+  if (!Number.isFinite(dt) || dt <= 0) {
+    return { ...state };
+  }
+
+  const clampedDt = Math.min(0.1, dt);
+  const speed = Math.hypot(state.vx, state.vy, state.vz);
+  const maxStepDist = GRENADE_CONFIG.radiusMeters * 0.5;
+  const distSubsteps = Math.ceil((speed * clampedDt) / maxStepDist);
+  const timeSubsteps = Math.ceil(clampedDt / SERVER_TICK_DT);
+  const substeps = Math.max(1, Math.min(16, Math.max(distSubsteps, timeSubsteps)));
+  const subDt = clampedDt / substeps;
+
+  let current = state;
+  for (let i = 0; i < substeps; i += 1) {
+    current = stepSingleGrenadeTick(current, subDt, colliders);
+  }
+  return current;
 }

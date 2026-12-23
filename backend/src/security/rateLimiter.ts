@@ -518,6 +518,9 @@ const PASSWORD_CACHE_PRUNE_THRESHOLD = 1000;
 export class ClientRateLimiter {
   private readonly inputBuckets = new Map<string, TokenBucketState>();
   private readonly shootBuckets = new Map<string, TokenBucketState>();
+  private readonly meleeBuckets = new Map<string, TokenBucketState>();
+  private readonly grenadeBuckets = new Map<string, TokenBucketState>();
+  private readonly slotSwitchBuckets = new Map<string, TokenBucketState>();
   private readonly chatWindows = new Map<string, SlidingWindowState>();
   private readonly actionWindows = new Map<string, SlidingWindowState>();
   private readonly passwordFailureWindows = new Map<string, number[]>();
@@ -565,6 +568,36 @@ export class ClientRateLimiter {
       clientId,
       RATE_LIMITS.shootMaxPerSecond,
       RATE_LIMITS.shootBurst,
+      nowMs
+    );
+  }
+
+  public allowMelee(clientId: string, nowMs = Date.now()): boolean {
+    return this.allowTokenBucket(
+      this.meleeBuckets,
+      clientId,
+      RATE_LIMITS.meleeMaxPerSecond,
+      RATE_LIMITS.meleeBurst,
+      nowMs
+    );
+  }
+
+  public allowGrenade(clientId: string, nowMs = Date.now()): boolean {
+    return this.allowTokenBucket(
+      this.grenadeBuckets,
+      clientId,
+      RATE_LIMITS.grenadeMaxPerSecond,
+      RATE_LIMITS.grenadeBurst,
+      nowMs
+    );
+  }
+
+  public allowSlotSwitch(clientId: string, nowMs = Date.now()): boolean {
+    return this.allowTokenBucket(
+      this.slotSwitchBuckets,
+      clientId,
+      RATE_LIMITS.slotSwitchMaxPerSecond,
+      RATE_LIMITS.slotSwitchBurst,
       nowMs
     );
   }
@@ -695,6 +728,9 @@ export class ClientRateLimiter {
   public removeClient(clientId: string): void {
     this.inputBuckets.delete(clientId);
     this.shootBuckets.delete(clientId);
+    this.meleeBuckets.delete(clientId);
+    this.grenadeBuckets.delete(clientId);
+    this.slotSwitchBuckets.delete(clientId);
     this.chatWindows.delete(clientId);
     this.actionWindows.delete(clientId);
     this.pingReportLastMs.delete(clientId);

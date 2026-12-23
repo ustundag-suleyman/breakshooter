@@ -1,4 +1,9 @@
 import type {
+  CombatSourceId,
+  CombatSourceMeta,
+  EquipmentSlot,
+  GrenadeConfig,
+  KnifeConfig,
   LobbyRole,
   MapMaterialId,
   MatchEndCondition,
@@ -9,8 +14,9 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v0.2' as const;
+export const APP_VERSION = 'v0.3' as const;
 export const DEFAULT_SERVER_PORT = 3001;
+export const ADS_ZOOM_FACTOR = 1.25;
 
 export const SERVER_TICK_HZ = 60;
 export const SERVER_TICK_DT = 1 / SERVER_TICK_HZ;
@@ -31,6 +37,18 @@ export const MATCH_END_CONDITIONS: readonly MatchEndCondition[] = [
   'time_300',
 ] as const;
 export const WEAPON_IDS: readonly WeaponId[] = ['shotgun', 'rifle', 'smg'] as const;
+export const EQUIPMENT_SLOTS: readonly EquipmentSlot[] = [
+  'primary',
+  'knife',
+  'grenade',
+] as const;
+export const COMBAT_SOURCE_IDS: readonly CombatSourceId[] = [
+  'shotgun',
+  'rifle',
+  'smg',
+  'knife',
+  'grenade',
+] as const;
 
 export const FORMAT_TEAM_CAPACITY: Readonly<Record<MatchFormat, number>> = {
   '1v1': 1,
@@ -84,10 +102,10 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     typeLabel: 'Pompalı Tüfek',
     name: 'Beretta Superpoze',
     shortName: 'Beretta Superpoze',
-    damagePerPellet: 11,
+    damagePerPellet: 10,
     pellets: 8,
     fireRatePerSec: 1.4,
-    magazineSize: 6,
+    magazineSize: 4,
     reserveAmmo: 24,
     reloadSeconds: 1.6,
     moveSpeedMultiplier: 1.0,
@@ -103,7 +121,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     typeLabel: 'Tam Otomatik Tüfek',
     name: 'Sarsılmaz MPT-76',
     shortName: 'Sarsılmaz MPT-76',
-    damagePerPellet: 19,
+    damagePerPellet: 17,
     pellets: 1,
     fireRatePerSec: 9.5,
     magazineSize: 30,
@@ -122,11 +140,11 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     typeLabel: 'Hafif Makineli Tüfek',
     name: 'M11 UZI',
     shortName: 'M11 UZI',
-    damagePerPellet: 12,
+    damagePerPellet: 11,
     pellets: 1,
     fireRatePerSec: 15.0,
     magazineSize: 32,
-    reserveAmmo: 128,
+    reserveAmmo: 96,
     reloadSeconds: 1.4,
     moveSpeedMultiplier: 1.1,
     baseSpreadRad: 0.014,
@@ -144,6 +162,76 @@ export const WEAPON_LIST: readonly WeaponConfig[] = [
   WEAPONS.smg,
 ] as const;
 
+export const KNIFE_CONFIG: Readonly<KnifeConfig> = {
+  id: 'knife',
+  typeLabel: 'Yakın Dövüş',
+  name: 'Taktik Bıçak',
+  shortName: 'Bıçak',
+  damage: 50,
+  rangeMeters: 2.3,
+  cooldownMs: 625,
+  coneHalfAngleRad: (22 * Math.PI) / 180,
+  moveSpeedMultiplier: 1.12,
+} as const;
+
+export const GRENADE_CONFIG: Readonly<GrenadeConfig> = {
+  id: 'grenade',
+  typeLabel: 'Patlayıcı',
+  name: 'El Bombası',
+  shortName: 'El Bombası',
+  maxCarry: 1,
+  poligonRegenSeconds: 4.0,
+  maxDamage: 30,
+  minDamage: 8,
+  fullDamageRadiusMeters: 1.5,
+  blastRadiusMeters: 5.0,
+  fuseSeconds: 2.0,
+  throwSpeed: 15.5,
+  throwUpwardBoost: 2.8,
+  gravity: 18.0,
+  bounceRestitution: 0.42,
+  groundFriction: 0.72,
+  radiusMeters: 0.12,
+  throwAnimMs: 250,
+} as const;
+
+export const COMBAT_SOURCES: Readonly<Record<CombatSourceId, CombatSourceMeta>> = {
+  shotgun: {
+    id: 'shotgun',
+    typeLabel: WEAPONS.shotgun.typeLabel,
+    name: WEAPONS.shotgun.name,
+    shortName: WEAPONS.shotgun.shortName,
+  },
+  rifle: {
+    id: 'rifle',
+    typeLabel: WEAPONS.rifle.typeLabel,
+    name: WEAPONS.rifle.name,
+    shortName: WEAPONS.rifle.shortName,
+  },
+  smg: {
+    id: 'smg',
+    typeLabel: WEAPONS.smg.typeLabel,
+    name: WEAPONS.smg.name,
+    shortName: WEAPONS.smg.shortName,
+  },
+  knife: {
+    id: KNIFE_CONFIG.id,
+    typeLabel: KNIFE_CONFIG.typeLabel,
+    name: KNIFE_CONFIG.name,
+    shortName: KNIFE_CONFIG.shortName,
+  },
+  grenade: {
+    id: GRENADE_CONFIG.id,
+    typeLabel: GRENADE_CONFIG.typeLabel,
+    name: GRENADE_CONFIG.name,
+    shortName: GRENADE_CONFIG.shortName,
+  },
+} as const;
+
+export function getCombatSourceMeta(id: CombatSourceId): CombatSourceMeta {
+  return COMBAT_SOURCES[id];
+}
+
 export const PLAYER_PHYSICS = {
   maxHp: 100,
   halfWidth: 0.35,
@@ -157,10 +245,10 @@ export const PLAYER_PHYSICS = {
   jumpVelocity: 6.2,
   gravity: 18.0,
   maxStamina: 100,
-  staminaDrainPerSec: 25,
-  staminaRegenPerSec: 18,
-  staminaRegenDelaySec: 0.45,
-  staminaExhaustedRecoveryThreshold: 25,
+  staminaDrainPerSec: 100 / 3,
+  staminaRegenPerSec: 10,
+  staminaRegenDelaySec: 0,
+  staminaExhaustedRecoveryThreshold: 20,
   respawnSeconds: 5.0,
   spawnProtectionSeconds: 2.0,
   poligonTargetRespawnSeconds: 3.0,
@@ -212,6 +300,12 @@ export const RATE_LIMITS = {
   inputBurst: 40,
   shootMaxPerSecond: 30,
   shootBurst: 10,
+  meleeMaxPerSecond: 8,
+  meleeBurst: 4,
+  grenadeMaxPerSecond: 4,
+  grenadeBurst: 3,
+  slotSwitchMaxPerSecond: 15,
+  slotSwitchBurst: 10,
   chatMinIntervalMs: 650,
   chatWindowMs: 10_000,
   chatMaxPerWindow: 6,
