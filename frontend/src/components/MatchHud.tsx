@@ -517,7 +517,7 @@ export function MatchHud({
                 className={`hud-poligon-weapon-pill hud-poligon-equip-pill${
                   hud.activeSlot === 'grenade' ? ' active' : ''
                 }${hud.grenades === 0 ? ' depleted' : ''}`}
-                title="Patlayıcı — El Bombası (Maçta 1 hak, 30 Tam Hasar)"
+                title="Patlayıcı — El Bombası (Her doğuşta 1 adet, 30 Tam Hasar)"
                 disabled={hud.grenades === 0}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {

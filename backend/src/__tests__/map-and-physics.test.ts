@@ -70,9 +70,9 @@ function makeStandingState(
   };
 }
 
-describe('AVM Harita Geometrisi, v0.5 Sabitleri ve Bütünlüğü', () => {
-  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.5 sabitleri içerir', () => {
-    expect(APP_VERSION).toBe('v0.5');
+describe('AVM Harita Geometrisi, v0.6 Sabitleri ve Bütünlüğü', () => {
+  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.6 sabitleri içerir', () => {
+    expect(APP_VERSION).toBe('v0.6');
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(EQUIPMENT_SLOTS).toEqual(['primary', 'pistol', 'knife', 'grenade']);
     expect(FIREARM_IDS).toEqual(['shotgun', 'rifle', 'smg', 'pistol']);
@@ -98,8 +98,10 @@ describe('AVM Harita Geometrisi, v0.5 Sabitleri ve Bütünlüğü', () => {
     expect(KNIFE_CONFIG.moveSpeedMultiplier).toBe(1.12);
 
     expect(GRENADE_CONFIG.maxCarry).toBe(1);
-    expect(GRENADE_CONFIG.refillOnRespawn).toBe(false);
+    expect(GRENADE_CONFIG.refillOnRespawn).toBe(true);
     expect(GRENADE_CONFIG.poligonRegenSeconds).toBe(0);
+    expect(GRENADE_CONFIG.throwSpeed).toBe(21.0);
+    expect(GRENADE_CONFIG.throwUpwardBoost).toBe(3.6);
     expect(GRENADE_CONFIG.maxDamage).toBe(30);
     expect(GRENADE_CONFIG.minDamage).toBe(8);
     expect(GRENADE_CONFIG.fullDamageRadiusMeters).toBe(1.5);
@@ -135,8 +137,8 @@ describe('AVM Harita Geometrisi, v0.5 Sabitleri ve Bütünlüğü', () => {
       typeLabel: 'Tabanca',
       name: 'Tisaş M1911',
       shortName: 'M1911',
-      damagePerPellet: 16,
-      zoneDamage: { head: 22, upper: 16, lower: 12 },
+      damagePerPellet: 12,
+      zoneDamage: { head: 18, upper: 12, lower: 8 },
       pellets: 1,
       fireRatePerSec: 4.5,
       semiAuto: true,
@@ -352,7 +354,7 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
     expect(crouchedSprint.stamina).toBe(PLAYER_PHYSICS.maxStamina);
     expect(crouchedSprint.sprintExhausted).toBe(false);
 
-    // v0.5: sprint: true gönderilse dahi normal yürüyüş hızı (5.5 m/s) tavanı korunur ve stamina 100 kalır
+    // v0.6: sprint: true gönderilse dahi normal yürüyüş hızı (5.5 m/s) tavanı korunur ve stamina 100 kalır
     const standingSprint = stepPlayerPhysics(
       start,
       { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, yaw: Math.PI, pitch: 0 },
@@ -530,7 +532,7 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
     expect(state.z).toBeLessThan(0.9);
   });
 
-  it('v0.5 sprint/stamina tamamen kaldırıldı: sprint: true hız artırmaz (5.5 m/s tavanı) ve stamina hep 100 / yorgunluk false kalır', () => {
+  it('v0.6 sprint/stamina tamamen kaldırıldı: sprint: true hız artırmaz (5.5 m/s tavanı) ve stamina hep 100 / yorgunluk false kalır', () => {
     const openFloor: AABB[] = [
       { minX: -200, maxX: 200, minY: -0.5, maxY: 0, minZ: -200, maxZ: 200 },
     ];
@@ -709,7 +711,7 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
     );
   });
 
-  it('v0.5 Shift yavaş yürüme (walk: true): tüm yönlerde %70 hız (3.85 m/s), ADS ile 3.08 m/s ve eğilmede crouchSpeed (3.0 m/s) önceliği', () => {
+  it('v0.6 Shift yavaş yürüme (walk: true): tüm yönlerde %70 hız (3.85 m/s), ADS ile 3.08 m/s ve eğilmede crouchSpeed (3.0 m/s) önceliği', () => {
     const openFloor: AABB[] = [
       { minX: -200, maxX: 200, minY: -0.5, maxY: 0, minZ: -200, maxZ: 200 },
     ];
@@ -833,7 +835,7 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
     );
   });
 
-  it('v0.5 sanitizePlayerInput strict boolean doğrulaması (ads, walk yalnızca true kabul edilir; sprint her zaman false)', () => {
+  it('v0.6 sanitizePlayerInput strict boolean doğrulaması (ads, walk yalnızca true kabul edilir; sprint her zaman false)', () => {
     const base = {
       seq: 1,
       dt: SERVER_TICK_DT,
@@ -924,22 +926,22 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
       4
     );
 
-    // v0.5 bölgesel hasar ve mesafe düşüşü:
-    // Tisaş M1911: kafa 22, üst 16, alt 12; falloff 18m..42m (min 0.72)
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 5)).toBe(16);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 18, 'head')).toBe(22);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 18, 'upper')).toBe(16);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 18, 'lower')).toBe(12);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 30, 'head')).toBe(19);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 30, 'upper')).toBe(14);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 30, 'lower')).toBe(10);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'head')).toBe(16);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'upper')).toBe(12);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'lower')).toBe(9);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 65, 'upper')).toBe(12);
+    // v0.6 bölgesel hasar ve mesafe düşüşü:
+    // Tisaş M1911: kafa 18, üst 12, alt 8; falloff 18m..42m (min 0.72)
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 5)).toBe(12);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 18, 'head')).toBe(18);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 18, 'upper')).toBe(12);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 18, 'lower')).toBe(8);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 30, 'head')).toBe(15);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 30, 'upper')).toBe(10);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 30, 'lower')).toBe(7);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'head')).toBe(13);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'upper')).toBe(9);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'lower')).toBe(6);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 65, 'upper')).toBe(9);
   });
 
-  it('v0.5 classifyPlayerHitZone ayakta ve eğilirken tüm sınır değerlerini doğru sınıflar', () => {
+  it('v0.6 classifyPlayerHitZone ayakta ve eğilirken tüm sınır değerlerini doğru sınıflar', () => {
     // Ayakta (playerBaseY = 0): [0.00, 0.80) lower, [0.80, 1.42) upper, [1.42, 1.80] head
     expect(classifyPlayerHitZone(0.0, 0, false)).toBe('lower');
     expect(classifyPlayerHitZone(0.4, 0, false)).toBe('lower');
@@ -969,7 +971,7 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(classifyPlayerHitZone(1.72 + 0.9, 1.72, true)).toBe('head');
   });
 
-  it('v0.5 calculateWeaponDamage 4 silah için bölgesel taban hasarlarını ve mesafe falloff formülünü doğrular', () => {
+  it('v0.6 calculateWeaponDamage 4 silah için bölgesel taban hasarlarını ve mesafe falloff formülünü doğrular', () => {
     // Sarsılmaz MPT-76: head 18, upper 13, lower 10; falloff 30m..55m (min 0.85)
     expect(calculateWeaponDamage(WEAPONS.rifle, 10, 'head')).toBe(18);
     expect(calculateWeaponDamage(WEAPONS.rifle, 10, 'upper')).toBe(13);
@@ -988,13 +990,13 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(calculateWeaponDamage(WEAPONS.smg, 34, 'upper')).toBe(8);
     expect(calculateWeaponDamage(WEAPONS.smg, 34, 'lower')).toBe(6);
 
-    // Tisaş M1911: head 22, upper 16, lower 12; falloff 18m..42m (min 0.72)
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 10, 'head')).toBe(22);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 10, 'upper')).toBe(16);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 10, 'lower')).toBe(12);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'head')).toBe(16);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'upper')).toBe(12);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'lower')).toBe(9);
+    // Tisaş M1911: head 18, upper 12, lower 8; falloff 18m..42m (min 0.72)
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 10, 'head')).toBe(18);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 10, 'upper')).toBe(12);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 10, 'lower')).toBe(8);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'head')).toBe(13);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'upper')).toBe(9);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'lower')).toBe(6);
 
     // Beretta Superpoze: zoneDamage tanımsız -> tüm bölgelerde sabit 10 (yakın) / 3 (uzak)
     expect(calculateWeaponDamage(WEAPONS.shotgun, 5, 'head')).toBe(10);
@@ -1066,6 +1068,26 @@ describe('El Bombası Fiziği (stepGrenadePhysics) ve Hasar Düşüşü (calcula
     expect(calculateGrenadeDamage(12)).toBe(0);
   });
 
+  it('v0.6 düz atış 21 m/s ve 3.6 m/s yükseliş desteğiyle 2 saniyede eski 17.8 m menzili belirgin aşar', () => {
+    const floor: AABB = {
+      minX: -100,
+      maxX: 100,
+      minY: -0.5,
+      maxY: 0,
+      minZ: -100,
+      maxZ: 100,
+    };
+    const initial = createThrownGrenadeState({ x: 0, y: 1.62, z: 0 }, 0, 0, [floor]);
+    expect(Math.hypot(initial.vx, initial.vz)).toBeCloseTo(21.0, 5);
+    expect(initial.vy).toBeCloseTo(3.6, 5);
+
+    let grenade = initial;
+    for (let i = 0; i < 120; i += 1) {
+      grenade = stepGrenadePhysics(grenade, SERVER_TICK_DT, [floor]);
+    }
+    expect(Math.abs(grenade.z - initial.z)).toBeGreaterThan(23.0);
+  });
+
   it('stepGrenadePhysics duvar, tavan ve zemin sekmesini restitution=0.42 ve sürtünmeyle uygular, duvardan geçmez', () => {
     // 1. Duvar sekmesi: doğu duvarına (minX = 18.0, açık koridor z = -5.0) doğru fırlat
     let wallGrenade = createThrownGrenadeState(
@@ -1074,7 +1096,7 @@ describe('El Bombası Fiziği (stepGrenadePhysics) ve Hasar Düşüşü (calcula
       0,
       AVM_MAP_COLLIDERS
     );
-    expect(wallGrenade.vx).toBeGreaterThan(15);
+    expect(wallGrenade.vx).toBeCloseTo(GRENADE_CONFIG.throwSpeed, 5);
 
     let bouncedBack = false;
     for (let i = 0; i < 120; i += 1) {

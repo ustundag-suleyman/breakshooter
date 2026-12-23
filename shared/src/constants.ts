@@ -17,7 +17,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v0.5' as const;
+export const APP_VERSION = 'v0.6' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -191,11 +191,11 @@ export const PISTOL_CONFIG: Readonly<PistolConfig> = {
   typeLabel: 'Tabanca',
   name: 'Tisaş M1911',
   shortName: 'M1911',
-  damagePerPellet: 16,
+  damagePerPellet: 12,
   zoneDamage: {
-    head: 22,
-    upper: 16,
-    lower: 12,
+    head: 18,
+    upper: 12,
+    lower: 8,
   },
   pellets: 1,
   fireRatePerSec: 4.5,
@@ -244,15 +244,15 @@ export const GRENADE_CONFIG: Readonly<GrenadeConfig> = {
   name: 'El Bombası',
   shortName: 'El Bombası',
   maxCarry: 1,
-  refillOnRespawn: false,
+  refillOnRespawn: true,
   poligonRegenSeconds: 0,
   maxDamage: 30,
   minDamage: 8,
   fullDamageRadiusMeters: 1.5,
   blastRadiusMeters: 5.0,
   fuseSeconds: 2.0,
-  throwSpeed: 15.5,
-  throwUpwardBoost: 2.8,
+  throwSpeed: 21.0,
+  throwUpwardBoost: 3.6,
   gravity: 18.0,
   bounceRestitution: 0.42,
   groundFriction: 0.72,

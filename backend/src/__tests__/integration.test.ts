@@ -63,7 +63,7 @@ function waitForEvent<K extends keyof ServerToClientEvents>(
   });
 }
 
-describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.5)', () => {
+describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.6)', () => {
   let server: BreakshooterServerInstance | null = null;
   const sockets: TestSocket[] = [];
   const originalNodeEnv = process.env.NODE_ENV;
@@ -122,7 +122,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.5)', () => {
     };
     expect(healthJson.service).toBe('breakshooter');
     expect(healthJson.version).toBe(APP_VERSION);
-    expect(healthJson.version).toBe('v0.5');
+    expect(healthJson.version).toBe('v0.6');
     expect(healthJson.status).toBe('ok');
 
     const host = await connectClient(baseUrl);
@@ -1227,7 +1227,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.5)', () => {
     expect(hostKnifeNet.isAds).toBe(false);
   });
 
-  it('v0.5 Socket.IO: Shift yavaş yürüme (-%30, 3.85 m/s), ADS + walk (3.08 m/s), sprint engeli ve strict boolean doğrulaması canlı soket üzerinden çalışır', async () => {
+  it('v0.6 Socket.IO: Shift yavaş yürüme (-%30, 3.85 m/s), ADS + walk (3.08 m/s), sprint engeli ve strict boolean doğrulaması canlı soket üzerinden çalışır', async () => {
     server = createBreakshooterServer({ enableGameLoop: true });
     const port = await server.start(0);
     const baseUrl = `http://127.0.0.1:${port}`;
@@ -1243,7 +1243,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.5)', () => {
         'room:create',
         {
           nickname: 'V05Host',
-          roomName: 'v0.5 Live Test',
+          roomName: 'v0.6 Live Test',
           format: '1v1',
           endCondition: 'kills_10',
           weaponId: 'rifle',

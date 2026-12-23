@@ -905,9 +905,9 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v0.5 Paylaşımlı sözleşme uyumu (Bölgesel hasar, UZI 11.4/sn, Shift -%30 & korunan v0.4)', () => {
-  it('v0.5 sürümünü, bölgesel hitbox/hasarları, yavaş yürüme sabitlerini, M1911, tek bombayı ve 3 sn korumayı doğrular', () => {
-    expect(APP_VERSION).toBe('v0.5');
+describe('v0.6 Paylaşımlı sözleşme uyumu (Bölgesel hasar, doğuşta bomba, Shift -%30 & korunan v0.4)', () => {
+  it('v0.6 sürümünü, bölgesel hitbox/hasarları, yavaş yürüme sabitlerini, M1911, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
+    expect(APP_VERSION).toBe('v0.6');
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(MATCH_FORMATS).toContain('4v4');
     expect(FORMAT_TEAM_CAPACITY['4v4']).toBe(4);
@@ -929,7 +929,7 @@ describe('v0.5 Paylaşımlı sözleşme uyumu (Bölgesel hasar, UZI 11.4/sn, Shi
     expect(classifyPlayerHitZone(0.7, 0, true)).toBe('upper');
     expect(classifyPlayerHitZone(1.05, 0, true)).toBe('head');
 
-    // v0.5 bölgesel hasarlar ve UZI 11.4/sn atış hızı
+    // v0.6 bölgesel hasarlar ve UZI 11.4/sn atış hızı
     expect(WEAPONS.rifle.fireRatePerSec).toBe(9.5);
     expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'head')).toBe(18);
     expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'upper')).toBe(13);
@@ -943,10 +943,10 @@ describe('v0.5 Paylaşımlı sözleşme uyumu (Bölgesel hasar, UZI 11.4/sn, Shi
     expect(PISTOL_CONFIG.typeLabel).toBe('Tabanca');
     expect(PISTOL_CONFIG.name).toBe('Tisaş M1911');
     expect(PISTOL_CONFIG.shortName).toBe('M1911');
-    expect(PISTOL_CONFIG.damagePerPellet).toBe(16);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 5, 'head')).toBe(22);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 5, 'upper')).toBe(16);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 5, 'lower')).toBe(12);
+    expect(PISTOL_CONFIG.damagePerPellet).toBe(12);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 5, 'head')).toBe(18);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 5, 'upper')).toBe(12);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 5, 'lower')).toBe(8);
     expect(PISTOL_CONFIG.fireRatePerSec).toBe(4.5);
     expect(PISTOL_CONFIG.magazineSize).toBe(7);
     expect(PISTOL_CONFIG.reserveAmmo).toBe(14);
@@ -965,8 +965,10 @@ describe('v0.5 Paylaşımlı sözleşme uyumu (Bölgesel hasar, UZI 11.4/sn, Shi
     expect(WEAPONS.rifle.adsZoomFactor).toBe(1.25);
 
     expect(GRENADE_CONFIG.maxCarry).toBe(1);
-    expect(GRENADE_CONFIG.refillOnRespawn).toBe(false);
+    expect(GRENADE_CONFIG.refillOnRespawn).toBe(true);
     expect(GRENADE_CONFIG.poligonRegenSeconds).toBe(0);
+    expect(GRENADE_CONFIG.throwSpeed).toBe(21.0);
+    expect(GRENADE_CONFIG.throwUpwardBoost).toBe(3.6);
     expect(GRENADE_CONFIG.maxDamage).toBe(30);
     expect(GRENADE_CONFIG.minDamage).toBe(8);
     expect(GRENADE_CONFIG.fuseSeconds).toBe(2.0);

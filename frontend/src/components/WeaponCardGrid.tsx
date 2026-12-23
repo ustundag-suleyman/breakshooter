@@ -19,7 +19,7 @@ const WEAPON_META: Record<WeaponId, { role: string; keyLabel: string }> = {
     keyLabel: '2',
   },
   smg: {
-    role: 'Çok Seri · +%10 Hız',
+    role: 'Yakın-Orta · Çok Seri',
     keyLabel: '3',
   },
 };
@@ -43,7 +43,7 @@ function formatDamageLine(weapon: WeaponConfig): string {
 }
 
 function formatRateAmmoLine(weapon: WeaponConfig): string {
-  return `${weapon.fireRatePerSec}/sn · Şarjör: ${weapon.magazineSize} / ${weapon.reserveAmmo}`;
+  return `Şarjör: ${weapon.magazineSize} / ${weapon.reserveAmmo}`;
 }
 
 export function WeaponCardGrid({

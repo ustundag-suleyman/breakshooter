@@ -889,7 +889,7 @@ export class MatchEngine {
   }
 
   /**
-   * El bombası fırlatma: maç başına 1 adet (yeniden doğuşta yenilenmez), 0 iken sessiz ret, güvenli fırlatma noktası + primary slota dönüş + 250 ms kilit.
+   * El bombası fırlatma: yaşam başına 1 adet (yeniden doğuşta yenilenir), aynı yaşamda 0 iken sessiz ret; güvenli fırlatma noktası, primary slota dönüş ve 250 ms kilit.
    */
   public handleThrowGrenade(
     playerId: string,
@@ -1658,6 +1658,7 @@ export class MatchEngine {
     player.isGrounded = true;
     player.weaponId = chosenWeapon;
     player.activeSlot = 'primary';
+    // Her spawn'da stok maxCarry'a kurulur; kullanılmamış bomba da birikmez.
     if (GRENADE_CONFIG.refillOnRespawn) {
       player.grenades = GRENADE_CONFIG.maxCarry;
     }

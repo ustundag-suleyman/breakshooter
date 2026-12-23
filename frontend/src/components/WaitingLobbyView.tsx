@@ -486,8 +486,7 @@ export function WaitingLobbyView({
             <div className="weapon-strip-head">
               <span className="section-eyebrow">Başlangıç Silahın</span>
               <span className="field-hint">
-                Maç içinde yalnızca ölüm ekranında değiştirilebilir · Yan silah: Tisaş M1911
-                (Kafa 22 · Üst 16 · Alt 12 · 4.5/sn · 7/14) · El bombası maç başına 1 adettir
+                Maç içinde yalnızca ölüm ekranında değiştirilebilir
               </span>
             </div>
             <WeaponCardGrid

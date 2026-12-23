@@ -54,7 +54,7 @@ export function HowToPlayCard() {
           <div className="how-to-play-item">
             <div className="how-to-play-item-head">
               <span className="how-to-play-label">Ateş / Vur / At</span>
-              <span className="how-to-play-note">El bombası maç başına 1 adettir</span>
+              <span className="how-to-play-note">Her doğuşta 1 el bombası</span>
             </div>
             <span className="control-keys">
               <kbd>Sol Tık</kbd>

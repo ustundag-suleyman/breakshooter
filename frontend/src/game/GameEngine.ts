@@ -244,7 +244,7 @@ export class GameEngine {
   private lastReloadTotalMs = 1800;
   private localReloadAudioAtMs = 0;
 
-  // Poligon durumu (sonlu şarjör + Tisaş M1911 7/14 + 1 tek kullanımlık el bombası)
+  // Poligon durumu (sonlu şarjör + Tisaş M1911 7/14 + patlama sonrası yenilenen tek bomba)
   private readonly dummies: PoligonDummy[] = [];
   private readonly poligonGrenades: LocalPoligonGrenade[] = [];
   private poligonGrenadeSeq = 0;
@@ -1693,7 +1693,7 @@ export class GameEngine {
   private tryThrowGrenadePoligon(_nowPerfMs: number): void {
     if (this.poligonGrenadeStock <= 0) return;
 
-    // v0.4 (#1): El bombası tek haktır; Poligon'da da atıldıktan sonra yenilenmez.
+    // Poligon'da stok patlamaya kadar 0 kalır; böylece havadayken ikinci bomba atılamaz.
     this.poligonGrenadeStock = 0;
     this.grenadeThrowAnimRemSec = GRENADE_CONFIG.throwAnimMs / 1000;
     this.poligonActiveSlot = 'primary';
@@ -1908,6 +1908,7 @@ export class GameEngine {
       this.poligonLastDamageIsHeadshot = false;
     }
 
+    this.poligonGrenadeStock = GRENADE_CONFIG.maxCarry;
     this.pushHudTelemetry();
   }
 
