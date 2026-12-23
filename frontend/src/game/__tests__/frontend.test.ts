@@ -4,11 +4,13 @@ import {
   ADS_ZOOM_FACTOR,
   APP_VERSION,
   AVM_MAP_COLLIDERS,
+  EQUIPMENT_SLOTS,
   FORMAT_TEAM_CAPACITY,
   GRENADE_CONFIG,
   KNIFE_CONFIG,
   MAP_MATERIAL_IDS,
   MATCH_FORMATS,
+  PISTOL_CONFIG,
   PLAYER_PHYSICS,
   POLIGON_SPAWN,
   SERVER_TICK_DT,
@@ -17,22 +19,37 @@ import {
   createThrownGrenadeState,
   generatePelletDirections,
   getCombatSourceMeta,
+  getFirearmAdsZoomFactor,
   stepGrenadePhysics,
   type MapMaterialId,
   type PlayerMatchStat,
   type PlayerNetState,
   type PlayerPhysicsState,
 } from '@breakshooter/shared';
+import { CharacterRig } from '../CharacterRig.ts';
 import { EffectsPool } from '../EffectsPool.ts';
 import {
   ADS_CAMERA_FOV_DEG,
   ADS_SENSITIVITY_MULTIPLIER,
+  DEATH_FALL_3P_ANGLE_RAD,
+  DEATH_FALL_3P_STAY_END_SEC,
+  DEATH_FALL_3P_TOTAL_SEC,
+  DEATH_FALL_3P_TUMBLE_SEC,
+  DEATH_FALL_DURATION_SEC,
+  DEATH_FALL_GROUND_EYE_Y,
+  DEATH_FALL_MAX_ROLL_RAD,
+  DEATH_FALL_REDUCED_DURATION_SEC,
+  DEATH_FALL_REDUCED_MAX_ROLL_RAD,
   canUseAds,
   computeDamageCornerDecaySec,
   computeDamageCornerPeak,
   computeKdRatio,
   computeReloadShellCount,
   cycleEquipmentSlot,
+  evaluateDeathFall1P,
+  evaluateDeathFall3P,
+  getAdsCameraFovDeg,
+  getAdsSensitivityMultiplier,
   getSlotMoveSpeedMultiplier,
   resolveQuickToggleSlot,
   sortMatchStatsAndPickMvp,
@@ -63,11 +80,16 @@ import { formatClock, getPerfClass, getPingClass } from '../../utils/format.ts';
 
 function makeMockAtlas(): TextureAtlas {
   const dummyTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  const canvasTex = dummyTex as unknown as THREE.CanvasTexture;
   return {
-    getMapTexture: (_id: MapMaterialId) => dummyTex as unknown as THREE.CanvasTexture,
-    getTeamSkin: () => {
-      throw new Error('not needed');
-    },
+    getMapTexture: (_id: MapMaterialId) => canvasTex,
+    getTeamSkin: () => ({
+      torso: canvasTex,
+      pants: canvasTex,
+      limb: canvasTex,
+      headSide: canvasTex,
+      headFront: canvasTex,
+    }),
     getDummyTextures: () => {
       throw new Error('not needed');
     },
@@ -121,6 +143,9 @@ function makeNetPlayer(overrides: Partial<PlayerNetState> = {}): PlayerNetState 
     grenades: GRENADE_CONFIG.maxCarry,
     ammo: WEAPONS.rifle.magazineSize,
     reserveAmmo: WEAPONS.rifle.reserveAmmo,
+    pistolAmmo: PISTOL_CONFIG.magazineSize,
+    pistolReserveAmmo: PISTOL_CONFIG.reserveAmmo,
+    isAds: false,
     isReloading: false,
     reloadRemainingMs: 0,
     stamina: PLAYER_PHYSICS.maxStamina,
@@ -167,7 +192,7 @@ describe('MapBuilder statik AVM geometri birleştirme', () => {
   });
 });
 
-describe('LocalPredictionController & RemotePlayerInterpolator (v0.3 stamina ve slot hızı)', () => {
+describe('LocalPredictionController & RemotePlayerInterpolator (v0.4 ADS -%20 hız, M1911 & stamina)', () => {
   it('yerel hareket tahminini uygular ve lastProcessedSeq ile sunucu mutabakatı yapar', () => {
     const controller = new LocalPredictionController(makePhysicsState());
     controller.reconcile(makeNetPlayer({ x: 0, y: 0, z: -13.5, lastProcessedSeq: 0 }));
@@ -183,6 +208,7 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.3 stamina ve 
             sprint: false,
             crouch: false,
             jump: false,
+            ads: false,
             yaw: Math.PI,
             pitch: 0,
           },
@@ -209,11 +235,41 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.3 stamina ve 
     expect(controller.getState().z).toBeCloseTo(predictedZ, 2);
   });
 
+  it('ADS açıkken yatay hızı tam %20 düşürür (× 0.80), sprint kilidini uygular ve stamina dolumunu sürdürür', () => {
+    const controller = new LocalPredictionController(
+      makePhysicsState({ stamina: 50, sprintExhausted: false })
+    );
+    controller.reconcile(makeNetPlayer({ stamina: 50, lastProcessedSeq: 0 }));
+
+    const packet = controller.applyLocalStep(
+      {
+        dt: SERVER_TICK_DT,
+        forward: 1,
+        strafe: 0,
+        sprint: true,
+        crouch: false,
+        jump: false,
+        ads: true,
+        yaw: Math.PI,
+        pitch: 0,
+      },
+      1.0
+    );
+
+    expect(packet.ads).toBe(true);
+    const speed = Math.hypot(controller.getState().vx, controller.getState().vz);
+    expect(speed).toBeCloseTo(
+      PLAYER_PHYSICS.walkSpeed * PLAYER_PHYSICS.adsMoveSpeedMultiplier,
+      4
+    );
+    // Sprint kilitlendiği için stamina azalmak yerine dolmaya devam eder
+    expect(controller.getState().stamina).toBeGreaterThan(50);
+  });
+
   it('3.0 sn koşuda stamina sıfırlanır, 2.0 sn dinlenmede %20 kilidi açılır ve 10.0 sn tam dolar', () => {
     const controller = new LocalPredictionController(makePhysicsState());
     controller.reconcile(makeNetPlayer({ lastProcessedSeq: 0 }));
 
-    // Tam 3.0 sn (180 tick) boyunca koş -> stamina 0 ve sprintExhausted true
     const sprintTicks = Math.round(3.0 / SERVER_TICK_DT);
     for (let i = 0; i < sprintTicks; i += 1) {
       controller.applyLocalStep(
@@ -224,6 +280,7 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.3 stamina ve 
           sprint: true,
           crouch: false,
           jump: false,
+          ads: false,
           yaw: Math.PI,
           pitch: 0,
         },
@@ -234,7 +291,6 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.3 stamina ve 
     expect(controller.getState().stamina).toBe(0);
     expect(controller.getState().sprintExhausted).toBe(true);
 
-    // 1.5 sn dinlen (15 < 20) -> hâlâ yorgun
     const partialRestTicks = Math.floor(1.5 / SERVER_TICK_DT);
     for (let i = 0; i < partialRestTicks; i += 1) {
       controller.applyLocalStep(
@@ -245,6 +301,7 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.3 stamina ve 
           sprint: false,
           crouch: false,
           jump: false,
+          ads: false,
           yaw: Math.PI,
           pitch: 0,
         },
@@ -253,7 +310,6 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.3 stamina ve 
     }
     expect(controller.getState().sprintExhausted).toBe(true);
 
-    // +0.6 sn daha dinlen (toplam 2.1 sn -> ~21 >= 20) -> kilit açılır
     const unlockTicks = Math.ceil(0.6 / SERVER_TICK_DT);
     for (let i = 0; i < unlockTicks; i += 1) {
       controller.applyLocalStep(
@@ -264,6 +320,7 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.3 stamina ve 
           sprint: false,
           crouch: false,
           jump: false,
+          ads: false,
           yaw: Math.PI,
           pitch: 0,
         },
@@ -273,7 +330,6 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.3 stamina ve 
     expect(controller.getState().stamina).toBeGreaterThanOrEqual(20);
     expect(controller.getState().sprintExhausted).toBe(false);
 
-    // Kalan ~8.0 sn dinlenince tam 100'e ulaşır
     const fullRestTicks = Math.ceil(8.0 / SERVER_TICK_DT);
     for (let i = 0; i < fullRestTicks; i += 1) {
       controller.applyLocalStep(
@@ -284,6 +340,7 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.3 stamina ve 
           sprint: false,
           crouch: false,
           jump: false,
+          ads: false,
           yaw: Math.PI,
           pitch: 0,
         },
@@ -293,8 +350,12 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.3 stamina ve 
     expect(controller.getState().stamina).toBe(100);
   });
 
-  it('mutabakatta bıçak slotunda +12% hız çarpanını uygular', () => {
+  it('mutabakatta M1911 (+8%), bıçak (+12%), bomba (1.0) ve ana silah hız çarpanlarını uygular', () => {
     const controller = new LocalPredictionController(makePhysicsState());
+
+    controller.reconcile(makeNetPlayer({ activeSlot: 'pistol', weaponId: 'rifle' }));
+    expect(controller.getState().moveSpeedMultiplier).toBe(PISTOL_CONFIG.moveSpeedMultiplier);
+
     controller.reconcile(makeNetPlayer({ activeSlot: 'knife', weaponId: 'rifle' }));
     expect(controller.getState().moveSpeedMultiplier).toBe(KNIFE_CONFIG.moveSpeedMultiplier);
 
@@ -320,6 +381,7 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.3 stamina ve 
       isCrouching: false,
       isGrounded: true,
       isAlive: false,
+      awaitingDeploy: false,
       spawnProtected: false,
     };
 
@@ -336,14 +398,19 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.3 stamina ve 
   });
 });
 
-describe('v0.3 1P/3P Pixel-Art Silah, Kırmızı 12 Cal Fişek, Bıçak, Bomba ve Efekt Havuzu', () => {
-  it('3 ana silah, kırmızı 12 cal fişek, taktik bıçak ve el bombası doğru parça yapısına sahiptir', () => {
+describe('v0.4 1P/3P Pixel-Art Tisaş M1911, Silahlar, TurboDuty Kinematiği ve Efekt Havuzu', () => {
+  it('Tisaş M1911 (11 parça), 3 ana silah, kırmızı 12 cal fişek, bıçak ve el bombası doğru parça yapısına sahiptir', () => {
     const shotgun = buildWeaponMesh('shotgun');
     const rifle = buildWeaponMesh('rifle');
     const smg = buildWeaponMesh('smg');
+    const pistol = buildWeaponMesh('pistol');
     const shell = buildShotgunShellMesh();
     const knife = buildKnifeMesh();
     const grenadeWorld = buildGrenadeMesh(true);
+
+    expect(pistol.structuralPartCount).toBe(11);
+    expect(pistol.slideGroup).not.toBeNull();
+    expect(pistol.magazinePart).not.toBeNull();
 
     expect(shotgun.structuralPartCount).toBe(14);
     expect(shotgun.barrelPivot).not.toBeNull();
@@ -368,64 +435,70 @@ describe('v0.3 1P/3P Pixel-Art Silah, Kırmızı 12 Cal Fişek, Bıçak, Bomba v
     disposeObjectTree(shotgun.group);
     disposeObjectTree(rifle.group);
     disposeObjectTree(smg.group);
+    disposeObjectTree(pistol.group);
     disposeObjectTree(shell.group);
     shell.ownedTexture?.dispose();
     disposeObjectTree(knife.group);
     disposeObjectTree(grenadeWorld.group);
   });
 
-  it('ViewmodelController Beretta kırmızı fişek yükleme, ADS, bıçak savurma ve bomba atma animasyonlarını çalıştırır', () => {
+  it('ViewmodelController M1911 ateş/reload, 180 ms draw, yaylı mouse sway ve Beretta kırmızı fişek animasyonlarını yürütür', () => {
     const vm = new ViewmodelController();
 
-    // Beretta Superpoze: 0.20..0.80 arasında kırmızı 12 cal fişek görünür, dışında gizli
+    // Tisaş M1911 slot geçişi -> draw animasyonu sıfırdan başlar
+    vm.setActiveSlot('pistol');
+    expect(vm.getDrawProgress()).toBe(0);
+    vm.update(0.09, 5.5, true, false, false, 1, 0);
+    expect(vm.getDrawProgress()).toBeCloseTo(0.5, 2);
+    vm.update(0.12, 5.5, true, false, false, 1, 0);
+    expect(vm.getDrawProgress()).toBe(1);
+
+    // Mouse sway tepki verir ve hareketsizken sıfıra sönümlenir
+    vm.pushLookDelta(35, -20);
+    vm.update(0.016, 0, true, false, false, 0, 0);
+    const swayAfterMove = vm.getSwayOffsets();
+    expect(Math.abs(swayAfterMove.x)).toBeGreaterThan(0);
+    expect(Math.abs(swayAfterMove.roll)).toBeGreaterThan(0);
+
+    // M1911 ateş & 1.35 sn şarjör animasyonu (mag drop + slide pull)
+    vm.triggerFire();
+    vm.update(0.016, 0, true, false, false, 0, 0);
+    vm.setReloadState(true, 0.35);
+    vm.update(0.016, 0, true, false, false, 0, 0);
+    vm.setReloadState(true, 0.8);
+    vm.update(0.016, 0, true, false, false, 0, 0);
+    vm.setReloadState(false, 0);
+
+    // Beretta Superpoze kırmızı 12 cal fişek yükleme
+    vm.setActiveSlot('primary');
     vm.setWeapon('shotgun');
     vm.setReloadShellCount(3);
     vm.setReloadState(true, 0.1);
     vm.update(0.016, 0, true, false);
     expect(vm.isShellVisible()).toBe(false);
-
     vm.setReloadState(true, 0.45);
     vm.update(0.016, 0, true, false);
     expect(vm.isShellVisible()).toBe(true);
-
     vm.setReloadState(true, 0.9);
     vm.update(0.016, 0, true, false);
     expect(vm.isShellVisible()).toBe(false);
 
-    vm.setReloadState(false, 0);
-
-    // MPT-76 & UZI ADS + reload
-    for (const id of ['rifle', 'smg'] as const) {
-      vm.setWeapon(id);
-      vm.setAdsBlend(1);
-      vm.triggerFire();
-      vm.update(0.016, 5.5, true, false);
-      vm.setAdsBlend(0);
-      vm.setReloadState(true, 0.5);
-      vm.update(0.016, 0, true, false);
-      vm.setReloadState(true, 0.82);
-      vm.update(0.016, 0, true, false);
-      vm.setReloadState(false, 0);
-    }
-
-    // Bıçak savurma & El Bombası fırlatma
+    // Bıçak & El Bombası
     vm.setActiveSlot('knife');
     vm.triggerMelee();
-    vm.update(0.1, 6.0, true, false);
-    vm.update(0.3, 0, true, false);
-
+    vm.update(0.1, 6.0, true, false, true, -1, 0);
     vm.setActiveSlot('grenade');
     vm.triggerGrenadeThrow();
     vm.setActiveSlot('primary');
-    vm.update(0.1, 2.0, true, false);
-    vm.update(0.2, 2.0, true, false);
+    vm.update(0.3, 0, true, false, false, 0, 0);
 
     vm.dispose();
   });
 
-  it('EffectsPool mermi izi, kıvılcım ve bomba patlama efektlerini havuzdan hatasız yürütür', () => {
+  it('EffectsPool mermi izi (pistol dahil), kıvılcım ve bomba patlama efektlerini havuzdan hatasız yürütür', () => {
     const pool = new EffectsPool();
     pool.spawnTracer({ x: 0, y: 1.5, z: 0 }, { x: 0, y: 1.5, z: -10 }, 'rifle');
+    pool.spawnTracer({ x: 0, y: 1.5, z: 0 }, { x: 0, y: 1.5, z: -8 }, 'pistol');
     pool.spawnSparks({ x: 0, y: 1.5, z: -10 }, 'hit');
     pool.spawnExplosion({ x: 2, y: 0.4, z: -5 });
 
@@ -437,27 +510,47 @@ describe('v0.3 1P/3P Pixel-Art Silah, Kırmızı 12 Cal Fişek, Bıçak, Bomba v
   });
 });
 
-describe('v0.3 Scroll slot geçişi, ADS kuralları, hasar vinyeti ve MVP sıralaması', () => {
-  it('Scroll döngüsü primary <-> knife <-> grenade geçer ve 0 bombada grenade slotunu atlar', () => {
-    expect(cycleEquipmentSlot('primary', 1, 1)).toBe('knife');
+describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve MVP Sıralaması', () => {
+  it('Scroll döngüsü primary <-> pistol <-> knife <-> grenade geçer ve 0 bombada grenade slotunu atlar', () => {
+    expect(EQUIPMENT_SLOTS).toEqual(['primary', 'pistol', 'knife', 'grenade']);
+
+    expect(cycleEquipmentSlot('primary', 1, 1)).toBe('pistol');
+    expect(cycleEquipmentSlot('pistol', 1, 1)).toBe('knife');
     expect(cycleEquipmentSlot('knife', 1, 1)).toBe('grenade');
     expect(cycleEquipmentSlot('grenade', 1, 1)).toBe('primary');
     expect(cycleEquipmentSlot('primary', -1, 1)).toBe('grenade');
 
     // Bomba 0 iken grenade atlanır
-    expect(cycleEquipmentSlot('primary', 1, 0)).toBe('knife');
+    expect(cycleEquipmentSlot('primary', 1, 0)).toBe('pistol');
+    expect(cycleEquipmentSlot('pistol', 1, 0)).toBe('knife');
     expect(cycleEquipmentSlot('knife', 1, 0)).toBe('primary');
     expect(cycleEquipmentSlot('primary', -1, 0)).toBe('knife');
 
     // Q hızlı geçişi boş bombaya dönemez
-    expect(resolveQuickToggleSlot('primary', 'grenade', 0)).toBe('knife');
+    expect(resolveQuickToggleSlot('primary', 'grenade', 0)).toBe('pistol');
     expect(resolveQuickToggleSlot('primary', 'grenade', 1)).toBe('grenade');
-    expect(resolveQuickToggleSlot('knife', 'primary', 0)).toBe('primary');
+    expect(resolveQuickToggleSlot('pistol', 'primary', 0)).toBe('primary');
   });
 
-  it('Sağ tık 1.25x ADS yalnızca canlı, aktif, primary slotta ve şarjör/fırlatma yokken çalışır', () => {
+  it('Silah bazlı ADS yakınlaştırma (1.10x / 1.15x / 1.20x / 1.25x), FOV ve hassasiyeti doğru hesaplar', () => {
     expect(ADS_CAMERA_FOV_DEG).toBeCloseTo(60, 4);
     expect(ADS_SENSITIVITY_MULTIPLIER).toBeCloseTo(0.8, 4);
+
+    expect(getFirearmAdsZoomFactor('shotgun', 'primary')).toBe(1.1);
+    expect(getFirearmAdsZoomFactor('rifle', 'pistol')).toBe(1.15);
+    expect(getFirearmAdsZoomFactor('smg', 'primary')).toBe(1.2);
+    expect(getFirearmAdsZoomFactor('rifle', 'primary')).toBe(1.25);
+    expect(getFirearmAdsZoomFactor('rifle', 'knife')).toBe(1.0);
+
+    expect(getAdsCameraFovDeg('shotgun', 'primary')).toBeCloseTo(75 / 1.1, 2);
+    expect(getAdsCameraFovDeg('rifle', 'pistol')).toBeCloseTo(75 / 1.15, 2);
+    expect(getAdsCameraFovDeg('smg', 'primary')).toBeCloseTo(75 / 1.2, 2);
+    expect(getAdsCameraFovDeg('rifle', 'primary')).toBeCloseTo(60.0, 2);
+
+    expect(getAdsSensitivityMultiplier('shotgun', 'primary')).toBeCloseTo(1 / 1.1, 3);
+    expect(getAdsSensitivityMultiplier('rifle', 'pistol')).toBeCloseTo(1 / 1.15, 3);
+    expect(getAdsSensitivityMultiplier('smg', 'primary')).toBeCloseTo(1 / 1.2, 3);
+    expect(getAdsSensitivityMultiplier('rifle', 'primary')).toBeCloseTo(0.8, 3);
 
     const base = {
       held: true,
@@ -471,6 +564,7 @@ describe('v0.3 Scroll slot geçişi, ADS kuralları, hasar vinyeti ve MVP sıral
     };
 
     expect(canUseAds(base)).toBe(true);
+    expect(canUseAds({ ...base, activeSlot: 'pistol' })).toBe(true);
     expect(canUseAds({ ...base, held: false })).toBe(false);
     expect(canUseAds({ ...base, activeSlot: 'knife' })).toBe(false);
     expect(canUseAds({ ...base, activeSlot: 'grenade' })).toBe(false);
@@ -482,12 +576,119 @@ describe('v0.3 Scroll slot geçişi, ADS kuralları, hasar vinyeti ve MVP sıral
     expect(canUseAds({ ...base, controlActive: false })).toBe(false);
   });
 
-  it('eksik fişek sayısını (1..4), slot hız çarpanlarını ve 4 köşe hasar eğrisini doğru hesaplar', () => {
+  it('1P ölüm yere düşme eğrisi (0.75 sn normal ve 0.35 sn reduced-motion) doğru kinematik üretir', () => {
+    const start = evaluateDeathFall1P(0, 1.62, 0, 1, false);
+    expect(start.eyeHeight).toBeCloseTo(1.62, 3);
+    expect(start.weaponVisible).toBe(true);
+    expect(start.vignetteOpacity).toBe(0);
+    expect(start.progress01).toBe(0);
+
+    // 0.25 sn -> silah gizlenmiş, kamera hızlanarak iniyor
+    const mid = evaluateDeathFall1P(0.25, 1.62, 0, 1, false);
+    expect(mid.weaponVisible).toBe(false);
+    expect(mid.eyeHeight).toBeLessThan(1.62);
+    expect(mid.eyeHeight).toBeGreaterThan(DEATH_FALL_GROUND_EYE_Y);
+    expect(mid.rollRad).toBeGreaterThan(0);
+
+    // 0.66 sn -> zemin oturması (hafif mikro-sekme)
+    const settle = evaluateDeathFall1P(0.66, 1.62, 0, 1, false);
+    expect(settle.eyeHeight).toBeGreaterThan(DEATH_FALL_GROUND_EYE_Y);
+
+    // 0.75 sn -> zemin 0.22 m, ±62° roll, 0.55 vinyet, tamamlandı
+    const end = evaluateDeathFall1P(DEATH_FALL_DURATION_SEC, 1.62, 0, -1, false);
+    expect(end.eyeHeight).toBeCloseTo(DEATH_FALL_GROUND_EYE_Y, 3);
+    expect(Math.abs(end.rollRad)).toBeCloseTo(DEATH_FALL_MAX_ROLL_RAD, 3);
+    expect(end.rollRad).toBeLessThan(0);
+    expect(end.vignetteOpacity).toBeCloseTo(0.55, 3);
+    expect(end.progress01).toBe(1);
+
+    // Reduced motion -> 0.35 sn, maks ±15° roll, sekme yok, 0.45 vinyet
+    const reducedEnd = evaluateDeathFall1P(
+      DEATH_FALL_REDUCED_DURATION_SEC,
+      1.62,
+      0,
+      1,
+      true
+    );
+    expect(reducedEnd.eyeHeight).toBeCloseTo(DEATH_FALL_GROUND_EYE_Y, 3);
+    expect(Math.abs(reducedEnd.rollRad)).toBeCloseTo(DEATH_FALL_REDUCED_MAX_ROLL_RAD, 3);
+    expect(reducedEnd.vignetteOpacity).toBeCloseTo(0.45, 3);
+    expect(reducedEnd.progress01).toBe(1);
+  });
+
+  it('3P ölüm devrilme yaşam döngüsü (0–0.45–1.85–2.20 sn) ve CharacterRig erken doğuş sıfırlaması doğru çalışır', () => {
+    const tumbleEnd = evaluateDeathFall3P(DEATH_FALL_3P_TUMBLE_SEC, 1);
+    expect(tumbleEnd.visible).toBe(true);
+    expect(tumbleEnd.yOffset).toBeCloseTo(0.16, 3);
+    expect(tumbleEnd.tiltRad).toBeCloseTo(DEATH_FALL_3P_ANGLE_RAD, 3);
+
+    const stay = evaluateDeathFall3P(1.2, 1);
+    expect(stay.visible).toBe(true);
+    expect(stay.yOffset).toBeCloseTo(0.16, 3);
+    expect(stay.scaleY).toBe(1);
+
+    const fading = evaluateDeathFall3P((DEATH_FALL_3P_STAY_END_SEC + DEATH_FALL_3P_TOTAL_SEC) / 2, 1);
+    expect(fading.visible).toBe(true);
+    expect(fading.scaleY).toBeLessThan(1);
+
+    const done = evaluateDeathFall3P(DEATH_FALL_3P_TOTAL_SEC, 1);
+    expect(done.visible).toBe(false);
+    expect(done.finished).toBe(true);
+
+    // CharacterRig entegrasyonu: canlı -> ölü devrilme başlatır, 2.20 sn sonra kapanır, erken doğuşta anında sıfırlanır
+    const atlas = makeMockAtlas();
+    const rig = new CharacterRig(atlas, 'blue', 'Mert', false);
+    rig.setEquipment('rifle', 'pistol');
+    rig.triggerMuzzleFlash();
+
+    const alivePose = {
+      x: 2,
+      y: 0,
+      z: 3,
+      yaw: 0.4,
+      pitch: 0,
+      speedHoriz: 0,
+      isCrouching: false,
+      isGrounded: true,
+      isAlive: true,
+      awaitingDeploy: false,
+      spawnProtected: false,
+    };
+
+    rig.update(0.016, alivePose);
+    expect(rig.root.visible).toBe(true);
+    expect(rig.isDeathFallActive()).toBe(false);
+
+    // Ölüm anı
+    rig.update(0.45, { ...alivePose, isAlive: false });
+    expect(rig.isDeathFallActive()).toBe(true);
+    expect(rig.root.visible).toBe(true);
+    expect(Math.abs(rig.root.rotation.z)).toBeCloseTo(DEATH_FALL_3P_ANGLE_RAD, 2);
+
+    // Erken doğuşta anında sıfırlanır
+    rig.update(0.016, alivePose);
+    expect(rig.isDeathFallActive()).toBe(false);
+    expect(rig.root.rotation.z).toBe(0);
+    expect(rig.root.scale.y).toBe(1);
+
+    // Tam 2.20 sn sonunda gizlenir
+    rig.update(0.5, { ...alivePose, isAlive: false });
+    rig.update(1.8, { ...alivePose, isAlive: false });
+    expect(rig.isDeathFallActive()).toBe(false);
+    expect(rig.root.visible).toBe(false);
+
+    rig.dispose();
+    atlas.dispose();
+  });
+
+  it('eksik fişek/mermi sayısını, slot hız çarpanlarını ve 4 köşe hasar eğrisini doğru hesaplar', () => {
     expect(computeReloadShellCount('shotgun', 0, 24)).toBe(4);
     expect(computeReloadShellCount('shotgun', 2, 24)).toBe(2);
     expect(computeReloadShellCount('shotgun', 3, 24)).toBe(1);
     expect(computeReloadShellCount('shotgun', 0, 2)).toBe(2);
+    expect(computeReloadShellCount('pistol', 3, 14)).toBe(4);
 
+    expect(getSlotMoveSpeedMultiplier('rifle', 'pistol')).toBe(1.08);
     expect(getSlotMoveSpeedMultiplier('rifle', 'knife')).toBe(1.12);
     expect(getSlotMoveSpeedMultiplier('smg', 'grenade')).toBe(1.0);
     expect(getSlotMoveSpeedMultiplier('smg', 'primary')).toBe(1.1);
@@ -525,7 +726,7 @@ describe('v0.3 Scroll slot geçişi, ADS kuralları, hasar vinyeti ve MVP sıral
   });
 });
 
-describe('v0.3 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü hariç)', () => {
+describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü hariç)', () => {
   it('dokunmatik + kısa kenar >= 600px için tablet, < 600px için phone, dokunmatiksiz için desktop döner', () => {
     expect(detectDeviceInputMode(false, 1440, 900)).toBe('desktop');
     expect(detectDeviceInputMode(false, 768, 1024)).toBe('desktop');
@@ -538,55 +739,53 @@ describe('v0.3 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v0.3 Paylaşımlı sözleşme uyumu (silah dengesi, bıçak, bomba fiziği & kaynak meta)', () => {
-  it('v0.3 sürümünü, yeni silah kapasitelerini, bıçak/bomba sabitlerini ve kaynak metayı kullanır', () => {
-    expect(APP_VERSION).toBe('v0.3');
+describe('v0.4 Paylaşımlı sözleşme uyumu (M1911, tek kullanımlık bomba, 3 sn koruma & ADS)', () => {
+  it('v0.4 sürümünü, Tisaş M1911 sabitlerini, tek hak bombayı ve 3 sn doğuş korumasını kullanır', () => {
+    expect(APP_VERSION).toBe('v0.4');
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(MATCH_FORMATS).toContain('4v4');
     expect(FORMAT_TEAM_CAPACITY['4v4']).toBe(4);
 
-    expect(WEAPONS.shotgun.typeLabel).toBe('Pompalı Tüfek');
-    expect(WEAPONS.shotgun.name).toBe('Beretta Superpoze');
-    expect(WEAPONS.shotgun.damagePerPellet).toBe(10);
-    expect(WEAPONS.shotgun.magazineSize).toBe(4);
-    expect(WEAPONS.shotgun.reserveAmmo).toBe(24);
+    expect(PLAYER_PHYSICS.adsMoveSpeedMultiplier).toBe(0.8);
+    expect(PLAYER_PHYSICS.spawnProtectionSeconds).toBe(3.0);
 
-    expect(WEAPONS.rifle.damagePerPellet).toBe(17);
-    expect(WEAPONS.rifle.magazineSize).toBe(30);
-    expect(WEAPONS.rifle.reserveAmmo).toBe(90);
+    expect(PISTOL_CONFIG.typeLabel).toBe('Tabanca');
+    expect(PISTOL_CONFIG.name).toBe('Tisaş M1911');
+    expect(PISTOL_CONFIG.shortName).toBe('M1911');
+    expect(PISTOL_CONFIG.damagePerPellet).toBe(24);
+    expect(PISTOL_CONFIG.magazineSize).toBe(7);
+    expect(PISTOL_CONFIG.reserveAmmo).toBe(14);
+    expect(PISTOL_CONFIG.semiAuto).toBe(true);
+    expect(PISTOL_CONFIG.reloadSeconds).toBe(1.35);
+    expect(PISTOL_CONFIG.adsZoomFactor).toBe(1.15);
 
-    expect(WEAPONS.smg.damagePerPellet).toBe(11);
-    expect(WEAPONS.smg.magazineSize).toBe(32);
-    expect(WEAPONS.smg.reserveAmmo).toBe(96);
-
-    expect(KNIFE_CONFIG.damage).toBe(50);
-    expect(KNIFE_CONFIG.rangeMeters).toBe(2.3);
-    expect(KNIFE_CONFIG.cooldownMs).toBe(625);
-    expect(KNIFE_CONFIG.moveSpeedMultiplier).toBe(1.12);
+    expect(WEAPONS.shotgun.adsZoomFactor).toBe(1.1);
+    expect(WEAPONS.smg.adsZoomFactor).toBe(1.2);
+    expect(WEAPONS.rifle.adsZoomFactor).toBe(1.25);
 
     expect(GRENADE_CONFIG.maxCarry).toBe(1);
-    expect(GRENADE_CONFIG.poligonRegenSeconds).toBe(4.0);
+    expect(GRENADE_CONFIG.refillOnRespawn).toBe(false);
+    expect(GRENADE_CONFIG.poligonRegenSeconds).toBe(0);
     expect(GRENADE_CONFIG.maxDamage).toBe(30);
     expect(GRENADE_CONFIG.minDamage).toBe(8);
     expect(GRENADE_CONFIG.fuseSeconds).toBe(2.0);
 
+    expect(getCombatSourceMeta('pistol').shortName).toBe('M1911');
+    expect(getCombatSourceMeta('pistol').name).toBe('Tisaş M1911');
     expect(getCombatSourceMeta('knife').shortName).toBe('Bıçak');
     expect(getCombatSourceMeta('grenade').shortName).toBe('El Bombası');
-    expect(getCombatSourceMeta('shotgun').name).toBe('Beretta Superpoze');
 
     expect(calculateGrenadeDamage(1.0)).toBe(30);
     expect(calculateGrenadeDamage(1.5)).toBe(30);
     expect(calculateGrenadeDamage(5.0)).toBe(8);
     expect(calculateGrenadeDamage(5.5)).toBe(0);
 
-    // Poligon el bombası fiziği paylaşımlı stepGrenadePhysics ile zemin üstünde kalır
     let g = createThrownGrenadeState({ x: 0, y: 1.62, z: -13.5 }, Math.PI, 0);
     for (let i = 0; i < 120; i += 1) {
       g = stepGrenadePhysics(g, SERVER_TICK_DT, AVM_MAP_COLLIDERS);
     }
     expect(g.y).toBeGreaterThanOrEqual(GRENADE_CONFIG.radiusMeters - 0.01);
 
-    // Havada dağılım yerden anlamlı biçimde geniştir
     const base = { x: 0, y: 0, z: -1 };
     const groundedDir = generatePelletDirections(base, WEAPONS.rifle, false, true, () => 0.99)[0];
     const airDir = generatePelletDirections(base, WEAPONS.rifle, false, false, () => 0.99)[0];

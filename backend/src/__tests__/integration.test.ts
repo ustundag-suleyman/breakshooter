@@ -3,6 +3,7 @@ import { io as createClient, type Socket } from 'socket.io-client';
 import {
   AFK_HOST_TIMEOUT_SECONDS,
   APP_VERSION,
+  PISTOL_CONFIG,
   RATE_LIMITS,
   WEAPONS,
   type AckResponse,
@@ -62,7 +63,7 @@ function waitForEvent<K extends keyof ServerToClientEvents>(
   });
 }
 
-describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.3)', () => {
+describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.4)', () => {
   let server: BreakshooterServerInstance | null = null;
   const sockets: TestSocket[] = [];
   const originalNodeEnv = process.env.NODE_ENV;
@@ -121,7 +122,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.3)', () => {
     };
     expect(healthJson.service).toBe('breakshooter');
     expect(healthJson.version).toBe(APP_VERSION);
-    expect(healthJson.version).toBe('v0.3');
+    expect(healthJson.version).toBe('v0.4');
     expect(healthJson.status).toBe('ok');
 
     const host = await connectClient(baseUrl);
@@ -261,6 +262,9 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.3)', () => {
     expect(hostNet.isAlive).toBe(true);
     expect(hostNet.ammo).toBe(3);
     expect(hostNet.reserveAmmo).toBe(WEAPONS.shotgun.reserveAmmo);
+    expect(hostNet.pistolAmmo).toBe(PISTOL_CONFIG.magazineSize);
+    expect(hostNet.pistolReserveAmmo).toBe(PISTOL_CONFIG.reserveAmmo);
+    expect(hostNet.isAds).toBe(false);
     expect(hostNet.activeSlot).toBe('primary');
     expect(hostNet.grenades).toBe(1);
     expect(hostNet.damageDealt).toBe(0);
@@ -1085,5 +1089,141 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.3)', () => {
     expect(explodeEvent.ownerId).toBe(host.id);
     expect(explodeEvent.team).toBe('red');
     expect(explodeEvent.radius).toBe(5);
+  });
+
+  it('v0.4 Socket.IO: Tisaş M1911 tabanca slotu, ateş (weaponId: pistol), reload, ADS sunucu otoritesi ve bıçakta ADS reddi uçtan uca çalışır', async () => {
+    server = createBreakshooterServer({ enableGameLoop: true });
+    const port = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const host = await connectClient(baseUrl);
+    const guest = await connectClient(baseUrl);
+    sockets.push(host, guest);
+
+    const created = await new Promise<
+      AckResponse<{ room: RoomState; playerId: string }>
+    >((resolve) => {
+      host.emit(
+        'room:create',
+        {
+          nickname: 'TabancaHost',
+          roomName: 'v0.4 M1911 Test',
+          format: '1v1',
+          endCondition: 'kills_10',
+          weaponId: 'rifle',
+        },
+        resolve
+      );
+    });
+    if (!created.ok) throw new Error('create failed');
+    const code = created.data.room.code;
+
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      guest.emit('room:join', { nickname: 'Rakip', code }, resolve);
+    });
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      host.emit('match:start', resolve);
+    });
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      host.emit('player:deploy', {}, resolve);
+    });
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      guest.emit('player:deploy', {}, resolve);
+    });
+
+    // Tabanca slotuna geç
+    const pistolSwitchAck = await new Promise<AckResponse<{ slot: EquipmentSlot }>>(
+      (resolve) => {
+        host.emit('player:switch_slot', { slot: 'pistol' }, resolve);
+      }
+    );
+    expect(pistolSwitchAck.ok).toBe(true);
+    if (pistolSwitchAck.ok) expect(pistolSwitchAck.data.slot).toBe('pistol');
+
+    // Tabancayla ateş -> match:shot weaponId === 'pistol' ve pistolAmmo 7 -> 6
+    const pistolShotPromise = waitForEvent(guest, 'match:shot');
+    host.emit('player:shoot', {
+      seq: 1,
+      clientTimeMs: Date.now(),
+      yaw: Math.PI,
+      pitch: 0,
+    });
+    const pistolShot = (await pistolShotPromise) as MatchShotEvent;
+    expect(pistolShot.weaponId).toBe('pistol');
+    expect(pistolShot.hits).toHaveLength(1);
+
+    // Tabancada ads: true girdisi gönder -> snapshot.isAds === true, pistolAmmo === 6
+    host.emit('player:input', {
+      seq: 1,
+      dt: 1 / 60,
+      forward: 1,
+      strafe: 0,
+      sprint: true,
+      crouch: false,
+      jump: false,
+      ads: true,
+      yaw: Math.PI,
+      pitch: 0,
+    });
+
+    const pistolAdsSnap = (await waitForEvent(
+      host,
+      'match:snapshot',
+      (snap) =>
+        snap.players.some(
+          (p) => p.id === host.id && p.lastProcessedSeq >= 1 && p.activeSlot === 'pistol'
+        )
+    )) as MatchSnapshot;
+    const hostPistolNet = pistolAdsSnap.players.find((p) => p.id === host.id)!;
+    expect(hostPistolNet.pistolAmmo).toBe(6);
+    expect(hostPistolNet.pistolReserveAmmo).toBe(14);
+    expect(hostPistolNet.isAds).toBe(true);
+    expect(hostPistolNet.stamina).toBe(100);
+
+    // Reload başlat -> isAds anında false olur
+    const reloadAck = await new Promise<AckResponse<{ ok: true }>>((resolve) => {
+      host.emit('player:reload', resolve);
+    });
+    expect(reloadAck.ok).toBe(true);
+
+    const reloadingSnap = (await waitForEvent(
+      host,
+      'match:snapshot',
+      (snap) => snap.players.some((p) => p.id === host.id && p.isReloading)
+    )) as MatchSnapshot;
+    expect(reloadingSnap.players.find((p) => p.id === host.id)!.isAds).toBe(false);
+
+    // Bıçağa geç + ads: true gönder -> reload iptal olur ve sunucu isAds: false zorlar
+    const knifeSwitchAck = await new Promise<AckResponse<{ slot: EquipmentSlot }>>(
+      (resolve) => {
+        host.emit('player:switch_slot', { slot: 'knife' }, resolve);
+      }
+    );
+    expect(knifeSwitchAck.ok).toBe(true);
+
+    host.emit('player:input', {
+      seq: 2,
+      dt: 1 / 60,
+      forward: 1,
+      strafe: 0,
+      sprint: false,
+      crouch: false,
+      jump: false,
+      ads: true,
+      yaw: Math.PI,
+      pitch: 0,
+    });
+
+    const knifeSnap = (await waitForEvent(
+      host,
+      'match:snapshot',
+      (snap) =>
+        snap.players.some(
+          (p) => p.id === host.id && p.lastProcessedSeq >= 2 && p.activeSlot === 'knife'
+        )
+    )) as MatchSnapshot;
+    const hostKnifeNet = knifeSnap.players.find((p) => p.id === host.id)!;
+    expect(hostKnifeNet.isReloading).toBe(false);
+    expect(hostKnifeNet.isAds).toBe(false);
   });
 });

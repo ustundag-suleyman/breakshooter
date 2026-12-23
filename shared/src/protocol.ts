@@ -130,7 +130,7 @@ export interface ClientToServerEvents {
   /** Şarjör doldurma (R) */
   'player:reload': (ack?: AckCallback<{ ok: true }>) => void;
 
-  /** Aktif ekipman slotunu değiştirir (primary / knife / grenade); devam eden şarjör iptal olur */
+  /** Aktif ekipman slotunu değiştirir (primary / pistol / knife / grenade); devam eden şarjör iptal olur */
   'player:switch_slot': (
     payload: { slot: EquipmentSlot },
     ack?: AckCallback<{ slot: EquipmentSlot }>

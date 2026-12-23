@@ -8,8 +8,8 @@ interface WeaponPixelSpriteProps {
 }
 
 /**
- * 3 ana silah + Taktik Bıçak + El Bombası için 64×24 keskin pixel-art profil SVG'si.
- * Kaynak: design/DESIGN_SYSTEM.md §3.3 E
+ * 3 ana silah + Tisaş M1911 + Taktik Bıçak + El Bombası için 64×24 keskin pixel-art profil SVG'si.
+ * Kaynak: design/DESIGN_SYSTEM.md §4.2 E
  */
 export function WeaponPixelSprite({
   weaponId,
@@ -17,6 +17,62 @@ export function WeaponPixelSprite({
   height = 48,
   className,
 }: WeaponPixelSpriteProps) {
+  if (weaponId === 'pistol') {
+    // Tabanca — Tisaş M1911 (64×24, namlu sola -X bakar)
+    return (
+      <svg
+        width={width}
+        height={height}
+        viewBox="0 0 64 24"
+        shapeRendering="crispEdges"
+        className={className}
+        aria-hidden="true"
+      >
+        {/* Arpacık & Gez */}
+        <rect x="16" y="4" width="2" height="1" fill="#FBBF24" />
+        <rect x="16" y="5" width="2" height="1" fill="#1F242C" />
+        <rect x="40" y="4" width="3" height="2" fill="#1F242C" />
+        <rect x="41" y="4" width="1" height="1" fill="#FAF7F5" />
+        {/* Namlu ağzı (barrel bushing) */}
+        <rect x="13" y="7" width="2" height="3" fill="#8C96A6" />
+        {/* Koyu çelik sürgü (slide) + üst parlama */}
+        <rect x="15" y="6" width="29" height="5" fill="#252A33" />
+        <rect x="16" y="6" width="26" height="1" fill="#4A5363" />
+        {/* Boşaltma penceresi */}
+        <rect x="26" y="6" width="6" height="2" fill="#6E7785" />
+        <rect x="27" y="7" width="4" height="1" fill="#8C96A6" />
+        {/* Arka çekme yivleri */}
+        <rect x="36" y="7" width="1" height="3" fill="#171A21" />
+        <rect x="38" y="7" width="1" height="3" fill="#171A21" />
+        <rect x="40" y="7" width="1" height="3" fill="#171A21" />
+        {/* Horoz & Beavertail */}
+        <rect x="44" y="6" width="3" height="2" fill="#757F8F" />
+        <rect x="45" y="8" width="2" height="1" fill="#525B69" />
+        <rect x="44" y="10" width="4" height="2" fill="#353C48" />
+        {/* Alt şasi & toz kapağı */}
+        <rect x="16" y="11" width="28" height="2" fill="#353C48" />
+        <rect x="18" y="12" width="16" height="1" fill="#22262E" />
+        {/* Tetik korkuluğu & tetik */}
+        <rect x="27" y="13" width="1" height="4" fill="#2B303A" />
+        <rect x="27" y="16" width="9" height="1" fill="#2B303A" />
+        <rect x="32" y="13" width="2" height="3" fill="#B6C0CC" />
+        {/* Eğimli kabza & ceviz ahşap panel */}
+        <rect x="36" y="13" width="8" height="3" fill="#242830" />
+        <rect x="37" y="16" width="8" height="3" fill="#242830" />
+        <rect x="38" y="19" width="8" height="3" fill="#242830" />
+        <rect x="38" y="13" width="5" height="3" fill="#8C4E28" />
+        <rect x="39" y="16" width="5" height="3" fill="#8C4E28" />
+        <rect x="40" y="19" width="5" height="2" fill="#8C4E28" />
+        <rect x="39" y="14" width="3" height="1" fill="#A66238" />
+        <rect x="40" y="17" width="3" height="1" fill="#5E3218" />
+        <rect x="41" y="19" width="3" height="1" fill="#5E3218" />
+        {/* 7'lik şarjör tabanı */}
+        <rect x="39" y="22" width="8" height="1" fill="#4B5463" />
+        <rect x="40" y="23" width="6" height="1" fill="#1B1F26" />
+      </svg>
+    );
+  }
+
   if (weaponId === 'knife') {
     // Taktik Bıçak (64×24, uç sola -X bakar)
     return (
@@ -28,23 +84,16 @@ export function WeaponPixelSprite({
         className={className}
         aria-hidden="true"
       >
-        {/* Koyu üst sırt */}
         <rect x="14" y="8" width="24" height="1" fill="#647082" />
-        {/* Sivri uç & paslanmaz çelik namlu */}
         <rect x="6" y="10" width="4" height="2" fill="#C9D3DF" />
         <rect x="10" y="9" width="28" height="4" fill="#C9D3DF" />
-        {/* Parlak kesici ağız */}
         <rect x="8" y="12" width="30" height="1" fill="#F4F8FC" />
-        {/* Kan oluğu koyu şerit */}
         <rect x="18" y="10" width="16" height="1" fill="#475161" />
-        {/* El balçağı (crossguard) */}
         <rect x="38" y="6" width="3" height="11" fill="#2B303A" />
         <rect x="39" y="7" width="1" height="9" fill="#4A5260" />
-        {/* Kauçuk kabza + #DA463E marka şeridi */}
         <rect x="41" y="9" width="14" height="5" fill="#22252C" />
         <rect x="43" y="9" width="2" height="5" fill="#DA463E" />
         <rect x="47" y="10" width="6" height="1" fill="#323742" />
-        {/* Çelik topuz */}
         <rect x="55" y="8" width="3" height="7" fill="#525B69" />
         <rect x="57" y="9" width="1" height="5" fill="#7A8494" />
       </svg>
@@ -62,29 +111,22 @@ export function WeaponPixelSprite({
         className={className}
         aria-hidden="true"
       >
-        {/* Kırmızı üst sinyal pikseli */}
         <rect x="31" y="3" width="2" height="1" fill="#DA463E" />
-        {/* Metal fünye boynu */}
         <rect x="29" y="4" width="6" height="3" fill="#7A8290" />
         <rect x="30" y="4" width="2" height="2" fill="#9AA4B4" />
-        {/* Pim halkası (ortası boş 2×2) */}
         <rect x="22" y="4" width="4" height="1" fill="#E2E8F0" />
         <rect x="22" y="7" width="4" height="1" fill="#E2E8F0" />
         <rect x="22" y="5" width="1" height="2" fill="#E2E8F0" />
         <rect x="25" y="5" width="1" height="2" fill="#E2E8F0" />
         <rect x="26" y="5" width="3" height="1" fill="#CBD5E1" />
-        {/* Yan kaşık mandalı */}
         <rect x="35" y="5" width="7" height="2" fill="#586170" />
         <rect x="39" y="5" width="3" height="11" fill="#586170" />
         <rect x="40" y="6" width="1" height="9" fill="#788294" />
-        {/* Zeytin yeşil çekirdek gövde */}
         <rect x="26" y="7" width="12" height="13" fill="#4A6642" />
         <rect x="24" y="9" width="16" height="9" fill="#4A6642" />
-        {/* Segment olukları */}
         <rect x="25" y="10" width="14" height="1" fill="#384E32" />
         <rect x="25" y="15" width="14" height="1" fill="#384E32" />
         <rect x="31" y="8" width="2" height="11" fill="#384E32" />
-        {/* Yüksek okunurluklu sarı patlayıcı şeridi */}
         <rect x="24" y="12" width="16" height="2" fill="#FBBF24" />
         <rect x="26" y="12" width="4" height="1" fill="#FDE68A" />
       </svg>

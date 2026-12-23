@@ -1,274 +1,200 @@
-# breakshooter — Geliştirici Teslimat ve Sorumluluk Ayrımı (`v0.3`)
+# breakshooter — Geliştirici Teslimat ve Sorumluluk Ayrımı (`v0.4`)
 
-Bu belge `docs/V0_3_SPEC.md`, `design/DESIGN_SYSTEM.md` ve `design/SCREENS_AND_FLOWS.md` spesifikasyonlarının **`shared/`**, **`backend/`** ve **`frontend/`** katmanlarına net bölünmesini, `v0.3` ortak veri/protokol sözleşmelerini, animasyon/ses gereksinimlerini ve doğrulama ölçütlerini tanımlar.
+Bu belge `docs/V0_4_SPEC.md`, `design/DESIGN_SYSTEM.md` ve `design/SCREENS_AND_FLOWS.md` spesifikasyonlarının **`shared/`**, **`backend/`** ve **`frontend/`** katmanlarına net bölünmesini, `v0.4` ortak veri/protokol sözleşmelerini, animasyon/ses gereksinimlerini ve doğrulama ölçütlerini tanımlar.
 
 ---
 
-## 1. Paket ve Sorumluluk Matrisi (`v0.3`)
+## 1. Paket ve Sorumluluk Matrisi (`v0.4`)
 
-| Paket | Sorumlu | `v0.3` Teslimat Sınırı |
+| Paket | Sorumlu | `v0.4` Teslimat Sınırı |
 | :--- | :--- | :--- |
-| **`shared/` (`@breakshooter/shared`)** | **Backend** (uygular & test eder) · **Frontend** (tüketir) | `APP_VERSION = 'v0.3'`, `package.json` `0.3.0`; `PLAYER_PHYSICS` 3 sn koşu / 10 sn dolum / `%20` yorgunluk sabitleri + `stepPlayerPhysics` güncellemesi; `ADS_ZOOM_FACTOR = 1.25`; `WEAPONS` `v0.3` dengesi (`Beretta 8×10 · 4/24`, `MPT-76 17 · 30/90`, `UZI 11 · 32/96`); `EquipmentSlot`, `CombatSourceId`, `KNIFE_CONFIG`, `GRENADE_CONFIG`, `GrenadeNetState`, `MatchMvpInfo`, güncel `PlayerMatchStat` (`damageDealt`, `kdRatio`), güncel `PlayerNetState` (`damageDealt`, `activeSlot`, `grenades`), `MatchSnapshot.grenades`, `MatchEndedEvent.mvp`; paylaşımlı deterministik `stepGrenadePhysics`; yeni protokol olayları (`player:switch_slot`, `player:melee`, `player:throw_grenade`, `match:melee`, `match:grenade_explode`, `MatchHitConfirmEvent.source`). |
-| **`backend/` (`@breakshooter/backend`)** | **Backend** | `package.json` `0.3.0`; 60 Hz sunucu otoriteli yeni stamina fiziği; `player:switch_slot` (reload iptali + 3P senkronu); `player:melee` (`50` hasar, `2.3 m`, `625 ms` cooldown, `~22°` tarama konisi, `raycastMap` duvar engeli, dost ateşi yok, spawn protection engeli, `match:melee` yayını); `player:throw_grenade` (doğuşta `1` adet, `0` iken sessiz rate-limited ret, `stepGrenadePhysics` 60 Hz simülasyon, `2.0 sn` fünye, `1.5 m` tam `30` / `5.0 m` → `8` doğrusal düşüş, `y+0.15m` duvar görüş hattı kontrolü, kendi bombası ve dost ateşi hasar vermez, `match:grenade_explode` yayını); bıçak eldeyken `+12%` hız çarpanı; gerçek can hasarı (`damageDealt`) takibi + deterministik genel sıralama ve MVP hesabı; korunan canlı güvenlik ayarları (`TRUST_PROXY`, `CLIENT_IP_HEADER`, `CORS_ORIGIN`, IP şifre rate limiter); kapsamlı `v0.3` Vitest birim/entegrasyon testleri. |
-| **`frontend/` (`@breakshooter/frontend`)** | **Frontend** | `package.json` `0.3.0`, `[v0.3]` rozeti; alt orta bağımsız kutusuz pixel stamina barı (normal / dolum / `%20` yorgun, `1280×800`, `1024×768`, `390×844` çakışmasız); 4 köşe yumuşak kırmızı hasar vinyeti (`damage` eğrisi + `<= 30 HP` köşe nefesi + `damage-arc-svg` uyumu); sağ tık `1.25x` hold-to-ADS (`75° → 60°`, `~110 ms`, `0.80×` hassasiyet, nişangah daralması, 1P ortalama, otomatik kapanma + tablet `Nişan` butonu); 1P gerçekçi şarjör animasyonları (Beretta Superpoze kırma + eksik fişek kadar `1..4` **kırmızı 12 cal pixel-art fişek**, MPT-76 ve UZI şarjör+kurma kolu) ve faz-kilitli ses katmanları (`AudioEngine.ts`); silah patlamasından anında ayrışan belirgin rakip isabeti & kill sesi; 1P/3P pixel-art Taktik Bıçak + El Bombası 3D modelleri + havada/yerde seken canlı bomba + `EffectsPool` patlama/duman/kıvılcım efektleri; Scroll (`85 ms` debounce, `0` bomba atlama) & klavye (`1/2/3/Q`, Poligon `1/2/3/4/5`) & tablet dokunmatik slot şeridi; sağ alt kutusuz ekipman sprite + sayaç + slot şeridi + Poligon `4.0 sn` bomba yenilenme göstergesi; `MatchEndOverlay` altın MVP kartı + 8 sütunlu responsive genel tablo; Ana Sayfa `HowToPlayCard` (`Sağ Tık`, `Scroll`, `3sn/10sn` stamina) ve `v0.3` dinamik silah kartları. |
+| **`shared/` (`@breakshooter/shared`)** | **Backend** (uygular & test eder) · **Frontend** (tüketir) | `APP_VERSION = 'v0.4'`, `package.json` `0.4.0`; `FirearmId = WeaponId | 'pistol'`, `FirearmConfig`, `PISTOL_CONFIG` (`Tisaş M1911`, `7/14`, `24` hasar, `4.5/sn`, `semiAuto: true`, `1.35 sn` reload, `1.08×` hız, `adsZoomFactor: 1.15`); `WEAPONS` içine `adsZoomFactor` (`shotgun: 1.10`, `rifle: 1.25`, `smg: 1.20`); ortak yardımcılar `getFirearmConfig(id)` ve `getFirearmAdsZoomFactor(weaponId, activeSlot)`; `EquipmentSlot = 'primary' | 'pistol' | 'knife' | 'grenade'`, `CombatSourceId = WeaponId | 'pistol' | 'knife' | 'grenade'`, `EQUIPMENT_SLOTS`, `COMBAT_SOURCES` (`pistol` eklentisi); `GRENADE_CONFIG.refillOnRespawn = false`, `GRENADE_CONFIG.poligonRegenSeconds = 0`; `PLAYER_PHYSICS.adsMoveSpeedMultiplier = 0.80`, `PLAYER_PHYSICS.spawnProtectionSeconds = 3.0`; `PlayerMoveInput.ads?: boolean`, `PlayerInputPacket.ads?: boolean`, `sanitizePlayerInput` (`ads: Boolean(input.ads)`); deterministik `stepPlayerPhysics` ADS `× 0.80` hız & sprint kilidi; `PlayerNetState` yeni alanları (`pistolAmmo`, `pistolReserveAmmo`, `isAds`); `MatchShotEvent.weaponId: FirearmId`. |
+| **`backend/` (`@breakshooter/backend`)** | **Backend** | `package.json` `0.4.0`; `MatchEngine.ts`: maç başında `grenades = 1`, `spawnPlayer`'da bomba **yenilenmez**, ana silah + `pistolAmmo = 7` / `pistolReserveAmmo = 14` yenilenir; `grenades === 0` iken `player:switch_slot({ slot: 'grenade' })` ve `player:throw_grenade` reddi; `activeSlot === 'pistol'` ateş (`PISTOL_CONFIG`, `match:shot.weaponId = 'pistol'`, `match:hit_confirm.source = 'pistol'`, kill feed & death info `weaponId = 'pistol'`) ve `player:reload` (`7/14`) desteği; `primary`/`pistol` arası ortak `nextShotAllowedAtMs` makro koruması; `ads` sunucu otoritesi (yalnızca `(activeSlot === 'primary' || activeSlot === 'pistol') && !player.isReloading` iken geçerli, aksi halde `ads = false`); `3000 ms` (`3.0 sn`) doğuş koruması; korunan canlı güvenlik (`TRUST_PROXY=1`, `CLIENT_IP_HEADER`, sıkı `CORS_ORIGIN`, IP rate limiter); kapsamlı `v0.4` Vitest birim/entegrasyon testleri. |
+| **`frontend/` (`@breakshooter/frontend`)** | **Frontend** | `package.json` `0.4.0`, `[v0.4]` rozeti; **keskin `0px` pixel-art skor tabelası** (`.hud-score-capsule`, `SON VURUŞ`, `.hud-poligon-capsule`), **pixel-art `Tab` skor tablosu** (`ScoreboardOverlay`) ve **pixel-art Maç Sonu MVP + 8 sütunlu genel tablo** (`MatchEndOverlay`); **Tisaş M1911** 1P/3P 11 kutulu 3D model, yarı otomatik sol tık (basılı tutunca tarama yok), `1.35 sn` 1P reload animasyonu + `playReload('pistol')` + `.45` `playShot('pistol')`, `64×24` HUD SVG (`WeaponPixelSprite.tsx`), 4 slotlu masaüstü/telefon HUD şeridi & tablet 4'lü `.touch-slot-strip` (`↻ R` ve `⊕ Nişan` tabanca destekli); Poligon `4 sn` bomba yenilenme çubuğunun tamamen kaldırılması + `0` bomba sönük görünüm & Scroll atlama; silah bazlı ADS (`68.18° / 65.22° / 62.50° / 60.00°`, `~95 ms`), `pistol` kompakt artı nişangah, `PlayerInputPacket.ads` gönderimi & `LocalPredictionController` mutabakatı; `3.0 sn` doğuş koruması çubuğu + 3P kalkan; TurboDuty akıcı fare (`unadjustedMovement` + spike koruması), yaylı mouse sway, strafe roll, figure-8 bob, `landingDip`, `180 ms` draw + `prefers-reduced-motion`; **1P (`0.75 sn`)** + **3P (`2.20 sn`)** ölüm yere düşme animasyonu & `playDeathFall()`; `HowToPlayCard`, `DeployOverlay` ve `DeathOverlay` metin güncellemeleri. |
 
 ---
 
-## 2. `v0.3` Özellik Bazlı Net İş Ayrımı Tablosu
+## 2. `v0.4` Özellik Bazlı Net İş Ayrımı Tablosu (10 Madde)
 
 | # | Özellik | `shared/` & `backend/` Sorumluluğu | `frontend/` Sorumluluğu |
 | :---: | :--- | :--- | :--- |
-| **1** | **Sürüm & Güvenlik** | `APP_VERSION = 'v0.3'`, `root`/`shared`/`backend` `package.json` `0.3.0`. `TRUST_PROXY=1`, `CLIENT_IP_HEADER`, sıkı `CORS_ORIGIN`, IP rate limiter korunur. | `frontend/package.json` `0.3.0`, `[v0.3]` rozetleri, `v0.2` tablet/telefon uyumluluğu korunur. |
-| **2** | **Stamina (3 sn / 10 sn / %20) & Alt Orta Bar** | `staminaDrainPerSec = 100 / 3`, `staminaRegenPerSec = 10`, `staminaRegenDelaySec = 0`, `staminaExhaustedRecoveryThreshold = 20`; `stepPlayerPhysics` ve sunucu simülasyonu. | Sol alttan çıkarılıp alt ortaya taşınan kutusuz pixel stamina barı (hazır/koşuyor/düşük/doluyor/yorgun `%20` çentiği); masaüstü, `1024×768` tablet ve `390×844` telefon konumları. |
-| **3** | **Hasar Köşe Vinyeti** | Mevcut `match:damage_taken` (`damage`, `newHp`, `attackerX/Z`, `source`) yeterlidir (`weaponId` → `CombatSourceId` genişler). | 4 köşede yumuşak kırmızı radyal parlama (`damage` orantılı eğri), `<= 30 HP` düşük ritimli köşe nefesi, `damage-arc-svg` ile çakışmasız katmanlama. |
-| **4** | **Sağ Tık 1.25x ADS** | `ADS_ZOOM_FACTOR = 1.25` sabiti (`shared/src/constants.ts`). Sunucu ateş doğrulaması ek olay gerektirmez. | Sağ tık bas/bırak (`contextmenu` engelli), `75° → 60°` (`~110 ms`), `0.80×` hassasiyet, nişangah daralması, 1P ortalama, otomatik kapanma, tablet `⊕ Nişan` basılı tutma tuşu. |
-| **5** | **Silah Dengesi (-%10), 4 Fişek Superpoze, 96 Yedek UZI** | `WEAPONS`: `shotgun` (`8×10`, `4/24`), `rifle` (`17`, `30/90`), `smg` (`11`, `32/96`). Kısmi doldurma ve yeniden doğuş mantığı yeni kapasitelere uyar. | Tüm ekranlar (`WeaponCardGrid`, `DeployOverlay`, `DeathOverlay`, Poligon, HUD) `WEAPONS`'tan güncel değerleri gösterir. |
-| **6** | **Gerçekçi 1P Şarjör Animasyonları + Kırmızı 12 Cal Fişek** | Mevcut `isReloading`, `reloadRemainingMs` ve başlangıç `ammo`/`reserveAmmo` yeterlidir. | `WeaponModels.ts` (`reloadShellCount = min(4 - ammo, reserveAmmo)` ile kırmızı 12 cal pixel-art fişek tek tek yükleme + MPT-76 & UZI fazları) + `AudioEngine.ts` faz-kilitli reload sesleri & `cancelReload()`. |
-| **7** | **Belirgin Rakip İsabet Sesi** | `MatchHitConfirmEvent` içine opsiyonel `source?: CombatSourceId` eklenir (silah / bıçak / bomba ayrımı). | `AudioEngine.ts`: silah sesini delen yüksek tınılı isabet onayı (`2450 Hz` + `165 Hz` darbe), belirgin çift tınılı kill (`C6 + G6`) ve tamamen ayrı kuru duvar isabeti. |
-| **8** | **Taktik Bıçak (`50` Hasar)** | `KNIFE_CONFIG`, `player:melee` doğrulaması (cooldown `625 ms`, `2.3 m`, `~22°` tarama konisi, `raycastMap` engel, spawn protection, `damageDealt` kaydı), `+12%` hız çarpanı, `match:melee` yayını. | 1P/3P 8 kutulu pixel-art bıçak, `340 ms` 1P çapraz savurma + `280 ms` 3P kol savurma, `64×24` HUD SVG, bıçak nişangahı, savurma + kesme darbe sesleri, Poligon yakın dövüş vuruşu. |
-| **9** | **El Bombası (`30` Tam Hasar, `1` Adet)** | `GRENADE_CONFIG`, paylaşımlı `stepGrenadePhysics`, sunucu `grenades: 0 \| 1` stoğu, `player:throw_grenade`, `MatchSnapshot.grenades`, `2.0 sn` fünye, `1.5m→30` / `5.0m→8` doğrusal düşüş + duvar LOS engeli, dost/kendi hasarı yok, `match:grenade_explode`. | 1P/3P/dünya 8 kutulu pixel-art bomba (hızlanan kırmızı LED), `250 ms` fırlatma animasyonu + otomatik `primary` dönüşü, `EffectsPool` havuzlu patlama flaşı/şarapnel/duman, patlama sesi, Poligon `4.0 sn` yenilenme + yerel `stepGrenadePhysics`. |
-| **10** | **Scroll & Kısayol Ekipman Geçişi + Slot Şeridi** | `player:switch_slot` (reload iptali, `activeSlot` güncellemesi, `grenades === 0` iken `grenade` reddi, `moveSpeedMultiplier` bıçak `+12%` uygulaması). | `wheel` (`85 ms` debounce, `0` bomba atlama), klavye (`1/2/3/Q`, Poligon `1/2/3/4/5`), sağ alt kutusuz slot şeridi (`Ana Silah \| Bıçak \| Bomba ×1`) + Poligon `4 sn` dolum barı + tablet dokunmatik `.touch-slot-strip`. |
-| **11** | **Maç Sonu Genel Tablo & MVP** | Maç boyunca gerçek `damageDealt` toplamı (`Math.min(damage, victim.hp)`), `PlayerMatchStat` (`damageDealt`, `kdRatio`), deterministik 5 aşamalı sıralama & `MatchEndedEvent.mvp`. | `MatchEndOverlay.tsx`: Kazanan takım altında altın `MAÇIN MVP'Sİ` kartı + 8 sütunlu sıralı Genel Tablo (`#`, `Takım`, `Oyuncu`, `Öldürme`, `Ölme`, `K/D`, `Hasar`, `Ping`), MVP/Host/`(Sen)` rozetleri, taşmasız responsive düzen. |
-| **12** | **Ana Sayfa Nasıl Oynanır** | — | `HowToPlayCard.tsx`: `Sağ Tık` (1.25x Yakınlaştır), `Scroll` (Silah/Bıçak/Bomba), `3 sn / 10 sn` Koşu notu ve `1/2/3` Slot + `Q` Hızlı Geçiş kısayolları. |
+| **1** | **El Bombası Maç Başına 1 Hak (Yenilenme Yok)** | `GRENADE_CONFIG.maxCarry = 1`, `refillOnRespawn = false`, `poligonRegenSeconds = 0`. `MatchEngine` maç başında `1` verir, `spawnPlayer`'da yenilemez; `grenades === 0` iken `switch_slot('grenade')` ve `throw_grenade` reddeder. | Poligon `4 sn` geri sayım ve `.hud-slot-regen-bar` tamamen kalkar; harcanınca `×0` sönük, Scroll otomatik atlar; `DeathOverlay`, `DeployOverlay`, `HowToPlayCard` metinleri güncellenir. |
+| **2** | **Yeni Tabanca (`Tisaş M1911`, `7/14`, Slot #2)** | `FirearmId`, `PISTOL_CONFIG`, `EquipmentSlot`/`CombatSourceId`/`EQUIPMENT_SLOTS`, `PlayerNetState.pistolAmmo/pistolReserveAmmo`, `MatchShotEvent.weaponId: FirearmId`; `MatchEngine` tabanca atış/reload/respawn (`7/14` yenileme) + `nextShotAllowedAtMs` makro koruması. | 1P/3P 11 kutulu model (`WeaponModels.ts`, `CharacterRig.ts`), yarı otomatik sol tık, `1.35 sn` 1P reload + `.45` ses, `64×24` SVG, 4 slotlu HUD şeridi (`1/2/3/4`, Poligon `1-3/4/5/6`) + tablet 4'lü `.touch-slot-strip`. |
+| **3–5** | **Silah Bazlı ADS (`1.10x / 1.15x / 1.20x / 1.25x`)** | `WEAPONS` ve `PISTOL_CONFIG` içinde `adsZoomFactor`; ortak `getFirearmAdsZoomFactor(weaponId, activeSlot)` yardımcısı (`ADS_ZOOM_FACTOR = 1.25` uyumluluk sabiti). | `75° / activeZoom` FOV (`68.18° / 65.22° / 62.50° / 60.00°`), `1 / activeZoom` fare hassasiyeti, silah bazlı 1P ADS hizalama ofsetleri ve nişangah daralması (`pistol` kompakt artı), `~95 ms` (`ADS_LERP_RATE = 30`). |
+| **6** | **ADS'te %20 Hareket Hızı Düşüşü** | `PLAYER_PHYSICS.adsMoveSpeedMultiplier = 0.80`; `PlayerMoveInput.ads`, `PlayerInputPacket.ads`, `sanitizePlayerInput`, `PlayerNetState.isAds`; `stepPlayerPhysics` sprint kapatma + `× 0.80` yatay hız (stamina dolumu sürer); sunucu `ads` yetki doğrulaması. | `LocalPredictionController` ve `GameEngine` `ads` bayrağını `PlayerInputPacket` içinde gönderir ve mutabakatta birebir uygular (sıfır rubber-banding); tablet `⊕ Nişan` tuşu hem `primary` hem `pistol` için çalışır. |
+| **7** | **3 Saniye Yeniden Doğuş Koruması** | `PLAYER_PHYSICS.spawnProtectionSeconds = 3.0` (`3000 ms`); `MatchEngine.spawnPlayer` korumayı `3000 ms` verir; ilk saldırı/bomba eyleminde biter. | Sol üst `.hud-spawn-shield` (`3.0s`), 3P kalkan süresi ve `DeployOverlay`/`DeathOverlay` metinleri `PLAYER_PHYSICS.spawnProtectionSeconds` (`3 sn`) kullanır. |
+| **8** | **TurboDuty Benzeri Akıcı Fare & 1P Silah Kontrolü** | — (İstemci kamera ve 1P viewmodel katmanı). | `requestPointerLock({ unadjustedMovement: true })` + yedek fallback, ilk `2` olay & `>320` spike koruması, yaylı mouse sway (`±0.030 m`, ADS `%70` sönüm), strafe roll (`±0.036 rad`), figure-8 bob, `landingDip`, `180 ms` draw, `prefers-reduced-motion`. |
+| **9** | **Ölümde Yere Düşme Animasyonu (1P & 3P)** | Mevcut `isAlive: true -> false` ve `match:damage_taken.isFatal` yeterlidir (ek ağ olayı yok; `5 sn` respawn geri sayımı sunucuda aynı akar). | **1P (`0.75 sn`)**: silah düşüşü (`0–0.22 sn`), kamera `0.22 m` iniş + `±62°` roll + `0.58 sn` zemin oturması + `0.42 sn` `playDeathFall()` + `.death-fall-vignette` (`0→0.55`); `0.75 sn` sonunda `DeathOverlay` açılır (`reduced-motion`: `0.35 sn`, `±15°`). **3P (`2.20 sn`)**: `0–0.45 sn` `±88°` / `y=0.16 m` devrilme, `0.45–1.85 sn` yerde kalma, `1.85–2.20 sn` kaybolma, isim/silah anında gizli. |
+| **10** | **Pixel-Art Skor Tabelası & Skor Tabloları** | — (Sunucu skor/snapshot/MVP veri yapısı korunur). | `.hud-score-capsule` + `SON VURUŞ` + `.hud-poligon-capsule`, `ScoreboardOverlay` (`Tab`) ve `MatchEndOverlay` (altın piksel MVP + 8 sütunlu tablo) keskin `0px` piksel çerçeve (`#120E0E`), `2px` bevel, sert piksel gölge, kare rozetler ve `--font-pixel` rakamlarıyla yenilenir. |
 
 ---
 
-## 3. Ortak `shared/` Veri ve Protokol Sözleşmesi (`v0.3`)
+## 3. Ortak `shared/` Veri ve Protokol Sözleşmesi (`v0.4`)
 
 ### 3.1 Sabitler (`shared/src/constants.ts`)
 
 ```ts
-export const APP_VERSION = 'v0.3' as const;
-export const ADS_ZOOM_FACTOR = 1.25;
+export const APP_VERSION = 'v0.4' as const;
+export const ADS_ZOOM_FACTOR = 1.25; // Geriye dönük uyumluluk sabiti
 
 export const EQUIPMENT_SLOTS: readonly EquipmentSlot[] = [
   'primary',
+  'pistol',
   'knife',
   'grenade',
 ] as const;
 
-export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
-  shotgun: {
-    id: 'shotgun',
-    typeLabel: 'Pompalı Tüfek',
-    name: 'Beretta Superpoze',
-    shortName: 'Beretta Superpoze',
-    damagePerPellet: 10,     // 8 × 10 = 80 (-%10 v0.3)
-    pellets: 8,
-    fireRatePerSec: 1.4,
-    magazineSize: 4,         // v0.3: 4 fişek
-    reserveAmmo: 24,         // Toplam 28
-    reloadSeconds: 1.6,
-    moveSpeedMultiplier: 1.0,
-    baseSpreadRad: 0.065,
-    airSpreadMultiplier: 1.45,
-    falloffStartMeters: 7,
-    falloffEndMeters: 18,
-    minDamageRatio: 0.3,
-    maxRangeMeters: 65,
-  },
-  rifle: {
-    id: 'rifle',
-    typeLabel: 'Tam Otomatik Tüfek',
-    name: 'Sarsılmaz MPT-76',
-    shortName: 'Sarsılmaz MPT-76',
-    damagePerPellet: 17,     // -%10 v0.3
-    pellets: 1,
-    fireRatePerSec: 9.5,
-    magazineSize: 30,
-    reserveAmmo: 90,         // Toplam 120
-    reloadSeconds: 1.8,
-    moveSpeedMultiplier: 1.0,
-    baseSpreadRad: 0.006,
-    airSpreadMultiplier: 4.5,
-    falloffStartMeters: 30,
-    falloffEndMeters: 55,
-    minDamageRatio: 0.85,
-    maxRangeMeters: 65,
-  },
-  smg: {
-    id: 'smg',
-    typeLabel: 'Hafif Makineli Tüfek',
-    name: 'M11 UZI',
-    shortName: 'M11 UZI',
-    damagePerPellet: 11,     // -%10 v0.3
-    pellets: 1,
-    fireRatePerSec: 15.0,
-    magazineSize: 32,
-    reserveAmmo: 96,         // v0.3: 96 yedek (Toplam 128)
-    reloadSeconds: 1.4,
-    moveSpeedMultiplier: 1.1,
-    baseSpreadRad: 0.014,
-    airSpreadMultiplier: 2.8,
-    falloffStartMeters: 16,
-    falloffEndMeters: 34,
-    minDamageRatio: 0.75,
-    maxRangeMeters: 65,
-  },
-} as const;
+export const COMBAT_SOURCE_IDS: readonly CombatSourceId[] = [
+  'shotgun',
+  'rifle',
+  'smg',
+  'pistol',
+  'knife',
+  'grenade',
+] as const;
 
-export const KNIFE_CONFIG = {
-  id: 'knife' as const,
-  typeLabel: 'Yakın Dövüş',
-  name: 'Taktik Bıçak',
-  shortName: 'Bıçak',
-  damage: 50,
-  rangeMeters: 2.3,
-  cooldownMs: 625,                // 1.6 darbe/sn
-  coneHalfAngleRad: (22 * Math.PI) / 180,
-  moveSpeedMultiplier: 1.12,      // +%12 hız
+// WEAPONS içindeki v0.4 adsZoomFactor ekleri:
+// WEAPONS.shotgun.adsZoomFactor = 1.10  (68.18°)
+// WEAPONS.rifle.adsZoomFactor   = 1.25  (60.00°)
+// WEAPONS.smg.adsZoomFactor     = 1.20  (62.50°)
+
+export const PISTOL_CONFIG: Readonly<PistolConfig> = {
+  id: 'pistol',
+  typeLabel: 'Tabanca',
+  name: 'Tisaş M1911',
+  shortName: 'M1911',
+  damagePerPellet: 24,
+  pellets: 1,
+  fireRatePerSec: 4.5,       // ~222 ms yarı otomatik
+  semiAuto: true,
+  magazineSize: 7,
+  reserveAmmo: 14,           // Toplam 21; yeniden doğuşta 7/14 yenilenir
+  reloadSeconds: 1.35,
+  moveSpeedMultiplier: 1.08,
+  adsZoomFactor: 1.15,       // 65.22°
+  baseSpreadRad: 0.008,
+  airSpreadMultiplier: 2.6,
+  falloffStartMeters: 18,
+  falloffEndMeters: 42,
+  minDamageRatio: 0.72,
+  maxRangeMeters: 65,
 } as const;
 
 export const GRENADE_CONFIG = {
-  id: 'grenade' as const,
-  typeLabel: 'Patlayıcı',
-  name: 'El Bombası',
-  shortName: 'El Bombası',
+  // ... mevcut fizik/hasar sabitleri korunur
   maxCarry: 1,
-  poligonRegenSeconds: 4.0,
-  maxDamage: 30,
-  minDamage: 8,
-  fullDamageRadiusMeters: 1.5,
-  blastRadiusMeters: 5.0,
-  fuseSeconds: 2.0,
-  throwSpeed: 15.5,
-  throwUpwardBoost: 2.8,
-  gravity: 18.0,
-  bounceRestitution: 0.42,
-  groundFriction: 0.72,
-  radiusMeters: 0.12,
-  throwAnimMs: 250,
+  refillOnRespawn: false,    // v0.4: Maç başına 1 hak, doğuşta yenilenmez
+  poligonRegenSeconds: 0,    // v0.4: Poligon otomatik yenilenme yok
 } as const;
 
 export const PLAYER_PHYSICS = {
   // ... önceki sabitler korunur
-  maxStamina: 100,
-  staminaDrainPerSec: 100 / 3,        // 3.0 sn tam koşu (33.333.../sn)
-  staminaRegenPerSec: 10,             // 10.0 sn sıfırdan tam dolum
-  staminaRegenDelaySec: 0,            // Koşmayı bırakınca anında dolum başlar
-  staminaExhaustedRecoveryThreshold: 20, // %20 (2.0 sn) toparlanma kilidi
+  adsMoveSpeedMultiplier: 0.80,  // v0.4: Yakınlaştırmada -%20 hareket hızı
+  spawnProtectionSeconds: 3.0,   // v0.4: 3.0 sn (3000 ms) doğuş koruması
 } as const;
+
+export function getFirearmConfig(id: FirearmId): FirearmConfig {
+  return id === 'pistol' ? PISTOL_CONFIG : WEAPONS[id];
+}
+
+export function getFirearmAdsZoomFactor(
+  weaponId: WeaponId,
+  activeSlot: EquipmentSlot
+): number {
+  if (activeSlot === 'pistol') return PISTOL_CONFIG.adsZoomFactor;
+  if (activeSlot === 'primary') return WEAPONS[weaponId].adsZoomFactor;
+  return 1.0;
+}
 ```
 
 ### 3.2 Yeni ve Genişletilmiş Tipler (`shared/src/types.ts`)
 
 ```ts
-export type EquipmentSlot = 'primary' | 'knife' | 'grenade';
-export type CombatSourceId = WeaponId | 'knife' | 'grenade';
+export type WeaponId = 'shotgun' | 'rifle' | 'smg';
+export type FirearmId = WeaponId | 'pistol';
+export type EquipmentSlot = 'primary' | 'pistol' | 'knife' | 'grenade';
+export type CombatSourceId = WeaponId | 'pistol' | 'knife' | 'grenade';
 
-export interface GrenadeNetState {
-  id: string;
-  ownerId: string;
-  team: TeamId;
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  vz: number;
-  fuseRemainingMs: number;
+export interface FirearmConfig {
+  id: FirearmId;
+  typeLabel: string;
+  name: string;
+  shortName: string;
+  damagePerPellet: number;
+  pellets: number;
+  fireRatePerSec: number;
+  semiAuto?: boolean;
+  magazineSize: number;
+  reserveAmmo: number;
+  reloadSeconds: number;
+  moveSpeedMultiplier: number;
+  adsZoomFactor: number;
+  baseSpreadRad: number;
+  airSpreadMultiplier: number;
+  falloffStartMeters: number;
+  falloffEndMeters: number;
+  minDamageRatio: number;
+  maxRangeMeters: number;
 }
 
-export interface PlayerDeathInfo {
-  killerId: string;
-  killerName: string;
-  killerTeam: TeamId;
-  weaponId: CombatSourceId; // Geriye dönük alan adı korunarak bıçak/bomba desteklenir
+export interface WeaponConfig extends FirearmConfig {
+  id: WeaponId;
 }
 
-// PlayerNetState ek alanları:
-// activeSlot: EquipmentSlot;
-// grenades: number;          // 0 | 1
-// damageDealt: number;
-
-// MatchSnapshot ek alanı:
-// grenades: GrenadeNetState[];
-
-export interface MatchHitConfirmEvent {
-  targetId: string;
-  damage: number;
-  isKill: boolean;
-  source?: CombatSourceId;
+export interface PistolConfig extends FirearmConfig {
+  id: 'pistol';
+  semiAuto: true;
 }
 
-export interface MatchMeleeEvent {
-  attackerId: string;
-  team: TeamId;
+// GrenadeConfig ek alanı:
+// refillOnRespawn: boolean;
+
+// PlayerMoveInput & PlayerInputPacket ek alanı:
+// ads?: boolean;
+
+// PlayerNetState yeni alanları:
+// pistolAmmo: number;        // 0..7
+// pistolReserveAmmo: number; // 0..14
+// isAds: boolean;
+
+export interface MatchShotEvent {
+  shooterId: string;
+  weaponId: FirearmId;        // v0.4: 'pistol' destekler
   origin: Vec3;
-  yaw: number;
-  pitch: number;
-  hitPlayerId?: string;
-}
-
-export interface MatchGrenadeExplodeEvent {
-  id: string;
-  ownerId: string;
-  team: TeamId;
-  position: Vec3;
-  radius: number;
-}
-
-export interface MatchMvpInfo {
-  playerId: string;
-  nickname: string;
-  team: TeamId;
-  kills: number;
-  deaths: number;
-  damageDealt: number;
-  kdRatio: number;
-}
-
-export interface PlayerMatchStat {
-  id: string;
-  nickname: string;
-  team: TeamId;
-  kills: number;
-  deaths: number;
-  damageDealt: number;
-  kdRatio: number;
-  ping: number;
-}
-
-export interface MatchEndedEvent {
-  winnerTeam: TeamId;
-  isOvertimeWin: boolean;
-  scoreRed: number;
-  scoreBlue: number;
-  durationSeconds: number;
-  format: MatchFormat;
-  endCondition: MatchEndCondition;
-  mvp: MatchMvpInfo | null;
-  stats: PlayerMatchStat[]; // Deterministik genel sıralı
-  afkHostTimeoutSeconds: number;
+  hits: ShotHitInfo[];
 }
 ```
 
-> **Not (`CombatSourceId` & `kdRatio`)**: `MatchDamageTakenEvent.weaponId` ve `MatchKillFeedEvent.weaponId` de `CombatSourceId` tipine genişletilir (alan adı korunarak mevcut çağrılar minimum kırılımla güncellenir). `kdRatio` hesabı: `deaths === 0 ? kills : Number((kills / deaths).toFixed(2))`.
+### 3.3 Deterministik Fizik ve Ağ Protokolü Farkları (`shared/src/physics.ts`, `shared/src/protocol.ts`)
 
-### 3.3 Ağ Protokolü Ekleri (`shared/src/protocol.ts`)
-
-- **Client → Server**:
-  - `'player:switch_slot'`: `(payload: { slot: EquipmentSlot }, ack?: AckCallback<{ slot: EquipmentSlot }>) => void`
-  - `'player:melee'`: `(payload: PlayerShootPacket) => void`
-  - `'player:throw_grenade'`: `(payload: PlayerShootPacket) => void`
-- **Server → Client**:
-  - `'match:melee'`: `(event: MatchMeleeEvent) => void`
-  - `'match:grenade_explode'`: `(event: MatchGrenadeExplodeEvent) => void`
+- **Ortak Fizik (`stepPlayerPhysics`)**:
+  - `const effectiveAds = Boolean(input.ads);`
+  - `canSprint = !isCrouching && !effectiveAds && input.sprint && hasMoveInput && !sprintExhausted && stamina > 0;`
+  - Yatay hız çarpanı: `effectiveAds` ise `baseSpeed * speedMult * PLAYER_PHYSICS.adsMoveSpeedMultiplier` (`× 0.80`) — yürüyüş ve eğilmede de uygulanır; ADS açıkken stamina harcanmaz ve `staminaRegenPerSec` (`10/sn`) ile dolmaya devam eder.
+- **Doğrulama (`shared/src/validation.ts`)**:
+  - `sanitizePlayerInput`: `ads: Boolean(input.ads)` eklenir.
+  - `isValidEquipmentSlot`: `'primary' | 'pistol' | 'knife' | 'grenade'` kabul eder.
+- **Protokol (`shared/src/protocol.ts`)**:
+  - Yeni Socket.IO olay adı eklemeye gerek yoktur; mevcut `player:input` (`ads?: boolean`), `player:switch_slot` (`EquipmentSlot`), `player:shoot`, `player:reload`, `match:snapshot` (`pistolAmmo`, `pistolReserveAmmo`, `isAds`), `match:shot` (`FirearmId`), `match:hit_confirm` (`CombatSourceId`), `match:damage_taken` (`CombatSourceId`) ve `match:kill_feed` (`CombatSourceId`) sözleşmeleri `v0.4` genişletmeleriyle uyumlu çalışır.
+- **İstemci HUD Telemetrisi (`HudTelemetry`, `GameEngine.ts`)**:
+  - Yeni alanlar: `pistolAmmo: number`, `pistolMaxAmmo: number`, `pistolReserveAmmo: number`, `activeAdsZoomFactor: number`, `deathFallActive: boolean`, `deathFallProgress: number` (`0..1`).
+  - Kaldırılan/sıfırlanan kullanım: Poligon bomba geri sayım göstergesi (`grenadeRegenRemainingSec` / `.hud-slot-regen-bar`) artık render edilmez.
 
 ---
 
-## 4. `v0.3` Kabul ve Doğrulama Kontrol Listesi
+## 4. `v0.4` Kabul ve Doğrulama Kontrol Listesi
 
 ### Backend & Shared (`npm run typecheck`, `npm test`, `npm run build`)
-- `PLAYER_PHYSICS`: tam koşu `3.0 sn`, sıfırdan tam dolum `10.0 sn` (`0 sn` gecikme), `%20` (`2.0 sn`) `sprintExhausted` kilidi birim testleri.
-- `WEAPONS`: `shotgun` (`8×10`, `4/24`), `rifle` (`17`, `30/90`), `smg` (`11`, `32/96`) hasar ve kısmi şarjör doldurma testleri.
-- Bıçak: `50` hasar (2 darbede ölüm), `2.3 m` menzil, `625 ms` cooldown, duvar arkası engel (`raycastMap`), spawn protection engeli, dost ateşi engeli, `+12%` hız çarpanı testleri.
-- El Bombası: doğuşta `1` adet, `0` iken atma reddi, yeniden doğuşta `1`'e yenilenme, `stepGrenadePhysics` sekme + `2.0 sn` fünye, `<= 1.5 m` tam `30` hasar, `1.5–5.0 m` doğrusal düşüş (`>= 8`), duvar arkası engel, kendi bombası / dost ateşi hasar vermez.
-- Slot geçişi: `player:switch_slot` aktif şarjör doldurmayı iptal eder; `grenades === 0` iken `grenade` slotuna geçmeyi engeller.
-- Maç sonu: `damageDealt` yalnızca uygulanan gerçek can hasarını toplar; 5 kademeli deterministik genel sıralama + `mvp` objesi doğru üretilir.
+- `APP_VERSION === 'v0.4'` ve tüm paketler `0.4.0`.
+- **El Bombası 1 Hak**: Maç başında `1` adet, atılınca `0`, ölüp yeniden doğunca `0` kalır (`refillOnRespawn === false`), yeni maçta `1` ile başlar, `0` iken `switch_slot('grenade')` ve `throw_grenade` reddedilir, `poligonRegenSeconds === 0`.
+- **Tisaş M1911 (`pistol`)**: `7/14` cephane, `24` hasar, `4.5/sn` ateş hızı, `1.35 sn` kısmi/tam reload, slot değişiminde reload iptali, yeniden doğuşta `7/14` yenilenme, `primary <-> pistol` arası `nextShotAllowedAtMs` makro koruması, `match:shot`/`match:hit_confirm`/`match:kill_feed` `weaponId: 'pistol'`.
+- **Silah Bazlı ADS & %20 Hız Düşüşü**: `getFirearmAdsZoomFactor` (`shotgun: 1.10`, `pistol: 1.15`, `smg: 1.20`, `rifle: 1.25`), `stepPlayerPhysics` + sunucu `ads: true` ile tam **`× 0.80`** yatay hız ve sprint kilidi (stamina dolmaya devam eder); bıçak/bomba veya reload sırasında sunucu `ads = false` zorlar.
+- **3 Saniye Doğuş Koruması**: `PLAYER_PHYSICS.spawnProtectionSeconds === 3.0` (`3000 ms`).
+- **Scroll & Yaşam Döngüsü**: `EQUIPMENT_SLOTS` 4'lü döngüsü (`primary -> pistol -> knife -> grenade`, `0` bomba atlama), 1P ölüm düşüş eğrisi, 3P devrilme (`0–0.45–1.85–2.20 sn`) yaşam döngüsü testleri.
 
-### Frontend & Headless E2E Doğrulama (`1280×800`, `1024×768`, `390×844`)
-- 0 konsol hatası, 0 sayfa hatası, `npm run typecheck` ve `npm run build` temiz.
-- **Masaüstü (`1280×800`)**: Alt orta stamina barı görünür ve sol alttan ayrılmış; hasar alınca 4 köşe kırmızı vinyet + `damage-arc-svg` uyumu; sağ tık `1.25x` (`75° → 60°`) ADS aç/kapa ve bağlam menüsü kapalı; Beretta Superpoze şarjörde eksik fişek kadar kırmızı 12 cal pixel-art fişek animasyonu; Scroll (`primary ↔ knife ↔ grenade`) + slot şeridi; Poligon `4.0 sn` bomba yenilenme; Ana Sayfa `HowToPlayCard` güncel; Maç Sonu altın MVP kartı + 8 sütunlu genel tablo taşmasız.
-- **Tablet (`1024×768`)**: Dokunmatik katman aktif; alt orta stamina barı, sağ `⊕ Nişan` (hold-to-ADS), sağ alt dokunmatik slot şeridi ve joystick arasında `0 px` çakışma; Maç Sonu MVP + genel tablo taşmasız.
-- **Telefon (`390×844`)**: Dokunmatik oyun katmanı kapalı, `.phone-info-banner` görünür; alt orta stamina barı (`bottom: 164px`) HP, silah+slot ve banner ile çakışmaz; Maç Sonu MVP `2×2` kart + yatay taşmasız genel tablo.
+### Frontend & Canlı Tarayıcı Doğrulaması (`1280×800`, `1024×768`, `390×844`)
+- `0` konsol hatası, `0` sayfa hatası, `0 px` yatay taşma; `npm run typecheck`, `npm test`, `npm run build` yeşil.
+- **Pixel-Art Skor Yüzeyleri**: `.hud-score-capsule`, `.hud-poligon-capsule`, `.scoreboard-card` (`Tab`) ve `.modal-card.match-end` (`MatchEndOverlay`) keskin `border-radius: 0`, `2px #120E0E` çerçeve, kare piksel takım rozeti, `--font-pixel` skor/saat ve sert piksel gölge ile doğrulanır; `MatchEndOverlay` altın piksel MVP kartı ve 8 sütunlu tablo `1280×800`, `1024×768` ve `390×844`'te sıfır yatay taşmayla görünür.
+- **Tisaş M1911 & 4 Slot**: Scroll (`primary ↔ pistol ↔ knife ↔ grenade`, bomba `0` atlanır), klavye (`1/2/3/4`, Poligon `1-3/4/5/6`), yarı otomatik sol tık, `7/14` sayaç, `1.35 sn` 1P reload animasyonu + `.45` ses, `64×24` SVG ve tablet 4'lü `.touch-slot-strip` (`0 px` çakışma).
+- **Silah Bazlı ADS & Hissiyat**: Hedef FOV değerleri (`68.18° / 65.22° / 62.50° / 60.00°`), `pistol` kompakt artı nişangah, `-%20` ADS hızı, `unadjustedMovement` + 1P sway/strafe roll/figure-8 bob/`180 ms` draw ve `prefers-reduced-motion`.
+- **Ölüm Düşüşü & 3 sn Koruma**: 1P `0.75 sn` yere düşme + koyu kırmızı vinyet + `0.42 sn` ses → ardından `DeathOverlay`; 3P karakter `±88°` devrilme ve yerde kalma; doğuş sonrası sol üst `3.0s` kalkan çubuğu; `HowToPlayCard`/`DeployOverlay`/`DeathOverlay` metinleri `v0.4` ile birebir uyumlu.

@@ -2,13 +2,13 @@ import { GRENADE_CONFIG, PLAYER_PHYSICS, SERVER_TICK_DT } from './constants.js';
 import { AVM_MAP_COLLIDERS } from './map.js';
 import type {
   AABB,
+  FirearmConfig,
   GrenadePhysicsState,
   MapCollider,
   PlayerMoveInput,
   PlayerPhysicsState,
   RaycastHit,
   Vec3,
-  WeaponConfig,
 } from './types.js';
 
 const SKIN_EPS = 1e-4;
@@ -159,8 +159,14 @@ function stepSinglePhysicsTick(
     : 0;
 
   const hasMoveInput = wishLen > 0.01;
+  const effectiveAds = Boolean(input.ads);
   const canSprint =
-    !isCrouching && input.sprint && hasMoveInput && !sprintExhausted && stamina > 0;
+    !isCrouching &&
+    !effectiveAds &&
+    input.sprint &&
+    hasMoveInput &&
+    !sprintExhausted &&
+    stamina > 0;
 
   if (canSprint) {
     stamina = Math.max(0, stamina - PLAYER_PHYSICS.staminaDrainPerSec * dt);
@@ -211,8 +217,10 @@ function stepSinglePhysicsTick(
       ? state.moveSpeedMultiplier
       : 1.0;
 
-  let vx = wishX * baseSpeed * speedMult;
-  let vz = wishZ * baseSpeed * speedMult;
+  const adsMult = effectiveAds ? PLAYER_PHYSICS.adsMoveSpeedMultiplier : 1.0;
+
+  let vx = wishX * baseSpeed * speedMult * adsMult;
+  let vz = wishZ * baseSpeed * speedMult * adsMult;
 
   // 3. Zıplama + sabit yerçekimi için tam kinematik dikey entegrasyon (dt-bağımsız 1.068m tepe)
   let vy = Number.isFinite(state.vy) ? state.vy : 0;
@@ -532,7 +540,7 @@ export function raycastPlayerBox(
  * Silah mesafe hasar düşüşü hesabı (tüm vücut eşit hasar, headshot çarpanı YOK).
  */
 export function calculateWeaponDamage(
-  weapon: WeaponConfig,
+  weapon: FirearmConfig,
   distanceMeters: number
 ): number {
   const dist = Math.max(0, distanceMeters);
@@ -598,7 +606,7 @@ export function applySpreadToDirection(
  */
 export function generatePelletDirections(
   baseDir: Vec3,
-  weapon: WeaponConfig,
+  weapon: FirearmConfig,
   isCrouching: boolean,
   isGrounded = true,
   rng: () => number = Math.random

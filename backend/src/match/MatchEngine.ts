@@ -6,6 +6,7 @@ import {
   KNIFE_CONFIG,
   MATCH_END_CONFIG,
   MAX_LAG_COMPENSATION_MS,
+  PISTOL_CONFIG,
   PLAYER_PHYSICS,
   POSITION_HISTORY_MS,
   SPAWN_POINTS,
@@ -15,6 +16,7 @@ import {
   createThrownGrenadeState,
   generatePelletDirections,
   getAimDirection,
+  getFirearmConfig,
   getPlayerEyeHeight,
   getPlayerHeight,
   isValidEquipmentSlot,
@@ -30,6 +32,7 @@ import {
   type AckResponse,
   type CombatSourceId,
   type EquipmentSlot,
+  type FirearmId,
   type GrenadeNetState,
   type MapCollider,
   type MatchDamageTakenEvent,
@@ -111,6 +114,9 @@ interface InternalPlayer {
   grenades: number;
   ammo: number;
   reserveAmmo: number;
+  pistolAmmo: number;
+  pistolReserveAmmo: number;
+  isAds: boolean;
   isReloading: boolean;
   reloadRemainingMs: number;
   stamina: number;
@@ -237,6 +243,9 @@ export class MatchEngine {
         grenades: GRENADE_CONFIG.maxCarry,
         ammo: weapon.magazineSize,
         reserveAmmo: weapon.reserveAmmo,
+        pistolAmmo: PISTOL_CONFIG.magazineSize,
+        pistolReserveAmmo: PISTOL_CONFIG.reserveAmmo,
+        isAds: false,
         isReloading: false,
         reloadRemainingMs: 0,
         stamina: PLAYER_PHYSICS.maxStamina,
@@ -436,6 +445,9 @@ export class MatchEngine {
         player.isReloading = false;
         player.reloadRemainingMs = 0;
       }
+      if (!this.canPlayerAds(player)) {
+        player.isAds = false;
+      }
     }
 
     return { ok: true, data: { slot: player.activeSlot } };
@@ -467,12 +479,12 @@ export class MatchEngine {
       };
     }
 
-    if (player.activeSlot !== 'primary') {
+    if (player.activeSlot !== 'primary' && player.activeSlot !== 'pistol') {
       return {
         ok: false,
         error: {
           code: 'INVALID_STATE',
-          message: 'Şarjör yalnızca ana silah seçiliyken doldurulabilir.',
+          message: 'Şarjör yalnızca ateşli silah seçiliyken doldurulabilir.',
         },
       };
     }
@@ -487,12 +499,16 @@ export class MatchEngine {
       };
     }
 
-    const weapon = WEAPONS[player.weaponId];
-    if (player.isReloading || player.ammo >= weapon.magazineSize) {
+    const isPistol = player.activeSlot === 'pistol';
+    const firearm = isPistol ? PISTOL_CONFIG : WEAPONS[player.weaponId];
+    const currentAmmo = isPistol ? player.pistolAmmo : player.ammo;
+    const currentReserve = isPistol ? player.pistolReserveAmmo : player.reserveAmmo;
+
+    if (player.isReloading || currentAmmo >= firearm.magazineSize) {
       return { ok: true, data: { ok: true } };
     }
 
-    if (player.reserveAmmo <= 0) {
+    if (currentReserve <= 0) {
       return {
         ok: false,
         error: { code: 'INVALID_STATE', message: 'Yedek mermi kalmadı.' },
@@ -500,12 +516,13 @@ export class MatchEngine {
     }
 
     player.isReloading = true;
-    player.reloadRemainingMs = weapon.reloadSeconds * 1000;
+    player.reloadRemainingMs = firearm.reloadSeconds * 1000;
+    player.isAds = false;
     return { ok: true, data: { ok: true } };
   }
 
   /**
-   * Gecikme telafili (200 ms geçmiş tamponlu) hitscan ateş işleyici.
+   * Gecikme telafili (200 ms geçmiş tamponlu) hitscan ateş işleyici (ana silah ve Tisaş M1911 tabanca).
    */
   public handleShoot(
     playerId: string,
@@ -524,7 +541,7 @@ export class MatchEngine {
       return false;
     }
 
-    if (shooter.activeSlot !== 'primary') {
+    if (shooter.activeSlot !== 'primary' && shooter.activeSlot !== 'pistol') {
       return false;
     }
 
@@ -532,7 +549,9 @@ export class MatchEngine {
       return false;
     }
 
-    const weapon = WEAPONS[shooter.weaponId];
+    const isPistol = shooter.activeSlot === 'pistol';
+    const firearmId: FirearmId = isPistol ? 'pistol' : shooter.weaponId;
+    const firearm = getFirearmConfig(firearmId);
     if (shooter.isReloading) {
       return false;
     }
@@ -541,30 +560,39 @@ export class MatchEngine {
       return false;
     }
 
-    if (shooter.ammo <= 0) {
-      if (shooter.reserveAmmo > 0) {
+    const currentAmmo = isPistol ? shooter.pistolAmmo : shooter.ammo;
+    const currentReserve = isPistol ? shooter.pistolReserveAmmo : shooter.reserveAmmo;
+    if (currentAmmo <= 0) {
+      if (currentReserve > 0) {
         shooter.isReloading = true;
-        shooter.reloadRemainingMs = weapon.reloadSeconds * 1000;
+        shooter.reloadRemainingMs = firearm.reloadSeconds * 1000;
+        shooter.isAds = false;
       }
       return false;
     }
 
-    // Atış onaylandı: nişan açısını güncelle, mermiyi düş, atış hızı kilidini kur
+    // Atış onaylandı: nişan açısını güncelle, mermiyi düş, ateşli silahlar arası ortak atış hızı kilidini kur
     shooter.yaw = packet.yaw;
     shooter.pitch = packet.pitch;
-    shooter.ammo -= 1;
-    shooter.nextShotAllowedAtMs = nowMs + 1000 / weapon.fireRatePerSec - 1;
+    if (isPistol) {
+      shooter.pistolAmmo -= 1;
+    } else {
+      shooter.ammo -= 1;
+    }
+    shooter.nextShotAllowedAtMs = nowMs + 1000 / firearm.fireRatePerSec - 1;
 
-    // İlk ateşle birlikte 2 sn doğuş koruması anında biter
+    // İlk ateşle birlikte 3 sn doğuş koruması anında biter
     if (shooter.spawnProtected) {
       shooter.spawnProtected = false;
       shooter.spawnProtectionRemainingMs = 0;
     }
 
     // Şarjör boşaldıysa ve yedek mermi varsa otomatik şarjör doldurma başlat
-    if (shooter.ammo === 0 && shooter.reserveAmmo > 0) {
+    const remainingAmmo = isPistol ? shooter.pistolAmmo : shooter.ammo;
+    if (remainingAmmo === 0 && currentReserve > 0) {
       shooter.isReloading = true;
-      shooter.reloadRemainingMs = weapon.reloadSeconds * 1000;
+      shooter.reloadRemainingMs = firearm.reloadSeconds * 1000;
+      shooter.isAds = false;
     }
 
     const origin: Vec3 = {
@@ -576,7 +604,7 @@ export class MatchEngine {
     const baseDir = getAimDirection(packet.yaw, packet.pitch);
     const pelletDirs = generatePelletDirections(
       baseDir,
-      weapon,
+      firearm,
       shooter.isCrouching,
       shooter.isGrounded,
       this.rng
@@ -588,17 +616,17 @@ export class MatchEngine {
 
     for (let p = 0; p < pelletDirs.length; p += 1) {
       const dir = pelletDirs[p];
-      const wallHit = raycastMap(origin, dir, weapon.maxRangeMeters, this.colliders);
-      const maxTargetDist = wallHit ? wallHit.distance : weapon.maxRangeMeters;
+      const wallHit = raycastMap(origin, dir, firearm.maxRangeMeters, this.colliders);
+      const maxTargetDist = wallHit ? wallHit.distance : firearm.maxRangeMeters;
 
       let closestVictimId: string | null = null;
       let closestDist = maxTargetDist;
       let closestPoint: Vec3 = wallHit
         ? wallHit.point
         : {
-            x: origin.x + dir.x * weapon.maxRangeMeters,
-            y: origin.y + dir.y * weapon.maxRangeMeters,
-            z: origin.z + dir.z * weapon.maxRangeMeters,
+            x: origin.x + dir.x * firearm.maxRangeMeters,
+            y: origin.y + dir.y * firearm.maxRangeMeters,
+            z: origin.z + dir.z * firearm.maxRangeMeters,
           };
 
       for (const candidate of this.players.values()) {
@@ -643,7 +671,7 @@ export class MatchEngine {
           hitWall: false,
         });
 
-        const dmg = calculateWeaponDamage(weapon, closestDist);
+        const dmg = calculateWeaponDamage(firearm, closestDist);
         damageByVictim.set(
           closestVictimId,
           (damageByVictim.get(closestVictimId) ?? 0) + dmg
@@ -662,7 +690,7 @@ export class MatchEngine {
 
     this.hooks.onShot?.({
       shooterId: shooter.id,
-      weaponId: shooter.weaponId,
+      weaponId: firearmId,
       origin: {
         x: round3(origin.x),
         y: round3(origin.y),
@@ -681,7 +709,7 @@ export class MatchEngine {
         shooter,
         victim,
         totalDamage,
-        shooter.weaponId,
+        firearmId,
         shooter.x,
         shooter.z,
         nowMs
@@ -821,7 +849,7 @@ export class MatchEngine {
   }
 
   /**
-   * El bombası fırlatma: doğuşta 1 adet, 0 iken sessiz ret, güvenli fırlatma noktası + primary slota dönüş + 250 ms kilit.
+   * El bombası fırlatma: maç başına 1 adet (yeniden doğuşta yenilenmez), 0 iken sessiz ret, güvenli fırlatma noktası + primary slota dönüş + 250 ms kilit.
    */
   public handleThrowGrenade(
     playerId: string,
@@ -857,6 +885,7 @@ export class MatchEngine {
     thrower.grenades -= 1;
     thrower.activeSlot = 'primary';
     thrower.actionLockUntilMs = nowMs + GRENADE_CONFIG.throwAnimMs;
+    thrower.isAds = false;
     if (thrower.isReloading) {
       thrower.isReloading = false;
       thrower.reloadRemainingMs = 0;
@@ -922,7 +951,7 @@ export class MatchEngine {
         continue;
       }
 
-      // 2 sn doğuş koruması geri sayımı
+      // 3 sn doğuş koruması geri sayımı
       if (player.spawnProtected) {
         player.spawnProtectionRemainingMs = Math.max(
           0,
@@ -933,17 +962,28 @@ export class MatchEngine {
         }
       }
 
-      // Şarjör doldurma geri sayımı (sonlu yedek mermi: eksik kadar aktar)
+      // Şarjör doldurma geri sayımı (sonlu yedek mermi: ana silah veya tabanca için eksik kadar aktar)
       if (player.isReloading) {
         player.reloadRemainingMs = Math.max(0, player.reloadRemainingMs - dtMs);
         if (player.reloadRemainingMs <= 0) {
           player.isReloading = false;
-          const weapon = WEAPONS[player.weaponId];
-          const needed = Math.max(0, weapon.magazineSize - player.ammo);
-          const loaded = Math.min(needed, player.reserveAmmo);
-          player.ammo += loaded;
-          player.reserveAmmo -= loaded;
+          if (player.activeSlot === 'pistol') {
+            const needed = Math.max(0, PISTOL_CONFIG.magazineSize - player.pistolAmmo);
+            const loaded = Math.min(needed, player.pistolReserveAmmo);
+            player.pistolAmmo += loaded;
+            player.pistolReserveAmmo -= loaded;
+          } else if (player.activeSlot === 'primary') {
+            const weapon = WEAPONS[player.weaponId];
+            const needed = Math.max(0, weapon.magazineSize - player.ammo);
+            const loaded = Math.min(needed, player.reserveAmmo);
+            player.ammo += loaded;
+            player.reserveAmmo -= loaded;
+          }
         }
+      }
+
+      if (!this.canPlayerAds(player)) {
+        player.isAds = false;
       }
 
       // Fizik entegrasyonu (hız hilesine karşı zaman bütçesi sınırlı)
@@ -966,6 +1006,9 @@ export class MatchEngine {
             player.inputTimeBudgetSec - nextInput.dt
           );
 
+          const effectiveAds = this.canPlayerAds(player) && Boolean(nextInput.ads);
+          player.isAds = effectiveAds;
+
           const nextState = stepPlayerPhysics(
             {
               x: player.x,
@@ -983,7 +1026,10 @@ export class MatchEngine {
               sprintExhausted: player.sprintExhausted,
               staminaRegenDelayRemaining: player.staminaRegenDelayRemaining,
             },
-            nextInput,
+            {
+              ...nextInput,
+              ads: effectiveAds,
+            },
             nextInput.dt,
             this.colliders
           );
@@ -1004,6 +1050,9 @@ export class MatchEngine {
           player.lastProcessedSeq = nextInput.seq;
         }
       } else {
+        const effectiveAds = this.canPlayerAds(player) && player.isAds;
+        player.isAds = effectiveAds;
+
         const idleState = stepPlayerPhysics(
           {
             x: player.x,
@@ -1027,6 +1076,7 @@ export class MatchEngine {
             sprint: false,
             crouch: player.isCrouching,
             jump: false,
+            ads: effectiveAds,
             yaw: player.yaw,
             pitch: player.pitch,
           },
@@ -1164,7 +1214,18 @@ export class MatchEngine {
     };
   }
 
+  private canPlayerAds(player: InternalPlayer): boolean {
+    return (
+      player.isAlive &&
+      !player.isReloading &&
+      (player.activeSlot === 'primary' || player.activeSlot === 'pistol')
+    );
+  }
+
   private getMoveSpeedMultiplier(player: InternalPlayer): number {
+    if (player.activeSlot === 'pistol') {
+      return PISTOL_CONFIG.moveSpeedMultiplier;
+    }
     if (player.activeSlot === 'knife') {
       return KNIFE_CONFIG.moveSpeedMultiplier;
     }
@@ -1404,6 +1465,7 @@ export class MatchEngine {
     victim.respawnRemainingMs = PLAYER_PHYSICS.respawnSeconds * 1000;
     victim.spawnProtected = false;
     victim.spawnProtectionRemainingMs = 0;
+    victim.isAds = false;
     victim.isReloading = false;
     victim.reloadRemainingMs = 0;
     victim.actionLockUntilMs = 0;
@@ -1545,9 +1607,14 @@ export class MatchEngine {
     player.isGrounded = true;
     player.weaponId = chosenWeapon;
     player.activeSlot = 'primary';
-    player.grenades = GRENADE_CONFIG.maxCarry;
+    if (GRENADE_CONFIG.refillOnRespawn) {
+      player.grenades = GRENADE_CONFIG.maxCarry;
+    }
     player.ammo = weaponCfg.magazineSize;
     player.reserveAmmo = weaponCfg.reserveAmmo;
+    player.pistolAmmo = PISTOL_CONFIG.magazineSize;
+    player.pistolReserveAmmo = PISTOL_CONFIG.reserveAmmo;
+    player.isAds = false;
     player.isReloading = false;
     player.reloadRemainingMs = 0;
     player.stamina = PLAYER_PHYSICS.maxStamina;
@@ -1721,6 +1788,9 @@ export class MatchEngine {
       grenades: p.grenades,
       ammo: p.ammo,
       reserveAmmo: p.reserveAmmo,
+      pistolAmmo: p.pistolAmmo,
+      pistolReserveAmmo: p.pistolReserveAmmo,
+      isAds: p.isAds,
       isReloading: p.isReloading,
       reloadRemainingMs: Math.round(p.reloadRemainingMs),
       stamina: round3(p.stamina),

@@ -2,7 +2,7 @@
 
 ## Proje Adı ve Sürüm
 - **Proje / Oyun Adı**: `breakshooter` (arayüzde, sayfa başlığında, dokümantasyonda ve paket meta verilerinde `breakshooter` adı kullanılır)
-- **Aktif Sürüm Hedefi**: `v0.3` (`package.json` sürümü `0.3.0`, uygulamada görünen `APP_VERSION = 'v0.3'`; v0.3 kapsamı `docs/V0_3_SPEC.md` içindedir)
+- **Aktif Sürüm Hedefi**: `v0.4` (`package.json` sürümü `0.4.0`, uygulamada görünen `APP_VERSION = 'v0.4'`; v0.4 kapsamı `docs/V0_4_SPEC.md` içindedir)
 
 ## Ortak Kök Klasör ve Depo
 - **Kök Klasör**: `/Users/suleymanustundag/OpenBot/Shared/breakshooter`
@@ -28,7 +28,7 @@
 2. **CTO** koordinasyonunda **Backend** monorepo iskeletini, `shared/` sözleşmesini, `backend/` sunucusunu ve otomatik testlerini tamamlar.
 3. **Frontend**, `design/` teslimatını ve `shared/` sözleşmesini kullanarak `frontend/` istemcisini geliştirir, backend ile entegre eder ve Poligon + çok oyunculu akışları doğrular.
 4. **QA/Reviewer** tüm kodu, temiz kod standartlarını, güvenliği, çoklu sekme 1v1/2v2/3v3 akışlarını, vuruş hissiyatını, 60 FPS performansını ve otomatik testleri bağımsız doğrular; bulgu varsa ilgili geliştiriciye iletir.
-5. **Release/DevOps** QA PASS onayı sonrası commit, `v0.1` sürümleme, GitHub `ustundag-suleyman/breakshooter` gönderimi ve Vercel + Render Frankfurt canlı yayın & sağlık kontrollerini tamamlar.
+5. **Release/DevOps** QA PASS onayı sonrası commit, aktif sürüm etiketi (`v0.4`), GitHub `ustundag-suleyman/breakshooter` gönderimi ve Vercel + Render Frankfurt canlı yayın & sağlık kontrollerini tamamlar.
 
 ## Doğrulama Komutları (Kurulum Sonrası)
 - Kökten tek komutla yerel geliştirme: `npm run dev`

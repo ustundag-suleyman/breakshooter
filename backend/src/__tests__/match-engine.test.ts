@@ -3,6 +3,7 @@ import {
   AFK_HOST_TIMEOUT_SECONDS,
   GRENADE_CONFIG,
   KNIFE_CONFIG,
+  PISTOL_CONFIG,
   PLAYER_PHYSICS,
   SERVER_TICK_DT,
   SPAWN_POINTS,
@@ -108,7 +109,7 @@ describe('v0.3 Silah Dengesi (-%10), 4 Fişek Superpoze, 96 Yedek UZI, Sonlu Yed
 
     closeEngine.deploy('r1');
     closeEngine.deploy('b1');
-    now = stepSeconds(closeEngine, 2.2, now);
+    now = stepSeconds(closeEngine, 3.2, now);
 
     // 1. atış: 8 x 10 = 80 hasar -> 20 HP kalır
     expect(
@@ -151,7 +152,7 @@ describe('v0.3 Silah Dengesi (-%10), 4 Fişek Superpoze, 96 Yedek UZI, Sonlu Yed
     });
     farEngine.deploy('r1');
     farEngine.deploy('b1');
-    farNow = stepSeconds(farEngine, 2.2, farNow);
+    farNow = stepSeconds(farEngine, 3.2, farNow);
 
     farEngine.handleShoot(
       'r1',
@@ -179,7 +180,7 @@ describe('v0.3 Silah Dengesi (-%10), 4 Fişek Superpoze, 96 Yedek UZI, Sonlu Yed
     });
     engine.deploy('r1');
     engine.deploy('b1');
-    now = stepSeconds(engine, 2.2, now);
+    now = stepSeconds(engine, 3.2, now);
 
     // Başlangıç: Beretta Superpoze 4/24
     expect(engine.getPlayerState('r1')!.ammo).toBe(4);
@@ -474,7 +475,7 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Headshot Yo
     engine.deploy('r1');
     engine.deploy('r2');
     engine.deploy('b1');
-    now = stepSeconds(engine, 2.2, now);
+    now = stepSeconds(engine, 3.2, now);
 
     // Kafa hizasına (pitch ~ +0.01) ateş et -> standart 17 hasar (headshot bonusu yok)
     engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: 0.01 }, now);
@@ -495,7 +496,9 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Headshot Yo
     expect(engine.getPlayerState('b1')!.hp).toBe(66);
   });
 
-  it('2 sn doğuş koruması hasarı engeller ve ilk ateş anında hemen iptal olur', () => {
+  it('3.0 sn (3000 ms) doğuş koruması 2.5 sn anında hala hasarı engeller, 3.0 sn sonunda biter ve ilk ateş anında hemen iptal olur', () => {
+    expect(PLAYER_PHYSICS.spawnProtectionSeconds).toBe(3.0);
+
     let now = 1_000;
     const engine = new MatchEngine({
       format: '1v1',
@@ -514,21 +517,33 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Headshot Yo
     engine.deploy('b1');
 
     expect(engine.getPlayerState('r1')!.spawnProtected).toBe(true);
+    expect(engine.getPlayerState('r1')!.spawnProtectionRemainingMs).toBe(3000);
     expect(engine.getPlayerState('b1')!.spawnProtected).toBe(true);
+    expect(engine.getPlayerState('b1')!.spawnProtectionRemainingMs).toBe(3000);
 
+    // r1 ateş edince kendi koruması anında biter, b1 korumalı olduğu için 0 hasar alır
     engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now);
     expect(engine.getPlayerState('r1')!.spawnProtected).toBe(false);
     expect(engine.getPlayerState('b1')!.hp).toBe(100);
     expect(engine.getPlayerState('b1')!.spawnProtected).toBe(true);
 
-    engine.handleShoot('b1', { seq: 1, clientTimeMs: now, yaw: 0, pitch: 0 }, now);
-    expect(engine.getPlayerState('b1')!.spawnProtected).toBe(false);
-    expect(engine.getPlayerState('r1')!.hp).toBe(83);
-
-    now += 200;
-    engine.step(SERVER_TICK_DT, now);
+    // 2.5 sn sonra b1'in 3.0 sn koruması HALA aktif (500 ms kaldı), hasar almaz!
+    now = stepSeconds(engine, 2.5, now);
+    expect(engine.getPlayerState('b1')!.spawnProtected).toBe(true);
+    expect(engine.getPlayerState('b1')!.spawnProtectionRemainingMs).toBeGreaterThan(400);
     engine.handleShoot('r1', { seq: 2, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now);
+    expect(engine.getPlayerState('b1')!.hp).toBe(100);
+
+    // 0.55 sn daha (toplam 3.05 sn) -> b1'in koruması doğal olarak biter ve artık hasar alır!
+    now = stepSeconds(engine, 0.55, now);
+    expect(engine.getPlayerState('b1')!.spawnProtected).toBe(false);
+    expect(engine.getPlayerState('b1')!.spawnProtectionRemainingMs).toBe(0);
+    engine.handleShoot('r1', { seq: 3, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now);
     expect(engine.getPlayerState('b1')!.hp).toBe(83);
+
+    // b1 karşı ateş edince r1 de hasar alır
+    engine.handleShoot('b1', { seq: 1, clientTimeMs: now, yaw: 0, pitch: 0 }, now);
+    expect(engine.getPlayerState('r1')!.hp).toBe(83);
   });
 
   it('awaitingDeploy ve ölüm süresinde silah değiştirilebilir; canlıyken kesinlikle reddedilir', () => {
@@ -573,8 +588,8 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Headshot Yo
     expect(engine.getPlayerState('b1')!.isAlive).toBe(true);
     expect(engine.getPlayerState('b1')!.weaponId).toBe('smg');
 
-    now = stepSeconds(engine, 2.2, now);
-    // 2 pompalı atışı (88 + 88) b1'i öldürür
+    now = stepSeconds(engine, 3.2, now);
+    // 2 pompalı atışı (80 + 80) b1'i öldürür
     engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: -0.12 }, now);
     now += 750;
     engine.step(SERVER_TICK_DT, now);
@@ -618,7 +633,7 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Headshot Yo
 
     engine.deploy('r1');
     engine.deploy('b1');
-    now = stepSeconds(engine, 2.2, now);
+    now = stepSeconds(engine, 3.2, now);
 
     for (let i = 1; i <= 9; i += 1) {
       engine.enqueueInput('b1', {
@@ -710,7 +725,7 @@ describe('Maç Bitiş Koşulları (10/25 Öldürme, 3/5 Dakika ve Son Vuruş Uza
 
     let seq = 0;
     for (let k = 1; k <= expectedKills; k += 1) {
-      now = stepSeconds(engine, 2.2, now);
+      now = stepSeconds(engine, 3.2, now);
       const shooterId = k <= 13 ? 'r1' : 'r2';
       const shooterYaw = Math.PI;
 
@@ -828,7 +843,7 @@ describe('Maç Bitiş Koşulları (10/25 Öldürme, 3/5 Dakika ve Son Vuruş Uza
 
     engine.deploy('r1');
     engine.deploy('b1');
-    now = stepSeconds(engine, 2.2, now);
+    now = stepSeconds(engine, 3.2, now);
 
     engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: -0.12 }, now);
     now += 750;
@@ -868,7 +883,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
 
     engine.deploy('r1');
     engine.deploy('b1');
-    now = stepSeconds(engine, 2.2, now);
+    now = stepSeconds(engine, 3.2, now);
 
     expect(engine.getPlayerState('r1')!.activeSlot).toBe('primary');
     expect(engine.getPlayerState('r1')!.grenades).toBe(1);
@@ -987,8 +1002,8 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
       )
     ).toBe(false);
 
-    // Spawn koruması bitsin (> 2.0 sn)
-    now = stepSeconds(engine, 2.2, now);
+    // Spawn koruması bitsin (> 3.0 sn)
+    now = stepSeconds(engine, 3.2, now);
 
     // 30° yan tarafa savur -> 22° koni dışında kalır, ıskalar
     expect(
@@ -1057,7 +1072,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     });
     wallEngine.deploy('r1');
     wallEngine.deploy('b1');
-    wallNow = stepSeconds(wallEngine, 2.2, wallNow);
+    wallNow = stepSeconds(wallEngine, 3.2, wallNow);
     wallEngine.switchSlot('r1', 'knife');
     expect(
       wallEngine.handleMelee('r1', { seq: 1, clientTimeMs: wallNow, yaw: Math.PI, pitch: 0 }, wallNow)
@@ -1079,7 +1094,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     });
     farEngine.deploy('r1');
     farEngine.deploy('b1');
-    rangeNow = stepSeconds(farEngine, 2.2, rangeNow);
+    rangeNow = stepSeconds(farEngine, 3.2, rangeNow);
     farEngine.switchSlot('r1', 'knife');
     farEngine.handleMelee('r1', { seq: 1, clientTimeMs: rangeNow, yaw: Math.PI, pitch: 0 }, rangeNow);
     expect(farEngine.getPlayerState('b1')!.hp).toBe(100);
@@ -1145,7 +1160,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     });
     lagEngine.deploy('r1');
     lagEngine.deploy('b1');
-    lagNow = stepSeconds(lagEngine, 2.2, lagNow);
+    lagNow = stepSeconds(lagEngine, 3.2, lagNow);
     lagEngine.switchSlot('r1', 'knife');
 
     const rewindMs = lagNow;
@@ -1170,7 +1185,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     expect(lagEngine.getPlayerState('b1')!.hp).toBe(50);
   });
 
-  it('El Bombası: 1 adet, 30 tam hasar, falloff, duvar LOS engeli, kendi/dost hasarsızlık, yeniden doğuş ve maç bitiş temizliği', () => {
+  it('El Bombası: maç başına 1 adet (yeniden doğuşta yenilenmez, yeni maçta 1 başlar), 30 tam hasar, falloff, duvar LOS engeli, kendi/dost hasarsızlık ve maç bitiş temizliği', () => {
     // 1. Doğrudan düşmana atış: 30 tam hasar; kendi bombası ve dostu hasar almaz; 0 stokta sessiz ret
     let now = 10_000;
     const explosions: MatchGrenadeExplodeEvent[] = [];
@@ -1199,7 +1214,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     engine.deploy('r1');
     engine.deploy('r2');
     engine.deploy('b1');
-    now = stepSeconds(engine, 2.2, now);
+    now = stepSeconds(engine, 3.2, now);
 
     // Kendi ayak ucuna bakıp atmadan önce doğrudan b1'e at: b1 gövdesinden sekip ayağına düşer -> <=1.5m -> 30 hasar
     expect(engine.switchSlot('r1', 'grenade').ok).toBe(true);
@@ -1283,7 +1298,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     wallEngine.deploy('r1');
     wallEngine.deploy('b_wall');
     wallEngine.deploy('b_mid');
-    wallNow = stepSeconds(wallEngine, 2.2, wallNow);
+    wallNow = stepSeconds(wallEngine, 3.2, wallNow);
 
     // r1 bombayı tam altına/önüne atar (~z=0.5 civarına düşer, duvara değmeden önünde kalır)
     wallEngine.switchSlot('r1', 'grenade');
@@ -1301,7 +1316,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     expect(midHp).toBeGreaterThan(70); // 30 tam hasardan az, >= 8 hasar
     expect(100 - midHp).toBeGreaterThanOrEqual(GRENADE_CONFIG.minDamage);
 
-    // 3. Ölüm ve yeniden doğuşta bomba stoğu 1'e yenilenir; spawnProtected düşman patlama hasarı almaz
+    // 3. v0.4: Ölüm ve yeniden doğuşta harcanmış bomba stoğu 0 kalır (yenilenmez), grenade slotu ve fırlatma reddedilir!
     for (let i = 1; i <= 6; i += 1) {
       now += 150;
       engine.step(SERVER_TICK_DT, now);
@@ -1310,8 +1325,31 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     expect(engine.getPlayerState('r1')!.isAlive).toBe(false);
     now = stepSeconds(engine, 5.1, now);
     expect(engine.getPlayerState('r1')!.isAlive).toBe(true);
-    expect(engine.getPlayerState('r1')!.grenades).toBe(1);
+    expect(engine.getPlayerState('r1')!.grenades).toBe(0);
     expect(engine.getPlayerState('r1')!.activeSlot).toBe('primary');
+    expect(engine.switchSlot('r1', 'grenade').ok).toBe(false);
+    expect(
+      engine.handleThrowGrenade(
+        'r1',
+        { seq: 99, clientTimeMs: now, yaw: Math.PI, pitch: 0 },
+        now
+      )
+    ).toBe(false);
+
+    // Yeni bir maç başlatıldığında bomba tekrar 1 ile başlar
+    const nextMatch = new MatchEngine({
+      format: '1v1',
+      endCondition: 'kills_10',
+      players: [
+        { id: 'r1', nickname: 'Bombaci', team: 'red', weaponId: 'rifle' },
+        { id: 'b1', nickname: 'Hedef', team: 'blue', weaponId: 'rifle' },
+      ],
+      colliders: OPEN_ARENA_COLLIDERS,
+      spawnPoints: makeFaceToFaceSpawns(6),
+      nowMs: 50_000,
+    });
+    nextMatch.deploy('r1');
+    expect(nextMatch.getPlayerState('r1')!.grenades).toBe(1);
 
     // spawnProtected düşman bomba patlamasından 0 hasar alır; fırlatanın spawnProtected durumu hemen biter
     let spNow = 25_000;
@@ -1371,7 +1409,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     otEngine.deploy('b2');
 
     // Her iki mavi oyuncuyu 20 HP'ye düşür (1 pompalı atışı = 80 hasar)
-    otNow = stepSeconds(otEngine, 2.2, otNow);
+    otNow = stepSeconds(otEngine, 3.2, otNow);
     otEngine.handleShoot('r1', { seq: 1, clientTimeMs: otNow, yaw: Math.PI, pitch: -0.12 }, otNow);
     otNow += 750;
     otEngine.step(SERVER_TICK_DT, otNow);
@@ -1381,7 +1419,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     expect(otEngine.getPlayerState('b2')!.hp).toBe(20);
 
     // 180 sn tamamlayıp 0-0 Son Vuruş uzatmasına gir
-    for (let s = 0; s < 178; s += 1) {
+    for (let s = 0; s < 177; s += 1) {
       otNow += 1000;
       otEngine.step(1.0, otNow);
     }
@@ -1449,7 +1487,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     for (const id of ['r_top', 'r_z', 'r_a', 'b_dmg', 'b_dead', 'b_alive']) {
       engine.deploy(id);
     }
-    now = stepSeconds(engine, 2.2, now);
+    now = stepSeconds(engine, 3.2, now);
 
     // b_dmg, r_top'a 1 bıçak darbesi (50 hasar) vurur -> 0 kill, 50 damageDealt
     engine.switchSlot('b_dmg', 'knife');
@@ -1531,7 +1569,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     tieEngine.deploy('r1');
     tieEngine.deploy('b_dead');
     tieEngine.deploy('b_zero');
-    tieNow = stepSeconds(tieEngine, 2.2, tieNow);
+    tieNow = stepSeconds(tieEngine, 3.2, tieNow);
     tieEngine.switchSlot('r1', 'knife');
     tieEngine.handleMelee('r1', { seq: 1, clientTimeMs: tieNow, yaw: Math.PI, pitch: 0 }, tieNow);
     tieNow += KNIFE_CONFIG.cooldownMs;
@@ -1544,5 +1582,391 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     }
     // b_zero ('Zeki', 0 kill, 0 dmg, 0 death) alfabetik olarak önde olan b_dead ('Ada', 0 kill, 0 dmg, 1 death) önünde yer alır!
     expect(tieEnded!.stats.map((s) => s.id)).toEqual(['r1', 'b_zero', 'b_dead']);
+  });
+});
+
+describe('v0.4 Tisaş M1911 Tabanca (7/14), Makro Koruması ve Sunucu Otoriteli ADS (-%20 Hız)', () => {
+  it('Tisaş M1911: 7/14 cephane, 24 hasar, 4.5/sn ateş hızı, 1.35 sn kısmi/tam reload, slot değişiminde iptal, kill/olaylar ve yeniden doğuşta 7/14 yenilenme', () => {
+    let now = 10_000;
+    const shots: MatchShotEvent[] = [];
+    const hitConfirms: MatchHitConfirmEvent[] = [];
+    const damages: MatchDamageTakenEvent[] = [];
+    const killFeed: MatchKillFeedEvent[] = [];
+
+    const engine = new MatchEngine({
+      format: '1v1',
+      endCondition: 'kills_10',
+      players: [
+        { id: 'r1', nickname: 'Tabancaci', team: 'red', weaponId: 'rifle' },
+        { id: 'b1', nickname: 'Hedef', team: 'blue', weaponId: 'rifle' },
+      ],
+      colliders: OPEN_ARENA_COLLIDERS,
+      spawnPoints: makeFaceToFaceSpawns(10),
+      nowMs: now,
+      rng: () => 0,
+      hooks: {
+        onShot: (ev) => shots.push(ev),
+        onHitConfirm: (_id, ev) => hitConfirms.push(ev),
+        onDamageTaken: (_id, ev) => damages.push(ev),
+        onKillFeed: (ev) => killFeed.push(ev),
+      },
+    });
+
+    engine.deploy('r1');
+    engine.deploy('b1');
+    now = stepSeconds(engine, 3.2, now);
+
+    const initR1 = engine.getPlayerState('r1')!;
+    expect(initR1.pistolAmmo).toBe(7);
+    expect(initR1.pistolReserveAmmo).toBe(14);
+    expect(initR1.isAds).toBe(false);
+
+    // Tabanca slotuna geç
+    const toPistol = engine.switchSlot('r1', 'pistol');
+    expect(toPistol.ok).toBe(true);
+    expect(engine.getPlayerState('r1')!.activeSlot).toBe('pistol');
+
+    // 1. atış (10m <= 18m -> 24 hasar), fire rate 4.5/sn (~222ms) koruması
+    expect(
+      engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now)
+    ).toBe(true);
+    expect(engine.getPlayerState('r1')!.pistolAmmo).toBe(6);
+    expect(engine.getPlayerState('r1')!.ammo).toBe(WEAPONS.rifle.magazineSize); // ana silah cephanesi etkilenmez
+    expect(engine.getPlayerState('b1')!.hp).toBe(76);
+    expect(shots[0].weaponId).toBe('pistol');
+    expect(hitConfirms[0]).toMatchObject({ targetId: 'b1', damage: 24, isKill: false, source: 'pistol' });
+    expect(damages[0]).toMatchObject({ weaponId: 'pistol', damage: 24, newHp: 76, isFatal: false });
+
+    // 100 ms sonra erken atış reddedilir
+    expect(
+      engine.handleShoot('r1', { seq: 2, clientTimeMs: now + 100, yaw: Math.PI, pitch: 0 }, now + 100)
+    ).toBe(false);
+
+    // Kısmi reload başlat, sonra primary'ye geçerek iptal edildiğini doğrula
+    expect(engine.handleReload('r1', now).ok).toBe(true);
+    expect(engine.getPlayerState('r1')!.isReloading).toBe(true);
+    expect(engine.switchSlot('r1', 'primary').ok).toBe(true);
+    expect(engine.getPlayerState('r1')!.isReloading).toBe(false);
+    expect(engine.getPlayerState('r1')!.pistolAmmo).toBe(6);
+    expect(engine.getPlayerState('r1')!.pistolReserveAmmo).toBe(14);
+
+    // Tekrar tabancaya geç, 1 atış daha yap (5/14) ve 1.35 sn kısmi reload tamamla -> 7/12
+    expect(engine.switchSlot('r1', 'pistol').ok).toBe(true);
+    now += 250;
+    engine.step(SERVER_TICK_DT, now);
+    expect(
+      engine.handleShoot('r1', { seq: 3, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now)
+    ).toBe(true);
+    expect(engine.getPlayerState('r1')!.pistolAmmo).toBe(5);
+    expect(engine.getPlayerState('b1')!.hp).toBe(52);
+
+    expect(engine.handleReload('r1', now).ok).toBe(true);
+    now = stepSeconds(engine, 1.0, now);
+    expect(engine.getPlayerState('r1')!.isReloading).toBe(true);
+    now = stepSeconds(engine, 0.4, now);
+    expect(engine.getPlayerState('r1')!.isReloading).toBe(false);
+    expect(engine.getPlayerState('r1')!.pistolAmmo).toBe(7);
+    expect(engine.getPlayerState('r1')!.pistolReserveAmmo).toBe(12);
+
+    // 3 atış daha (24 + 24 + 24 -> 52 HP'yi öldürür; 5. isabette 100 gerçek hasar)
+    let seq = 10;
+    for (let i = 0; i < 3; i += 1) {
+      now += 250;
+      engine.step(SERVER_TICK_DT, now);
+      expect(
+        engine.handleShoot('r1', { seq: ++seq, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now)
+      ).toBe(true);
+    }
+    expect(engine.getPlayerState('b1')!.isAlive).toBe(false);
+    expect(engine.getPlayerState('b1')!.lastDeath?.weaponId).toBe('pistol');
+    expect(killFeed[0]?.weaponId).toBe('pistol');
+    expect(engine.getPlayerState('r1')!.damageDealt).toBe(100);
+
+    // Kalan tüm tabanca mermilerini (4 + 12 = 16 mermi) boşa harca -> 0/0 olunca reload & ateş reddedilir
+    for (let s = 0; s < 16; s += 1) {
+      if (engine.getPlayerState('r1')!.isReloading) {
+        now = stepSeconds(engine, PISTOL_CONFIG.reloadSeconds + 0.05, now);
+      }
+      now += 250;
+      engine.step(SERVER_TICK_DT, now);
+      expect(
+        engine.handleShoot('r1', { seq: ++seq, clientTimeMs: now, yaw: 0, pitch: 0 }, now)
+      ).toBe(true);
+    }
+    expect(engine.getPlayerState('r1')!.pistolAmmo).toBe(0);
+    expect(engine.getPlayerState('r1')!.pistolReserveAmmo).toBe(0);
+    expect(engine.getPlayerState('r1')!.isReloading).toBe(false);
+    expect(engine.handleReload('r1', now).ok).toBe(false);
+    now += 250;
+    engine.step(SERVER_TICK_DT, now);
+    expect(
+      engine.handleShoot('r1', { seq: ++seq, clientTimeMs: now, yaw: 0, pitch: 0 }, now)
+    ).toBe(false);
+
+    // r1 el bombasını da harcasın, ardından b1 yeniden doğup r1'i öldürsün ->
+    // r1 yeniden doğuşta tabanca 7/14 yenilenir, bomba 0 kalır!
+    expect(engine.switchSlot('r1', 'grenade').ok).toBe(true);
+    expect(
+      engine.handleThrowGrenade('r1', { seq: ++seq, clientTimeMs: now, yaw: 0, pitch: 0 }, now)
+    ).toBe(true);
+    expect(engine.getPlayerState('r1')!.grenades).toBe(0);
+
+    now = stepSeconds(engine, 6.0, now); // b1 doğar + koruması biter
+    for (let i = 1; i <= 6; i += 1) {
+      now += 150;
+      engine.step(SERVER_TICK_DT, now);
+      engine.handleShoot('b1', { seq: i, clientTimeMs: now, yaw: 0, pitch: 0 }, now);
+    }
+    expect(engine.getPlayerState('r1')!.isAlive).toBe(false);
+
+    now = stepSeconds(engine, 5.1, now);
+    const respawnedR1 = engine.getPlayerState('r1')!;
+    expect(respawnedR1.isAlive).toBe(true);
+    expect(respawnedR1.pistolAmmo).toBe(PISTOL_CONFIG.magazineSize);
+    expect(respawnedR1.pistolReserveAmmo).toBe(PISTOL_CONFIG.reserveAmmo);
+    expect(respawnedR1.grenades).toBe(0);
+  });
+
+  it('primary <-> pistol arası ortak nextShotAllowedAtMs makro korumasını ve tabanca +%8 hareket hızını uygular', () => {
+    let now = 20_000;
+    const engine = new MatchEngine({
+      format: '1v1',
+      endCondition: 'kills_10',
+      players: [
+        { id: 'r1', nickname: 'MacroTest', team: 'red', weaponId: 'shotgun' },
+        { id: 'b1', nickname: 'RifleRef', team: 'blue', weaponId: 'rifle' },
+      ],
+      colliders: OPEN_ARENA_COLLIDERS,
+      spawnPoints: makeFaceToFaceSpawns(20),
+      nowMs: now,
+    });
+
+    engine.deploy('r1');
+    engine.deploy('b1');
+    now = stepSeconds(engine, 3.2, now);
+
+    // 1. Pompalı ateşle (~714 ms bekleme), anında tabancaya geç -> erken atış reddedilir!
+    expect(
+      engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now)
+    ).toBe(true);
+    expect(engine.switchSlot('r1', 'pistol').ok).toBe(true);
+    expect(
+      engine.handleShoot('r1', { seq: 2, clientTimeMs: now + 100, yaw: Math.PI, pitch: 0 }, now + 100)
+    ).toBe(false);
+    expect(
+      engine.handleShoot('r1', { seq: 3, clientTimeMs: now + 500, yaw: Math.PI, pitch: 0 }, now + 500)
+    ).toBe(false);
+
+    // 720 ms sonra tabanca atışı kabul edilir (~222 ms bekleme)
+    now += 720;
+    engine.step(SERVER_TICK_DT, now);
+    expect(
+      engine.handleShoot('r1', { seq: 4, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now)
+    ).toBe(true);
+
+    // Anında ana silaha geri dön -> 100 ms sonra erken atış reddedilir, 230 ms sonra kabul edilir!
+    expect(engine.switchSlot('r1', 'primary').ok).toBe(true);
+    expect(
+      engine.handleShoot('r1', { seq: 5, clientTimeMs: now + 100, yaw: Math.PI, pitch: 0 }, now + 100)
+    ).toBe(false);
+    now += 230;
+    engine.step(SERVER_TICK_DT, now);
+    expect(
+      engine.handleShoot('r1', { seq: 6, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now)
+    ).toBe(true);
+
+    // 2. Tabanca +%8 hareket hızı (1.08x vs rifle 1.0x)
+    expect(engine.switchSlot('r1', 'pistol').ok).toBe(true);
+    const startZRed = engine.getPlayerState('r1')!.z;
+    const startZBlue = engine.getPlayerState('b1')!.z;
+    for (let i = 1; i <= 30; i += 1) {
+      engine.enqueueInput('r1', {
+        seq: i,
+        dt: SERVER_TICK_DT,
+        forward: 1,
+        strafe: 0,
+        sprint: false,
+        crouch: false,
+        jump: false,
+        ads: false,
+        yaw: Math.PI,
+        pitch: 0,
+      });
+      engine.enqueueInput('b1', {
+        seq: i,
+        dt: SERVER_TICK_DT,
+        forward: 1,
+        strafe: 0,
+        sprint: false,
+        crouch: false,
+        jump: false,
+        ads: false,
+        yaw: 0,
+        pitch: 0,
+      });
+      now += Math.round(SERVER_TICK_DT * 1000);
+      engine.step(SERVER_TICK_DT, now);
+    }
+    const pistolDist = Math.abs(engine.getPlayerState('r1')!.z - startZRed);
+    const rifleDist = Math.abs(engine.getPlayerState('b1')!.z - startZBlue);
+    expect(pistolDist / rifleDist).toBeCloseTo(PISTOL_CONFIG.moveSpeedMultiplier, 2);
+  });
+
+  it('sunucu otoritesi: primary/pistol ADS -%20 yavaşlatır ve sprinti kilitler; bıçak, bomba, reload ve ölümde ADS reddedilir', () => {
+    let now = 30_000;
+    const engine = new MatchEngine({
+      format: '1v1',
+      endCondition: 'kills_10',
+      players: [
+        { id: 'r1', nickname: 'AdsPlayer', team: 'red', weaponId: 'rifle' },
+        { id: 'b1', nickname: 'WalkRef', team: 'blue', weaponId: 'rifle' },
+      ],
+      colliders: OPEN_ARENA_COLLIDERS,
+      spawnPoints: makeFaceToFaceSpawns(25),
+      nowMs: now,
+      rng: () => 0,
+    });
+
+    engine.deploy('r1');
+    engine.deploy('b1');
+    now = stepSeconds(engine, 3.2, now);
+
+    // 1. primary slotta ADS + sprint: sprint kilitlenir, hız walkSpeed * 0.80 olur, stamina düşmez
+    let seq = 0;
+    const zRed0 = engine.getPlayerState('r1')!.z;
+    const zBlue0 = engine.getPlayerState('b1')!.z;
+    for (let i = 0; i < 30; i += 1) {
+      seq += 1;
+      engine.enqueueInput('r1', {
+        seq,
+        dt: SERVER_TICK_DT,
+        forward: 1,
+        strafe: 0,
+        sprint: true,
+        crouch: false,
+        jump: false,
+        ads: true,
+        yaw: Math.PI,
+        pitch: 0,
+      });
+      engine.enqueueInput('b1', {
+        seq,
+        dt: SERVER_TICK_DT,
+        forward: 1,
+        strafe: 0,
+        sprint: false,
+        crouch: false,
+        jump: false,
+        ads: false,
+        yaw: 0,
+        pitch: 0,
+      });
+      now += Math.round(SERVER_TICK_DT * 1000);
+      engine.step(SERVER_TICK_DT, now);
+    }
+    const adsDist = Math.abs(engine.getPlayerState('r1')!.z - zRed0);
+    const walkDist = Math.abs(engine.getPlayerState('b1')!.z - zBlue0);
+    expect(adsDist / walkDist).toBeCloseTo(PLAYER_PHYSICS.adsMoveSpeedMultiplier, 2);
+    expect(engine.getPlayerState('r1')!.isAds).toBe(true);
+    expect(engine.getPlayerState('r1')!.stamina).toBe(100);
+
+    // 2. Bıçağa geç -> isAds anında false olur; ads: true + sprint: true gönderilse bile ADS reddedilir ve sprint çalışır!
+    expect(engine.switchSlot('r1', 'knife').ok).toBe(true);
+    expect(engine.getPlayerState('r1')!.isAds).toBe(false);
+
+    seq += 1;
+    engine.enqueueInput('r1', {
+      seq,
+      dt: SERVER_TICK_DT,
+      forward: 1,
+      strafe: 0,
+      sprint: true,
+      crouch: false,
+      jump: false,
+      ads: true,
+      yaw: Math.PI,
+      pitch: 0,
+    });
+    now += Math.round(SERVER_TICK_DT * 1000);
+    engine.step(SERVER_TICK_DT, now);
+    expect(engine.getPlayerState('r1')!.isAds).toBe(false);
+    expect(Math.abs(engine.getPlayerState('r1')!.vz)).toBeCloseTo(
+      PLAYER_PHYSICS.sprintSpeed * KNIFE_CONFIG.moveSpeedMultiplier,
+      2
+    );
+    expect(engine.getPlayerState('r1')!.stamina).toBeLessThan(100);
+
+    // 3. Bombada da ads: true sunucu tarafından reddedilir (isAds = false)
+    expect(engine.switchSlot('r1', 'grenade').ok).toBe(true);
+    seq += 1;
+    engine.enqueueInput('r1', {
+      seq,
+      dt: SERVER_TICK_DT,
+      forward: 1,
+      strafe: 0,
+      sprint: false,
+      crouch: false,
+      jump: false,
+      ads: true,
+      yaw: Math.PI,
+      pitch: 0,
+    });
+    now += Math.round(SERVER_TICK_DT * 1000);
+    engine.step(SERVER_TICK_DT, now);
+    expect(engine.getPlayerState('r1')!.isAds).toBe(false);
+    expect(Math.abs(engine.getPlayerState('r1')!.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed, 2);
+
+    // 4. Tabancada ADS geçerlidir; reload başlayınca isAds anında false olur ve reload bitene kadar reddedilir
+    expect(engine.switchSlot('r1', 'pistol').ok).toBe(true);
+    expect(
+      engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now)
+    ).toBe(true);
+    seq += 1;
+    engine.enqueueInput('r1', {
+      seq,
+      dt: SERVER_TICK_DT,
+      forward: 1,
+      strafe: 0,
+      sprint: false,
+      crouch: false,
+      jump: false,
+      ads: true,
+      yaw: Math.PI,
+      pitch: 0,
+    });
+    now += Math.round(SERVER_TICK_DT * 1000);
+    engine.step(SERVER_TICK_DT, now);
+    expect(engine.getPlayerState('r1')!.isAds).toBe(true);
+    expect(Math.abs(engine.getPlayerState('r1')!.vz)).toBeCloseTo(
+      PLAYER_PHYSICS.walkSpeed *
+        PISTOL_CONFIG.moveSpeedMultiplier *
+        PLAYER_PHYSICS.adsMoveSpeedMultiplier,
+      2
+    );
+
+    expect(engine.handleReload('r1', now).ok).toBe(true);
+    expect(engine.getPlayerState('r1')!.isAds).toBe(false);
+
+    seq += 1;
+    engine.enqueueInput('r1', {
+      seq,
+      dt: SERVER_TICK_DT,
+      forward: 1,
+      strafe: 0,
+      sprint: false,
+      crouch: false,
+      jump: false,
+      ads: true,
+      yaw: Math.PI,
+      pitch: 0,
+    });
+    now += Math.round(SERVER_TICK_DT * 1000);
+    engine.step(SERVER_TICK_DT, now);
+    expect(engine.getPlayerState('r1')!.isReloading).toBe(true);
+    expect(engine.getPlayerState('r1')!.isAds).toBe(false);
+    expect(Math.abs(engine.getPlayerState('r1')!.vz)).toBeCloseTo(
+      PLAYER_PHYSICS.walkSpeed * PISTOL_CONFIG.moveSpeedMultiplier,
+      2
+    );
   });
 });

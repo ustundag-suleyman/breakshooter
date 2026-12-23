@@ -5,9 +5,11 @@ import {
   AVM_MAP_COLLIDERS,
   COMBAT_SOURCES,
   EQUIPMENT_SLOTS,
+  FIREARM_IDS,
   GRENADE_CONFIG,
   KNIFE_CONFIG,
   MAP_MATERIAL_IDS,
+  PISTOL_CONFIG,
   PLAYER_PHYSICS,
   POLIGON_SPAWN,
   POLIGON_TARGETS,
@@ -16,17 +18,24 @@ import {
   WEAPONS,
   aabbIntersects,
   calculateGrenadeDamage,
+  calculateWeaponDamage,
   canStandUp,
   createThrownGrenadeState,
   generatePelletDirections,
   getAimDirection,
   getCombatSourceMeta,
+  getFirearmAdsZoomFactor,
+  getFirearmConfig,
   getPlayerAABB,
   getPlayerEyeHeight,
   getPlayerHeight,
+  isValidCombatSourceId,
+  isValidEquipmentSlot,
+  isValidFirearmId,
   raycastAABB,
   raycastMap,
   raycastPlayerBox,
+  sanitizePlayerInput,
   stepGrenadePhysics,
   stepPlayerPhysics,
   type AABB,
@@ -59,21 +68,71 @@ function makeStandingState(
   };
 }
 
-describe('AVM Harita Geometrisi, v0.3 Sabitleri ve Bütünlüğü', () => {
-  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.3 sabitleri içerir', () => {
-    expect(APP_VERSION).toBe('v0.3');
+describe('AVM Harita Geometrisi, v0.4 Sabitleri ve Bütünlüğü', () => {
+  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.4 sabitleri içerir', () => {
+    expect(APP_VERSION).toBe('v0.4');
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
-    expect(EQUIPMENT_SLOTS).toEqual(['primary', 'knife', 'grenade']);
+    expect(EQUIPMENT_SLOTS).toEqual(['primary', 'pistol', 'knife', 'grenade']);
+    expect(FIREARM_IDS).toEqual(['shotgun', 'rifle', 'smg', 'pistol']);
+    expect(isValidEquipmentSlot('pistol')).toBe(true);
+    expect(isValidCombatSourceId('pistol')).toBe(true);
+    expect(isValidFirearmId('pistol')).toBe(true);
+    expect(isValidFirearmId('knife')).toBe(false);
+
     expect(KNIFE_CONFIG.damage).toBe(50);
     expect(KNIFE_CONFIG.rangeMeters).toBe(2.3);
     expect(KNIFE_CONFIG.cooldownMs).toBe(625);
     expect(KNIFE_CONFIG.moveSpeedMultiplier).toBe(1.12);
+
     expect(GRENADE_CONFIG.maxCarry).toBe(1);
+    expect(GRENADE_CONFIG.refillOnRespawn).toBe(false);
+    expect(GRENADE_CONFIG.poligonRegenSeconds).toBe(0);
     expect(GRENADE_CONFIG.maxDamage).toBe(30);
     expect(GRENADE_CONFIG.minDamage).toBe(8);
     expect(GRENADE_CONFIG.fullDamageRadiusMeters).toBe(1.5);
     expect(GRENADE_CONFIG.blastRadiusMeters).toBe(5.0);
     expect(GRENADE_CONFIG.fuseSeconds).toBe(2.0);
+
+    expect(PLAYER_PHYSICS.adsMoveSpeedMultiplier).toBe(0.8);
+    expect(PLAYER_PHYSICS.spawnProtectionSeconds).toBe(3.0);
+
+    expect(WEAPONS.shotgun.adsZoomFactor).toBe(1.1);
+    expect(WEAPONS.rifle.adsZoomFactor).toBe(1.25);
+    expect(WEAPONS.smg.adsZoomFactor).toBe(1.2);
+
+    expect(PISTOL_CONFIG).toEqual({
+      id: 'pistol',
+      typeLabel: 'Tabanca',
+      name: 'Tisaş M1911',
+      shortName: 'M1911',
+      damagePerPellet: 24,
+      pellets: 1,
+      fireRatePerSec: 4.5,
+      semiAuto: true,
+      magazineSize: 7,
+      reserveAmmo: 14,
+      reloadSeconds: 1.35,
+      moveSpeedMultiplier: 1.08,
+      adsZoomFactor: 1.15,
+      baseSpreadRad: 0.008,
+      airSpreadMultiplier: 2.6,
+      falloffStartMeters: 18,
+      falloffEndMeters: 42,
+      minDamageRatio: 0.72,
+      maxRangeMeters: 65,
+    });
+
+    expect(getFirearmConfig('pistol')).toBe(PISTOL_CONFIG);
+    expect(getFirearmConfig('rifle')).toBe(WEAPONS.rifle);
+    expect(getFirearmAdsZoomFactor('shotgun', 'primary')).toBe(1.1);
+    expect(getFirearmAdsZoomFactor('rifle', 'primary')).toBe(1.25);
+    expect(getFirearmAdsZoomFactor('smg', 'primary')).toBe(1.2);
+    expect(getFirearmAdsZoomFactor('rifle', 'pistol')).toBe(1.15);
+    expect(getFirearmAdsZoomFactor('rifle', 'knife')).toBe(1.0);
+    expect(getFirearmAdsZoomFactor('rifle', 'grenade')).toBe(1.0);
+
+    expect(COMBAT_SOURCES.pistol.name).toBe('Tisaş M1911');
+    expect(getCombatSourceMeta('pistol').shortName).toBe('M1911');
     expect(COMBAT_SOURCES.knife.name).toBe('Taktik Bıçak');
     expect(getCombatSourceMeta('grenade').name).toBe('El Bombası');
     expect(getCombatSourceMeta('shotgun').name).toBe('Beretta Superpoze');
@@ -559,6 +618,136 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
     expect(state.x).toBeCloseTo(18.0 - PLAYER_PHYSICS.halfWidth, 3);
     expect(state.z).toBeLessThan(-14.5);
   });
+
+  it('v0.4 ADS (ads: true) yürüyüş/eğilmede -%20 hız düşüşü uygular, sprinti kilitler ve stamina dolumunu sürdürür', () => {
+    const openFloor: AABB[] = [
+      { minX: -200, maxX: 200, minY: -0.5, maxY: 0, minZ: -200, maxZ: 200 },
+    ];
+
+    // sanitizePlayerInput ads bayrağını güvenli biçimde boolean'a çevirir
+    const sanitizedAds = sanitizePlayerInput({
+      seq: 1,
+      dt: SERVER_TICK_DT,
+      forward: 1,
+      strafe: 0,
+      sprint: true,
+      crouch: false,
+      jump: false,
+      ads: true,
+      yaw: 0,
+      pitch: 0,
+    });
+    expect(sanitizedAds?.ads).toBe(true);
+
+    const sanitizedNoAds = sanitizePlayerInput({
+      seq: 2,
+      dt: SERVER_TICK_DT,
+      forward: 1,
+      strafe: 0,
+      sprint: false,
+      crouch: false,
+      jump: false,
+      yaw: 0,
+      pitch: 0,
+    });
+    expect(sanitizedNoAds?.ads).toBe(false);
+
+    // 1. Ayakta yürürken ADS -> walkSpeed * 0.80 (4.4 m/s)
+    const walkAds = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0),
+      {
+        forward: 1,
+        strafe: 0,
+        sprint: false,
+        crouch: false,
+        jump: false,
+        ads: true,
+        yaw: 0,
+        pitch: 0,
+      },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(Math.abs(walkAds.vz)).toBeCloseTo(
+      PLAYER_PHYSICS.walkSpeed * PLAYER_PHYSICS.adsMoveSpeedMultiplier,
+      4
+    );
+
+    // 2. Eğilirken ADS -> crouchSpeed * 0.80 (2.4 m/s)
+    const crouchAds = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0, { isCrouching: true }),
+      {
+        forward: 1,
+        strafe: 0,
+        sprint: false,
+        crouch: true,
+        jump: false,
+        ads: true,
+        yaw: 0,
+        pitch: 0,
+      },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(Math.abs(crouchAds.vz)).toBeCloseTo(
+      PLAYER_PHYSICS.crouchSpeed * PLAYER_PHYSICS.adsMoveSpeedMultiplier,
+      4
+    );
+
+    // 3. Sprint basılıyken ADS -> sprint kapanır (walkSpeed * 0.80), stamina harcanmaz ve dolmaya devam eder
+    let sprintAdsState = makeStandingState(0, 0, 0, 0, {
+      stamina: 15,
+      sprintExhausted: true,
+    });
+    for (let i = 0; i < 60; i += 1) {
+      sprintAdsState = stepPlayerPhysics(
+        sprintAdsState,
+        {
+          forward: 1,
+          strafe: 0,
+          sprint: true,
+          crouch: false,
+          jump: false,
+          ads: true,
+          yaw: 0,
+          pitch: 0,
+        },
+        SERVER_TICK_DT,
+        openFloor
+      );
+    }
+    expect(Math.abs(sprintAdsState.vz)).toBeCloseTo(
+      PLAYER_PHYSICS.walkSpeed * PLAYER_PHYSICS.adsMoveSpeedMultiplier,
+      4
+    );
+    expect(sprintAdsState.stamina).toBeCloseTo(25, 2);
+    expect(sprintAdsState.sprintExhausted).toBe(false);
+
+    // 4. Tabanca hız çarpanı (1.08) + ADS (0.80) birlikte çarpılır
+    const pistolAds = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0, {
+        moveSpeedMultiplier: PISTOL_CONFIG.moveSpeedMultiplier,
+      }),
+      {
+        forward: 1,
+        strafe: 0,
+        sprint: false,
+        crouch: false,
+        jump: false,
+        ads: true,
+        yaw: 0,
+        pitch: 0,
+      },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(Math.abs(pistolAds.vz)).toBeCloseTo(
+      PLAYER_PHYSICS.walkSpeed *
+        PISTOL_CONFIG.moveSpeedMultiplier *
+        PLAYER_PHYSICS.adsMoveSpeedMultiplier,
+      4
+    );
+  });
 });
 
 describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
@@ -597,6 +786,24 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
       3
     );
     expect(angleOf(shotgunAir[1])).toBeGreaterThan(angleOf(shotgunGround[1]) * 1.4);
+
+    // Tisaş M1911: yerde 0.008 rad, eğilmede 0.006 rad, havada 0.008 * 2.6 = 0.0208 rad (eğilme indirimi yok)
+    const [pistolGround] = generatePelletDirections(baseDir, PISTOL_CONFIG, false, true, maxRng);
+    const [pistolCrouch] = generatePelletDirections(baseDir, PISTOL_CONFIG, true, true, maxRng);
+    const [pistolAir] = generatePelletDirections(baseDir, PISTOL_CONFIG, true, false, maxRng);
+    expect(angleOf(pistolGround)).toBeCloseTo(PISTOL_CONFIG.baseSpreadRad, 4);
+    expect(angleOf(pistolCrouch)).toBeCloseTo(PISTOL_CONFIG.baseSpreadRad * 0.75, 4);
+    expect(angleOf(pistolAir)).toBeCloseTo(
+      PISTOL_CONFIG.baseSpreadRad * PISTOL_CONFIG.airSpreadMultiplier,
+      4
+    );
+
+    // Tisaş M1911 mesafe hasar düşüşü: <=18m -> 24, 30m -> 21, >=42m -> 17 (24 * 0.72)
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 5)).toBe(24);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 18)).toBe(24);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 30)).toBe(21);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 42)).toBe(17);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 65)).toBe(17);
   });
 
   it('duvar arkasına saklanan oyuncuyu harita raycast engeller', () => {

@@ -1,6 +1,7 @@
 import {
   COMBAT_SOURCE_IDS,
   EQUIPMENT_SLOTS,
+  FIREARM_IDS,
   LOBBY_ROLES,
   MATCH_END_CONDITIONS,
   MATCH_FORMATS,
@@ -13,6 +14,7 @@ import { clampPitch, normalizeYaw } from './physics.js';
 import type {
   CombatSourceId,
   EquipmentSlot,
+  FirearmId,
   LobbyRole,
   MatchEndCondition,
   MatchFormat,
@@ -179,6 +181,10 @@ export function isValidWeaponId(value: unknown): value is WeaponId {
   return typeof value === 'string' && (WEAPON_IDS as readonly string[]).includes(value);
 }
 
+export function isValidFirearmId(value: unknown): value is FirearmId {
+  return typeof value === 'string' && (FIREARM_IDS as readonly string[]).includes(value);
+}
+
 export function isValidEquipmentSlot(value: unknown): value is EquipmentSlot {
   return typeof value === 'string' && (EQUIPMENT_SLOTS as readonly string[]).includes(value);
 }
@@ -223,6 +229,7 @@ export function sanitizePlayerInput(raw: unknown): PlayerInputPacket | null {
     sprint: Boolean(input.sprint),
     crouch: Boolean(input.crouch),
     jump: Boolean(input.jump),
+    ads: Boolean(input.ads),
     yaw: normalizeYaw(input.yaw),
     pitch: clampPitch(input.pitch),
   };

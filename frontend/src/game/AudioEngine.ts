@@ -1,13 +1,13 @@
-import type { CombatSourceId, WeaponId } from '@breakshooter/shared';
+import type { CombatSourceId, FirearmId } from '@breakshooter/shared';
 
 /**
- * v0.3 Düşük Gecikmeli & Çok Katmanlı Prosedürel Web Audio Motoru:
+ * v0.4 Düşük Gecikmeli & Çok Katmanlı Prosedürel Web Audio Motoru:
  * - `AudioContext({ latencyHint: 'interactive' })` + ilk jestte 1-örneklik sessiz warm-up
- * - 3 silah için çok katmanlı atış + AVM salon yansıması (slapback)
+ * - 3 ana silah + Tisaş M1911 (.45) için çok katmanlı atış + AVM salon yansıması
  * - Silaha ve eksik fişek sayısına (1–4) faz-kilitli metalik şarjör sesleri (iptal destekli)
  * - Silah patlamasını delen belirgin rakip isabet & öldürücü çift tınılı bitiriş onayı
  * - Tamamen ayrışan kuru duvar/beton isabet sesi
- * - Taktik bıçak savurma ve el bombası pim/atış/sekme/patlama sesleri
+ * - Taktik bıçak, el bombası pim/atış/sekme/patlama ve 1P ölüm yere düşme sesi
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -170,9 +170,9 @@ export class AudioEngine {
   }
 
   /**
-   * 3 silah için çok katmanlı gerçekçi atış sesi + AVM salon yansıması.
+   * 3 ana silah ve Tisaş M1911 (.45) için çok katmanlı gerçekçi atış sesi + AVM salon yansıması.
    */
-  public playShot(weaponId: WeaponId, distanceAttenuation = 1.0): void {
+  public playShot(weaponId: FirearmId, distanceAttenuation = 1.0): void {
     if (!this.canPlay() || distanceAttenuation <= 0.04) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
@@ -186,6 +186,15 @@ export class AudioEngine {
       this.scheduleNoiseBurst(ctx, now, 0.145, 'lowpass', 1800, 420, 0.66 * g, 0.8);
       this.scheduleNoiseBurst(ctx, now, 0.032, 'bandpass', 2400, 1200, 0.34 * g, 1.1);
       this.scheduleNoiseBurst(ctx, now + 0.045, 0.19, 'lowpass', 900, 320, 0.24 * g, 0.7);
+      return;
+    }
+
+    if (weaponId === 'pistol') {
+      // Tisaş M1911 (.45 ACP, DESIGN_SYSTEM.md §7): tok alt-orta gövde + keskin namlu çatlağı + sürgü tıkı
+      this.scheduleTone(ctx, now, 0.052, 'triangle', 260, 88, 0.42 * g);
+      this.scheduleNoiseBurst(ctx, now, 0.068, 'bandpass', 3200, 1400, 0.48 * g, 1.0);
+      this.scheduleTone(ctx, now + 0.028, 0.018, 'triangle', 3100, 1800, 0.18 * g);
+      this.scheduleNoiseBurst(ctx, now + 0.036, 0.105, 'lowpass', 960, 380, 0.14 * g, 0.7);
       return;
     }
 
@@ -233,16 +242,29 @@ export class AudioEngine {
   }
 
   /**
-   * v0.3 Silaha ve eksik fişek sayısına faz-kilitli metalik şarjör doldurma zaman çizelgesi
+   * v0.4 Silaha ve eksik fişek sayısına faz-kilitli metalik şarjör doldurma zaman çizelgesi
    * (DESIGN_SYSTEM.md §7).
    */
-  public playReload(weaponId: WeaponId, shellCount = 4): void {
+  public playReload(weaponId: FirearmId, shellCount = 4): void {
     this.cancelReload();
     if (!this.canPlay()) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
 
     const now = ctx.currentTime;
+
+    if (weaponId === 'pistol') {
+      // Tisaş M1911 (1.35s): 0.08s kilit -> 0.24s çıkarma -> 0.92s oturtma -> 1.04s/1.16s sürgü şaklaması
+      this.scheduleTone(ctx, now + 0.08, 0.018, 'square', 1480, 920, 0.17, true);
+      this.scheduleNoiseBurst(ctx, now + 0.24, 0.065, 'bandpass', 2100, 1100, 0.16, 2.0, true);
+      this.scheduleTone(ctx, now + 0.92, 0.040, 'triangle', 420, 185, 0.26, true);
+      this.scheduleTone(ctx, now + 0.924, 0.022, 'square', 1380, 940, 0.20, true);
+      this.scheduleNoiseBurst(ctx, now + 1.04, 0.070, 'bandpass', 1850, 2600, 0.16, 1.5, true);
+      this.scheduleNoiseBurst(ctx, now + 1.16, 0.048, 'bandpass', 2900, 1350, 0.22, 1.5, true);
+      this.scheduleTone(ctx, now + 1.16, 0.042, 'triangle', 480, 220, 0.24, true);
+      this.scheduleTone(ctx, now + 1.165, 0.026, 'square', 1560, 980, 0.19, true);
+      return;
+    }
 
     if (weaponId === 'shotgun') {
       // Beretta Superpoze (1.6s): 0.06s kırma -> N adet (1..4) kırmızı 12 cal fişek -> 1.42s tok kapanış
@@ -465,6 +487,18 @@ export class AudioEngine {
 
     const now = ctx.currentTime;
     this.scheduleTone(ctx, now, 0.095, 'sine', 145, 52, 0.42);
+  }
+
+  /** v0.4 1P ölümde yere düşme tok gövde ve zemin sürtünme sesi (t ≈ 0.42 sn) */
+  public playDeathFall(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain || !this.noiseBuffer) return;
+
+    const now = ctx.currentTime;
+    this.scheduleTone(ctx, now, 0.14, 'sine', 135, 42, 0.48);
+    this.scheduleTone(ctx, now, 0.125, 'triangle', 120, 44, 0.28);
+    this.scheduleNoiseBurst(ctx, now, 0.11, 'lowpass', 420, 140, 0.26, 0.9);
   }
 
   /** AVM zemin adım sesi (eğilirken kısık) */

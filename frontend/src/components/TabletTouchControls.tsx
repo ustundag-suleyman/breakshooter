@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import type { EquipmentSlot } from '@breakshooter/shared';
+import { PISTOL_CONFIG, type EquipmentSlot } from '@breakshooter/shared';
 
 interface TabletTouchControlsProps {
   visible: boolean;
@@ -7,8 +7,6 @@ interface TabletTouchControlsProps {
   isCrouching: boolean;
   activeSlot: EquipmentSlot;
   grenades: number;
-  isPoligon: boolean;
-  grenadeRegenRemainingSec: number;
   canReload: boolean;
   isReloading: boolean;
   onMoveChange: (forward: number, strafe: number, sprint: boolean) => void;
@@ -27,10 +25,29 @@ const JOYSTICK_MAX_RADIUS = 46;
 const JOYSTICK_DEADZONE = 0.12;
 const AUTO_SPRINT_THRESHOLD = 0.85;
 
+function safeSetPointerCapture(el: Element, pointerId: number): void {
+  try {
+    el.setPointerCapture?.(pointerId);
+  } catch {
+    // Synthetic veya iptal edilmiş pointer durumunda sessiz geç
+  }
+}
+
+function safeReleasePointerCapture(el: Element, pointerId: number): void {
+  try {
+    if (el.hasPointerCapture?.(pointerId)) {
+      el.releasePointerCapture(pointerId);
+    }
+  } catch {
+    // Zaten bırakılmış olabilir
+  }
+}
+
 /**
  * Yalnızca tablet cihazlarda (hasTouch && kısa kenar >= 600px) aktif olan
  * multi-touch (pointerId izolasyonlu) dokunmatik oynanış katmanı.
- * v0.3: Hold-to-ADS Nişan (1.25x) tuşu + sağ alt dokunmatik ekipman slot şeridi (Silah / Bıçak / Bomba).
+ * v0.4: 4 slotlu dokunmatik ekipman şeridi (Silah / M1911 / Bıçak / Bomba ×1),
+ * hem ana silahta hem M1911 tabancada çalışan ↻ R ve bas/bırak ⊕ Nişan tuşları.
  */
 export function TabletTouchControls({
   visible,
@@ -38,8 +55,6 @@ export function TabletTouchControls({
   isCrouching,
   activeSlot,
   grenades,
-  isPoligon,
-  grenadeRegenRemainingSec,
   canReload,
   isReloading,
   onMoveChange,
@@ -74,9 +89,9 @@ export function TabletTouchControls({
   const [adsActive, setAdsActive] = useState(false);
   const [jumpActive, setJumpActive] = useState(false);
 
-  const canAds = activeSlot === 'primary' && !isReloading;
+  const isFirearmSlot = activeSlot === 'primary' || activeSlot === 'pistol';
+  const canAds = isFirearmSlot && !isReloading;
 
-  // Katman gizlenince veya unmount'ta tüm dokunmatik girdileri sıfırla
   useEffect(() => {
     if (!visible) {
       joyPointerIdRef.current = null;
@@ -115,7 +130,6 @@ export function TabletTouchControls({
     };
   }, [onMoveChange, onFireChange, onAdsChange, onJumpChange]);
 
-  // Eğilme durumu değiştiğinde joystick'in otomatik koşusunu hemen güncelle
   useEffect(() => {
     if (joyPointerIdRef.current === null) return;
     const { forward, strafe } = joyVectorRef.current;
@@ -191,7 +205,7 @@ export function TabletTouchControls({
     e.preventDefault();
     e.stopPropagation();
     joyPointerIdRef.current = e.pointerId;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    safeSetPointerCapture(e.currentTarget, e.pointerId);
     setJoyActive(true);
     updateJoystick(e.clientX, e.clientY);
   };
@@ -205,9 +219,7 @@ export function TabletTouchControls({
   const handleJoyEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (joyPointerIdRef.current !== e.pointerId) return;
     joyPointerIdRef.current = null;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
+    safeReleasePointerCapture(e.currentTarget, e.pointerId);
     joyVectorRef.current = { forward: 0, strafe: 0 };
     setKnobOffset({ x: 0, y: 0 });
     setJoyActive(false);
@@ -220,7 +232,7 @@ export function TabletTouchControls({
     e.preventDefault();
     lookPointerIdRef.current = e.pointerId;
     lookLastPosRef.current = { x: e.clientX, y: e.clientY };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    safeSetPointerCapture(e.currentTarget, e.pointerId);
   };
 
   const handleLookMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -237,9 +249,7 @@ export function TabletTouchControls({
   const handleLookEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (lookPointerIdRef.current !== e.pointerId) return;
     lookPointerIdRef.current = null;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
+    safeReleasePointerCapture(e.currentTarget, e.pointerId);
   };
 
   const handleFireDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
@@ -248,7 +258,7 @@ export function TabletTouchControls({
     e.stopPropagation();
     firePointerIdRef.current = e.pointerId;
     fireLastPosRef.current = { x: e.clientX, y: e.clientY };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    safeSetPointerCapture(e.currentTarget, e.pointerId);
     setFireActive(true);
     onFireChange(true);
   };
@@ -267,9 +277,7 @@ export function TabletTouchControls({
   const handleFireEnd = (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (firePointerIdRef.current !== e.pointerId) return;
     firePointerIdRef.current = null;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
+    safeReleasePointerCapture(e.currentTarget, e.pointerId);
     setFireActive(false);
     onFireChange(false);
   };
@@ -280,7 +288,7 @@ export function TabletTouchControls({
     e.stopPropagation();
     adsPointerIdRef.current = e.pointerId;
     adsLastPosRef.current = { x: e.clientX, y: e.clientY };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    safeSetPointerCapture(e.currentTarget, e.pointerId);
     setAdsActive(true);
     onAdsChange(true);
   };
@@ -299,9 +307,7 @@ export function TabletTouchControls({
   const handleAdsEnd = (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (adsPointerIdRef.current !== e.pointerId) return;
     adsPointerIdRef.current = null;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
+    safeReleasePointerCapture(e.currentTarget, e.pointerId);
     setAdsActive(false);
     onAdsChange(false);
   };
@@ -311,7 +317,7 @@ export function TabletTouchControls({
     e.preventDefault();
     e.stopPropagation();
     jumpPointerIdRef.current = e.pointerId;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    safeSetPointerCapture(e.currentTarget, e.pointerId);
     setJumpActive(true);
     onJumpChange(true);
   };
@@ -319,17 +325,14 @@ export function TabletTouchControls({
   const handleJumpEnd = (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (jumpPointerIdRef.current !== e.pointerId) return;
     jumpPointerIdRef.current = null;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
+    safeReleasePointerCapture(e.currentTarget, e.pointerId);
     setJumpActive(false);
     onJumpChange(false);
   };
 
   const fireLabel =
     activeSlot === 'knife' ? 'VUR' : activeSlot === 'grenade' ? 'AT' : 'ATEŞ';
-  const reloadEnabled = activeSlot === 'primary' && canReload && !isReloading;
-  const showGrenadeRegen = isPoligon && grenades === 0 && grenadeRegenRemainingSec > 0.01;
+  const reloadEnabled = isFirearmSlot && canReload && !isReloading;
 
   return (
     <div className="touch-controls-layer" aria-label="Tablet dokunmatik oyun kontrolleri">
@@ -394,7 +397,7 @@ export function TabletTouchControls({
             onPointerUp={handleAdsEnd}
             onPointerCancel={handleAdsEnd}
             aria-pressed={adsActive}
-            aria-label="1.25x yakınlaştır (basılı tut)"
+            aria-label="Yakınlaştır (basılı tut)"
           >
             <span className="touch-btn-glyph">⊕</span>
             <span className="touch-btn-label">Nişan</span>
@@ -443,7 +446,7 @@ export function TabletTouchControls({
         </div>
       </div>
 
-      {/* Sağ alt dokunmatik ekipman slot şeridi (Silah / Bıçak / Bomba ×1) */}
+      {/* Sağ alt 4'lü keskin piksel dokunmatik ekipman slot şeridi (Silah / M1911 / Bıçak / Bomba ×1) */}
       <div className="touch-slot-strip" role="group" aria-label="Dokunmatik ekipman seçici">
         <button
           type="button"
@@ -455,6 +458,17 @@ export function TabletTouchControls({
           }}
         >
           Silah
+        </button>
+        <button
+          type="button"
+          className={`touch-slot-btn${activeSlot === 'pistol' ? ' active' : ''}`}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onSelectSlot('pistol');
+          }}
+        >
+          {PISTOL_CONFIG.shortName}
         </button>
         <button
           type="button"
@@ -479,9 +493,7 @@ export function TabletTouchControls({
             if (grenades > 0) onSelectSlot('grenade');
           }}
         >
-          {showGrenadeRegen
-            ? `Bomba ${grenadeRegenRemainingSec.toFixed(1)}s`
-            : `Bomba ×${grenades}`}
+          💣 ×{grenades}
         </button>
       </div>
     </div>

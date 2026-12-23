@@ -2,8 +2,12 @@ import {
   ADS_ZOOM_FACTOR,
   EQUIPMENT_SLOTS,
   KNIFE_CONFIG,
+  PISTOL_CONFIG,
   WEAPONS,
+  getFirearmAdsZoomFactor,
+  getFirearmConfig,
   type EquipmentSlot,
+  type FirearmId,
   type MatchMvpInfo,
   type PlayerMatchStat,
   type TeamId,
@@ -11,10 +15,30 @@ import {
 } from '@breakshooter/shared';
 
 export const BASE_CAMERA_FOV_DEG = 75;
-export const ADS_CAMERA_FOV_DEG = BASE_CAMERA_FOV_DEG / ADS_ZOOM_FACTOR; // 60°
-export const ADS_SENSITIVITY_MULTIPLIER = 1 / ADS_ZOOM_FACTOR; // 0.80
+export const ADS_CAMERA_FOV_DEG = BASE_CAMERA_FOV_DEG / ADS_ZOOM_FACTOR; // 60° (uyumluluk sabiti)
+export const ADS_SENSITIVITY_MULTIPLIER = 1 / ADS_ZOOM_FACTOR; // 0.80 (uyumluluk sabiti)
 export const WHEEL_SWITCH_DEBOUNCE_MS = 85;
 export const WHEEL_MIN_DELTA_Y = 4;
+
+export const DEATH_FALL_DURATION_SEC = 0.75;
+export const DEATH_FALL_REDUCED_DURATION_SEC = 0.35;
+export const DEATH_FALL_SOUND_AT_SEC = 0.42;
+export const DEATH_FALL_REDUCED_SOUND_AT_SEC = 0.18;
+export const DEATH_FALL_WEAPON_DROP_SEC = 0.22;
+export const DEATH_FALL_SETTLE_START_SEC = 0.58;
+export const DEATH_FALL_GROUND_EYE_Y = 0.22;
+export const DEATH_FALL_MAX_ROLL_RAD = (62 * Math.PI) / 180;
+export const DEATH_FALL_REDUCED_MAX_ROLL_RAD = (15 * Math.PI) / 180;
+export const DEATH_FALL_PITCH_DELTA = 0.18;
+
+export const DEATH_FALL_3P_TUMBLE_SEC = 0.45;
+export const DEATH_FALL_3P_STAY_END_SEC = 1.85;
+export const DEATH_FALL_3P_TOTAL_SEC = 2.2;
+export const DEATH_FALL_3P_ANGLE_RAD = (88 * Math.PI) / 180;
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
 
 /**
  * Aktif ekipman slotu ve ana silaha göre deterministik hareket hızı çarpanı.
@@ -24,6 +48,9 @@ export function getSlotMoveSpeedMultiplier(
   weaponId: WeaponId,
   activeSlot: EquipmentSlot
 ): number {
+  if (activeSlot === 'pistol') {
+    return PISTOL_CONFIG.moveSpeedMultiplier;
+  }
   if (activeSlot === 'knife') {
     return KNIFE_CONFIG.moveSpeedMultiplier;
   }
@@ -34,14 +61,37 @@ export function getSlotMoveSpeedMultiplier(
 }
 
 /**
+ * Silah bazlı ADS hedef kamera FOV değeri (75° / adsZoomFactor):
+ * Beretta 68.18° (1.10x), M1911 65.22° (1.15x), UZI 62.50° (1.20x), MPT-76 60.00° (1.25x).
+ */
+export function getAdsCameraFovDeg(
+  weaponId: WeaponId,
+  activeSlot: EquipmentSlot
+): number {
+  const zoom = getFirearmAdsZoomFactor(weaponId, activeSlot);
+  return BASE_CAMERA_FOV_DEG / Math.max(1, zoom);
+}
+
+/**
+ * Silah bazlı ADS fare hassasiyet çarpanı (1 / adsZoomFactor).
+ */
+export function getAdsSensitivityMultiplier(
+  weaponId: WeaponId,
+  activeSlot: EquipmentSlot
+): number {
+  const zoom = getFirearmAdsZoomFactor(weaponId, activeSlot);
+  return 1 / Math.max(1, zoom);
+}
+
+/**
  * Mevcut bomba stoğuna göre geçerli ekipman slotlarını sırayla döndürür.
- * Bomba stoğu 0 ise `grenade` atlanır (`primary <-> knife`).
+ * Bomba stoğu 0 ise `grenade` atlanır (`primary -> pistol -> knife`).
  */
 export function getAvailableEquipmentSlots(grenades: number): EquipmentSlot[] {
   if (grenades > 0) {
     return [...EQUIPMENT_SLOTS];
   }
-  return ['primary', 'knife'];
+  return ['primary', 'pistol', 'knife'];
 }
 
 /**
@@ -72,7 +122,7 @@ export function resolveQuickToggleSlot(
   if (previous !== current && (previous !== 'grenade' || grenades > 0)) {
     return previous;
   }
-  return current === 'primary' ? 'knife' : 'primary';
+  return current === 'primary' ? 'pistol' : 'primary';
 }
 
 export interface AdsEligibilityInput {
@@ -87,7 +137,8 @@ export interface AdsEligibilityInput {
 }
 
 /**
- * Sağ tık / tablet Nişan 1.25x yakınlaştırma koşul doğrulaması.
+ * Sağ tık / tablet Nişan silah bazlı yakınlaştırma koşul doğrulaması.
+ * v0.4: Hem ana silah (`primary`) hem tabanca (`pistol`) slotunda çalışır.
  */
 export function canUseAds(state: AdsEligibilityInput): boolean {
   return (
@@ -96,7 +147,7 @@ export function canUseAds(state: AdsEligibilityInput): boolean {
     !state.inputBlocked &&
     !state.isSpectator &&
     state.isAlive &&
-    state.activeSlot === 'primary' &&
+    (state.activeSlot === 'primary' || state.activeSlot === 'pistol') &&
     !state.isReloading &&
     !state.isThrowingGrenade
   );
@@ -106,11 +157,11 @@ export function canUseAds(state: AdsEligibilityInput): boolean {
  * Şarjör başlangıcında yüklenecek eksik fişek/mermi sayısını hesaplar (Beretta Superpoze 1..4).
  */
 export function computeReloadShellCount(
-  weaponId: WeaponId,
+  firearmId: FirearmId,
   currentAmmo: number,
   reserveAmmo: number
 ): number {
-  const maxMag = WEAPONS[weaponId].magazineSize;
+  const maxMag = getFirearmConfig(firearmId).magazineSize;
   const missing = Math.max(0, maxMag - currentAmmo);
   const available = Math.max(0, reserveAmmo);
   return Math.max(1, Math.min(maxMag, Math.min(missing, available)));
@@ -131,6 +182,152 @@ export function computeDamageCornerDecaySec(damage: number): number {
   if (damage >= 55) return 0.56;
   if (damage >= 28) return 0.46;
   return 0.36;
+}
+
+export interface DeathFall1PPose {
+  eyeHeight: number;
+  rollRad: number;
+  pitchRad: number;
+  weaponDropY: number;
+  weaponDropPitch: number;
+  weaponVisible: boolean;
+  vignetteOpacity: number;
+  progress01: number;
+}
+
+/**
+ * 1P yerel oyuncu ölümde yere düşme kinematiği (DESIGN_SYSTEM.md §6.4):
+ * - Normal: 0.75 sn, 0–0.22 sn silah düşüşü, 0–0.58 sn t^2 zemin inişi (0.22 m) + ±62° roll,
+ *   0.58–0.75 sn hafif zemin oturması, 0 -> 0.55 koyu kırmızı vinyet.
+ * - Reduced motion: 0.35 sn, maks ±15° roll, sekme kapalı, 0 -> 0.45 vinyet.
+ */
+export function evaluateDeathFall1P(
+  elapsedSec: number,
+  startEyeY: number,
+  startPitch: number,
+  fallSide: 1 | -1,
+  reducedMotion: boolean
+): DeathFall1PPose {
+  const safeElapsed = Math.max(0, elapsedSec);
+
+  if (reducedMotion) {
+    const p = clamp01(safeElapsed / DEATH_FALL_REDUCED_DURATION_SEC);
+    const ease = p * p;
+    const weaponDur = 0.16;
+    const wt = clamp01(safeElapsed / weaponDur);
+    const targetPitch = Math.max(-0.35, Math.min(0.45, startPitch + 0.12));
+
+    return {
+      eyeHeight: startEyeY + (DEATH_FALL_GROUND_EYE_Y - startEyeY) * ease,
+      rollRad: fallSide * DEATH_FALL_REDUCED_MAX_ROLL_RAD * ease,
+      pitchRad: startPitch + (targetPitch - startPitch) * ease,
+      weaponDropY: -0.36 * wt,
+      weaponDropPitch: -0.95 * wt,
+      weaponVisible: safeElapsed < weaponDur,
+      vignetteOpacity: 0.45 * p,
+      progress01: p,
+    };
+  }
+
+  const p = clamp01(safeElapsed / DEATH_FALL_DURATION_SEC);
+  const wt = clamp01(safeElapsed / DEATH_FALL_WEAPON_DROP_SEC);
+  const weaponVisible = safeElapsed < DEATH_FALL_WEAPON_DROP_SEC;
+  const weaponDropY = -0.36 * wt * wt;
+  const weaponDropPitch = -0.95 * wt;
+
+  const fallU = clamp01(safeElapsed / DEATH_FALL_SETTLE_START_SEC);
+  const fallEase = fallU * fallU;
+
+  const settleSpan = DEATH_FALL_DURATION_SEC - DEATH_FALL_SETTLE_START_SEC;
+  const settleU =
+    safeElapsed > DEATH_FALL_SETTLE_START_SEC
+      ? clamp01((safeElapsed - DEATH_FALL_SETTLE_START_SEC) / settleSpan)
+      : 0;
+  const bounceY = settleU > 0 ? Math.sin(Math.PI * settleU) * 0.035 : 0;
+  const rollBounce =
+    settleU > 0 ? Math.sin(Math.PI * settleU) * ((3 * Math.PI) / 180) * fallSide : 0;
+
+  const targetPitch = Math.max(-0.35, Math.min(0.45, startPitch + DEATH_FALL_PITCH_DELTA));
+
+  return {
+    eyeHeight: startEyeY + (DEATH_FALL_GROUND_EYE_Y - startEyeY) * fallEase + bounceY,
+    rollRad: fallSide * DEATH_FALL_MAX_ROLL_RAD * fallEase - rollBounce,
+    pitchRad: startPitch + (targetPitch - startPitch) * fallEase,
+    weaponDropY,
+    weaponDropPitch,
+    weaponVisible,
+    vignetteOpacity: 0.55 * p,
+    progress01: p,
+  };
+}
+
+export interface DeathFall3PPose {
+  visible: boolean;
+  yOffset: number;
+  tiltRad: number;
+  scaleY: number;
+  leftArmRoll: number;
+  rightArmRoll: number;
+  leftLegRoll: number;
+  rightLegRoll: number;
+  headPitch: number;
+  finished: boolean;
+}
+
+/**
+ * 3P karakter ölüm devrilme yaşam döngüsü (DESIGN_SYSTEM.md §5.2):
+ * - 0.00–0.45 sn: ±88° devrilme, y = +0.16 m zemin oturması, kol/bacak açılması
+ * - 0.45–1.85 sn: yerde hareketsiz kalma
+ * - 1.85–2.20 sn: temiz zemin batışı ve kaybolma
+ */
+export function evaluateDeathFall3P(
+  elapsedSec: number,
+  fallSide: 1 | -1
+): DeathFall3PPose {
+  const t = Math.max(0, elapsedSec);
+
+  if (t >= DEATH_FALL_3P_TOTAL_SEC) {
+    return {
+      visible: false,
+      yOffset: -0.18,
+      tiltRad: fallSide * DEATH_FALL_3P_ANGLE_RAD,
+      scaleY: 0.25,
+      leftArmRoll: -0.82,
+      rightArmRoll: 0.76,
+      leftLegRoll: -0.18,
+      rightLegRoll: 0.22,
+      headPitch: 0.28,
+      finished: true,
+    };
+  }
+
+  const tumbleU = clamp01(t / DEATH_FALL_3P_TUMBLE_SEC);
+  const ease = tumbleU * tumbleU;
+
+  let yOffset = 0.16 * ease;
+  let scaleY = 1;
+
+  if (t > DEATH_FALL_3P_STAY_END_SEC) {
+    const sinkV = clamp01(
+      (t - DEATH_FALL_3P_STAY_END_SEC) /
+        (DEATH_FALL_3P_TOTAL_SEC - DEATH_FALL_3P_STAY_END_SEC)
+    );
+    yOffset = 0.16 - 0.34 * sinkV;
+    scaleY = 1 - 0.75 * sinkV;
+  }
+
+  return {
+    visible: true,
+    yOffset,
+    tiltRad: fallSide * DEATH_FALL_3P_ANGLE_RAD * ease,
+    scaleY,
+    leftArmRoll: -0.25 + (-0.82 - -0.25) * ease,
+    rightArmRoll: 0.05 + (0.76 - 0.05) * ease,
+    leftLegRoll: -0.18 * ease,
+    rightLegRoll: 0.22 * ease,
+    headPitch: 0.28 * ease,
+    finished: false,
+  };
 }
 
 /**

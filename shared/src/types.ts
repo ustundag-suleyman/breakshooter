@@ -4,8 +4,9 @@ export type MatchFormat = '1v1' | '2v2' | '3v3' | '4v4';
 export type MatchEndCondition = 'kills_10' | 'kills_25' | 'time_180' | 'time_300';
 export type RoomStatus = 'waiting' | 'playing' | 'overtime' | 'finished';
 export type WeaponId = 'shotgun' | 'rifle' | 'smg';
-export type EquipmentSlot = 'primary' | 'knife' | 'grenade';
-export type CombatSourceId = WeaponId | 'knife' | 'grenade';
+export type FirearmId = WeaponId | 'pistol';
+export type EquipmentSlot = 'primary' | 'pistol' | 'knife' | 'grenade';
+export type CombatSourceId = WeaponId | 'pistol' | 'knife' | 'grenade';
 
 export interface CombatSourceMeta {
   id: CombatSourceId;
@@ -32,6 +33,7 @@ export interface GrenadeConfig {
   name: string;
   shortName: string;
   maxCarry: number;
+  refillOnRespawn: boolean;
   poligonRegenSeconds: number;
   maxDamage: number;
   minDamage: number;
@@ -63,24 +65,35 @@ export interface GrenadeNetState extends GrenadePhysicsState {
   fuseRemainingMs: number;
 }
 
-export interface WeaponConfig {
-  id: WeaponId;
+export interface FirearmConfig {
+  id: FirearmId;
   typeLabel: string;
   name: string;
   shortName: string;
   damagePerPellet: number;
   pellets: number;
   fireRatePerSec: number;
+  semiAuto?: boolean;
   magazineSize: number;
   reserveAmmo: number;
   reloadSeconds: number;
   moveSpeedMultiplier: number;
+  adsZoomFactor: number;
   baseSpreadRad: number;
   airSpreadMultiplier: number;
   falloffStartMeters: number;
   falloffEndMeters: number;
   minDamageRatio: number;
   maxRangeMeters: number;
+}
+
+export interface WeaponConfig extends FirearmConfig {
+  id: WeaponId;
+}
+
+export interface PistolConfig extends FirearmConfig {
+  id: 'pistol';
+  semiAuto: true;
 }
 
 export interface MatchEndConfig {
@@ -190,6 +203,7 @@ export interface PlayerMoveInput {
   sprint: boolean;
   crouch: boolean;
   jump: boolean;
+  ads?: boolean;
   yaw: number;
   pitch: number;
 }
@@ -293,6 +307,7 @@ export interface PlayerInputPacket {
   sprint: boolean;
   crouch: boolean;
   jump: boolean;
+  ads?: boolean;
   yaw: number;
   pitch: number;
 }
@@ -335,6 +350,9 @@ export interface PlayerNetState {
   grenades: number;
   ammo: number;
   reserveAmmo: number;
+  pistolAmmo: number;
+  pistolReserveAmmo: number;
+  isAds: boolean;
   isReloading: boolean;
   reloadRemainingMs: number;
   stamina: number;
@@ -372,7 +390,7 @@ export interface ShotHitInfo {
 
 export interface MatchShotEvent {
   shooterId: string;
-  weaponId: WeaponId;
+  weaponId: FirearmId;
   origin: Vec3;
   hits: ShotHitInfo[];
 }

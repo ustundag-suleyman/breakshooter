@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AFK_HOST_TIMEOUT_SECONDS,
   GRENADE_CONFIG,
+  PISTOL_CONFIG,
   PLAYER_PHYSICS,
   WEAPONS,
+  getFirearmAdsZoomFactor,
   type EquipmentSlot,
   type MatchEndedEvent,
   type MatchKillFeedEvent,
@@ -65,13 +67,15 @@ function createInitialHud(mode: GameMode, weaponId: WeaponId): HudTelemetry {
     pendingWeaponId: weaponId,
     activeSlot: 'primary',
     grenades: GRENADE_CONFIG.maxCarry,
-    grenadeRegenRemainingSec: 0,
-    grenadeRegenTotalSec: GRENADE_CONFIG.poligonRegenSeconds,
     adsBlend: 0,
+    activeAdsZoomFactor: getFirearmAdsZoomFactor(weaponId, 'primary'),
     meleeSwingActive: false,
     ammo: cfg.magazineSize,
     maxAmmo: cfg.magazineSize,
     reserveAmmo: cfg.reserveAmmo,
+    pistolAmmo: PISTOL_CONFIG.magazineSize,
+    pistolMaxAmmo: PISTOL_CONFIG.magazineSize,
+    pistolReserveAmmo: PISTOL_CONFIG.reserveAmmo,
     isReloading: false,
     reloadProgress: 0,
     spawnProtected: false,
@@ -82,6 +86,9 @@ function createInitialHud(mode: GameMode, weaponId: WeaponId): HudTelemetry {
     damageIndicatorAngleRad: null,
     damageIndicatorOpacity: 0,
     damageCornerOpacity: 0,
+    deathFallActive: false,
+    deathFallProgress: 0,
+    deathFallVignetteOpacity: 0,
     lastDeath: null,
     poligonKills: 0,
     poligonLastDamageText: null,
@@ -247,12 +254,14 @@ export function GameView({
   const isMatchEnded = effectiveMatchEnded !== null;
   const showDeployOverlay =
     mode === 'multiplayer' && !isMatchEnded && !hud.isSpectator && hud.awaitingDeploy;
+  // v0.4 (#9): DeathOverlay 0.75 sn 1P yere düşme animasyonu tamamlandıktan sonra açılır
   const showDeathOverlay =
     mode === 'multiplayer' &&
     !isMatchEnded &&
     !hud.isSpectator &&
     !hud.awaitingDeploy &&
-    !hud.isAlive;
+    !hud.isAlive &&
+    !hud.deathFallActive;
 
   const isOverlayBlockingInput =
     escOpen || isMatchEnded || showDeployOverlay || showDeathOverlay;
@@ -581,9 +590,14 @@ export function GameView({
     !escOpen &&
     !isMatchEnded &&
     !showDeployOverlay &&
-    !showDeathOverlay;
+    !showDeathOverlay &&
+    !hud.deathFallActive;
 
-  const showTabletTouchControls = isTablet && !isOverlayBlockingInput;
+  const showTabletTouchControls = isTablet && !isOverlayBlockingInput && !hud.deathFallActive;
+  const tabletCanReload =
+    hud.activeSlot === 'pistol'
+      ? hud.pistolAmmo < hud.pistolMaxAmmo && hud.pistolReserveAmmo > 0
+      : hud.ammo < hud.maxAmmo && hud.reserveAmmo > 0;
 
   return (
     <div className={`game-stage${isTablet ? ' touch-enabled' : ''}`}>
@@ -620,9 +634,7 @@ export function GameView({
           isCrouching={tabletCrouching}
           activeSlot={hud.activeSlot}
           grenades={hud.grenades}
-          isPoligon={mode === 'poligon'}
-          grenadeRegenRemainingSec={hud.grenadeRegenRemainingSec}
-          canReload={hud.ammo < hud.maxAmmo && hud.reserveAmmo > 0}
+          canReload={tabletCanReload}
           isReloading={hud.isReloading}
           onMoveChange={handleTouchMove}
           onLookDelta={handleTouchLook}
@@ -661,10 +673,10 @@ export function GameView({
             <div className="pointer-lock-title">Nişan almak için ekrana tıkla</div>
             <div className="pointer-lock-sub">
               {mode === 'poligon'
-                ? 'WASD yürü · Shift koş · Sağ tık 1.25x · Scroll ekipman · 1-3 silah · 4 bıçak · 5 bomba · ESC menü'
+                ? 'WASD yürü · Shift koş · Sağ tık yakınlaştır · Scroll ekipman · 1-3 silah · 4 M1911 · 5 bıçak · 6 bomba · ESC menü'
                 : hud.isSpectator
                   ? 'Sol/Sağ tık oyuncu değiştir · Tab skor · F tam ekran · ESC menü'
-                  : 'WASD yürü · Sol tık ateş · Sağ tık 1.25x · Scroll / 1-3 ekipman · R şarjör · Tab skor · ESC menü'}
+                  : 'WASD yürü · Sol tık ateş · Sağ tık yakınlaştır · Scroll / 1-4 ekipman · R şarjör · Tab skor · ESC menü'}
             </div>
           </div>
         </div>

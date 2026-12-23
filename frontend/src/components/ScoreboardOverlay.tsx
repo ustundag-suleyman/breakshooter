@@ -41,22 +41,20 @@ export function ScoreboardOverlay({
       return (
         <tr key={p.id} className={isSelf ? 'is-self' : undefined}>
           <td>
-            <span
-              style={{
-                display: 'inline-block',
-                width: 14,
-                color: p.isAlive ? 'var(--status-success)' : 'var(--status-danger)',
-              }}
-            >
-              {p.isAlive ? '●' : '✕'}
+            <span className="scoreboard-player-cell">
+              {p.isAlive ? (
+                <span className="pixel-status-alive" aria-label="Canlı" />
+              ) : (
+                <span className="pixel-status-dead" aria-label="Ölü">
+                  ✕
+                </span>
+              )}
+              <span className="scoreboard-player-nick">{p.nickname}</span>
+              {isSelf && <span className="self-tag">(Sen)</span>}
+              {!p.isAlive && !p.awaitingDeploy && (
+                <span className="scoreboard-respawn-tag">(Doğuyor)</span>
+              )}
             </span>
-            <span>{p.nickname}</span>
-            {isSelf && <span className="self-tag"> (Sen)</span>}
-            {!p.isAlive && !p.awaitingDeploy && (
-              <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 5 }}>
-                (Doğuyor)
-              </span>
-            )}
           </td>
           <td className="num tabular-nums">{p.kills}</td>
           <td className="num tabular-nums">{p.deaths}</td>
@@ -72,26 +70,42 @@ export function ScoreboardOverlay({
     <div className="scoreboard-overlay" aria-label="Oyun içi skor tablosu">
       <div className="scoreboard-card">
         <div className="scoreboard-head">
-          <span>
+          <span className="scoreboard-head-title">
             {room.name} · {room.format} · {endCfg.label}
           </span>
-          <span className="tabular-nums">
-            {snapshot.isOvertime
-              ? 'SON VURUŞ'
-              : snapshot.remainingSeconds !== null
-                ? `Kalan: ${formatClock(snapshot.remainingSeconds)}`
-                : `Süre: ${formatClock(snapshot.elapsedSeconds)}`}
+          <span
+            className={`scoreboard-head-clock tabular-nums${
+              snapshot.isOvertime ? ' overtime' : ''
+            }`}
+          >
+            {snapshot.isOvertime ? (
+              'SON VURUŞ'
+            ) : snapshot.remainingSeconds !== null ? (
+              <>
+                <span className="scoreboard-head-clock-label">Kalan:</span>{' '}
+                <span className="scoreboard-head-clock-num">
+                  {formatClock(snapshot.remainingSeconds)}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="scoreboard-head-clock-label">Süre:</span>{' '}
+                <span className="scoreboard-head-clock-num">
+                  {formatClock(snapshot.elapsedSeconds)}
+                </span>
+              </>
+            )}
           </span>
         </div>
 
         <div className="scoreboard-teams">
-          <div className="scoreboard-team">
+          <div className="scoreboard-team team-red">
             <div className="scoreboard-team-head">
-              <span className="kf-red">KIRMIZI TAKIM</span>
-              <span
-                className="kf-red tabular-nums"
-                style={{ fontFamily: 'var(--font-mono)', fontSize: 19 }}
-              >
+              <span className="scoreboard-team-label kf-red">
+                <span className="pixel-team-badge red" aria-hidden="true" />
+                KIRMIZI TAKIM
+              </span>
+              <span className="scoreboard-team-score kf-red tabular-nums">
                 {snapshot.scoreRed}
               </span>
             </div>
@@ -109,13 +123,13 @@ export function ScoreboardOverlay({
             </table>
           </div>
 
-          <div className="scoreboard-team">
+          <div className="scoreboard-team team-blue">
             <div className="scoreboard-team-head">
-              <span className="kf-blue">MAVİ TAKIM</span>
-              <span
-                className="kf-blue tabular-nums"
-                style={{ fontFamily: 'var(--font-mono)', fontSize: 19 }}
-              >
+              <span className="scoreboard-team-label kf-blue">
+                <span className="pixel-team-badge blue" aria-hidden="true" />
+                MAVİ TAKIM
+              </span>
+              <span className="scoreboard-team-score kf-blue tabular-nums">
                 {snapshot.scoreBlue}
               </span>
             </div>

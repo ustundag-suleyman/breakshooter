@@ -207,6 +207,7 @@ export interface RemotePoseSample {
   isCrouching: boolean;
   isGrounded: boolean;
   isAlive: boolean;
+  awaitingDeploy: boolean;
   spawnProtected: boolean;
 }
 
@@ -220,6 +221,7 @@ export interface InterpolatedRemotePose {
   isCrouching: boolean;
   isGrounded: boolean;
   isAlive: boolean;
+  awaitingDeploy: boolean;
   spawnProtected: boolean;
 }
 
@@ -262,6 +264,7 @@ export class RemotePlayerInterpolator {
         isCrouching: p.isCrouching,
         isGrounded: p.isGrounded,
         isAlive: p.isAlive,
+        awaitingDeploy: p.awaitingDeploy,
         spawnProtected: p.spawnProtected,
       };
 
@@ -302,6 +305,7 @@ export class RemotePlayerInterpolator {
       out.isCrouching = latest.isCrouching;
       out.isGrounded = latest.isGrounded;
       out.isAlive = latest.isAlive;
+      out.awaitingDeploy = latest.awaitingDeploy;
       out.spawnProtected = latest.spawnProtected;
       return true;
     }
@@ -317,6 +321,7 @@ export class RemotePlayerInterpolator {
       out.isCrouching = first.isCrouching;
       out.isGrounded = first.isGrounded;
       out.isAlive = first.isAlive;
+      out.awaitingDeploy = first.awaitingDeploy;
       out.spawnProtected = first.spawnProtected;
       return true;
     }
@@ -343,6 +348,7 @@ export class RemotePlayerInterpolator {
       out.isCrouching = next.isCrouching;
       out.isGrounded = next.isGrounded;
       out.isAlive = next.isAlive;
+      out.awaitingDeploy = next.awaitingDeploy;
       out.spawnProtected = next.spawnProtected;
       return true;
     }
@@ -365,6 +371,7 @@ export class RemotePlayerInterpolator {
     out.isCrouching = t < 0.5 ? prev.isCrouching : next.isCrouching;
     out.isGrounded = t < 0.5 ? prev.isGrounded : next.isGrounded;
     out.isAlive = next.isAlive;
+    out.awaitingDeploy = next.awaitingDeploy;
     out.spawnProtected = next.spawnProtected;
     return true;
   }

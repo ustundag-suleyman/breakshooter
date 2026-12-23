@@ -12,6 +12,28 @@ interface MatchEndOverlayProps {
   onLeaveRoom: () => void;
 }
 
+/**
+ * DESIGN_SYSTEM.md §3.3 14×12 keskin pixel-art MVP tacı SVG'si.
+ */
+function PixelCrownGlyph({ width = 14, height = 12 }: { width?: number; height?: number }) {
+  return (
+    <svg
+      width={width}
+      height={height}
+      viewBox="0 0 14 12"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      <rect x="1" y="2" width="2" height="2" fill="#FDE68A" />
+      <rect x="6" y="1" width="2" height="3" fill="#FDE68A" />
+      <rect x="11" y="2" width="2" height="2" fill="#FDE68A" />
+      <rect x="1" y="4" width="12" height="5" fill="#FBBF24" />
+      <rect x="2" y="9" width="10" height="2" fill="#D97706" />
+      <rect x="6" y="6" width="2" height="2" fill="#DA463E" />
+    </svg>
+  );
+}
+
 export function MatchEndOverlay({
   ended,
   localPlayerId,
@@ -46,19 +68,19 @@ export function MatchEndOverlay({
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Maç sonu özeti">
-      <div className="modal-card match-end">
+      <div className={`modal-card match-end winner-${ended.winnerTeam}`}>
         <div className="modal-body match-end-body">
-          {/* Kazanan Takım & Skor */}
+          {/* Kazanan Takım & Keskin Pixel Skor */}
           <div className="match-end-banner">
             <h2 className={`match-end-winner ${ended.winnerTeam}`}>
               ★ {winnerLabel} ★
             </h2>
             {ended.isOvertimeWin && (
-              <span className="badge badge-warning">SON VURUŞ İLE ZAFER</span>
+              <span className="pixel-ot-badge">SON VURUŞ İLE ZAFER</span>
             )}
             <div className="match-end-scoreline tabular-nums">
               <span className="kf-red">{ended.scoreRed}</span>
-              <span style={{ color: 'var(--text-muted)', fontSize: 22 }}>—</span>
+              <span className="match-end-score-sep">—</span>
               <span className="kf-blue">{ended.scoreBlue}</span>
             </div>
             <div className="field-hint tabular-nums">
@@ -66,18 +88,18 @@ export function MatchEndOverlay({
             </div>
           </div>
 
-          {/* Altın MAÇIN MVP'Sİ Vurgu Kartı */}
+          {/* Altın Piksel MAÇIN MVP'Sİ Kartı */}
           {mvp && (
             <section className="match-end-mvp-card" aria-label="Maçın MVP oyuncusu">
               <div className="mvp-identity">
                 <span className="mvp-crown-badge">
-                  <CrownIcon size={12} />
+                  <PixelCrownGlyph />
                   <span>MAÇIN MVP&apos;Sİ</span>
                 </span>
                 <div className="mvp-player-row">
                   <span className="mvp-player-name">{mvp.nickname}</span>
                   <span className={`mvp-team-pill ${mvp.team}`}>
-                    <span className={`team-dot ${mvp.team}`} />
+                    <span className={`pixel-team-badge sm ${mvp.team}`} aria-hidden="true" />
                     {mvp.team === 'red' ? 'Kırmızı Takım' : 'Mavi Takım'}
                   </span>
                   {mvp.playerId === localPlayerId && (
@@ -113,7 +135,7 @@ export function MatchEndOverlay({
             </section>
           )}
 
-          {/* 8 Sütunlu Genel Sıralama Tablosu */}
+          {/* 8 Sütunlu Keskin Pixel-Art Genel Sıralama Tablosu */}
           <div className="match-end-table-wrap">
             <table className="scoreboard-table match-end-table">
               <thead>
@@ -151,7 +173,7 @@ export function MatchEndOverlay({
                           className={`table-team-cell ${row.team}`}
                           aria-label={row.team === 'red' ? 'Kırmızı Takım' : 'Mavi Takım'}
                         >
-                          <span className={`team-dot ${row.team}`} />
+                          <span className={`pixel-team-badge sm ${row.team}`} aria-hidden="true" />
                           <span>{row.team === 'red' ? 'Kırm.' : 'Mavi'}</span>
                         </span>
                       </td>
@@ -192,7 +214,7 @@ export function MatchEndOverlay({
           </div>
         </div>
 
-        <div className="modal-foot" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <div className="modal-foot match-end-foot">
           <button type="button" className="btn btn-secondary" onClick={onLeaveRoom}>
             Odadan Çık
           </button>

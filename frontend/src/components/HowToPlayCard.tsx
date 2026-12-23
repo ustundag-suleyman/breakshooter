@@ -54,6 +54,7 @@ export function HowToPlayCard() {
           <div className="how-to-play-item">
             <div className="how-to-play-item-head">
               <span className="how-to-play-label">Ateş / Vur / At</span>
+              <span className="how-to-play-note">El bombası maç başına 1 adettir</span>
             </div>
             <span className="control-keys">
               <kbd>Sol Tık</kbd>
@@ -62,8 +63,8 @@ export function HowToPlayCard() {
 
           <div className="how-to-play-item">
             <div className="how-to-play-item-head">
-              <span className="how-to-play-label">Yakınlaştır (1.25x)</span>
-              <span className="how-to-play-note">Basılı tut (ana silah)</span>
+              <span className="how-to-play-label">Yakınlaştır</span>
+              <span className="how-to-play-note">1.10x–1.25x · -%20 hareket hızı</span>
             </div>
             <span className="control-keys">
               <kbd>Sağ Tık</kbd>
@@ -73,7 +74,7 @@ export function HowToPlayCard() {
           <div className="how-to-play-item">
             <div className="how-to-play-item-head">
               <span className="how-to-play-label">Ekipman Değiştir</span>
-              <span className="how-to-play-note">Silah / Bıçak / Bomba</span>
+              <span className="how-to-play-note">Silah / M1911 / Bıçak / Bomba</span>
             </div>
             <span className="control-keys">
               <kbd>Scroll</kbd>
@@ -97,6 +98,7 @@ export function HowToPlayCard() {
               <kbd>1</kbd>
               <kbd>2</kbd>
               <kbd>3</kbd>
+              <kbd>4</kbd>
             </span>
             <span>Slot</span>
           </span>

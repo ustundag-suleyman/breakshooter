@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Vec3, WeaponId } from '@breakshooter/shared';
+import type { FirearmId, Vec3 } from '@breakshooter/shared';
 
 interface TracerSlot {
   mesh: THREE.Mesh;
@@ -180,7 +180,7 @@ export class EffectsPool {
     }
   }
 
-  public spawnTracer(start: Vec3, end: Vec3, weaponId: WeaponId): void {
+  public spawnTracer(start: Vec3, end: Vec3, weaponId: FirearmId): void {
     const slot = this.tracers[this.tracerCursor];
     this.tracerCursor = (this.tracerCursor + 1) % TRACER_POOL_SIZE;
 
@@ -202,6 +202,10 @@ export class EffectsPool {
       thickness = 0.014;
       colorHex = 0xfde68a;
       duration = 0.075;
+    } else if (weaponId === 'pistol') {
+      thickness = 0.015;
+      colorHex = 0xfef08a;
+      duration = 0.072;
     } else if (weaponId === 'smg') {
       thickness = 0.012;
       colorHex = 0xe0f2fe;

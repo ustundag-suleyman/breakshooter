@@ -2,6 +2,8 @@ import type {
   CombatSourceId,
   CombatSourceMeta,
   EquipmentSlot,
+  FirearmConfig,
+  FirearmId,
   GrenadeConfig,
   KnifeConfig,
   LobbyRole,
@@ -9,12 +11,13 @@ import type {
   MatchEndCondition,
   MatchEndConfig,
   MatchFormat,
+  PistolConfig,
   TeamId,
   WeaponConfig,
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v0.3' as const;
+export const APP_VERSION = 'v0.4' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -37,8 +40,15 @@ export const MATCH_END_CONDITIONS: readonly MatchEndCondition[] = [
   'time_300',
 ] as const;
 export const WEAPON_IDS: readonly WeaponId[] = ['shotgun', 'rifle', 'smg'] as const;
+export const FIREARM_IDS: readonly FirearmId[] = [
+  'shotgun',
+  'rifle',
+  'smg',
+  'pistol',
+] as const;
 export const EQUIPMENT_SLOTS: readonly EquipmentSlot[] = [
   'primary',
+  'pistol',
   'knife',
   'grenade',
 ] as const;
@@ -46,6 +56,7 @@ export const COMBAT_SOURCE_IDS: readonly CombatSourceId[] = [
   'shotgun',
   'rifle',
   'smg',
+  'pistol',
   'knife',
   'grenade',
 ] as const;
@@ -109,6 +120,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     reserveAmmo: 24,
     reloadSeconds: 1.6,
     moveSpeedMultiplier: 1.0,
+    adsZoomFactor: 1.1,
     baseSpreadRad: 0.065,
     airSpreadMultiplier: 1.45,
     falloffStartMeters: 7,
@@ -128,6 +140,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     reserveAmmo: 90,
     reloadSeconds: 1.8,
     moveSpeedMultiplier: 1.0,
+    adsZoomFactor: 1.25,
     baseSpreadRad: 0.006,
     airSpreadMultiplier: 4.5,
     falloffStartMeters: 30,
@@ -147,6 +160,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     reserveAmmo: 96,
     reloadSeconds: 1.4,
     moveSpeedMultiplier: 1.1,
+    adsZoomFactor: 1.2,
     baseSpreadRad: 0.014,
     airSpreadMultiplier: 2.8,
     falloffStartMeters: 16,
@@ -161,6 +175,41 @@ export const WEAPON_LIST: readonly WeaponConfig[] = [
   WEAPONS.rifle,
   WEAPONS.smg,
 ] as const;
+
+export const PISTOL_CONFIG: Readonly<PistolConfig> = {
+  id: 'pistol',
+  typeLabel: 'Tabanca',
+  name: 'Tisaş M1911',
+  shortName: 'M1911',
+  damagePerPellet: 24,
+  pellets: 1,
+  fireRatePerSec: 4.5,
+  semiAuto: true,
+  magazineSize: 7,
+  reserveAmmo: 14,
+  reloadSeconds: 1.35,
+  moveSpeedMultiplier: 1.08,
+  adsZoomFactor: 1.15,
+  baseSpreadRad: 0.008,
+  airSpreadMultiplier: 2.6,
+  falloffStartMeters: 18,
+  falloffEndMeters: 42,
+  minDamageRatio: 0.72,
+  maxRangeMeters: 65,
+} as const;
+
+export function getFirearmConfig(id: FirearmId): FirearmConfig {
+  return id === 'pistol' ? PISTOL_CONFIG : WEAPONS[id];
+}
+
+export function getFirearmAdsZoomFactor(
+  weaponId: WeaponId,
+  activeSlot: EquipmentSlot
+): number {
+  if (activeSlot === 'pistol') return PISTOL_CONFIG.adsZoomFactor;
+  if (activeSlot === 'primary') return WEAPONS[weaponId].adsZoomFactor;
+  return 1.0;
+}
 
 export const KNIFE_CONFIG: Readonly<KnifeConfig> = {
   id: 'knife',
@@ -180,7 +229,8 @@ export const GRENADE_CONFIG: Readonly<GrenadeConfig> = {
   name: 'El Bombası',
   shortName: 'El Bombası',
   maxCarry: 1,
-  poligonRegenSeconds: 4.0,
+  refillOnRespawn: false,
+  poligonRegenSeconds: 0,
   maxDamage: 30,
   minDamage: 8,
   fullDamageRadiusMeters: 1.5,
@@ -214,6 +264,12 @@ export const COMBAT_SOURCES: Readonly<Record<CombatSourceId, CombatSourceMeta>> 
     name: WEAPONS.smg.name,
     shortName: WEAPONS.smg.shortName,
   },
+  pistol: {
+    id: PISTOL_CONFIG.id,
+    typeLabel: PISTOL_CONFIG.typeLabel,
+    name: PISTOL_CONFIG.name,
+    shortName: PISTOL_CONFIG.shortName,
+  },
   knife: {
     id: KNIFE_CONFIG.id,
     typeLabel: KNIFE_CONFIG.typeLabel,
@@ -242,6 +298,7 @@ export const PLAYER_PHYSICS = {
   walkSpeed: 5.5,
   sprintSpeed: 7.8,
   crouchSpeed: 3.0,
+  adsMoveSpeedMultiplier: 0.8,
   jumpVelocity: 6.2,
   gravity: 18.0,
   maxStamina: 100,
@@ -250,7 +307,7 @@ export const PLAYER_PHYSICS = {
   staminaRegenDelaySec: 0,
   staminaExhaustedRecoveryThreshold: 20,
   respawnSeconds: 5.0,
-  spawnProtectionSeconds: 2.0,
+  spawnProtectionSeconds: 3.0,
   poligonTargetRespawnSeconds: 3.0,
   maxPitchRad: Math.PI / 2 - 0.02,
 } as const;

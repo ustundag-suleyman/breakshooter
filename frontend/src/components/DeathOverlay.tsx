@@ -52,8 +52,8 @@ export function DeathOverlay({
         </div>
 
         <div style={{ textAlign: 'center', fontSize: 12.5, color: 'var(--status-info)' }}>
-          Yeniden doğuşta 2 saniye hasar koruması aktif olur; şarjör, yedek mermi ve 1 el
-          bombası yenilenir.
+          Yeniden doğuşta 3 saniye hasar koruması aktif olur; ana silah ve Tisaş M1911 cephanesi
+          yenilenir (el bombası maç başına 1 adettir).
         </div>
       </div>
     </div>

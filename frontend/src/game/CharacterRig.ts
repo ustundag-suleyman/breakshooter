@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { EquipmentSlot, TeamId, WeaponId } from '@breakshooter/shared';
+import type { EquipmentSlot, FirearmId, TeamId, WeaponId } from '@breakshooter/shared';
+import { evaluateDeathFall3P } from './equipment.ts';
 import type { TextureAtlas } from './TextureAtlas.ts';
 import {
   buildGrenadeMesh,
@@ -25,7 +26,6 @@ function createNameplateSprite(nickname: string, team: TeamId): THREE.Sprite {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Alt takım oku
   ctx.fillStyle = accent;
   ctx.beginPath();
   ctx.moveTo(128, 52);
@@ -57,10 +57,14 @@ function createNameplateSprite(nickname: string, team: TeamId): THREE.Sprite {
 }
 
 const MELEE_3P_SWING_DURATION_SEC = 0.28;
+const ALL_FIREARM_IDS: readonly FirearmId[] = ['shotgun', 'rifle', 'smg', 'pistol'] as const;
 
 /**
  * Gerçek insan oranlı (1.80m ayakta / 1.25m eğilirken) eklemli 3D pixel-art karakter.
- * v0.3: 3P elde aktif ekipman (ana silah / Taktik Bıçak / El Bombası) + 280 ms bıçak savurma animasyonu.
+ * v0.4:
+ * - 3P elde Tisaş M1911 + 3 ana silah + Taktik Bıçak + El Bombası
+ * - 3.0 sn doğuş koruması kalkanı
+ * - 2.20 sn 3P ölümde yere devrilme yaşam döngüsü (0–0.45 devrilme, 0.45–1.85 yerde kalma, 1.85–2.20 kaybolma)
  */
 export class CharacterRig {
   public readonly root = new THREE.Group();
@@ -76,7 +80,7 @@ export class CharacterRig {
   private readonly shieldMesh: THREE.Mesh;
   private readonly shieldMaterial: THREE.MeshBasicMaterial;
   private readonly bodyMaterials: THREE.MeshLambertMaterial[] = [];
-  private readonly weaponMeshes: Record<WeaponId, ReturnType<typeof buildWeaponMesh>>;
+  private readonly weaponMeshes: Record<FirearmId, ReturnType<typeof buildWeaponMesh>>;
   private readonly knifeMesh: ReturnType<typeof buildKnifeMesh>;
   private readonly grenadeMesh: ReturnType<typeof buildGrenadeMesh>;
   private readonly nameplate: THREE.Sprite | null;
@@ -89,6 +93,20 @@ export class CharacterRig {
   private muzzleFlashRemaining = 0;
   private meleeSwingRemaining = 0;
   private shieldPulse = 0;
+
+  // v0.4 3P ölüm devrilme durumu
+  private prevAlive: boolean | null = null;
+  private deathFallActive = false;
+  private deathFallElapsedSec = 0;
+  private deathFallSide: 1 | -1 = 1;
+  private deathBaseX = 0;
+  private deathBaseY = 0;
+  private deathBaseZ = 0;
+  private deathYaw = 0;
+  private lastAliveX = 0;
+  private lastAliveY = 0;
+  private lastAliveZ = 0;
+  private lastAliveYaw = 0;
 
   constructor(
     atlas: TextureAtlas,
@@ -161,14 +179,18 @@ export class CharacterRig {
     this.rightArmPivot.add(rightArmMesh);
     this.rightArmPivot.rotation.set(1.15, 0, 0.05);
 
-    // 3P Silah & Ekipman Yuvası
+    // 3P Silah & Ekipman Yuvası (DESIGN_SYSTEM.md §5.1)
     this.weaponSocket.position.set(0.24, 1.18, -0.36);
     this.weaponMeshes = {
       shotgun: buildWeaponMesh('shotgun'),
       rifle: buildWeaponMesh('rifle'),
       smg: buildWeaponMesh('smg'),
+      pistol: buildWeaponMesh('pistol'),
     };
-    for (const id of ['shotgun', 'rifle', 'smg'] as const) {
+    this.weaponMeshes.pistol.group.scale.setScalar(1.15);
+    this.weaponMeshes.pistol.group.position.set(0.04, 0.01, -0.02);
+
+    for (const id of ALL_FIREARM_IDS) {
       this.weaponMeshes[id].group.visible = id === this.currentWeapon;
       this.weaponSocket.add(this.weaponMeshes[id].group);
     }
@@ -188,7 +210,7 @@ export class CharacterRig {
 
     this.upperRoot.add(this.leftArmPivot, this.rightArmPivot, this.weaponSocket);
 
-    // 2 sn Doğuş Koruması yarı saydam kalkan kutusu
+    // 3.0 sn Doğuş Koruması yarı saydam kalkan kutusu
     this.shieldMaterial = new THREE.MeshBasicMaterial({
       color: 0x67ceff,
       transparent: true,
@@ -220,16 +242,60 @@ export class CharacterRig {
   public setEquipment(weaponId: WeaponId, activeSlot: EquipmentSlot): void {
     if (this.currentWeapon === weaponId && this.currentSlot === activeSlot) return;
 
-    this.weaponMeshes[this.currentWeapon].muzzleFlash.visible = false;
+    for (const id of ALL_FIREARM_IDS) {
+      this.weaponMeshes[id].muzzleFlash.visible = false;
+    }
     this.currentWeapon = weaponId;
     this.currentSlot = activeSlot;
 
-    for (const id of ['shotgun', 'rifle', 'smg'] as const) {
+    for (const id of ALL_FIREARM_IDS) {
       this.weaponMeshes[id].group.visible =
-        activeSlot === 'primary' && id === weaponId;
+        (activeSlot === 'primary' && id === weaponId) ||
+        (activeSlot === 'pistol' && id === 'pistol');
     }
     this.knifeMesh.group.visible = activeSlot === 'knife';
     this.grenadeMesh.group.visible = activeSlot === 'grenade';
+  }
+
+  public isDeathFallActive(): boolean {
+    return this.deathFallActive;
+  }
+
+  public resetDeathFall(): void {
+    this.deathFallActive = false;
+    this.deathFallElapsedSec = 0;
+    this.root.rotation.set(0, this.lastAliveYaw, 0);
+    this.root.scale.set(1, 1, 1);
+    this.leftArmPivot.rotation.set(1.05, 0, -0.25);
+    this.rightArmPivot.rotation.set(1.15, 0, 0.05);
+    this.leftLegPivot.rotation.set(0, 0, 0);
+    this.rightLegPivot.rotation.set(0, 0, 0);
+    this.headPivot.rotation.set(0, 0, 0);
+    this.weaponSocket.visible = true;
+    if (this.nameplate) {
+      this.nameplate.visible = true;
+    }
+  }
+
+  private startDeathFall(x: number, y: number, z: number, yaw: number): void {
+    this.deathFallActive = true;
+    this.deathFallElapsedSec = 0;
+    this.deathBaseX = x;
+    this.deathBaseY = y;
+    this.deathBaseZ = z;
+    this.deathYaw = yaw;
+    this.deathFallSide = Math.sin(yaw * 3.7 + x * 1.3 + z * 0.7) >= 0 ? 1 : -1;
+
+    // İsim etiketi, elde silah ve kalkan ölüm anında gizlenir
+    this.weaponSocket.visible = false;
+    this.shieldMesh.visible = false;
+    if (this.nameplate) {
+      this.nameplate.visible = false;
+    }
+    for (const id of ALL_FIREARM_IDS) {
+      this.weaponMeshes[id].muzzleFlash.visible = false;
+    }
+    this.root.visible = true;
   }
 
   public triggerHitFlash(): void {
@@ -241,9 +307,11 @@ export class CharacterRig {
   }
 
   public triggerMuzzleFlash(): void {
-    if (this.currentSlot !== 'primary') return;
+    if (this.currentSlot !== 'primary' && this.currentSlot !== 'pistol') return;
     this.muzzleFlashRemaining = 0.05;
-    const flash = this.weaponMeshes[this.currentWeapon].muzzleFlash;
+    const firearmId: FirearmId =
+      this.currentSlot === 'pistol' ? 'pistol' : this.currentWeapon;
+    const flash = this.weaponMeshes[firearmId].muzzleFlash;
     flash.visible = true;
     flash.rotation.z = Math.random() * Math.PI * 2;
   }
@@ -264,14 +332,87 @@ export class CharacterRig {
       isCrouching: boolean;
       isGrounded: boolean;
       isAlive: boolean;
+      awaitingDeploy?: boolean;
       spawnProtected: boolean;
     }
   ): void {
-    this.root.visible = pose.isAlive;
-    if (!pose.isAlive) return;
+    // 90 ms hit flash sönümü ölüm düşüşünde de temizlenir
+    if (this.hitFlashRemaining > 0) {
+      this.hitFlashRemaining -= dt;
+      if (this.hitFlashRemaining <= 0) {
+        for (let i = 0; i < this.bodyMaterials.length; i += 1) {
+          this.bodyMaterials[i].emissive.setHex(0x000000);
+          this.bodyMaterials[i].emissiveIntensity = 0;
+        }
+      }
+    }
 
+    if (!pose.isAlive) {
+      if (this.prevAlive === true && !pose.awaitingDeploy) {
+        this.startDeathFall(
+          this.lastAliveX,
+          this.lastAliveY,
+          this.lastAliveZ,
+          this.lastAliveYaw
+        );
+      }
+      this.prevAlive = false;
+
+      if (this.deathFallActive) {
+        this.deathFallElapsedSec += dt;
+        const fall = evaluateDeathFall3P(this.deathFallElapsedSec, this.deathFallSide);
+        this.root.visible = fall.visible;
+
+        if (fall.finished) {
+          this.resetDeathFall();
+          this.root.visible = false;
+          return;
+        }
+
+        this.root.position.set(
+          this.deathBaseX,
+          this.deathBaseY + fall.yOffset,
+          this.deathBaseZ
+        );
+        this.root.rotation.set(0, this.deathYaw, fall.tiltRad);
+        this.root.scale.set(1, fall.scaleY, 1);
+
+        this.upperRoot.position.y = 0;
+        this.upperRoot.rotation.x = 0;
+        this.leftLegPivot.scale.y = 1;
+        this.rightLegPivot.scale.y = 1;
+        this.leftLegPivot.position.y = 0.8;
+        this.rightLegPivot.position.y = 0.8;
+        this.leftLegPivot.rotation.set(0, 0, fall.leftLegRoll);
+        this.rightLegPivot.rotation.set(0, 0, fall.rightLegRoll);
+        this.leftArmPivot.rotation.set(0.35, 0, fall.leftArmRoll);
+        this.rightArmPivot.rotation.set(0.35, 0, fall.rightArmRoll);
+        this.headPivot.rotation.set(fall.headPitch, 0, 0);
+        return;
+      }
+
+      this.root.visible = false;
+      return;
+    }
+
+    // Canlıya geçiş: varsa devrilmeyi anında sıfırla
+    if (this.deathFallActive) {
+      this.resetDeathFall();
+    }
+    this.prevAlive = true;
+    this.lastAliveX = pose.x;
+    this.lastAliveY = pose.y;
+    this.lastAliveZ = pose.z;
+    this.lastAliveYaw = pose.yaw;
+
+    this.root.visible = true;
+    this.root.scale.set(1, 1, 1);
     this.root.position.set(pose.x, pose.y, pose.z);
-    this.root.rotation.y = pose.yaw;
+    this.root.rotation.set(0, pose.yaw, 0);
+    this.weaponSocket.visible = true;
+    if (this.nameplate) {
+      this.nameplate.visible = true;
+    }
 
     // 120 ms yumuşak eğilme geçişi (1.80m <-> 1.25m)
     const targetCrouch = pose.isCrouching ? 1 : 0;
@@ -287,20 +428,20 @@ export class CharacterRig {
     // Yürüme / koşma / zıplama bacak ve gövde animasyonu
     let torsoBob = 0;
     if (!pose.isGrounded) {
-      this.leftLegPivot.rotation.x = 0.35;
-      this.rightLegPivot.rotation.x = -0.25;
+      this.leftLegPivot.rotation.set(0.35, 0, 0);
+      this.rightLegPivot.rotation.set(-0.25, 0, 0);
     } else if (pose.speedHoriz > 0.35) {
       const isSprint = pose.speedHoriz > 6.3 && !pose.isCrouching;
       const freq = isSprint ? 13 : 9;
       this.walkPhase += dt * freq;
       const amp = (isSprint ? 0.82 : 0.55) * (1 - this.crouchBlend * 0.55);
       const swing = Math.sin(this.walkPhase) * amp;
-      this.leftLegPivot.rotation.x = swing + this.crouchBlend * 0.22;
-      this.rightLegPivot.rotation.x = -swing - this.crouchBlend * 0.14;
+      this.leftLegPivot.rotation.set(swing + this.crouchBlend * 0.22, 0, 0);
+      this.rightLegPivot.rotation.set(-swing - this.crouchBlend * 0.14, 0, 0);
       torsoBob = Math.abs(Math.sin(this.walkPhase)) * 0.03 * (1 - this.crouchBlend * 0.4);
     } else {
-      this.leftLegPivot.rotation.x = this.crouchBlend * 0.28;
-      this.rightLegPivot.rotation.x = -this.crouchBlend * 0.18;
+      this.leftLegPivot.rotation.set(this.crouchBlend * 0.28, 0, 0);
+      this.rightLegPivot.rotation.set(-this.crouchBlend * 0.18, 0, 0);
     }
 
     this.upperRoot.position.y = -0.55 * this.crouchBlend + torsoBob;
@@ -308,9 +449,9 @@ export class CharacterRig {
 
     // Kafa ve silah nişan pitch takibi (±0.55 rad)
     const clampedHeadPitch = Math.max(-0.55, Math.min(0.55, pose.pitch));
-    this.headPivot.rotation.x = clampedHeadPitch;
+    this.headPivot.rotation.set(clampedHeadPitch, 0, 0);
 
-    // 3P Bıçak savurma kol animasyonu (280 ms: +1.15 -> +2.05 -> +0.85 -> +1.15)
+    // 3P Bıçak savurma kol animasyonu (280 ms)
     let rightArmRotX = 1.15 + clampedHeadPitch * 0.5;
     let rightArmRotY = 0;
     let socketRotY = 0;
@@ -319,16 +460,16 @@ export class CharacterRig {
       const p = 1 - this.meleeSwingRemaining / MELEE_3P_SWING_DURATION_SEC;
       if (p < 0.28) {
         const t = p / 0.28;
-        rightArmRotX = 1.15 + 0.90 * t;
+        rightArmRotX = 1.15 + 0.9 * t;
         rightArmRotY = -0.2 * t;
       } else if (p < 0.65) {
         const t = (p - 0.28) / 0.37;
-        rightArmRotX = 2.05 - 1.20 * t;
+        rightArmRotX = 2.05 - 1.2 * t;
         rightArmRotY = -0.2 - 0.35 * t;
         socketRotY = 0.75 * t;
       } else {
         const t = (p - 0.65) / 0.35;
-        rightArmRotX = 0.85 + 0.30 * t;
+        rightArmRotX = 0.85 + 0.3 * t;
         rightArmRotY = -0.55 * (1 - t);
         socketRotY = 0.75 * (1 - t);
       }
@@ -336,14 +477,13 @@ export class CharacterRig {
 
     this.weaponSocket.rotation.set(clampedHeadPitch * 0.65, socketRotY, 0);
     this.rightArmPivot.rotation.set(rightArmRotX, rightArmRotY, 0.05);
-    this.leftArmPivot.rotation.x = 1.05 + clampedHeadPitch * 0.5;
+    this.leftArmPivot.rotation.set(1.05 + clampedHeadPitch * 0.5, 0, -0.25);
 
-    // İsim etiketi eğilince aşağı iner
     if (this.nameplate) {
       this.nameplate.position.y = 2.1 - 0.55 * this.crouchBlend;
     }
 
-    // 2 sn doğuş koruması kalkanı
+    // 3.0 sn doğuş koruması kalkanı
     this.shieldMesh.visible = pose.spawnProtected;
     if (pose.spawnProtected) {
       this.shieldPulse += dt * 7;
@@ -353,22 +493,13 @@ export class CharacterRig {
       this.shieldMaterial.opacity = 0.2 + Math.sin(this.shieldPulse) * 0.07;
     }
 
-    // 90 ms hit flash sönümü
-    if (this.hitFlashRemaining > 0) {
-      this.hitFlashRemaining -= dt;
-      if (this.hitFlashRemaining <= 0) {
-        for (let i = 0; i < this.bodyMaterials.length; i += 1) {
-          this.bodyMaterials[i].emissive.setHex(0x000000);
-          this.bodyMaterials[i].emissiveIntensity = 0;
-        }
-      }
-    }
-
     // 3P namlu parlaması sönümü
     if (this.muzzleFlashRemaining > 0) {
       this.muzzleFlashRemaining -= dt;
       if (this.muzzleFlashRemaining <= 0) {
-        this.weaponMeshes[this.currentWeapon].muzzleFlash.visible = false;
+        for (const id of ALL_FIREARM_IDS) {
+          this.weaponMeshes[id].muzzleFlash.visible = false;
+        }
       }
     }
   }
