@@ -67,22 +67,24 @@ function DynamicCrosshair({
   const opacity = dimmed ? 0.35 : 1;
 
   if (activeSlot === 'knife') {
-    const tickOffset = meleeSwingActive ? 14 : 10;
+    // v0.5 Taktik Bıçak: 3 px elmas + ±12 px yan tırnak (savurmada ±16 px), 5 px çizgi
+    const tickOffset = meleeSwingActive ? 16 : 12;
     return (
       <svg
         width={size}
         height={size}
         viewBox={`0 0 ${size} ${size}`}
+        data-crosshair-weapon="knife"
         style={{ position: 'absolute', pointerEvents: 'none', opacity }}
         aria-hidden="true"
       >
         <g style={{ filter: 'drop-shadow(0 0 1.5px rgba(0,0,0,0.9))' }}>
           <polygon
-            points={`${c},${c - 2.6} ${c + 2.6},${c} ${c},${c + 2.6} ${c - 2.6},${c}`}
+            points={`${c},${c - 3} ${c + 3},${c} ${c},${c + 3} ${c - 3},${c}`}
             fill="#FAF7F5"
           />
           <line
-            x1={c - tickOffset - 4}
+            x1={c - tickOffset - 5}
             y1={c}
             x2={c - tickOffset}
             y2={c}
@@ -93,7 +95,7 @@ function DynamicCrosshair({
           <line
             x1={c + tickOffset}
             y1={c}
-            x2={c + tickOffset + 4}
+            x2={c + tickOffset + 5}
             y2={c}
             stroke="#FAF7F5"
             strokeWidth="2"
@@ -105,11 +107,13 @@ function DynamicCrosshair({
   }
 
   if (activeSlot === 'grenade') {
+    // v0.5 El Bombası: r = 14 px kesikli çember + 1.8 px nokta
     return (
       <svg
         width={size}
         height={size}
         viewBox={`0 0 ${size} ${size}`}
+        data-crosshair-weapon="grenade"
         style={{ position: 'absolute', pointerEvents: 'none', opacity }}
         aria-hidden="true"
       >
@@ -117,10 +121,10 @@ function DynamicCrosshair({
           <circle
             cx={c}
             cy={c}
-            r="12"
+            r="14"
             fill="none"
             stroke="#FAF7F5"
-            strokeWidth="1.8"
+            strokeWidth="2"
             strokeDasharray="4 4"
             opacity="0.85"
           />
@@ -131,16 +135,17 @@ function DynamicCrosshair({
   }
 
   if (activeSlot === 'pistol') {
-    // Tisaş M1911 (1.15x ADS): Kompakt artı (DESIGN_SYSTEM.md §4.2 D)
-    const baseGap = 5.0 - 2.0 * adsBlend;
-    const gap = Math.max(2.4, baseGap + spreadPx * (0.85 - 0.27 * adsBlend));
-    const len = 5.5 - 1.0 * adsBlend;
+    // v0.5 Tisaş M1911 (1.15x ADS): gap 7.0 -> 4.6, len 8.0 -> 6.5, stroke 2.0, nokta r 1.4
+    const baseGap = 7.0 - 2.4 * adsBlend;
+    const gap = Math.max(3.6, baseGap + spreadPx * (0.85 - 0.27 * adsBlend));
+    const len = 8.0 - 1.5 * adsBlend;
 
     return (
       <svg
         width={size}
         height={size}
         viewBox={`0 0 ${size} ${size}`}
+        data-crosshair-weapon="pistol"
         style={{
           position: 'absolute',
           pointerEvents: 'none',
@@ -151,7 +156,7 @@ function DynamicCrosshair({
       >
         <g
           stroke="#FAF7F5"
-          strokeWidth="1.8"
+          strokeWidth="2"
           strokeLinecap="square"
           style={{ filter: 'drop-shadow(0 0 1.5px rgba(0,0,0,0.9))' }}
         >
@@ -160,20 +165,21 @@ function DynamicCrosshair({
           <line x1={c - gap - len} y1={c} x2={c - gap} y2={c} />
           <line x1={c + gap} y1={c} x2={c + gap + len} y2={c} />
         </g>
-        <circle cx={c} cy={c} r="1.3" fill="#FAF7F5" />
+        <circle cx={c} cy={c} r="1.4" fill="#FAF7F5" />
       </svg>
     );
   }
 
   if (weaponId === 'shotgun') {
-    // Beretta Superpoze (1.10x ADS): r 14.0 -> 12.0
-    const baseR = 14.0 - 2.0 * adsBlend;
-    const r = Math.max(10.0, baseR + spreadPx * (0.85 - 0.17 * adsBlend));
+    // v0.5 Beretta Superpoze (1.10x ADS): r 19.0 -> 16.2, yarım kiriş 6.5, stroke 2.4, nokta r 1.6
+    const baseR = 19.0 - 2.8 * adsBlend;
+    const r = Math.max(13.5, baseR + spreadPx * (0.85 - 0.17 * adsBlend));
     return (
       <svg
         width={size}
         height={size}
         viewBox={`0 0 ${size} ${size}`}
+        data-crosshair-weapon="shotgun"
         style={{
           position: 'absolute',
           pointerEvents: 'none',
@@ -185,32 +191,33 @@ function DynamicCrosshair({
         {[0, 90, 180, 270].map((deg) => (
           <path
             key={deg}
-            d={`M ${c - 5} ${c - r} A ${r} ${r} 0 0 1 ${c + 5} ${c - r}`}
+            d={`M ${c - 6.5} ${c - r} A ${r} ${r} 0 0 1 ${c + 6.5} ${c - r}`}
             fill="none"
             stroke="#FAF7F5"
-            strokeWidth="2.2"
+            strokeWidth="2.4"
             strokeLinecap="round"
             transform={`rotate(${deg} ${c} ${c})`}
             style={{ filter: 'drop-shadow(0 0 1.5px rgba(0,0,0,0.85))' }}
           />
         ))}
-        <circle cx={c} cy={c} r="1.5" fill="#FAF7F5" />
+        <circle cx={c} cy={c} r="1.6" fill="#FAF7F5" />
       </svg>
     );
   }
 
   const isSmg = weaponId === 'smg';
-  // MPT-76 (1.25x): gap 6->3.5 / len 8->6.5; UZI (1.20x): gap 8->5.2 / len 6->5.0
-  const baseGap = isSmg ? 8.0 - 2.8 * adsBlend : 6.0 - 2.5 * adsBlend;
+  // v0.5 MPT-76 (1.25x): gap 8.5->5.5 / len 11.0->9.0; UZI (1.20x): gap 11.0->7.5 / len 9.0->7.5
+  const baseGap = isSmg ? 11.0 - 3.5 * adsBlend : 8.5 - 3.0 * adsBlend;
   const spreadScale = isSmg ? 0.95 - 0.31 * adsBlend : 0.85 - 0.30 * adsBlend;
-  const gap = Math.max(2.8, baseGap + spreadPx * spreadScale);
-  const len = isSmg ? 6.0 - 1.0 * adsBlend : 8.0 - 1.5 * adsBlend;
+  const gap = Math.max(isSmg ? 5.5 : 4.0, baseGap + spreadPx * spreadScale);
+  const len = isSmg ? 9.0 - 1.5 * adsBlend : 11.0 - 2.0 * adsBlend;
 
   return (
     <svg
       width={size}
       height={size}
       viewBox={`0 0 ${size} ${size}`}
+      data-crosshair-weapon={weaponId}
       style={{
         position: 'absolute',
         pointerEvents: 'none',
@@ -221,7 +228,7 @@ function DynamicCrosshair({
     >
       <g
         stroke="#FAF7F5"
-        strokeWidth="2"
+        strokeWidth="2.2"
         strokeLinecap="square"
         style={{ filter: 'drop-shadow(0 0 1.5px rgba(0,0,0,0.9))' }}
       >
@@ -230,7 +237,7 @@ function DynamicCrosshair({
         <line x1={c - gap - len} y1={c} x2={c - gap} y2={c} />
         <line x1={c + gap} y1={c} x2={c + gap + len} y2={c} />
       </g>
-      <circle cx={c} cy={c} r="1.2" fill="#FAF7F5" />
+      <circle cx={c} cy={c} r="1.4" fill="#FAF7F5" />
     </svg>
   );
 }
@@ -296,25 +303,6 @@ function PixelHeartGlyph({ critical }: { critical: boolean }) {
   );
 }
 
-function PixelBoltGlyph({ color }: { color: string }) {
-  return (
-    <svg
-      width={11}
-      height={11}
-      viewBox="0 0 10 10"
-      shapeRendering="crispEdges"
-      className="hud-stamina-glyph"
-      aria-hidden="true"
-    >
-      <rect x="5" y="0" width="3" height="2" fill={color} />
-      <rect x="4" y="2" width="3" height="2" fill={color} />
-      <rect x="2" y="4" width="6" height="2" fill={color} />
-      <rect x="3" y="6" width="3" height="2" fill={color} />
-      <rect x="2" y="8" width="3" height="2" fill={color} />
-    </svg>
-  );
-}
-
 export function MatchHud({
   hud,
   pingMs,
@@ -353,27 +341,6 @@ export function MatchHud({
         : ammoRatio <= 0.25
           ? 'low'
           : '';
-
-  const staminaPercent = Math.max(
-    0,
-    Math.min(100, (hud.stamina / Math.max(1, hud.maxStamina)) * 100)
-  );
-
-  let staminaStateClass = 'ready';
-  let staminaGlyphColor = '#FAF7F5';
-  if (hud.sprintExhausted) {
-    staminaStateClass = 'exhausted';
-    staminaGlyphColor = '#FF5A52';
-  } else if (hud.isSprinting && staminaPercent <= 25) {
-    staminaStateClass = 'low';
-    staminaGlyphColor = '#FBBF24';
-  } else if (hud.isSprinting) {
-    staminaStateClass = 'sprinting';
-    staminaGlyphColor = '#FAF7F5';
-  } else if (staminaPercent < 99.5) {
-    staminaStateClass = 'regen';
-    staminaGlyphColor = '#B8E6FF';
-  }
 
   const shieldPercent = Math.max(
     0,
@@ -486,7 +453,11 @@ export function MatchHud({
                 <strong style={{ color: 'var(--text-primary)' }}>{hud.poligonKills}</strong>
               </span>
               {hud.poligonLastDamageText && (
-                <span className="hud-poligon-dmg tabular-nums">
+                <span
+                  className={`hud-poligon-dmg tabular-nums${
+                    hud.poligonLastDamageIsHeadshot ? ' is-headshot' : ''
+                  }`}
+                >
                   {hud.poligonLastDamageText}
                 </span>
               )}
@@ -692,6 +663,11 @@ export function MatchHud({
                   >
                     {srcMeta.shortName}
                   </span>
+                  {item.isHeadshot && (
+                    <span className="kill-feed-hs-badge" title="Kafa Vuruşu">
+                      KAFA
+                    </span>
+                  )}
                   <span style={{ color: 'var(--text-muted)' }}>→</span>
                   <span className={item.victimTeam === 'red' ? 'kf-red' : 'kf-blue'}>
                     {item.victimName}
@@ -717,29 +693,54 @@ export function MatchHud({
 
           {hud.isReloading && <CenterReloadRing progress={hud.reloadProgress} />}
 
-          {hud.hitmarkerKind !== 'none' && (
-            <svg
-              key={hud.hitmarkerSeq}
-              className="hitmarker-svg"
-              viewBox="0 0 24 24"
-              style={{
-                transform: hud.hitmarkerKind === 'kill' ? 'scale(1.22)' : 'scale(1)',
-              }}
-              aria-hidden="true"
-            >
-              <g
-                stroke={hud.hitmarkerKind === 'kill' ? '#FF5A52' : '#FFFFFF'}
-                strokeWidth={hud.hitmarkerKind === 'kill' ? '2.8' : '2.2'}
-                strokeLinecap="round"
-                style={{ filter: 'drop-shadow(0 0 2px rgba(0,0,0,0.9))' }}
+          {hud.hitmarkerKind !== 'none' && (() => {
+            const isKill = hud.hitmarkerKind === 'kill';
+            const isHeadshotOnly = hud.hitmarkerKind === 'headshot';
+            const isHeadshotKill = isKill && hud.hitmarkerIsHeadshot;
+            const isHeadshotVisual = isHeadshotOnly || isHeadshotKill;
+            const scale = isHeadshotKill
+              ? 1.28
+              : isKill
+                ? 1.22
+                : isHeadshotOnly
+                  ? 1.14
+                  : 1;
+            const strokeColor = isKill
+              ? '#FF5A52'
+              : isHeadshotOnly
+                ? '#FBBF24'
+                : '#FFFFFF';
+            const strokeWidth = isKill ? '2.8' : isHeadshotOnly ? '2.6' : '2.2';
+            const strokeLinecap = isHeadshotVisual ? 'square' : 'round';
+            const filter = isHeadshotKill
+              ? 'drop-shadow(0 0 2px #120E0E) drop-shadow(0 0 5px #FBBF24) drop-shadow(0 0 11px rgba(251,191,36,0.85))'
+              : isHeadshotOnly
+                ? 'drop-shadow(0 0 2px #120E0E) drop-shadow(0 0 6px rgba(251,191,36,0.72))'
+                : 'drop-shadow(0 0 2px rgba(0,0,0,0.9))';
+            return (
+              <svg
+                key={hud.hitmarkerSeq}
+                className={`hitmarker-svg${isKill ? ' is-kill' : ''}${
+                  isHeadshotVisual ? ' is-headshot' : ''
+                }`}
+                viewBox="0 0 24 24"
+                style={{ transform: `scale(${scale})` }}
+                aria-hidden="true"
               >
-                <line x1="4" y1="4" x2="9" y2="9" />
-                <line x1="20" y1="4" x2="15" y2="9" />
-                <line x1="4" y1="20" x2="9" y2="15" />
-                <line x1="20" y1="20" x2="15" y2="15" />
-              </g>
-            </svg>
-          )}
+                <g
+                  stroke={strokeColor}
+                  strokeWidth={strokeWidth}
+                  strokeLinecap={strokeLinecap}
+                  style={{ filter }}
+                >
+                  <line x1="4" y1="4" x2="9" y2="9" />
+                  <line x1="20" y1="4" x2="15" y2="9" />
+                  <line x1="4" y1="20" x2="9" y2="15" />
+                  <line x1="20" y1="20" x2="15" y2="15" />
+                </g>
+              </svg>
+            );
+          })()}
 
           {floatingDamages.length > 0 && (
             <div className="floating-damage-layer" aria-hidden="true">
@@ -749,13 +750,16 @@ export function MatchHud({
                 return (
                   <span
                     key={dmg.id}
-                    className={`floating-damage-num tabular-nums${dmg.isKill ? ' is-kill' : ''}`}
+                    className={`floating-damage-num tabular-nums${dmg.isKill ? ' is-kill' : ''}${
+                      dmg.isHeadshot ? ' is-headshot' : ''
+                    }`}
                     style={{
                       left: `calc(50% + ${offsetX}px)`,
                       top: `calc(50% + ${offsetY}px)`,
                     }}
                   >
-                    -{dmg.damage}
+                    {dmg.isHeadshot && <span className="floating-damage-hs">★ KAFA</span>}
+                    <span>-{dmg.damage}</span>
                   </span>
                 );
               })}
@@ -785,7 +789,7 @@ export function MatchHud({
         </div>
       )}
 
-      {/* Sol Alt: YALNIZCA Kutusuz Pixel-Art Can */}
+      {/* Sol Alt: YALNIZCA Kutusuz Pixel-Art Can (v0.5: Alt orta stamina barı kaldırıldı) */}
       {showCombatPanels && (
         <div className="hud-pixel-hp" aria-label={`Can ${hud.hp}`}>
           <div className="hud-pixel-hp-row">
@@ -796,32 +800,6 @@ export function MatchHud({
               {hud.hp}
             </span>
             <span className="hud-pixel-hp-unit">HP</span>
-          </div>
-        </div>
-      )}
-
-      {/* Alt Orta: Bağımsız Kutusuz Pixel-Art Hızlı Koşma (Stamina) Barı */}
-      {showCombatPanels && (
-        <div
-          className={`hud-stamina-wrap state-${staminaStateClass}`}
-          role="meter"
-          aria-label="Hızlı koşma dayanıklılığı"
-          aria-valuemin={0}
-          aria-valuemax={hud.maxStamina}
-          aria-valuenow={Math.round(hud.stamina)}
-        >
-          {hud.sprintExhausted && (
-            <span className="hud-stamina-exhausted-label">YORGUN</span>
-          )}
-          <div className="hud-stamina-row">
-            <PixelBoltGlyph color={staminaGlyphColor} />
-            <div className="hud-stamina-track">
-              <div
-                className="hud-stamina-fill"
-                style={{ width: `${staminaPercent}%` }}
-              />
-              <span className="hud-stamina-threshold" aria-hidden="true" />
-            </div>
           </div>
         </div>
       )}

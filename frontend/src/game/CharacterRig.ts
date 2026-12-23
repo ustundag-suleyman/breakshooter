@@ -425,20 +425,20 @@ export class CharacterRig {
     this.leftLegPivot.position.y = 0.8 * legScaleY;
     this.rightLegPivot.position.y = 0.8 * legScaleY;
 
-    // Yürüme / koşma / zıplama bacak ve gövde animasyonu
+    // Yürüme / yavaş yürüme / zıplama bacak ve gövde animasyonu
     let torsoBob = 0;
     if (!pose.isGrounded) {
       this.leftLegPivot.rotation.set(0.35, 0, 0);
       this.rightLegPivot.rotation.set(-0.25, 0, 0);
     } else if (pose.speedHoriz > 0.35) {
-      const isSprint = pose.speedHoriz > 6.3 && !pose.isCrouching;
-      const freq = isSprint ? 13 : 9;
+      const speedRatio = Math.min(1.15, pose.speedHoriz / 5.5);
+      const freq = 9 * (0.6 + 0.4 * speedRatio);
       this.walkPhase += dt * freq;
-      const amp = (isSprint ? 0.82 : 0.55) * (1 - this.crouchBlend * 0.55);
+      const amp = 0.55 * (0.55 + 0.45 * speedRatio) * (1 - this.crouchBlend * 0.55);
       const swing = Math.sin(this.walkPhase) * amp;
       this.leftLegPivot.rotation.set(swing + this.crouchBlend * 0.22, 0, 0);
       this.rightLegPivot.rotation.set(-swing - this.crouchBlend * 0.14, 0, 0);
-      torsoBob = Math.abs(Math.sin(this.walkPhase)) * 0.03 * (1 - this.crouchBlend * 0.4);
+      torsoBob = Math.abs(Math.sin(this.walkPhase)) * 0.028 * speedRatio * (1 - this.crouchBlend * 0.4);
     } else {
       this.leftLegPivot.rotation.set(this.crouchBlend * 0.28, 0, 0);
       this.rightLegPivot.rotation.set(-this.crouchBlend * 0.18, 0, 0);

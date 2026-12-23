@@ -22,8 +22,8 @@ export function HowToPlayCard() {
 
           <div className="how-to-play-item">
             <div className="how-to-play-item-head">
-              <span className="how-to-play-label">Koş</span>
-              <span className="how-to-play-note">3 sn koşu · 10 sn dolum</span>
+              <span className="how-to-play-label">Yürü</span>
+              <span className="how-to-play-note">Normal yürüyüşten -%30 yavaş</span>
             </div>
             <span className="control-keys">
               <kbd>Shift</kbd>

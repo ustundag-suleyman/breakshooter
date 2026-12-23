@@ -1,12 +1,13 @@
 import type { CombatSourceId, FirearmId } from '@breakshooter/shared';
 
 /**
- * v0.4 Düşük Gecikmeli & Çok Katmanlı Prosedürel Web Audio Motoru:
+ * v0.5 Düşük Gecikmeli & Çok Katmanlı Prosedürel Web Audio Motoru:
  * - `AudioContext({ latencyHint: 'interactive' })` + ilk jestte 1-örneklik sessiz warm-up
  * - 3 ana silah + Tisaş M1911 (.45) için çok katmanlı atış + AVM salon yansıması
  * - Silaha ve eksik fişek sayısına (1–4) faz-kilitli metalik şarjör sesleri (iptal destekli)
- * - Silah patlamasını delen belirgin rakip isabet & öldürücü çift tınılı bitiriş onayı
+ * - Belirgin rakip isabet, kafa vuruşu metalik kask tınısı & öldürücü çift tınılı bitiriş onayı
  * - Tamamen ayrışan kuru duvar/beton isabet sesi
+ * - Sol/sağ ±%6 alternatifli sıcak AVM ayak sesi (Shift yavaş yürüyüşte ~%45 kısık) + iniş darbesi
  * - Taktik bıçak, el bombası pim/atış/sekme/patlama ve 1P ölüm yere düşme sesi
  */
 export class AudioEngine {
@@ -18,6 +19,7 @@ export class AudioEngine {
   private volume = 0.7;
   private muted = false;
   private activeReloadNodes: AudioScheduledSourceNode[] = [];
+  private stepAlternator: 1 | -1 = 1;
 
   public setVolume(volumePercent: number, muted: boolean): void {
     this.volume = Math.max(0, Math.min(1, volumePercent / 100));
@@ -353,12 +355,17 @@ export class AudioEngine {
   }
 
   /**
-   * v0.3 Belirgin Rakip İsabet Sesi (DESIGN_SYSTEM.md §7):
+   * v0.5 Belirgin Rakip İsabet & Kafa Vuruşu Kask Tınısı (DESIGN_SYSTEM.md §7):
    * Silah patlamasının arasından anında seçilen yüksek tınılı onay tiki +
-   * organik gövde tok darbesi + öldürmede belirgin C6->G6 çift tınılı bitiriş.
+   * organik gövde tok darbesi + kafa vuruşunda parlak kask/kafa tınısı +
+   * öldürmede belirgin C6->G6 çift tınılı bitiriş.
    * Duvar isabetinden frekans ve karakter olarak tamamen ayrışır.
    */
-  public playHit(isKill: boolean, source?: CombatSourceId): void {
+  public playHit(
+    isKill: boolean,
+    source?: CombatSourceId,
+    isHeadshot = false
+  ): void {
     if (!this.canPlay()) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
@@ -380,7 +387,15 @@ export class AudioEngine {
       this.scheduleTone(ctx, now, 0.036, 'triangle', 2100, 1850, 0.28);
     }
 
-    // 4. Öldürücü vuruş: belirgin çift tınılı bitiriş onayı (C6 -> G6)
+    // 4. v0.5 Kafa vuruşu: keskin kask kliki (3100->2200 Hz) + 1850 Hz metalik kask yankısı + kask çatlağı
+    if (isHeadshot) {
+      this.scheduleTone(ctx, now, 0.024, 'triangle', 3100, 2200, 0.58);
+      this.scheduleTone(ctx, now, 0.072, 'sine', 1850, 1820, 0.36);
+      this.scheduleTone(ctx, now, 0.048, 'sine', 2780, 2720, 0.18);
+      this.scheduleNoiseBurst(ctx, now, 0.022, 'bandpass', 3200, 2100, 0.24, 1.8);
+    }
+
+    // 5. Öldürücü vuruş: belirgin çift tınılı bitiriş onayı (C6 -> G6)
     if (isKill) {
       this.scheduleTone(ctx, now + 0.012, 0.095, 'sine', 1046.5, 1040, 0.34);
       this.scheduleTone(ctx, now + 0.052, 0.135, 'sine', 1567.98, 1560, 0.36);
@@ -501,24 +516,60 @@ export class AudioEngine {
     this.scheduleNoiseBurst(ctx, now, 0.11, 'lowpass', 420, 140, 0.26, 0.9);
   }
 
-  /** AVM zemin adım sesi (eğilirken kısık) */
-  public playFootstep(isCrouching: boolean, isSprinting: boolean): void {
+  /**
+   * v0.5 Sol/sağ ±%6 alternatifli sıcak AVM zemin adım sesi (DESIGN_SYSTEM.md §7).
+   * Shift yavaş yürüyüşte ~%45 kısık, eğilmede en sakin düzeyde çalınır.
+   */
+  public playFootstep(stance: 'walk' | 'slowWalk' | 'crouch' = 'walk'): void {
     if (!this.canPlay()) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
 
+    this.stepAlternator = this.stepAlternator === 1 ? -1 : 1;
+    const pitchFactor = this.stepAlternator === 1 ? 1.06 : 0.94;
     const now = ctx.currentTime;
-    const level = isCrouching ? 0.045 : isSprinting ? 0.14 : 0.1;
+
+    const thumpStart = stance === 'crouch' ? 125 : stance === 'slowWalk' ? 135 : 150;
+    const thumpEnd = stance === 'crouch' ? 65 : stance === 'slowWalk' ? 68 : 72;
+    const thumpGain = stance === 'crouch' ? 0.03 : stance === 'slowWalk' ? 0.034 : 0.075;
+
+    const scuffStart = stance === 'crouch' ? 390 : stance === 'slowWalk' ? 430 : 480;
+    const scuffEnd = stance === 'crouch' ? 340 : stance === 'slowWalk' ? 370 : 420;
+    const scuffGain = stance === 'crouch' ? 0.038 : stance === 'slowWalk' ? 0.043 : 0.095;
+
+    this.scheduleTone(
+      ctx,
+      now,
+      0.042,
+      'triangle',
+      thumpStart * pitchFactor,
+      thumpEnd * pitchFactor,
+      thumpGain
+    );
     this.scheduleNoiseBurst(
       ctx,
       now,
-      0.045,
+      0.044,
       'bandpass',
-      isSprinting ? 640 : 480,
-      isSprinting ? 520 : 420,
-      level,
+      scuffStart * pitchFactor,
+      scuffEnd * pitchFactor,
+      scuffGain,
       1.4
     );
+  }
+
+  /**
+   * v0.5 Havadan yere inişte cameraLandingDip ile eşzamanlı tok taban darbesi.
+   */
+  public playLandingImpact(impactStrength01 = 0.7): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain || !this.noiseBuffer) return;
+
+    const s = Math.max(0.3, Math.min(1, impactStrength01));
+    const now = ctx.currentTime;
+    this.scheduleTone(ctx, now, 0.065, 'sine', 130, 52, 0.14 * s);
+    this.scheduleNoiseBurst(ctx, now, 0.055, 'lowpass', 420, 240, 0.12 * s, 0.9);
   }
 
   /** Doğuş koruması sönme sesi */

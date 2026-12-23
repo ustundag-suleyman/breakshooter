@@ -1,14 +1,14 @@
-# breakshooter — Ekranlar, HUD ve Kullanıcı Akışları (`v0.4`)
+# breakshooter — Ekranlar, HUD ve Kullanıcı Akışları (`v0.5`)
 
-Bu belge `breakshooter v0.4` kapsamındaki tüm ekranların yerleşimini, keskin **pixel-art skor tabelası / `Tab` skor tablosu / Maç Sonu MVP ekranını**, 4 slotlu ekipman (`Ana Silah | Tisaş M1911 | Bıçak | El Bombası`) akışını, maç başına tek kullanımlık el bombası kurallarını, silah bazlı ADS & `-%20` hız davranışını, `3 sn` doğuş korumasını, `0.75 sn` 1P ölüm yere düşme geçişini ve tablet/telefon responsive düzenlerini geliştiricilerin doğrudan uygulayabileceği netlikte tanımlar.
+Bu belge `breakshooter v0.5` kapsamındaki tüm ekranların yerleşimini, **bölgesel vuruş hasarlarını (Kafa / Üst Gövde / Alt Gövde) ve kafa vuruşu görsel/ses geri bildirimini**, güncellenen silah istatistiklerini (`MPT-76 18/13/10 · 9.5/sn`, `M11 UZI 15/10/8 · 11.4/sn`, `Tisaş M1911 22/16/12 · 4.5/sn`, `Beretta Superpoze 8×10`), **`Shift` ile yavaş yürümeyi (`-%30`, hızlı koşmanın ve stamina barının kaldırılması)**, **yürüyüş kamera salınımını**, **tüm silahlarda daha geniş hedef artısını (`DynamicCrosshair`)** ve korunan `v0.4` kazanımlarını (pixel-art skor tabelası / `Tab` / Maç Sonu MVP, 4 slotlu ekipman, maçta 1 bomba, silah bazlı ADS & `-%20` hız, `3 sn` doğuş koruması, `0.75 sn` 1P ölüm yere düşüşü) geliştiricilerin doğrudan uygulayabileceği netlikte tanımlar.
 
 ---
 
-## 1. Uçtan Uca Kullanıcı Akışı (`v0.4`)
+## 1. Uçtan Uca Kullanıcı Akışı (`v0.5`)
 
 ```mermaid
 flowchart TD
-    HOME[Ana Ekran / · breakshooter v0.4] -->|Nick yok/geçersiz| VAL[Inline Doğrulama + Odak]
+    HOME[Ana Ekran / · breakshooter v0.5] -->|Nick yok/geçersiz| VAL[Inline Doğrulama + Odak]
     VAL --> HOME
 
     INV[Davet Linki /room/:code] -->|Nick yok| QN[Hızlı Kullanıcı Adı Modalı]
@@ -16,11 +16,11 @@ flowchart TD
     INV -->|Nick var| PWCHK
 
     HOME -->|Hızlı Maç 1v1–4v4| QM{Uygun Açık Oda Var mı?}
-    QM -->|Evet: En dolu + en eski| LOBBY[Bekleme Lobisi · Kırmızı / İzleyici / Mavi + Ana Silah Kartları]
+    QM -->|Evet: En dolu + en eski| LOBBY[Bekleme Lobisi · Kırmızı / İzleyici / Mavi + v0.5 Silah Kartları]
     QM -->|Hayır: NO_AVAILABLE_ROOM| QMERR[Hızlı Maç Kutu İçi Uyarı]
     QMERR --> HOME
 
-    HOME -->|Poligon Antrenman| RANGE[Poligon Antrenman · 12 Hedef + M1911 + Bıçak + 1 Bomba Yenilenmez]
+    HOME -->|Poligon Antrenman| RANGE[Poligon Antrenman · 12 Hedef + Bölgesel Kafa/Üst/Alt + M1911 + Bıçak + 1 Bomba]
     RANGE -->|ESC -> Lobiye Dön| HOME
 
     HOME -->|Lobi Oluştur| CREATE[Lobi Oluştur Modalı · 1v1–4v4 / Bitiş / Şifre]
@@ -34,16 +34,16 @@ flowchart TD
     PWCHK -->|Yok / Dolu| ERR[Hata Bildirimi]
 
     LOBBY -->|Host: Maçı Başlat| DEPLOY[Maça Hazırlık · En fazla 5 sn Ana Silah Seçimi · 3 sn Koruma Bilgisi]
-    DEPLOY -->|Maça Gir / Süre Doldu| MATCH[Canlı Maç · Pixel-Art Skor Tabelası · Silah Bazlı ADS · 4 Slot Scroll]
+    DEPLOY -->|Maça Gir / Süre Doldu| MATCH[Canlı Maç · Bölgesel Hasar & Kafa Vuruşu · Yürüyüş Kamerası · 4 Slot]
     LOBBY -->|Maç Devam Ediyorsa Katılım| MATCH
 
     MATCH -->|Ölüm 0 HP| FALL[0.75 sn 1P Yere Düşme Animasyonu · Koyu Kırmızı Vinyet]
-    FALL -->|0.75 sn Tamamlandı| DEATH[Ölüm + Öldüren/Kaynak + Ana Silah Seçimi · Kalan 5 sn Sayaç]
+    FALL -->|0.75 sn Tamamlandı| DEATH[Ölüm + Öldüren/Kaynak/KAFA + Ana Silah Seçimi · Kalan 5 sn Sayaç]
     DEATH -->|5 sn Doldu| SPAWN[Yeniden Doğuş · Ana Silah + M1911 7/14 + 3 sn Koruma · Bomba Yenilenmez]
     SPAWN --> MATCH
 
     MATCH -->|Tab Basılı Tut / Tablet Toggle| SCORE[Pixel-Art Oyun İçi Skor Tablosu · 4v4 Uyumlu]
-    MATCH -->|ESC / Sağ Üst Menü| ESCMENU[ESC Duraklama / Ayarlar Menüsü · v0.4]
+    MATCH -->|ESC / Sağ Üst Menü| ESCMENU[ESC Duraklama / Ayarlar Menüsü · v0.5]
     ESCMENU -->|Oyuna Dön| MATCH
     ESCMENU -->|Host: Lobiye Dön| LOBBY
     ESCMENU -->|Host: Odadan Çık / Non-Host: Lobiye Dön| HOME
@@ -62,13 +62,13 @@ flowchart TD
 
 ## 2. Ekran 1 — Ana Ekran (`/`) (Breakball Düzeni · `#DA463E` / `#484141`)
 
-Breakball iki sütunlu yerleşimi, sol panel Hızlı Maç (`1v1–4v4`) + Lobi Oluştur + Poligon Antrenman + Oda Kodu ve sağ sütun **sıfır-Poligon** Açık Odalar + altında **Nasıl Oynanır** kartı korunur; `v0.4`'te sürüm rozeti **`v0.4`** ve **Nasıl Oynanır** metinleri güncellenir.
+Breakball iki sütunlu yerleşimi, sol panel Hızlı Maç (`1v1–4v4`) + Lobi Oluştur + Poligon Antrenman + Oda Kodu ve sağ sütun **sıfır-Poligon** Açık Odalar + altında **Nasıl Oynanır** kartı korunur; `v0.5`'te sürüm rozeti **`v0.5`** ve **Nasıl Oynanır** `Shift = Yürü` açıklaması güncellenir.
 
 ### 2.1 Masaüstü Yerleşim İskeleti (`>= 1024px`, `max-width: 1240px`, `grid-template-columns: 380px minmax(0, 1fr)`)
 
 ```text
 +------------------------------------------------------------------------------------+
-|  breakshooter▪ [v0.4]                          [ ● Bağlı · 22 ms ]     [ 🔊 Ses ]  |
+|  breakshooter▪ [v0.5]                          [ ● Bağlı · 22 ms ]     [ 🔊 Ses ]  |
 +------------------------------------------------------------------------------------+
 |                                                                                    |
 |  +---------------------------------+   +----------------------------------------+  |
@@ -87,9 +87,9 @@ Breakball iki sütunlu yerleşimi, sol panel Hızlı Maç (`1v1–4v4`) + Lobi O
 |  | +-----------------------------+ |   +----------------------------------------+  |
 |  |                                 |   | NASIL OYNANIR     Kontroller & kısayol |  |
 |  | [       + Lobi Oluştur        ] |   |----------------------------------------|  |
-|  | [     🎯 Poligon Antrenman    ] |   | Hareket          | Koş                 |  |
-|  |                                 |   | [W][A][S][D]     | 3 sn koşu · 10 sn   |  |
-|  | ----------- veya -------------- |   |                  | [Shift]             |  |
+|  | [     🎯 Poligon Antrenman    ] |   | Hareket          | Yürü                |  |
+|  |                                 |   | [W][A][S][D]     | Normal yürüyüşten   |  |
+|  | ----------- veya -------------- |   |                  | -%30 yavaş  [Shift] |  |
 |  |                                 |   |------------------+---------------------|  |
 |  | Oda Kodu ile Katıl              |   | Zıpla            | Eğil                |  |
 |  | [ A7K9P2            ] [ Katıl ] |   | Havada dağılım   | [Ctrl] / [C]        |  |
@@ -110,15 +110,15 @@ Breakball iki sütunlu yerleşimi, sol panel Hızlı Maç (`1v1–4v4`) + Lobi O
 +------------------------------------------------------------------------------------+
 ```
 
-### 2.2 `HowToPlayCard.tsx` Güncelleme Kuralları (`v0.4`, 2×4 Izgara)
+### 2.2 `HowToPlayCard.tsx` Güncelleme Kuralları (`v0.5`, 2×4 Izgara)
 
 1. **Hareket**: `<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>`
-2. **Koş**: `<kbd>Shift</kbd>` · alt not: `3 sn koşu · 10 sn dolum`
+2. **Yürü**: `<kbd>Shift</kbd>` · alt not: **`Normal yürüyüşten -%30 yavaş`** *(v0.5 güncellemesi — hızlı koşma ve stamina kaldırıldı; tüm yönlerde sınırsız, ADS ile uyumlu)*
 3. **Zıpla**: `<kbd>Space</kbd>` · alt not: `Havada dağılım artar`
 4. **Eğil**: `<kbd>Ctrl</kbd> / <kbd>C</kbd>`
-5. **Ateş / Vur / At**: `<kbd>Sol Tık</kbd>` · alt not: **`El bombası maç başına 1 adettir`**
-6. **Yakınlaştır**: `<kbd>Sağ Tık</kbd>` · alt not: **`1.10x–1.25x · -%20 hareket hızı`**
-7. **Ekipman Değiştir**: `<kbd>Scroll</kbd>` · alt not: **`Silah / M1911 / Bıçak / Bomba`**
+5. **Ateş / Vur / At**: `<kbd>Sol Tık</kbd>` · alt not: `El bombası maç başına 1 adettir`
+6. **Yakınlaştır**: `<kbd>Sağ Tık</kbd>` · alt not: `1.10x–1.25x · -%20 hareket hızı`
+7. **Ekipman Değiştir**: `<kbd>Scroll</kbd>` · alt not: `Silah / M1911 / Bıçak / Bomba`
 8. **Şarjör**: `<kbd>R</kbd>` · alt not: `Yedek mermi sınırlı`
 - **Alt Kısayol Şeridi (`.how-to-play-shortcuts`)**:
   - `<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> Slot` · `<kbd>Q</kbd> Hızlı Geçiş` · `<kbd>Tab</kbd> Skor` · `<kbd>F</kbd> Tam Ekran` · `<kbd>M</kbd> Ses` · `<kbd>Esc</kbd> Menü`
@@ -128,38 +128,45 @@ Breakball iki sütunlu yerleşimi, sol panel Hızlı Maç (`1v1–4v4`) + Lobi O
 
 ## 3. Ekran 2 & 3 — Lobi Modalları, Bekleme Lobisi (`/room/:code`) ve `DeployOverlay`
 
-- Lobi Oluştur (`1v1–4v4`, `10 Öldürme | 25 Öldürme | 3 Dakika | 5 Dakika`, opsiyonel şifre + IP rate limit), 3 sütunlu Bekleme Lobisi ve 2 katmanlı `WeaponCardGrid` (`Beretta 8×10 · 4/24`, `MPT-76 17 · 30/90`, `UZI 11 · 32/96`) korunur.
-- **Tisaş M1911 Sabit Yan Silah Bilgisi**: Tüm oyuncular seçtikleri ana silaha ek olarak Slot #2'de **`Tisaş M1911 (7/14)`** ile başlar.
-- **`DeployOverlay` Alt Notu (`v0.4`)**:
+- Lobi Oluştur (`1v1–4v4`, `10 Öldürme | 25 Öldürme | 3 Dakika | 5 Dakika`, opsiyonel şifre + IP rate limit) ve 3 sütunlu Bekleme Lobisi korunur.
+- **2 Katmanlı `WeaponCardGrid` (`v0.5` Bölgesel Hasar ve Atış Hızı Değerleri)**:
+  - **Pompalı Tüfek — Beretta Superpoze**: `Hasar: 8×10 (Saçma)` · `1.4/sn · Şarjör: 4 / 24` *(bölge ayrımı yok)*
+  - **Tam Otomatik Tüfek — Sarsılmaz MPT-76**: **`Kafa 18 · Üst 13 · Alt 10`** · **`9.5/sn · Şarjör: 30 / 90`**
+  - **Hafif Makineli Tüfek — M11 UZI**: **`Kafa 15 · Üst 10 · Alt 8`** · **`11.4/sn · Şarjör: 32 / 96`** *(MPT-76'dan `+%20` seri)*
+- **Tisaş M1911 Sabit Yan Silah Bilgisi**: Tüm oyuncular seçtikleri ana silaha ek olarak Slot #2'de **`Tisaş M1911 (Kafa 22 · Üst 16 · Alt 12 · 4.5/sn · 7/14)`** ile başlar.
+- **`DeployOverlay` Alt Notu (`v0.5`)**:
   - `"Doğuşta 3 saniye hasar koruması aktif olur · El bombası maç başına 1 adettir · Canlıyken ana silah değiştirilmez."`
 
 ---
 
-## 4. Ekran 4 — Poligon Antrenman Modu (`v0.4`)
+## 4. Ekran 4 — Poligon Antrenman Modu (`v0.5`)
 
 ### 4.1 Keskin Pixel-Art Poligon Üst Barı (`.hud-poligon-capsule`)
 
 ```text
 +================================================================================+
-|  POLİGON ANTRENMAN     Yıkılan Hedef: 14     Son Vuruş: M1911 -24              |
+|  POLİGON ANTRENMAN     Yıkılan Hedef: 14     [Kafa -18]                        |
 |  [1] Beretta  [2] MPT-76  [3] M11 UZI  [4] M1911  [5] Bıçak  [6] Bomba ×1      |
 +================================================================================+
-  ^ border-radius: 0 · 2px #120E0E · üst 3px #67CEFF · 0 4px 0 sert piksel gölge
+  ^ border-radius: 0 · 2px #120E0E · üst 3px #67CEFF · Kafa vuruşunda altın etiket
 ```
 
+- **Bölgesel Vuruş Geri Bildirimi (`poligonLastDamageText`, `v0.5`)**:
+  - `Sarsılmaz MPT-76`, `M11 UZI` ve `Tisaş M1911` ile hedef mankenlere yapılan atışlar aynı `classifyPlayerHitZone` + `calculateWeaponDamage` formülüyle hesaplanır ve bölge adını gösterir:
+    - Kafa: **`Kafa -18`** / `Kafa -15` / `Kafa -22` (altın `.hud-poligon-dmg.is-headshot` vurgusu + altın hitmarker + `★ KAFA` kayan hasar + kask tınısı)
+    - Üst Gövde: **`Üst Gövde -13`** / `Üst Gövde -10` / `Üst Gövde -16`
+    - Alt Gövde: **`Alt Gövde -10`** / `Alt Gövde -8` / `Alt Gövde -12`
+  - `Beretta Superpoze`: mevcut toplam saçma hasarı gösterimi korunur (örn. `Beretta Superpoze -80`, kafa ayrımı yapılmaz).
 - **6 Keskin Piksel Seçici Düğme**:
   - **`[1] Beretta Superpoze`**, **`[2] Sarsılmaz MPT-76`**, **`[3] M11 UZI`**: İlgili ana silahı seçip `primary` slota geçer; **ana silah + Tisaş M1911 (`7/14`) cephanesini tam yeniler**, ancak el bombasını **yenilemez**.
-  - **`[4] M1911`**: `pistol` slotuna geçer (`Tisaş M1911`, `7/14`, yarı otomatik, `24` hasar, `1.15x` ADS).
+  - **`[4] M1911`**: `pistol` slotuna geçer (`Tisaş M1911`, `7/14`, yarı otomatik `4.5/sn`, **`22 / 16 / 12`** bölgesel hasar, `1.15x` ADS).
   - **`[5] Bıçak`**: `knife` slotuna geçer (`50` hasar).
-  - **`[6] Bomba ×1`**: `grenade` slotuna geçer (`30` tam hasar).
-- **Poligon El Bombası Yenilenmeme Kuralı (`v0.4` #1)**:
-  - `GRENADE_CONFIG.poligonRegenSeconds = 0`: Eski `4 sn` geri sayım ve `.hud-slot-regen-bar` / `.hud-slot-regen-text` **tamamen kaldırılır**.
-  - Poligon'a girişte `1` el bombası verilir; atılınca `grenades = 0` olur, `[6] Bomba ×0` ve sağ alt Slot 4 (`×0`) sönük/pasif görünür, `Scroll` otomatik atlar.
-- **Poligon Fizik Eşitliği**: `stepPlayerPhysics` (silah bazlı ADS `1.10x–1.25x` + `-%20` hız düşüşü + sprint kilidi), TurboDuty 1P fare/sway/bob/draw hissiyatı, Tisaş M1911 `1.35 sn` reload animasyonu/sesi ve `.45` atış sesi birebir çok oyunculu ile aynı çalışır.
+  - **`[6] Bomba ×1`**: `grenade` slotuna geçer (`30` tam hasar; harcanınca `×0` sönük, otomatik yenilenme yok).
+- **Poligon Fizik & Hissiyat Eşitliği**: `stepPlayerPhysics` (`Shift` `-%30` yavaş yürüme + silah bazlı ADS `1.10x–1.25x` + `-%20` hız), genişletilmiş `DynamicCrosshair`, `evaluateWalkCameraBob` (`walk/slowWalk/crouch`) + `cameraLandingDip` yürüyüş kamerası, sol/sağ alternatifli ayak sesleri (`Shift` yavaş yürüyüşte `~%45` kısık) ve TurboDuty 1P fare/silah hissiyatı çok oyunculu ile birebir aynı çalışır.
 
 ---
 
-## 5. Ekran 5 — Canlı Maç Ekranı, Pixel-Art Skor Tabelası ve 4 Slotlu HUD (`v0.4`)
+## 5. Ekran 5 — Canlı Maç Ekranı, Pixel-Art Skor Tabelası ve Kafa Vuruşu HUD (`v0.5`)
 
 ### 5.1 Masaüstü HUD Yerleşim İskeleti (`1280×800`, `100vw × 100vh`)
 
@@ -169,53 +176,49 @@ Breakball iki sütunlu yerleşimi, sol panel Hızlı Maç (`1v1–4v4`) + Lobi O
 ║  [🛡️ Doğuş Koruması 2.4s]    ╔══════╦═══════════╦══════╗    [● 60 FPS | 24 ms]    ║    (Ölümde 0.75 sn
 ║                              ║▌■ 14 ║   02:18   ║ 12 ■▐║    [⛶ Tam Ekran] [☰ Menü]║     koyu kırmızı düşüş)
 ║                              ║▌     ║ Hedef: 25 ║     ▐║                          ║
-║                              ╚══════╩═══════════╩══════╝    Kaptan [M1911] Mert    ║
-║                               ^ 0px keskin pixel-art        Zeynep [El Bombası] Ege║
+║                              ╚══════╩═══════════╩══════╝  Kaptan [M1911][KAFA] Mert║
+║                               ^ 0px keskin pixel-art      Zeynep [El Bombası] Ege  ║
 ║                                 skor tabelası (4px gölge)                          ║
 ║                                         ╭─╮  (damage-arc-svg: 60° kırmızı yay)     ║
-║                                       ╭──+──╮ -24  (Kayan Hasar: sağ üst)          ║
-║                                       ╰─────╯      (CenterReloadRing / ADS dar)    ║
+║                                       ╭──+──╮ ★ KAFA -22  (Altın Kafa Hasarı)      ║
+║                                       ╰─────╯ (Altın #FBBF24 Kafa Hitmarker)       ║
 ║                                                                                    ║
 ║                                                                                    ║
 ║                                                                    ▄▄▄▄▄▄▄▄        ║
 ║                                                                   █████████▄       ║
 ║                                                                      7 / 14        ║
-║   ♥ 100                             ⚡ ▓▓▓▓▓▓▓▓▓░░░░░        [1🔫][2🔫][3🔪][4💣×1]║
-║                                       ↑ %20 eşik                    ↕ Scroll       ║
+║   ♥ 100                                                      [1🔫][2🔫][3🔪][4💣×1]║
+║                                                                     ↕ Scroll       ║
 ║▓                                                                                  ▓║
 ╚════════════════════════════════════════════════════════════════════════════════════╝
-  ^ Sol alt: Sadece can      ^ Alt orta: Stamina Barı         ^ Sağ alt: 4 Slot + M1911
+  ^ Sol alt: Sadece can      ^ Alt orta: Temiz (Stamina barı yok) ^ Sağ alt: 4 Slot + M1911
 ```
 
-### 5.2 `v0.4` HUD Etkileşim & Durum Kuralları
+### 5.2 `v0.5` HUD Etkileşim & Durum Kuralları
 
 1. **Üst Orta Pixel-Art Skor Tabelası (`.hud-score-capsule`)**:
-   - `border-radius: 0`, `2px solid #120E0E`, `2px` iç bevel, `0 4px 0` sert piksel gölge; sol `4px` Kırmızı `#DA463E` kanat + kare piksel rozet + `--font-pixel` skor, orta `#191414` gömülü saat/hedef yuvası, sağ `4px` Mavi `#3B82F6` kanat + kare piksel rozet + `--font-pixel` skor.
-   - **`SON VURUŞ` (Overtime)**: Altın piksel çerçeve (`#FBBF24`), orta `#241D14` yuvada `SON VURUŞ` / `İLK ÖLDÜRME KAZANIR` ve altında keskin `0px` piksel `.hud-overtime-banner`.
-2. **4 Slotlu Ekipman Döngüsü (`Scroll`, Klavye ve Slot Şeridi)**:
-   - **Fare Tekerleği (`wheel`, `85 ms` debounce, `|deltaY| >= 4`)**:
-     - Çift yönlü döngü: `primary → pistol → knife → grenade → primary`.
-     - `grenades === 0` iken `grenade` slotu otomatik atlanır (`primary → pistol → knife → primary`).
-   - **Klavye Kısayolları**:
-     - Çok oyunculu maçta: `1` Ana Silah, `2` Tabanca (`Tisaş M1911`), `3` Taktik Bıçak, `4` El Bombası (`grenades === 0` ise geçiş yok), `Q` son iki geçerli slot arası hızlı geçiş.
-     - Poligon Antrenman'da: `1 / 2 / 3` ana silah seçimi (`primary` + ana silah ve tabanca cephane yenileme, bomba yenilenmez), `4` Tabanca (`M1911`), `5` Taktik Bıçak, `6` El Bombası, `Q` son iki slot.
-   - **Slot Değişimi Yan Etkileri**: `180 ms` hızlı aşağıdan yukarı çekiş (`draw`) animasyonu oynar; aktif şarjör doldurma + `audio.cancelReload()` anında iptal olur; ADS geçişi yeni slota uyarlanır (`knife`/`grenade` ise kapanır).
-   - **Tisaş M1911 Yarı Otomatik Kuralı**: `activeSlot === 'pistol'` iken her sol tık basışında **1 net atış** yapar (`4.5/sn`, `~222 ms` aralık); sol tık basılı tutulduğunda otomatik tarama yapmaz. `7/14` şarjör/yedek sayacı sağ altta görünür, `R` ile `1.35 sn` dairesel merkez halka + 1P şarjör animasyonu oynar.
-3. **Silah Bazlı Sağ Tık Hold-to-ADS & %20 Hız Düşüşü**:
-   - `primary` ve `pistol` slotlarında sağ tık basılıyken (`!isReloading`, `isAlive`):
-     - Kamera `~95 ms` içinde hedef FOV'a geçer: `Beretta 68.18° (1.10x)` · `Tisaş M1911 65.22° (1.15x)` · `M11 UZI 62.50° (1.20x)` · `MPT-76 60.00° (1.25x)`.
-     - Fare hassasiyeti `1 / activeAdsZoomFactor` oranında yumuşar; nişangah daralır (`pistol` kompakt artı); 1P mouse sway/strafe roll `%70` sönümlenir.
-     - Yatay hareket hızı **%20 düşer (`× 0.80`)** ve hızlı koşma devre dışı kalır; stamina dolmaya devam eder (`10/sn`).
-4. **3 Saniye Doğuş Koruması**:
-   - Sol üst `.hud-spawn-shield` `3.0s → 0.0s` geri sayar; ilk ateş (`primary`/`pistol`), bıçak veya bomba eyleminde anında kapanır.
-5. **Ölümde `0.75 sn` 1P Yere Düşme → `DeathOverlay` Geçişi**:
-   - Canlı oyuncu öldüğünde (`isAlive: true -> false`, `!awaitingDeploy`) veya `isFatal: true` hasar alındığında:
-     - `0.00–0.75 sn` (`prefers-reduced-motion`: `0.35 sn`): Savaş HUD'ı (nişangah, HP, stamina, silah/slot) gizlenir; 1P silah düşer (`0–0.22 sn`), kamera `0.22 m` zemine inip `±62°` (`reduced-motion`: `±15°`) yana devrilir, `0.42 sn` tok düşme sesi çalar, koyu kırmızı `.death-fall-vignette` `0 → 0.55` yükselir.
-     - `0.75 sn` sonunda `DeathOverlay` açılır (sunucunun `5.0 sn` yeniden doğuş geri sayımı bu sırada durmadan akmaya devam eder).
-   - **Kill Feed & `DeathOverlay` Metinleri**:
-     - Kill Feed `M1911` gösterir (`Kaptan [M1911] → Mert`).
-     - `DeathOverlay` öldüren satırı: `"[Kaptan_99] seni [Tabanca] Tisaş M1911 ile vurdu."`
-     - `DeathOverlay` alt notu: **`"Yeniden doğuşta 3 saniye hasar koruması aktif olur; ana silah ve Tisaş M1911 cephanesi yenilenir (el bombası maç başına 1 adettir)."`**
+   - `border-radius: 0`, `2px solid #120E0E`, `2px` iç bevel, `0 4px 0` sert piksel gölge; sol `4px` Kırmızı `#DA463E` kanat + kare piksel rozet + `--font-pixel` skor, orta `#191414` gömülü saat/hedef yuvası, sağ `4px` Mavi `#3B82F6` kanat + kare piksel rozet + `--font-pixel` skor. `SON VURUŞ` altın piksel çerçeve korunur.
+2. **Kafa Vuruşu Görsel & Ses Akışı (`v0.5`)**:
+   - `match:hit_confirm` (`hitZone`, `isHeadshot`) veya Poligon kafa isabeti geldiğinde:
+     - **Hitmarker**: Öldürücü değilse `hitmarkerKind = 'headshot'` (`#FBBF24` altın-amber, `scale 1.14`); öldürücü kafa vuruşunda `hitmarkerKind = 'kill'` + `hitmarkerIsHeadshot = true` (`#FF5A52` iç X + güçlü altın `#FBBF24` dış parlama, `scale 1.28`).
+     - **Kayan Hasar Sayısı**: `FloatingDamageEvent.isHeadshot === true` ise sağ üstte altın `★ KAFA -18` / `-15` / `-22` (öldürmede `#FF5A52` sayı + altın `★ KAFA` etiket ve dış parlama) süzülür.
+     - **Kill Feed**: `item.isHeadshot === true` iken silah etiketinin hemen sağında keskin `0px` `[KAFA]` rozeti (`#261E11` / `#FBBF24` / `#FDE68A`) görünür (`Kaptan [M1911] [KAFA] → Mert`).
+     - **`DeathOverlay`**: `lastDeath.isHeadshot === true` ise öldüren satırının yanında aynı `[KAFA]` rozeti yer alır (`"[Kaptan_99] seni [Tabanca] Tisaş M1911 ile vurdu. [KAFA]"`).
+     - **Ses**: `AudioEngine.playHit(isKill, source, isHeadshot)` parlak metalik kask/kafa tınısını çalar.
+3. **`Shift` ile Yavaş Yürüme & Stamina Barının Kaldırılması (`v0.5`)**:
+   - Hızlı koşma (`7.8 m/s`), `3 sn` stamina sistemi, `YORGUN` durumu ve alt orta stamina barı (`.hud-stamina-wrap`, şimşek ikonu) tamamen kaldırılır; alt orta alan temiz kalır.
+   - `Shift` basılı tutulduğunda karakter normal hareket hızından (`5.5 m/s`) tam **`-%30` daha yavaş** (`3.85 m/s`) yürür; tüm yönlerde sınırsız çalışır, eğilme (`3.0 m/s`) aktifken eğilme hızı önceliklidir ve ADS ile birlikte uyumludur (`3.08 m/s`).
+4. **Genişletilmiş Hedef Artısı (`DynamicCrosshair`), Yürüyüş Kamerası & Ayak Sesi Senkronu (`v0.5`)**:
+   - Tüm silahlarda ~%35–40 daha geniş, okunaklı `DynamicCrosshair`: `MPT-76` (`gap 8.5 -> 5.5`, `len 11.0 -> 9.0`, `stroke 2.2`, nokta `1.4`), `M11 UZI` (`gap 11.0 -> 7.5`, `len 9.0 -> 7.5`, `stroke 2.2`, nokta `1.4`), `Tisaş M1911` (`gap 7.0 -> 4.6`, `len 8.0 -> 6.5`, `stroke 2.0`, nokta `1.4`), `Beretta Superpoze` (`r 19.0 -> 16.2`, yarım kiriş `6.5`, `stroke 2.4`, nokta `1.6`), `Bıçak` (`tickOffset 12 -> 16`, çizgi `5 px`) ve `El Bombası` (`r = 14 px`). `Shift` yavaş yürüyüşte hareket dağılımı doğal olarak daha dardır.
+   - `evaluateWalkCameraBob` normal yürüyüşte (`±0.024 m`), `Shift` yavaş yürüyüşte (`±0.014 m`) ve eğilmede (`±0.011 m`) çok hafif baş salınımı uygular; yere inişte `cameraLandingDip` (`max -0.055 m`) ve hafif iniş darbesi çalar; ADS'te **`%75` sönümlenir**; `prefers-reduced-motion: reduce` iken **`0`** olur. Sol/sağ alternatifli (`±6%` perde) yumuşak AVM ayak sesleri adım inişine kilitlenir ve `Shift` yavaş yürüyüşte **`~%45`** kısık + hıza orantılı seyrek çalınır.
+5. **4 Slotlu Ekipman Döngüsü (`Scroll`, Klavye ve Slot Şeridi)**:
+   - `primary → pistol → knife → grenade → primary` (`grenades === 0` iken `grenade` atlanır).
+   - Çok oyunculu: `1` Ana Silah, `2` Tabanca (`Tisaş M1911`), `3` Taktik Bıçak, `4` El Bombası, `Q` hızlı geçiş. Poligon: `1/2/3` ana silahlar, `4` M1911, `5` Bıçak, `6` Bomba.
+   - **Tisaş M1911**: Yarı otomatik (`4.5/sn`), **`22 / 16 / 12`** (Kafa/Üst/Alt) hasar, `7/14` şarjör/yedek, `1.35 sn` 1P reload animasyonu.
+6. **Silah Bazlı ADS (`1.10x–1.25x`, `-%20` Hız), `3 sn` Koruma & `0.75 sn` Ölüm Düşüşü**:
+   - `Beretta 68.18° (1.10x)` · `Tisaş M1911 65.22° (1.15x)` · `M11 UZI 62.50° (1.20x)` · `MPT-76 60.00° (1.25x)`, ADS'te `× 0.80` hareket hızı (`Shift` yavaş yürüyüşle birlikte `3.08 m/s`) korunur.
+   - Sol üst `3.0s` doğuş koruması ve ölümde `0.75 sn` 1P yere düşüş → `DeathOverlay` akışı korunur.
+   - `DeathOverlay` alt notu: `"Yeniden doğuşta 3 saniye hasar koruması aktif olur; ana silah ve Tisaş M1911 cephanesi yenilenir (el bombası maç başına 1 adettir)."`
 
 ---
 
@@ -228,32 +231,31 @@ Tablet tespiti (`hasTouch && Math.min(window.innerWidth, window.innerHeight) >= 
 ```text
 +------------------------------------------------------------------------------------+
 | [🛡️ 2.4s]    ╔═════╦══════════╦═════╗  [📊 Skor]          [60 FPS] [⛶] [☰ Menü]   |
-|              ║▌■14 ║  02:18   ║ 12■▐║                     Kaptan [M1911] Mert      |
+|              ║▌■14 ║  02:18   ║ 12■▐║                  Kaptan [M1911][KAFA] Mert   |
 |              ╚═════╩══════════╩═════╝                                              |
-|                                          +  -24           (Sağ Boş Alan:           |
+|                                          +  ★ KAFA -22    (Sağ Boş Alan:           |
 |                                                           Dokunmatik Bakış/Nişan)  |
 |                                                                                    |
 |                                                         [↻ R]  [⊕ Nişan] [⬆ Zıpla] |
 |     ╭───────╮                                                                      |
-|     │  (●)  │  (Tam ileri ≥ %85 = Koş)                        [⬇ Eğil]  ( 🔥 ATEŞ )|
+|     │  (●)  │  (Tam itiş = Normal hız · Hafif itiş = Analog yavaş) [⬇ Eğil] (🔥ATEŞ)|
 |     ╰───────╯                                                             (76×76px)|
 |                                                        [Silah][M1911][Bıçak][💣×1] |
-|   ♥ 100                        ⚡ ▓▓▓▓▓▓▓▓▓░░░░░                     ▄▄▄▄▄  7 / 14 |
+|   ♥ 100                                                              ▄▄▄▄▄  7 / 14 |
 +------------------------------------------------------------------------------------+
 ```
 
-### 6.2 `v0.4` Tablet & Telefon Çakışmasızlık Ölçüleri
-1. **Tablet 4'lü Dokunmatik Slot Şeridi (`.touch-slot-strip`, `right: 24px; bottom: 98px;`)**:
-   - `4` buton: `[Silah]`, `[M1911]`, `[Bıçak]`, `[💣 ×1]` (bomba harcanınca `💣 ×0` sönük + `disabled`, geri sayım metni YOK).
-   - `min-height: 40px`, `padding: 0 9px`, `gap: 5px`, `font-size: 11.5px`, `border-radius: 0`, `border: 2px solid #120E0E` — toplam genişlik `~265 px` (`x: 735..1000`).
-   - Alt orta stamina barı (`x: 424..600`, `bottom: 26px`), sol joystick (`x: 28..160`, `bottom: 112px`), sağ alt silah+sayaç (`bottom: 18px`, `y: 678..750`) ve sağ aksiyon kümesi (`bottom: 150px`) ile **`0 px` çakışma**.
+### 6.2 `v0.5` Tablet & Telefon Çakışmasızlık Ölçüleri
+1. **Tablet 4'lü Dokunmatik Slot Şeridi & Analog Joystick Kuralı**:
+   - `.touch-slot-strip` (`right: 24px; bottom: 98px;`, `[Silah]`, `[M1911]`, `[Bıçak]`, `[💣 ×1]`) sol joystick, sağ alt silah+sayaç ve sağ aksiyon kümesiyle **`0 px` çakışmasız** korunur (alt orta stamina barı kaldırıldığı için orta alt görüş alanı tamamen temizdir).
+   - Sol joystick üst eşik otomatik koşu (`AUTO_SPRINT_THRESHOLD`, `autoSprinting`, `▲` sprint oku) **kaldırılır**; joystick tam itişte normal tam hızda (`5.5 m/s`), hafif itişte analog orantılı yavaş hızda hareket eder (`onMoveChange(forward, strafe, false)`). Kill Feed `[KAFA]` rozeti ve merkez `★ KAFA` kayan hasar sayısı sağ üst/merkez sınırları içinde taşmasız kalır.
 2. **Tablet `↻ R` ve `⊕ Nişan` Güncellemesi**:
    - `canReload` ve `canAds` artık **`activeSlot === 'primary' || activeSlot === 'pistol'`** koşuluyla çalışır (`Tisaş M1911` elindeyken de `↻ R` şarjör doldurur ve `⊕ Nişan` basılı tutularak `1.15x` yakınlaştırır + `-%20` hız uygular).
    - `ATEŞ` tuşu `pistol` slotunda her dokunuşta 1 yarı otomatik atış yapar (fire-and-aim korunur).
 3. **Telefon Görünümü (`390×844`, Dokunmatik Oynanış Kapalı)**:
    - Üst pixel-art skor tabelası `grid-template-columns: minmax(64px, auto) minmax(90px, auto) minmax(64px, auto)` ile ortada taşmadan oturur.
    - Sağ alt `.hud-slot-strip` 4 kompakt öğe (`height: 21px`, `padding: 0 4px`, `gap: 3px`, toplam genişlik `~172px`) ile sol alt HP (`~105px`) arasında `>85px` boşluk bırakır.
-   - Alt orta stamina barı (`bottom: 168px`, `width: 144px`) banner + HP + 4'lü slot şeridinin üzerinde `0 px` çakışma ile durur.
+   - Alt orta stamina barı kaldırıldığı için `.phone-info-banner`, sol alt HP ve sağ alt 4'lü slot şeridi arasında ekstra ferah boşluk ve `0 px` çakışma korunur.
 
 ---
 
@@ -283,9 +285,9 @@ Tablet tespiti (`hasTouch && Math.min(window.innerWidth, window.innerHeight) >= 
 
 ## 8. Ekran 8 & 9 — `ESC` Menüsü ve Pixel-Art Maç Sonu MVP + Genel Tablo (`MatchEndOverlay`)
 
-- **`ESC` Menüsü (`EscSettingsModal`)**: Sürüm rozeti `[v0.4]`, Fare Hassasiyeti, Ses Düzeyi, Grafik Ölçeği, FPS/Ping toggle, Host/Non-Host `Lobiye Dön` akışı ve Poligon 3 ana silah seçici korunur.
+- **`ESC` Menüsü (`EscSettingsModal`)**: Sürüm rozeti `[v0.5]`, Fare Hassasiyeti, Ses Düzeyi, Grafik Ölçeği, FPS/Ping toggle, Host/Non-Host `Lobiye Dön` akışı ve Poligon 3 ana silah seçici (`8×10 · 4/24`, `18/13/10 · 30/90`, `15/10/8 · 32/96`) korunur.
 
-### 8.1 Pixel-Art Maç Sonu Ekranı (`MatchEndOverlay`, `max-width: 740px`)
+### 8.1 Pixel-Art Maç Sonu Ekranı (`MatchEndOverlay`, `max-width: 740px`, `v0.5` Pixel Sıra Numarası Düzeltmesi)
 
 ```text
 ╔══════════════════════════════════════════════════════════════════════════════════╗
@@ -325,3 +327,5 @@ Tablet tespiti (`hasTouch && Math.min(window.innerWidth, window.innerHeight) >= 
 | **Masaüstü (`1280×800`)** | Yatay (kimlik sol, 4 gömülü piksel metrik kutusu sağ) | 8 sütun yatay kaydırmasız tek bakışta tam sığar (`max-width: 740px`) | **`0 px`** |
 | **Tablet (`1024×768`)** | Yatay, `max-width: 740px` ortalanır | 8 sütun yatay kaydırmasız tam sığar (`4v4` 8 oyuncu temiz kaydırma) | **`0 px`** |
 | **Telefon (`390×844`)** | Dikey yığın + `.mvp-metrics` `2×2` keskin piksel ızgara | `.match-end-table-wrap` iç yatay kaydırma (`overflow-x: auto`, `11px`, `padding: 6px 4px`, `white-space: nowrap`) — modal ve sayfa dışına taşma yok | **`0 px`** |
+
+- **`v0.5` Sıra Numarası Font Kuralı**: `.scoreboard-table td.num.rank-cell` seçicisi `font-family: var(--font-pixel)` ile tanımlanarak `01`, `02`, `03`… sıra numaralarının tüm tarayıcılarda `Silkscreen` piksel fontuyla çizilmesi güvenceye alınır (`.is-first` `#FBBF24`).

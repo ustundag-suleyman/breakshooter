@@ -846,7 +846,7 @@ export class ViewmodelController {
     moveSpeed: number,
     isGrounded: boolean,
     isCrouching: boolean,
-    isSprinting = false,
+    isSlowWalking = false,
     strafeInput = 0,
     verticalVel = 0
   ): void {
@@ -923,13 +923,13 @@ export class ViewmodelController {
     }
     this.wasGrounded = isGrounded;
 
-    // Figure-8 yürüme / koşma fazı
+    // Figure-8 normal / yavaş yürüme / eğilme fazı (DESIGN_SYSTEM.md §6.3)
     if (isGrounded && moveSpeed > 0.35) {
-      const freq = isSprinting ? 13.5 : isCrouching ? 6.5 : 9.0;
+      const freq = isCrouching ? 5.2 : isSlowWalking ? 6.3 : 9.0;
       this.bobPhase += dt * freq;
     }
 
-    this.applyTransform(moveSpeed, isGrounded ? 1 : 0, isCrouching, isSprinting);
+    this.applyTransform(moveSpeed, isGrounded ? 1 : 0, isCrouching, isSlowWalking);
   }
 
   private getDrawOffsets(): { y: number; pitch: number } {
@@ -950,22 +950,22 @@ export class ViewmodelController {
     moveSpeed: number,
     groundFactor: number,
     isCrouching: boolean,
-    isSprinting: boolean
+    isSlowWalking: boolean
   ): void {
     const displaySlot: EquipmentSlot =
       this.grenadeThrowAnimRemSec > 0 ? 'grenade' : this.activeSlot;
 
     const motionScale = this.reducedMotion ? 0.3 : 1.0;
-    const speedFactor = groundFactor * Math.min(1, moveSpeed / 6.0);
+    const speedFactor = groundFactor * Math.min(1, moveSpeed / 5.5);
     const draw = this.getDrawOffsets();
 
     if (displaySlot === 'knife') {
-      this.applyKnifeTransform(speedFactor, isCrouching, isSprinting, motionScale, draw);
+      this.applyKnifeTransform(speedFactor, isCrouching, isSlowWalking, motionScale, draw);
       return;
     }
 
     if (displaySlot === 'grenade') {
-      this.applyGrenadeTransform(speedFactor, isCrouching, isSprinting, motionScale, draw);
+      this.applyGrenadeTransform(speedFactor, isCrouching, isSlowWalking, motionScale, draw);
       return;
     }
 
@@ -973,7 +973,7 @@ export class ViewmodelController {
       displaySlot === 'pistol' ? 'pistol' : this.currentWeapon,
       speedFactor,
       isCrouching,
-      isSprinting,
+      isSlowWalking,
       motionScale,
       draw
     );
@@ -982,13 +982,13 @@ export class ViewmodelController {
   private applyKnifeTransform(
     speedFactor: number,
     isCrouching: boolean,
-    isSprinting: boolean,
+    isSlowWalking: boolean,
     motionScale: number,
     draw: { y: number; pitch: number }
   ): void {
     const grp = this.knifeModel.group;
     const bobAmp =
-      (isSprinting ? 0.018 : isCrouching ? 0.006 : 0.011) *
+      (isCrouching ? 0.005 : isSlowWalking ? 0.0065 : 0.011) *
       speedFactor *
       motionScale *
       VIEWMODEL_SCALE;
@@ -1049,13 +1049,13 @@ export class ViewmodelController {
   private applyGrenadeTransform(
     speedFactor: number,
     isCrouching: boolean,
-    isSprinting: boolean,
+    isSlowWalking: boolean,
     motionScale: number,
     draw: { y: number; pitch: number }
   ): void {
     const grp = this.grenadeModel.group;
     const bobAmp =
-      (isSprinting ? 0.015 : isCrouching ? 0.005 : 0.009) *
+      (isCrouching ? 0.0045 : isSlowWalking ? 0.0055 : 0.009) *
       speedFactor *
       motionScale *
       VIEWMODEL_SCALE;
@@ -1108,7 +1108,7 @@ export class ViewmodelController {
     id: FirearmId,
     speedFactor: number,
     isCrouching: boolean,
-    isSprinting: boolean,
+    isSlowWalking: boolean,
     motionScale: number,
     draw: { y: number; pitch: number }
   ): void {
@@ -1122,14 +1122,10 @@ export class ViewmodelController {
     const bobDamp = (1 - 0.72 * effectiveAds) * motionScale;
     const dipDamp = (1 - 0.55 * effectiveAds) * motionScale;
 
-    const baseBobAmp = isSprinting ? 0.022 : isCrouching ? 0.007 : 0.012;
+    const baseBobAmp = isCrouching ? 0.006 : isSlowWalking ? 0.007 : 0.012;
     const bobX = Math.sin(this.bobPhase) * baseBobAmp * speedFactor * bobDamp * VIEWMODEL_SCALE;
     const bobY =
       -Math.abs(Math.cos(this.bobPhase)) * baseBobAmp * speedFactor * bobDamp * VIEWMODEL_SCALE;
-    const sprintRoll =
-      isSprinting && effectiveAds < 0.05
-        ? Math.sin(this.bobPhase) * 0.028 * speedFactor * motionScale
-        : 0;
 
     const baseX = spec.restPos.x + (spec.adsPos.x - spec.restPos.x) * effectiveAds;
     const baseY = spec.restPos.y + (spec.adsPos.y - spec.restPos.y) * effectiveAds;
@@ -1322,7 +1318,7 @@ export class ViewmodelController {
     grp.rotation.set(
       adsRotX + effectiveRecoilPitch + draw.pitch + this.deathDropPitch + reloadPitch,
       adsRotY,
-      adsRotZ + (this.swayRoll + this.strafeRoll) * swayDamp + sprintRoll + reloadRoll
+      adsRotZ + (this.swayRoll + this.strafeRoll) * swayDamp + reloadRoll
     );
 
     if (model.magazinePart) {

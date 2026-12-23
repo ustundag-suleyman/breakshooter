@@ -7,6 +7,13 @@ export type WeaponId = 'shotgun' | 'rifle' | 'smg';
 export type FirearmId = WeaponId | 'pistol';
 export type EquipmentSlot = 'primary' | 'pistol' | 'knife' | 'grenade';
 export type CombatSourceId = WeaponId | 'pistol' | 'knife' | 'grenade';
+export type HitZone = 'head' | 'upper' | 'lower';
+
+export interface FirearmHitZoneDamage {
+  head: number;
+  upper: number;
+  lower: number;
+}
 
 export interface CombatSourceMeta {
   id: CombatSourceId;
@@ -71,6 +78,7 @@ export interface FirearmConfig {
   name: string;
   shortName: string;
   damagePerPellet: number;
+  zoneDamage?: FirearmHitZoneDamage;
   pellets: number;
   fireRatePerSec: number;
   semiAuto?: boolean;
@@ -201,6 +209,7 @@ export interface PlayerMoveInput {
   forward: number;
   strafe: number;
   sprint: boolean;
+  walk?: boolean;
   crouch: boolean;
   jump: boolean;
   ads?: boolean;
@@ -305,6 +314,7 @@ export interface PlayerInputPacket {
   forward: number;
   strafe: number;
   sprint: boolean;
+  walk?: boolean;
   crouch: boolean;
   jump: boolean;
   ads?: boolean;
@@ -324,6 +334,7 @@ export interface PlayerDeathInfo {
   killerName: string;
   killerTeam: TeamId;
   weaponId: CombatSourceId;
+  isHeadshot?: boolean;
 }
 
 export interface PlayerNetState {
@@ -386,6 +397,7 @@ export interface ShotHitInfo {
   endPoint: Vec3;
   hitPlayerId?: string;
   hitWall: boolean;
+  hitZone?: HitZone;
 }
 
 export interface MatchShotEvent {
@@ -400,6 +412,8 @@ export interface MatchHitConfirmEvent {
   damage: number;
   isKill: boolean;
   source?: CombatSourceId;
+  hitZone?: HitZone;
+  isHeadshot?: boolean;
 }
 
 export interface MatchDamageTakenEvent {
@@ -411,6 +425,7 @@ export interface MatchDamageTakenEvent {
   damage: number;
   newHp: number;
   isFatal: boolean;
+  hitZone?: HitZone;
 }
 
 export interface MatchKillFeedEvent {
@@ -422,6 +437,7 @@ export interface MatchKillFeedEvent {
   victimName: string;
   victimTeam: TeamId;
   weaponId: CombatSourceId;
+  isHeadshot?: boolean;
   timestamp: number;
 }
 

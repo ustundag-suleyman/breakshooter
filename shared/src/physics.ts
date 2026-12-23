@@ -1,9 +1,15 @@
-import { GRENADE_CONFIG, PLAYER_PHYSICS, SERVER_TICK_DT } from './constants.js';
+import {
+  GRENADE_CONFIG,
+  PLAYER_HIT_ZONES,
+  PLAYER_PHYSICS,
+  SERVER_TICK_DT,
+} from './constants.js';
 import { AVM_MAP_COLLIDERS } from './map.js';
 import type {
   AABB,
   FirearmConfig,
   GrenadePhysicsState,
+  HitZone,
   MapCollider,
   PlayerMoveInput,
   PlayerPhysicsState,
@@ -13,7 +19,7 @@ import type {
 
 const SKIN_EPS = 1e-4;
 const RAY_EPS = 1e-9;
-const STAMINA_EPS = 1e-6;
+const HIT_ZONE_EPS = 1e-12;
 const GRENADE_REST_VY_THRESHOLD = 0.6;
 const GRENADE_STOP_SPEED_THRESHOLD = 0.05;
 const GRENADE_ROLL_FRICTION_RATE = 5.0;
@@ -128,7 +134,7 @@ function stepSinglePhysicsTick(
   const hw = PLAYER_PHYSICS.halfWidth;
   const height = getPlayerHeight(isCrouching);
 
-  // 2. Yatay hareket hızı (eğilirken koşma uygulanmaz)
+  // 2. Yatay hareket hızı (eğilme > Shift yavaş yürüme (-%30) > normal yürüyüş; hızlı koşma kaldırıldı)
   const rawForward = Number.isFinite(input.forward)
     ? Math.max(-1, Math.min(1, input.forward))
     : 0;
@@ -149,67 +155,19 @@ function stepSinglePhysicsTick(
     wishZ /= wishLen;
   }
 
-  // 2b. Deterministik koşu dayanıklılığı (stamina)
-  let stamina = Number.isFinite(state.stamina)
-    ? Math.max(0, Math.min(PLAYER_PHYSICS.maxStamina, state.stamina))
-    : PLAYER_PHYSICS.maxStamina;
-  let sprintExhausted = Boolean(state.sprintExhausted);
-  let staminaRegenDelayRemaining = Number.isFinite(state.staminaRegenDelayRemaining)
-    ? Math.max(0, state.staminaRegenDelayRemaining)
-    : 0;
-
+  // 2b. Shift yavaş yürüme (-%30) ve ADS (-%20); sprint ve stamina tüketimi kaldırıldı
   const hasMoveInput = wishLen > 0.01;
   const effectiveAds = Boolean(input.ads);
-  const canSprint =
-    !isCrouching &&
-    !effectiveAds &&
-    input.sprint &&
-    hasMoveInput &&
-    !sprintExhausted &&
-    stamina > 0;
+  const isSlowWalking = !isCrouching && input.walk === true && hasMoveInput;
 
-  if (canSprint) {
-    stamina = Math.max(0, stamina - PLAYER_PHYSICS.staminaDrainPerSec * dt);
-    staminaRegenDelayRemaining = PLAYER_PHYSICS.staminaRegenDelaySec;
-    if (stamina <= STAMINA_EPS) {
-      stamina = 0;
-      sprintExhausted = true;
-    }
-  } else {
-    if (staminaRegenDelayRemaining > 0) {
-      if (dt >= staminaRegenDelayRemaining) {
-        const regenDt = dt - staminaRegenDelayRemaining;
-        staminaRegenDelayRemaining = 0;
-        stamina = Math.min(
-          PLAYER_PHYSICS.maxStamina,
-          stamina + PLAYER_PHYSICS.staminaRegenPerSec * regenDt
-        );
-      } else {
-        staminaRegenDelayRemaining -= dt;
-      }
-    } else if (stamina < PLAYER_PHYSICS.maxStamina) {
-      stamina = Math.min(
-        PLAYER_PHYSICS.maxStamina,
-        stamina + PLAYER_PHYSICS.staminaRegenPerSec * dt
-      );
-    }
-
-    if (PLAYER_PHYSICS.maxStamina - stamina <= STAMINA_EPS) {
-      stamina = PLAYER_PHYSICS.maxStamina;
-    }
-
-    if (
-      sprintExhausted &&
-      stamina + STAMINA_EPS >= PLAYER_PHYSICS.staminaExhaustedRecoveryThreshold
-    ) {
-      sprintExhausted = false;
-    }
-  }
+  const stamina = PLAYER_PHYSICS.maxStamina;
+  const sprintExhausted = false;
+  const staminaRegenDelayRemaining = 0;
 
   const baseSpeed = isCrouching
     ? PLAYER_PHYSICS.crouchSpeed
-    : canSprint
-      ? PLAYER_PHYSICS.sprintSpeed
+    : isSlowWalking
+      ? PLAYER_PHYSICS.walkSpeed * PLAYER_PHYSICS.slowWalkSpeedMultiplier
       : PLAYER_PHYSICS.walkSpeed;
 
   const speedMult =
@@ -371,6 +329,9 @@ export function stepPlayerPhysics(
       ...state,
       yaw: normalizeYaw(input.yaw),
       pitch: clampPitch(input.pitch),
+      stamina: PLAYER_PHYSICS.maxStamina,
+      sprintExhausted: false,
+      staminaRegenDelayRemaining: 0,
     };
   }
 
@@ -523,7 +484,7 @@ export function raycastMap(
 }
 
 /**
- * Tek gövde kutusu (headshot çarpanı yok) ile oyuncu/hedef manken ışın kesişimi.
+ * Oyuncu/hedef manken gövde kutusu ile ışın kesişimi (bölge sınıflaması classifyPlayerHitZone ile yapılır).
  */
 export function raycastPlayerBox(
   origin: Vec3,
@@ -537,24 +498,47 @@ export function raycastPlayerBox(
 }
 
 /**
- * Silah mesafe hasar düşüşü hesabı (tüm vücut eşit hasar, headshot çarpanı YOK).
+ * İsabet noktasının yüksekliğine göre oyuncunun vurulan bölgesini (kafa / üst gövde / alt gövde) sınıflar.
+ */
+export function classifyPlayerHitZone(
+  hitY: number,
+  playerBaseY: number,
+  isCrouching: boolean
+): HitZone {
+  const bounds = isCrouching ? PLAYER_HIT_ZONES.crouching : PLAYER_HIT_ZONES.standing;
+  const relY = hitY - playerBaseY;
+  if (relY + HIT_ZONE_EPS >= bounds.upperMaxY) {
+    return 'head';
+  }
+  if (relY + HIT_ZONE_EPS >= bounds.lowerMaxY) {
+    return 'upper';
+  }
+  return 'lower';
+}
+
+/**
+ * Silah bölgesel vuruş ve mesafe hasar düşüşü hesabı.
+ * `weapon.zoneDamage` ve `hitZone` birlikte verildiğinde bölgesel taban hasarı kullanır; aksi halde `damagePerPellet` kullanır.
  */
 export function calculateWeaponDamage(
   weapon: FirearmConfig,
-  distanceMeters: number
+  distanceMeters: number,
+  hitZone?: HitZone
 ): number {
+  const baseDamage =
+    weapon.zoneDamage && hitZone ? weapon.zoneDamage[hitZone] : weapon.damagePerPellet;
   const dist = Math.max(0, distanceMeters);
   if (dist <= weapon.falloffStartMeters) {
-    return weapon.damagePerPellet;
+    return baseDamage;
   }
   if (dist >= weapon.falloffEndMeters) {
-    return Math.max(1, Math.round(weapon.damagePerPellet * weapon.minDamageRatio));
+    return Math.max(1, Math.round(baseDamage * weapon.minDamageRatio));
   }
   const t =
     (dist - weapon.falloffStartMeters) /
     (weapon.falloffEndMeters - weapon.falloffStartMeters);
   const ratio = 1 - t * (1 - weapon.minDamageRatio);
-  return Math.max(1, Math.round(weapon.damagePerPellet * ratio));
+  return Math.max(1, Math.round(baseDamage * ratio));
 }
 
 /**

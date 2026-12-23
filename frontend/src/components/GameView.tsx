@@ -57,10 +57,7 @@ function createInitialHud(mode: GameMode, weaponId: WeaponId): HudTelemetry {
     respawnRemainingMs: 0,
     isCrouching: false,
     isGrounded: true,
-    isSprinting: false,
-    stamina: PLAYER_PHYSICS.maxStamina,
-    maxStamina: PLAYER_PHYSICS.maxStamina,
-    sprintExhausted: false,
+    isSlowWalking: false,
     isSpectator: false,
     spectatingName: null,
     weaponId,
@@ -82,6 +79,7 @@ function createInitialHud(mode: GameMode, weaponId: WeaponId): HudTelemetry {
     spawnProtectionRemainingMs: 0,
     crosshairSpreadPx: 0,
     hitmarkerKind: 'none',
+    hitmarkerIsHeadshot: false,
     hitmarkerSeq: 0,
     damageIndicatorAngleRad: null,
     damageIndicatorOpacity: 0,
@@ -92,6 +90,7 @@ function createInitialHud(mode: GameMode, weaponId: WeaponId): HudTelemetry {
     lastDeath: null,
     poligonKills: 0,
     poligonLastDamageText: null,
+    poligonLastDamageIsHeadshot: false,
     scoreRed: 0,
     scoreBlue: 0,
     remainingSeconds: null,
@@ -673,10 +672,10 @@ export function GameView({
             <div className="pointer-lock-title">Nişan almak için ekrana tıkla</div>
             <div className="pointer-lock-sub">
               {mode === 'poligon'
-                ? 'WASD yürü · Shift koş · Sağ tık yakınlaştır · Scroll ekipman · 1-3 silah · 4 M1911 · 5 bıçak · 6 bomba · ESC menü'
+                ? 'WASD yürü · Shift yavaş yürü (-%30) · Sağ tık yakınlaştır · Scroll ekipman · 1-3 silah · 4 M1911 · 5 bıçak · 6 bomba · ESC menü'
                 : hud.isSpectator
                   ? 'Sol/Sağ tık oyuncu değiştir · Tab skor · F tam ekran · ESC menü'
-                  : 'WASD yürü · Sol tık ateş · Sağ tık yakınlaştır · Scroll / 1-4 ekipman · R şarjör · Tab skor · ESC menü'}
+                  : 'WASD yürü · Shift yavaş yürü (-%30) · Sol tık ateş · Sağ tık yakınlaştır · Scroll / 1-4 ekipman · R şarjör · Tab skor · ESC menü'}
             </div>
           </div>
         </div>

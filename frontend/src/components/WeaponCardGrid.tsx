@@ -24,12 +24,26 @@ const WEAPON_META: Record<WeaponId, { role: string; keyLabel: string }> = {
   },
 };
 
-function formatWeaponStats(weapon: WeaponConfig): string {
-  const dmgStr =
-    weapon.pellets > 1
+function formatCompactWeaponStats(weapon: WeaponConfig): string {
+  const dmgStr = weapon.zoneDamage
+    ? `${weapon.zoneDamage.head}/${weapon.zoneDamage.upper}/${weapon.zoneDamage.lower}`
+    : weapon.pellets > 1
       ? `${weapon.pellets}×${weapon.damagePerPellet}`
       : `${weapon.damagePerPellet}`;
-  return `Hasar: ${dmgStr} · Şarjör: ${weapon.magazineSize} / ${weapon.reserveAmmo}`;
+  return `${dmgStr} · ${weapon.magazineSize}/${weapon.reserveAmmo}`;
+}
+
+function formatDamageLine(weapon: WeaponConfig): string {
+  if (weapon.zoneDamage) {
+    return `Kafa ${weapon.zoneDamage.head} · Üst ${weapon.zoneDamage.upper} · Alt ${weapon.zoneDamage.lower}`;
+  }
+  return weapon.pellets > 1
+    ? `Hasar: ${weapon.pellets}×${weapon.damagePerPellet} (Saçma)`
+    : `Hasar: ${weapon.damagePerPellet}`;
+}
+
+function formatRateAmmoLine(weapon: WeaponConfig): string {
+  return `${weapon.fireRatePerSec}/sn · Şarjör: ${weapon.magazineSize} / ${weapon.reserveAmmo}`;
 }
 
 export function WeaponCardGrid({
@@ -76,9 +90,16 @@ export function WeaponCardGrid({
               )}
               <div className="weapon-card-name">{weapon.name}</div>
               {!compact && <div className="weapon-card-role">{meta.role}</div>}
-              <div className="weapon-card-stats tabular-nums">
-                {formatWeaponStats(weapon)}
-              </div>
+              {compact ? (
+                <div className="weapon-card-stats tabular-nums">
+                  {formatCompactWeaponStats(weapon)}
+                </div>
+              ) : (
+                <div className="weapon-card-stats tabular-nums">
+                  <span className="weapon-card-stats-line">{formatDamageLine(weapon)}</span>
+                  <span className="weapon-card-stats-line">{formatRateAmmoLine(weapon)}</span>
+                </div>
+              )}
             </div>
           </button>
         );

@@ -3,11 +3,13 @@ import {
   EQUIPMENT_SLOTS,
   KNIFE_CONFIG,
   PISTOL_CONFIG,
+  PLAYER_PHYSICS,
   WEAPONS,
   getFirearmAdsZoomFactor,
   getFirearmConfig,
   type EquipmentSlot,
   type FirearmId,
+  type HitZone,
   type MatchMvpInfo,
   type PlayerMatchStat,
   type TeamId,
@@ -35,6 +37,109 @@ export const DEATH_FALL_3P_TUMBLE_SEC = 0.45;
 export const DEATH_FALL_3P_STAY_END_SEC = 1.85;
 export const DEATH_FALL_3P_TOTAL_SEC = 2.2;
 export const DEATH_FALL_3P_ANGLE_RAD = (88 * Math.PI) / 180;
+
+export const CAMERA_LANDING_DIP_MAX = 0.055;
+export const CAMERA_BOB_DAMP_RATE = 12;
+export const WALK_BOB_MIN_SPEED = 0.15;
+
+export type WalkCameraBobStance = 'walk' | 'slowWalk' | 'crouch';
+
+export interface WalkCameraBobAmplitude {
+  readonly vertical: number;
+  readonly horizontal: number;
+  readonly roll: number;
+  readonly pitch: number;
+}
+
+export const WALK_CAMERA_BOB_AMPLITUDES: Readonly<
+  Record<WalkCameraBobStance, WalkCameraBobAmplitude>
+> = {
+  walk: {
+    vertical: 0.024,
+    horizontal: 0.012,
+    roll: 0.006,
+    pitch: 0.003,
+  },
+  slowWalk: {
+    vertical: 0.014,
+    horizontal: 0.007,
+    roll: 0.0035,
+    pitch: 0.0018,
+  },
+  crouch: {
+    vertical: 0.011,
+    horizontal: 0.006,
+    roll: 0.0028,
+    pitch: 0.0014,
+  },
+} as const;
+
+export interface WalkCameraBobInput {
+  phase: number;
+  speedHoriz: number;
+  isGrounded: boolean;
+  stance: WalkCameraBobStance;
+  adsBlend: number;
+  reducedMotion: boolean;
+}
+
+export interface WalkCameraBobPose {
+  offsetX: number;
+  offsetY: number;
+  rollRad: number;
+  pitchRad: number;
+}
+
+/**
+ * v0.5 Saf, test edilebilir yürüyüş kamerası baş salınımı hesaplayıcısı (DESIGN_SYSTEM.md §6.5):
+ * - walk: ±0.024 / ±0.012 / ±0.0060 / ±0.0030
+ * - slowWalk (Shift -%30): ±0.014 / ±0.007 / ±0.0035 / ±0.0018
+ * - crouch: ±0.011 / ±0.006 / ±0.0028 / ±0.0014
+ * - ADS açıkken %75 sönümleme (1 - 0.75 * adsBlend)
+ * - Dururken, havada veya prefers-reduced-motion: reduce iken tam 0.
+ */
+export function evaluateWalkCameraBob(input: WalkCameraBobInput): WalkCameraBobPose {
+  if (
+    input.reducedMotion ||
+    !input.isGrounded ||
+    !Number.isFinite(input.speedHoriz) ||
+    input.speedHoriz <= WALK_BOB_MIN_SPEED
+  ) {
+    return { offsetX: 0, offsetY: 0, rollRad: 0, pitchRad: 0 };
+  }
+
+  const refSpeed =
+    input.stance === 'crouch'
+      ? PLAYER_PHYSICS.crouchSpeed
+      : input.stance === 'slowWalk'
+        ? PLAYER_PHYSICS.slowWalkSpeed
+        : PLAYER_PHYSICS.walkSpeed;
+
+  const speedScale = clamp01(input.speedHoriz / Math.max(0.1, refSpeed));
+  const adsScale = 1 - 0.75 * clamp01(input.adsBlend);
+  const scale = speedScale * adsScale;
+  const amp = WALK_CAMERA_BOB_AMPLITUDES[input.stance];
+  const safePhase = Number.isFinite(input.phase) ? input.phase : 0;
+
+  const verticalWave = Math.sin(2 * safePhase);
+  const horizontalWave = Math.cos(safePhase);
+
+  return {
+    offsetX: horizontalWave * amp.horizontal * scale,
+    offsetY: verticalWave * amp.vertical * scale,
+    rollRad: horizontalWave * amp.roll * scale,
+    pitchRad: verticalWave * amp.pitch * scale,
+  };
+}
+
+/**
+ * Vuruş bölgesini Türkçe Poligon/HUD etiketine çevirir.
+ */
+export function formatHitZoneLabel(zone: HitZone): string {
+  if (zone === 'head') return 'Kafa';
+  if (zone === 'upper') return 'Üst Gövde';
+  return 'Alt Gövde';
+}
 
 function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));

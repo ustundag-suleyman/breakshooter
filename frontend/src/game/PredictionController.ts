@@ -14,7 +14,7 @@ const SNAP_ERROR_DISTANCE = 1.6;
 const SMOOTH_ERROR_DECAY = 16.0;
 
 /**
- * İstemci tarafı hareket ve stamina tahmini (Client-side prediction) +
+ * İstemci tarafı hareket tahmini (Client-side prediction: walk / Shift yavaş yürüme / eğilme / ADS) +
  * lastProcessedSeq tabanlı sunucu mutabakatı (Server reconciliation).
  */
 export class LocalPredictionController {
@@ -87,10 +87,6 @@ export class LocalPredictionController {
       serverPlayer.weaponId,
       serverPlayer.activeSlot
     );
-    const serverStamina = Number.isFinite(serverPlayer.stamina)
-      ? serverPlayer.stamina
-      : PLAYER_PHYSICS.maxStamina;
-    const serverExhausted = Boolean(serverPlayer.sprintExhausted);
 
     if (!this.initialized || !serverPlayer.isAlive) {
       this.reset({
@@ -105,8 +101,8 @@ export class LocalPredictionController {
         isCrouching: serverPlayer.isCrouching,
         isGrounded: serverPlayer.isGrounded,
         moveSpeedMultiplier,
-        stamina: serverStamina,
-        sprintExhausted: serverExhausted,
+        stamina: PLAYER_PHYSICS.maxStamina,
+        sprintExhausted: false,
         staminaRegenDelayRemaining: 0,
       });
       return;
@@ -128,12 +124,6 @@ export class LocalPredictionController {
       this.pendingInputs.splice(0, dropCount);
     }
 
-    const estimatedRegenDelay =
-      serverStamina < PLAYER_PHYSICS.maxStamina &&
-      Math.abs(serverStamina - this.state.stamina) < 12
-        ? this.state.staminaRegenDelayRemaining
-        : 0;
-
     // Otoriter sunucu durumundan kalan paketleri tekrar oynat
     let reconciled: PlayerPhysicsState = {
       x: serverPlayer.x,
@@ -147,9 +137,9 @@ export class LocalPredictionController {
       isCrouching: serverPlayer.isCrouching,
       isGrounded: serverPlayer.isGrounded,
       moveSpeedMultiplier,
-      stamina: serverStamina,
-      sprintExhausted: serverExhausted,
-      staminaRegenDelayRemaining: estimatedRegenDelay,
+      stamina: PLAYER_PHYSICS.maxStamina,
+      sprintExhausted: false,
+      staminaRegenDelayRemaining: 0,
     };
 
     for (let i = 0; i < this.pendingInputs.length; i += 1) {

@@ -63,7 +63,7 @@ function waitForEvent<K extends keyof ServerToClientEvents>(
   });
 }
 
-describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.4)', () => {
+describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.5)', () => {
   let server: BreakshooterServerInstance | null = null;
   const sockets: TestSocket[] = [];
   const originalNodeEnv = process.env.NODE_ENV;
@@ -122,7 +122,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.4)', () => {
     };
     expect(healthJson.service).toBe('breakshooter');
     expect(healthJson.version).toBe(APP_VERSION);
-    expect(healthJson.version).toBe('v0.4');
+    expect(healthJson.version).toBe('v0.5');
     expect(healthJson.status).toBe('ok');
 
     const host = await connectClient(baseUrl);
@@ -1225,5 +1225,136 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.4)', () => {
     const hostKnifeNet = knifeSnap.players.find((p) => p.id === host.id)!;
     expect(hostKnifeNet.isReloading).toBe(false);
     expect(hostKnifeNet.isAds).toBe(false);
+  });
+
+  it('v0.5 Socket.IO: Shift yavaş yürüme (-%30, 3.85 m/s), ADS + walk (3.08 m/s), sprint engeli ve strict boolean doğrulaması canlı soket üzerinden çalışır', async () => {
+    server = createBreakshooterServer({ enableGameLoop: true });
+    const port = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const host = await connectClient(baseUrl);
+    const guest = await connectClient(baseUrl);
+    sockets.push(host, guest);
+
+    const created = await new Promise<
+      AckResponse<{ room: RoomState; playerId: string }>
+    >((resolve) => {
+      host.emit(
+        'room:create',
+        {
+          nickname: 'V05Host',
+          roomName: 'v0.5 Live Test',
+          format: '1v1',
+          endCondition: 'kills_10',
+          weaponId: 'rifle',
+        },
+        resolve
+      );
+    });
+    if (!created.ok) throw new Error('create failed');
+    const code = created.data.room.code;
+
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      guest.emit('room:join', { nickname: 'Rakip', code }, resolve);
+    });
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      host.emit('match:start', resolve);
+    });
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      host.emit('player:deploy', {}, resolve);
+    });
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      guest.emit('player:deploy', {}, resolve);
+    });
+
+    // Başlangıç konumunu al (red_1: z = -21.2, -Z yönünde > 4m açık alan)
+    const deployedSnap = (await waitForEvent(
+      host,
+      'match:snapshot',
+      (snap) => snap.players.some((p) => p.id === host.id && p.isAlive)
+    )) as MatchSnapshot;
+    const z0 = deployedSnap.players.find((p) => p.id === host.id)!.z;
+
+    // 1. Shift yavaş yürüme (walk: true, 6 tick = 0.10 sn) -> tam 0.385 m (3.85 m/s) ve stamina 100
+    for (let seq = 1; seq <= 6; seq += 1) {
+      host.emit('player:input', {
+        seq,
+        dt: 1 / 60,
+        forward: -1,
+        strafe: 0,
+        sprint: false,
+        walk: true,
+        crouch: false,
+        jump: false,
+        ads: false,
+        yaw: Math.PI,
+        pitch: 0,
+      });
+    }
+
+    const slowSnap = (await waitForEvent(
+      host,
+      'match:snapshot',
+      (snap) => snap.players.some((p) => p.id === host.id && p.lastProcessedSeq >= 6)
+    )) as MatchSnapshot;
+    const hostSlow = slowSnap.players.find((p) => p.id === host.id)!;
+    expect(Math.abs(hostSlow.z - z0)).toBeCloseTo(3.85 * 0.1, 2);
+    expect(hostSlow.stamina).toBe(100);
+    expect(hostSlow.sprintExhausted).toBe(false);
+
+    // 2. walk: true + ads: true (6 tick = 0.10 sn) -> tam 0.308 m (3.08 m/s)
+    for (let seq = 7; seq <= 12; seq += 1) {
+      host.emit('player:input', {
+        seq,
+        dt: 1 / 60,
+        forward: -1,
+        strafe: 0,
+        sprint: true,
+        walk: true,
+        crouch: false,
+        jump: false,
+        ads: true,
+        yaw: Math.PI,
+        pitch: 0,
+      });
+    }
+
+    const slowAdsSnap = (await waitForEvent(
+      host,
+      'match:snapshot',
+      (snap) => snap.players.some((p) => p.id === host.id && p.lastProcessedSeq >= 12)
+    )) as MatchSnapshot;
+    const hostSlowAds = slowAdsSnap.players.find((p) => p.id === host.id)!;
+    expect(hostSlowAds.isAds).toBe(true);
+    expect(Math.abs(hostSlowAds.z - hostSlow.z)).toBeCloseTo(3.08 * 0.1, 2);
+    expect(hostSlowAds.stamina).toBe(100);
+
+    // 3. sprint: true + string 'true' walk + string 'false' ads (6 tick = 0.10 sn) -> strict boolean reddi, normal yürüyüş 0.550 m (5.5 m/s) ve stamina 100
+    for (let seq = 13; seq <= 18; seq += 1) {
+      host.emit('player:input', {
+        seq,
+        dt: 1 / 60,
+        forward: -1,
+        strafe: 0,
+        sprint: true,
+        walk: 'true' as unknown as boolean,
+        crouch: false,
+        jump: false,
+        ads: 'false' as unknown as boolean,
+        yaw: Math.PI,
+        pitch: 0,
+      });
+    }
+
+    const strictSnap = (await waitForEvent(
+      host,
+      'match:snapshot',
+      (snap) => snap.players.some((p) => p.id === host.id && p.lastProcessedSeq >= 18)
+    )) as MatchSnapshot;
+    const hostStrict = strictSnap.players.find((p) => p.id === host.id)!;
+    expect(hostStrict.isAds).toBe(false);
+    expect(Math.abs(hostStrict.z - hostSlowAds.z)).toBeCloseTo(5.5 * 0.1, 2);
+    expect(hostStrict.stamina).toBe(100);
+    expect(hostStrict.sprintExhausted).toBe(false);
   });
 });

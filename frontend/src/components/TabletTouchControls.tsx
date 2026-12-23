@@ -23,7 +23,6 @@ interface TabletTouchControlsProps {
 
 const JOYSTICK_MAX_RADIUS = 46;
 const JOYSTICK_DEADZONE = 0.12;
-const AUTO_SPRINT_THRESHOLD = 0.85;
 
 function safeSetPointerCapture(el: Element, pointerId: number): void {
   try {
@@ -46,8 +45,8 @@ function safeReleasePointerCapture(el: Element, pointerId: number): void {
 /**
  * Yalnızca tablet cihazlarda (hasTouch && kısa kenar >= 600px) aktif olan
  * multi-touch (pointerId izolasyonlu) dokunmatik oynanış katmanı.
- * v0.4: 4 slotlu dokunmatik ekipman şeridi (Silah / M1911 / Bıçak / Bomba ×1),
- * hem ana silahta hem M1911 tabancada çalışan ↻ R ve bas/bırak ⊕ Nişan tuşları.
+ * v0.5: Otomatik koşu kaldırıldı (analog joystick hızı); 4 slotlu dokunmatik ekipman şeridi
+ * (Silah / M1911 / Bıçak / Bomba ×1), hem ana silahta hem M1911 tabancada çalışan ↻ R ve bas/bırak ⊕ Nişan tuşları.
  */
 export function TabletTouchControls({
   visible,
@@ -84,7 +83,6 @@ export function TabletTouchControls({
 
   const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [joyActive, setJoyActive] = useState(false);
-  const [autoSprinting, setAutoSprinting] = useState(false);
   const [fireActive, setFireActive] = useState(false);
   const [adsActive, setAdsActive] = useState(false);
   const [jumpActive, setJumpActive] = useState(false);
@@ -102,7 +100,6 @@ export function TabletTouchControls({
       joyVectorRef.current = { forward: 0, strafe: 0 };
       setKnobOffset({ x: 0, y: 0 });
       setJoyActive(false);
-      setAutoSprinting(false);
       setFireActive(false);
       setAdsActive(false);
       setJumpActive(false);
@@ -133,9 +130,7 @@ export function TabletTouchControls({
   useEffect(() => {
     if (joyPointerIdRef.current === null) return;
     const { forward, strafe } = joyVectorRef.current;
-    const sprint = !isCrouching && forward >= AUTO_SPRINT_THRESHOLD;
-    setAutoSprinting(sprint);
-    onMoveChange(forward, strafe, sprint);
+    onMoveChange(forward, strafe, false);
   }, [isCrouching, onMoveChange]);
 
   if (!visible) return null;
@@ -193,11 +188,9 @@ export function TabletTouchControls({
     const mag = Math.hypot(normX, normY);
     const strafe = mag < JOYSTICK_DEADZONE ? 0 : Math.max(-1, Math.min(1, normX));
     const forward = mag < JOYSTICK_DEADZONE ? 0 : Math.max(-1, Math.min(1, normY));
-    const sprint = !isCrouching && forward >= AUTO_SPRINT_THRESHOLD;
 
     joyVectorRef.current = { forward, strafe };
-    setAutoSprinting(sprint);
-    onMoveChange(forward, strafe, sprint);
+    onMoveChange(forward, strafe, false);
   };
 
   const handleJoyDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -223,7 +216,6 @@ export function TabletTouchControls({
     joyVectorRef.current = { forward: 0, strafe: 0 };
     setKnobOffset({ x: 0, y: 0 });
     setJoyActive(false);
-    setAutoSprinting(false);
     onMoveChange(0, 0, false);
   };
 
@@ -346,22 +338,16 @@ export function TabletTouchControls({
         aria-label="Bakış ve nişan alanı"
       />
 
-      {/* Sol alt-orta: Sanal Joystick (tam ileri >= %85 otomatik koşu) */}
+      {/* Sol alt-orta: Sanal Joystick (tam itiş = normal hız, hafif itiş = analog yavaş hız) */}
       <div
         ref={joyBaseRef}
-        className={`touch-joystick${joyActive ? ' active' : ''}${autoSprinting ? ' sprinting' : ''}`}
+        className={`touch-joystick${joyActive ? ' active' : ''}`}
         onPointerDown={handleJoyDown}
         onPointerMove={handleJoyMove}
         onPointerUp={handleJoyEnd}
         onPointerCancel={handleJoyEnd}
         aria-label="Hareket joysticki"
       >
-        <span
-          className={`touch-sprint-chevron${autoSprinting ? ' active' : ''}`}
-          aria-hidden="true"
-        >
-          ▲
-        </span>
         <div
           className="touch-joystick-knob"
           style={{

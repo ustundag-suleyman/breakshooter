@@ -17,7 +17,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v0.4' as const;
+export const APP_VERSION = 'v0.5' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -133,7 +133,12 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     typeLabel: 'Tam Otomatik Tüfek',
     name: 'Sarsılmaz MPT-76',
     shortName: 'Sarsılmaz MPT-76',
-    damagePerPellet: 17,
+    damagePerPellet: 13,
+    zoneDamage: {
+      head: 18,
+      upper: 13,
+      lower: 10,
+    },
     pellets: 1,
     fireRatePerSec: 9.5,
     magazineSize: 30,
@@ -153,9 +158,14 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     typeLabel: 'Hafif Makineli Tüfek',
     name: 'M11 UZI',
     shortName: 'M11 UZI',
-    damagePerPellet: 11,
+    damagePerPellet: 10,
+    zoneDamage: {
+      head: 15,
+      upper: 10,
+      lower: 8,
+    },
     pellets: 1,
-    fireRatePerSec: 15.0,
+    fireRatePerSec: 11.4,
     magazineSize: 32,
     reserveAmmo: 96,
     reloadSeconds: 1.4,
@@ -181,7 +191,12 @@ export const PISTOL_CONFIG: Readonly<PistolConfig> = {
   typeLabel: 'Tabanca',
   name: 'Tisaş M1911',
   shortName: 'M1911',
-  damagePerPellet: 24,
+  damagePerPellet: 16,
+  zoneDamage: {
+    head: 22,
+    upper: 16,
+    lower: 12,
+  },
   pellets: 1,
   fireRatePerSec: 4.5,
   semiAuto: true,
@@ -288,6 +303,17 @@ export function getCombatSourceMeta(id: CombatSourceId): CombatSourceMeta {
   return COMBAT_SOURCES[id];
 }
 
+export const PLAYER_HIT_ZONES = {
+  standing: {
+    lowerMaxY: 0.8,
+    upperMaxY: 1.42,
+  },
+  crouching: {
+    lowerMaxY: 0.45,
+    upperMaxY: 0.9,
+  },
+} as const;
+
 export const PLAYER_PHYSICS = {
   maxHp: 100,
   halfWidth: 0.35,
@@ -296,16 +322,13 @@ export const PLAYER_PHYSICS = {
   crouchingHeight: 1.25,
   crouchingEyeHeight: 1.06,
   walkSpeed: 5.5,
-  sprintSpeed: 7.8,
+  slowWalkSpeedMultiplier: 0.7,
+  slowWalkSpeed: 3.85,
   crouchSpeed: 3.0,
   adsMoveSpeedMultiplier: 0.8,
   jumpVelocity: 6.2,
   gravity: 18.0,
   maxStamina: 100,
-  staminaDrainPerSec: 100 / 3,
-  staminaRegenPerSec: 10,
-  staminaRegenDelaySec: 0,
-  staminaExhaustedRecoveryThreshold: 20,
   respawnSeconds: 5.0,
   spawnProtectionSeconds: 3.0,
   poligonTargetRespawnSeconds: 3.0,

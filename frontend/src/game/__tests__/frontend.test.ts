@@ -11,11 +11,14 @@ import {
   MAP_MATERIAL_IDS,
   MATCH_FORMATS,
   PISTOL_CONFIG,
+  PLAYER_HIT_ZONES,
   PLAYER_PHYSICS,
   POLIGON_SPAWN,
   SERVER_TICK_DT,
   WEAPONS,
   calculateGrenadeDamage,
+  calculateWeaponDamage,
+  classifyPlayerHitZone,
   createThrownGrenadeState,
   generatePelletDirections,
   getCombatSourceMeta,
@@ -31,6 +34,7 @@ import { EffectsPool } from '../EffectsPool.ts';
 import {
   ADS_CAMERA_FOV_DEG,
   ADS_SENSITIVITY_MULTIPLIER,
+  CAMERA_LANDING_DIP_MAX,
   DEATH_FALL_3P_ANGLE_RAD,
   DEATH_FALL_3P_STAY_END_SEC,
   DEATH_FALL_3P_TOTAL_SEC,
@@ -40,6 +44,7 @@ import {
   DEATH_FALL_MAX_ROLL_RAD,
   DEATH_FALL_REDUCED_DURATION_SEC,
   DEATH_FALL_REDUCED_MAX_ROLL_RAD,
+  WALK_CAMERA_BOB_AMPLITUDES,
   canUseAds,
   computeDamageCornerDecaySec,
   computeDamageCornerPeak,
@@ -48,6 +53,8 @@ import {
   cycleEquipmentSlot,
   evaluateDeathFall1P,
   evaluateDeathFall3P,
+  evaluateWalkCameraBob,
+  formatHitZoneLabel,
   getAdsCameraFovDeg,
   getAdsSensitivityMultiplier,
   getSlotMoveSpeedMultiplier,
@@ -192,7 +199,7 @@ describe('MapBuilder statik AVM geometri birleştirme', () => {
   });
 });
 
-describe('LocalPredictionController & RemotePlayerInterpolator (v0.4 ADS -%20 hız, M1911 & stamina)', () => {
+describe('LocalPredictionController & RemotePlayerInterpolator (v0.5 Shift -%30 yavaş yürüme, ADS -%20 hız & M1911)', () => {
   it('yerel hareket tahminini uygular ve lastProcessedSeq ile sunucu mutabakatı yapar', () => {
     const controller = new LocalPredictionController(makePhysicsState());
     controller.reconcile(makeNetPlayer({ x: 0, y: 0, z: -13.5, lastProcessedSeq: 0 }));
@@ -205,6 +212,7 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.4 ADS -%20 h�
             dt: SERVER_TICK_DT,
             forward: 1,
             strafe: 0,
+            walk: false,
             sprint: false,
             crouch: false,
             jump: false,
@@ -235,18 +243,51 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.4 ADS -%20 h�
     expect(controller.getState().z).toBeCloseTo(predictedZ, 2);
   });
 
-  it('ADS açıkken yatay hızı tam %20 düşürür (× 0.80), sprint kilidini uygular ve stamina dolumunu sürdürür', () => {
-    const controller = new LocalPredictionController(
-      makePhysicsState({ stamina: 50, sprintExhausted: false })
-    );
-    controller.reconcile(makeNetPlayer({ stamina: 50, lastProcessedSeq: 0 }));
+  it('Shift (walk: true) tüm yönlerde -%30 yavaş yürüme (3.85 m/s) uygular, ADS ile birleşir (3.08 m/s) ve eğilme önceliklidir (3.0 m/s)', () => {
+    const dirs: ReadonlyArray<{ forward: number; strafe: number }> = [
+      { forward: 1, strafe: 0 },
+      { forward: -1, strafe: 0 },
+      { forward: 0, strafe: 1 },
+      { forward: 0, strafe: -1 },
+      { forward: 1, strafe: 1 },
+    ];
 
-    const packet = controller.applyLocalStep(
+    for (const dir of dirs) {
+      const ctrl = new LocalPredictionController(makePhysicsState());
+      ctrl.reconcile(makeNetPlayer({ lastProcessedSeq: 0 }));
+      const pkt = ctrl.applyLocalStep(
+        {
+          dt: SERVER_TICK_DT,
+          forward: dir.forward,
+          strafe: dir.strafe,
+          walk: true,
+          sprint: false,
+          crouch: false,
+          jump: false,
+          ads: false,
+          yaw: Math.PI,
+          pitch: 0,
+        },
+        1.0
+      );
+      expect(pkt.walk).toBe(true);
+      expect(pkt.sprint).toBe(false);
+      const speed = Math.hypot(ctrl.getState().vx, ctrl.getState().vz);
+      expect(speed).toBeCloseTo(PLAYER_PHYSICS.slowWalkSpeed, 4);
+      expect(ctrl.getState().stamina).toBe(100);
+      expect(ctrl.getState().sprintExhausted).toBe(false);
+    }
+
+    // Shift + ADS birlikte: 5.5 * 0.7 * 0.8 = 3.08 m/s
+    const adsWalkCtrl = new LocalPredictionController(makePhysicsState());
+    adsWalkCtrl.reconcile(makeNetPlayer({ lastProcessedSeq: 0 }));
+    const adsWalkPkt = adsWalkCtrl.applyLocalStep(
       {
         dt: SERVER_TICK_DT,
         forward: 1,
         strafe: 0,
-        sprint: true,
+        walk: true,
+        sprint: false,
         crouch: false,
         jump: false,
         ads: true,
@@ -255,99 +296,86 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.4 ADS -%20 h�
       },
       1.0
     );
+    expect(adsWalkPkt.walk).toBe(true);
+    expect(adsWalkPkt.ads).toBe(true);
+    expect(Math.hypot(adsWalkCtrl.getState().vx, adsWalkCtrl.getState().vz)).toBeCloseTo(
+      PLAYER_PHYSICS.walkSpeed *
+        PLAYER_PHYSICS.slowWalkSpeedMultiplier *
+        PLAYER_PHYSICS.adsMoveSpeedMultiplier,
+      4
+    );
 
-    expect(packet.ads).toBe(true);
-    const speed = Math.hypot(controller.getState().vx, controller.getState().vz);
-    expect(speed).toBeCloseTo(
+    // Eğilme + Shift durumunda eğilme hızı (3.0 m/s) önceliklidir, ekstra yavaşlatmaz
+    const crouchWalkCtrl = new LocalPredictionController(makePhysicsState());
+    crouchWalkCtrl.reconcile(makeNetPlayer({ lastProcessedSeq: 0 }));
+    crouchWalkCtrl.applyLocalStep(
+      {
+        dt: SERVER_TICK_DT,
+        forward: 1,
+        strafe: 0,
+        walk: true,
+        sprint: false,
+        crouch: true,
+        jump: false,
+        ads: false,
+        yaw: Math.PI,
+        pitch: 0,
+      },
+      1.0
+    );
+    expect(Math.hypot(crouchWalkCtrl.getState().vx, crouchWalkCtrl.getState().vz)).toBeCloseTo(
+      PLAYER_PHYSICS.crouchSpeed,
+      4
+    );
+  });
+
+  it('hızlı koşma (sprint: true) artık hız artışı sağlamaz; ADS açıkken yatay hız %20 düşer (4.4 m/s)', () => {
+    const ctrl = new LocalPredictionController(makePhysicsState());
+    ctrl.reconcile(makeNetPlayer({ lastProcessedSeq: 0 }));
+
+    ctrl.applyLocalStep(
+      {
+        dt: SERVER_TICK_DT,
+        forward: 1,
+        strafe: 0,
+        walk: false,
+        sprint: true,
+        crouch: false,
+        jump: false,
+        ads: false,
+        yaw: Math.PI,
+        pitch: 0,
+      },
+      1.0
+    );
+    expect(Math.hypot(ctrl.getState().vx, ctrl.getState().vz)).toBeCloseTo(
+      PLAYER_PHYSICS.walkSpeed,
+      4
+    );
+    expect(ctrl.getState().stamina).toBe(100);
+    expect(ctrl.getState().sprintExhausted).toBe(false);
+
+    const adsCtrl = new LocalPredictionController(makePhysicsState());
+    adsCtrl.reconcile(makeNetPlayer({ lastProcessedSeq: 0 }));
+    adsCtrl.applyLocalStep(
+      {
+        dt: SERVER_TICK_DT,
+        forward: 1,
+        strafe: 0,
+        walk: false,
+        sprint: false,
+        crouch: false,
+        jump: false,
+        ads: true,
+        yaw: Math.PI,
+        pitch: 0,
+      },
+      1.0
+    );
+    expect(Math.hypot(adsCtrl.getState().vx, adsCtrl.getState().vz)).toBeCloseTo(
       PLAYER_PHYSICS.walkSpeed * PLAYER_PHYSICS.adsMoveSpeedMultiplier,
       4
     );
-    // Sprint kilitlendiği için stamina azalmak yerine dolmaya devam eder
-    expect(controller.getState().stamina).toBeGreaterThan(50);
-  });
-
-  it('3.0 sn koşuda stamina sıfırlanır, 2.0 sn dinlenmede %20 kilidi açılır ve 10.0 sn tam dolar', () => {
-    const controller = new LocalPredictionController(makePhysicsState());
-    controller.reconcile(makeNetPlayer({ lastProcessedSeq: 0 }));
-
-    const sprintTicks = Math.round(3.0 / SERVER_TICK_DT);
-    for (let i = 0; i < sprintTicks; i += 1) {
-      controller.applyLocalStep(
-        {
-          dt: SERVER_TICK_DT,
-          forward: 1,
-          strafe: 0,
-          sprint: true,
-          crouch: false,
-          jump: false,
-          ads: false,
-          yaw: Math.PI,
-          pitch: 0,
-        },
-        1.0
-      );
-    }
-
-    expect(controller.getState().stamina).toBe(0);
-    expect(controller.getState().sprintExhausted).toBe(true);
-
-    const partialRestTicks = Math.floor(1.5 / SERVER_TICK_DT);
-    for (let i = 0; i < partialRestTicks; i += 1) {
-      controller.applyLocalStep(
-        {
-          dt: SERVER_TICK_DT,
-          forward: 0,
-          strafe: 0,
-          sprint: false,
-          crouch: false,
-          jump: false,
-          ads: false,
-          yaw: Math.PI,
-          pitch: 0,
-        },
-        1.0
-      );
-    }
-    expect(controller.getState().sprintExhausted).toBe(true);
-
-    const unlockTicks = Math.ceil(0.6 / SERVER_TICK_DT);
-    for (let i = 0; i < unlockTicks; i += 1) {
-      controller.applyLocalStep(
-        {
-          dt: SERVER_TICK_DT,
-          forward: 0,
-          strafe: 0,
-          sprint: false,
-          crouch: false,
-          jump: false,
-          ads: false,
-          yaw: Math.PI,
-          pitch: 0,
-        },
-        1.0
-      );
-    }
-    expect(controller.getState().stamina).toBeGreaterThanOrEqual(20);
-    expect(controller.getState().sprintExhausted).toBe(false);
-
-    const fullRestTicks = Math.ceil(8.0 / SERVER_TICK_DT);
-    for (let i = 0; i < fullRestTicks; i += 1) {
-      controller.applyLocalStep(
-        {
-          dt: SERVER_TICK_DT,
-          forward: 0,
-          strafe: 0,
-          sprint: false,
-          crouch: false,
-          jump: false,
-          ads: false,
-          yaw: Math.PI,
-          pitch: 0,
-        },
-        1.0
-      );
-    }
-    expect(controller.getState().stamina).toBe(100);
   });
 
   it('mutabakatta M1911 (+8%), bıçak (+12%), bomba (1.0) ve ana silah hız çarpanlarını uygular', () => {
@@ -724,6 +752,144 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     const empty = sortMatchStatsAndPickMvp([], 'red');
     expect(empty.mvp).toBeNull();
   });
+
+  it('v0.5 evaluateWalkCameraBob dururken/havada/reducedMotion iken 0, walk > slowWalk > crouch sıralaması ve ADS %75 sönümü üretir', () => {
+    expect(CAMERA_LANDING_DIP_MAX).toBeCloseTo(0.055, 4);
+
+    // Dururken -> tam 0
+    expect(
+      evaluateWalkCameraBob({
+        phase: Math.PI / 4,
+        speedHoriz: 0,
+        isGrounded: true,
+        stance: 'walk',
+        adsBlend: 0,
+        reducedMotion: false,
+      })
+    ).toEqual({ offsetX: 0, offsetY: 0, rollRad: 0, pitchRad: 0 });
+
+    // Havada -> tam 0
+    expect(
+      evaluateWalkCameraBob({
+        phase: Math.PI / 4,
+        speedHoriz: 5.5,
+        isGrounded: false,
+        stance: 'walk',
+        adsBlend: 0,
+        reducedMotion: false,
+      })
+    ).toEqual({ offsetX: 0, offsetY: 0, rollRad: 0, pitchRad: 0 });
+
+    // prefers-reduced-motion: reduce -> tam 0
+    expect(
+      evaluateWalkCameraBob({
+        phase: Math.PI / 4,
+        speedHoriz: 5.5,
+        isGrounded: true,
+        stance: 'walk',
+        adsBlend: 0,
+        reducedMotion: true,
+      })
+    ).toEqual({ offsetX: 0, offsetY: 0, rollRad: 0, pitchRad: 0 });
+
+    // Tepe fazlarında walk > slowWalk > crouch ve tam tasarım genlikleri
+    const walkVert = evaluateWalkCameraBob({
+      phase: Math.PI / 4,
+      speedHoriz: PLAYER_PHYSICS.walkSpeed,
+      isGrounded: true,
+      stance: 'walk',
+      adsBlend: 0,
+      reducedMotion: false,
+    });
+    const slowVert = evaluateWalkCameraBob({
+      phase: Math.PI / 4,
+      speedHoriz: PLAYER_PHYSICS.slowWalkSpeed,
+      isGrounded: true,
+      stance: 'slowWalk',
+      adsBlend: 0,
+      reducedMotion: false,
+    });
+    const crouchVert = evaluateWalkCameraBob({
+      phase: Math.PI / 4,
+      speedHoriz: PLAYER_PHYSICS.crouchSpeed,
+      isGrounded: true,
+      stance: 'crouch',
+      adsBlend: 0,
+      reducedMotion: false,
+    });
+
+    expect(walkVert.offsetY).toBeCloseTo(WALK_CAMERA_BOB_AMPLITUDES.walk.vertical, 5);
+    expect(walkVert.pitchRad).toBeCloseTo(WALK_CAMERA_BOB_AMPLITUDES.walk.pitch, 5);
+    expect(slowVert.offsetY).toBeCloseTo(WALK_CAMERA_BOB_AMPLITUDES.slowWalk.vertical, 5);
+    expect(slowVert.pitchRad).toBeCloseTo(WALK_CAMERA_BOB_AMPLITUDES.slowWalk.pitch, 5);
+    expect(crouchVert.offsetY).toBeCloseTo(WALK_CAMERA_BOB_AMPLITUDES.crouch.vertical, 5);
+    expect(crouchVert.pitchRad).toBeCloseTo(WALK_CAMERA_BOB_AMPLITUDES.crouch.pitch, 5);
+
+    expect(walkVert.offsetY).toBeGreaterThan(slowVert.offsetY);
+    expect(slowVert.offsetY).toBeGreaterThan(crouchVert.offsetY);
+    expect(walkVert.offsetY).toBeLessThanOrEqual(0.025);
+
+    const walkHoriz = evaluateWalkCameraBob({
+      phase: 0,
+      speedHoriz: PLAYER_PHYSICS.walkSpeed,
+      isGrounded: true,
+      stance: 'walk',
+      adsBlend: 0,
+      reducedMotion: false,
+    });
+    const slowHoriz = evaluateWalkCameraBob({
+      phase: 0,
+      speedHoriz: PLAYER_PHYSICS.slowWalkSpeed,
+      isGrounded: true,
+      stance: 'slowWalk',
+      adsBlend: 0,
+      reducedMotion: false,
+    });
+    const crouchHoriz = evaluateWalkCameraBob({
+      phase: 0,
+      speedHoriz: PLAYER_PHYSICS.crouchSpeed,
+      isGrounded: true,
+      stance: 'crouch',
+      adsBlend: 0,
+      reducedMotion: false,
+    });
+
+    expect(walkHoriz.offsetX).toBeCloseTo(0.012, 5);
+    expect(walkHoriz.rollRad).toBeCloseTo(0.006, 5);
+    expect(slowHoriz.offsetX).toBeCloseTo(0.007, 5);
+    expect(slowHoriz.rollRad).toBeCloseTo(0.0035, 5);
+    expect(crouchHoriz.offsetX).toBeCloseTo(0.006, 5);
+    expect(crouchHoriz.rollRad).toBeCloseTo(0.0028, 5);
+    expect(walkHoriz.offsetX).toBeGreaterThan(slowHoriz.offsetX);
+    expect(slowHoriz.offsetX).toBeGreaterThan(crouchHoriz.offsetX);
+
+    // ADS açıkken (adsBlend = 1) tüm bileşenler tam %75 sönümlenir (× 0.25)
+    const walkAdsVert = evaluateWalkCameraBob({
+      phase: Math.PI / 4,
+      speedHoriz: PLAYER_PHYSICS.walkSpeed,
+      isGrounded: true,
+      stance: 'walk',
+      adsBlend: 1,
+      reducedMotion: false,
+    });
+    const walkAdsHoriz = evaluateWalkCameraBob({
+      phase: 0,
+      speedHoriz: PLAYER_PHYSICS.walkSpeed,
+      isGrounded: true,
+      stance: 'walk',
+      adsBlend: 1,
+      reducedMotion: false,
+    });
+    expect(walkAdsVert.offsetY).toBeCloseTo(walkVert.offsetY * 0.25, 6);
+    expect(walkAdsVert.pitchRad).toBeCloseTo(walkVert.pitchRad * 0.25, 6);
+    expect(walkAdsHoriz.offsetX).toBeCloseTo(walkHoriz.offsetX * 0.25, 6);
+    expect(walkAdsHoriz.rollRad).toBeCloseTo(walkHoriz.rollRad * 0.25, 6);
+
+    // Bölge etiketleri
+    expect(formatHitZoneLabel('head')).toBe('Kafa');
+    expect(formatHitZoneLabel('upper')).toBe('Üst Gövde');
+    expect(formatHitZoneLabel('lower')).toBe('Alt Gövde');
+  });
 });
 
 describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü hariç)', () => {
@@ -739,25 +905,60 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v0.4 Paylaşımlı sözleşme uyumu (M1911, tek kullanımlık bomba, 3 sn koruma & ADS)', () => {
-  it('v0.4 sürümünü, Tisaş M1911 sabitlerini, tek hak bombayı ve 3 sn doğuş korumasını kullanır', () => {
-    expect(APP_VERSION).toBe('v0.4');
+describe('v0.5 Paylaşımlı sözleşme uyumu (Bölgesel hasar, UZI 11.4/sn, Shift -%30 & korunan v0.4)', () => {
+  it('v0.5 sürümünü, bölgesel hitbox/hasarları, yavaş yürüme sabitlerini, M1911, tek bombayı ve 3 sn korumayı doğrular', () => {
+    expect(APP_VERSION).toBe('v0.5');
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(MATCH_FORMATS).toContain('4v4');
     expect(FORMAT_TEAM_CAPACITY['4v4']).toBe(4);
 
+    expect(PLAYER_PHYSICS.walkSpeed).toBe(5.5);
+    expect(PLAYER_PHYSICS.slowWalkSpeedMultiplier).toBe(0.7);
+    expect(PLAYER_PHYSICS.slowWalkSpeed).toBeCloseTo(3.85, 4);
+    expect(PLAYER_PHYSICS.crouchSpeed).toBe(3.0);
     expect(PLAYER_PHYSICS.adsMoveSpeedMultiplier).toBe(0.8);
     expect(PLAYER_PHYSICS.spawnProtectionSeconds).toBe(3.0);
+
+    // Bölgesel hitbox sınırları (ayakta 0.80/1.42, eğilirken 0.45/0.90)
+    expect(PLAYER_HIT_ZONES.standing).toEqual({ lowerMaxY: 0.8, upperMaxY: 1.42 });
+    expect(PLAYER_HIT_ZONES.crouching).toEqual({ lowerMaxY: 0.45, upperMaxY: 0.9 });
+    expect(classifyPlayerHitZone(0.5, 0, false)).toBe('lower');
+    expect(classifyPlayerHitZone(1.1, 0, false)).toBe('upper');
+    expect(classifyPlayerHitZone(1.6, 0, false)).toBe('head');
+    expect(classifyPlayerHitZone(0.3, 0, true)).toBe('lower');
+    expect(classifyPlayerHitZone(0.7, 0, true)).toBe('upper');
+    expect(classifyPlayerHitZone(1.05, 0, true)).toBe('head');
+
+    // v0.5 bölgesel hasarlar ve UZI 11.4/sn atış hızı
+    expect(WEAPONS.rifle.fireRatePerSec).toBe(9.5);
+    expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'head')).toBe(18);
+    expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'upper')).toBe(13);
+    expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'lower')).toBe(10);
+
+    expect(WEAPONS.smg.fireRatePerSec).toBe(11.4);
+    expect(calculateWeaponDamage(WEAPONS.smg, 5, 'head')).toBe(15);
+    expect(calculateWeaponDamage(WEAPONS.smg, 5, 'upper')).toBe(10);
+    expect(calculateWeaponDamage(WEAPONS.smg, 5, 'lower')).toBe(8);
 
     expect(PISTOL_CONFIG.typeLabel).toBe('Tabanca');
     expect(PISTOL_CONFIG.name).toBe('Tisaş M1911');
     expect(PISTOL_CONFIG.shortName).toBe('M1911');
-    expect(PISTOL_CONFIG.damagePerPellet).toBe(24);
+    expect(PISTOL_CONFIG.damagePerPellet).toBe(16);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 5, 'head')).toBe(22);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 5, 'upper')).toBe(16);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 5, 'lower')).toBe(12);
+    expect(PISTOL_CONFIG.fireRatePerSec).toBe(4.5);
     expect(PISTOL_CONFIG.magazineSize).toBe(7);
     expect(PISTOL_CONFIG.reserveAmmo).toBe(14);
     expect(PISTOL_CONFIG.semiAuto).toBe(true);
     expect(PISTOL_CONFIG.reloadSeconds).toBe(1.35);
     expect(PISTOL_CONFIG.adsZoomFactor).toBe(1.15);
+
+    // Beretta Superpoze bölge farkı yok (10×8 sabit)
+    expect(WEAPONS.shotgun.zoneDamage).toBeUndefined();
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 5, 'head')).toBe(10);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 5, 'upper')).toBe(10);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 5, 'lower')).toBe(10);
 
     expect(WEAPONS.shotgun.adsZoomFactor).toBe(1.1);
     expect(WEAPONS.smg.adsZoomFactor).toBe(1.2);

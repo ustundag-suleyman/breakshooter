@@ -36,6 +36,14 @@ export function DeathOverlay({
               seni{' '}
               <span className="weapon-type-pill">{killerSource.typeLabel}</span>{' '}
               <strong>{killerSource.name}</strong> ile vurdu.
+              {lastDeath.isHeadshot && (
+                <>
+                  {' '}
+                  <span className="kill-feed-hs-badge" title="Kafa Vuruşu">
+                    KAFA
+                  </span>
+                </>
+              )}
             </div>
           )}
         </div>

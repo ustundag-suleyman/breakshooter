@@ -12,6 +12,7 @@ import {
   calculateGrenadeDamage,
   calculateWeaponDamage,
   clampPitch,
+  classifyPlayerHitZone,
   createThrownGrenadeState,
   generatePelletDirections,
   getAimDirection,
@@ -29,6 +30,7 @@ import {
   type FirearmId,
   type GrenadeNetState,
   type GrenadePhysicsState,
+  type HitZone,
   type MatchDamageTakenEvent,
   type MatchGrenadeExplodeEvent,
   type MatchHitConfirmEvent,
@@ -48,6 +50,8 @@ import { CharacterRig } from './CharacterRig.ts';
 import { EffectsPool } from './EffectsPool.ts';
 import {
   BASE_CAMERA_FOV_DEG,
+  CAMERA_BOB_DAMP_RATE,
+  CAMERA_LANDING_DIP_MAX,
   DEATH_FALL_REDUCED_SOUND_AT_SEC,
   DEATH_FALL_SOUND_AT_SEC,
   WHEEL_MIN_DELTA_Y,
@@ -58,8 +62,11 @@ import {
   computeReloadShellCount,
   cycleEquipmentSlot,
   evaluateDeathFall1P,
+  evaluateWalkCameraBob,
+  formatHitZoneLabel,
   getSlotMoveSpeedMultiplier,
   resolveQuickToggleSlot,
+  type WalkCameraBobStance,
 } from './equipment.ts';
 import { buildAvmMapScene, type BuiltMapScene } from './MapBuilder.ts';
 import { PoligonDummy } from './PoligonDummy.ts';
@@ -85,6 +92,8 @@ export interface FloatingDamageEvent {
   damage: number;
   isKill: boolean;
   slot: number;
+  isHeadshot?: boolean;
+  hitZone?: HitZone;
 }
 
 export interface HudTelemetry {
@@ -98,10 +107,7 @@ export interface HudTelemetry {
   respawnRemainingMs: number;
   isCrouching: boolean;
   isGrounded: boolean;
-  isSprinting: boolean;
-  stamina: number;
-  maxStamina: number;
-  sprintExhausted: boolean;
+  isSlowWalking: boolean;
   isSpectator: boolean;
   spectatingName: string | null;
   weaponId: WeaponId;
@@ -122,7 +128,8 @@ export interface HudTelemetry {
   spawnProtected: boolean;
   spawnProtectionRemainingMs: number;
   crosshairSpreadPx: number;
-  hitmarkerKind: 'none' | 'hit' | 'kill';
+  hitmarkerKind: 'none' | 'hit' | 'headshot' | 'kill';
+  hitmarkerIsHeadshot: boolean;
   hitmarkerSeq: number;
   damageIndicatorAngleRad: number | null;
   damageIndicatorOpacity: number;
@@ -134,6 +141,7 @@ export interface HudTelemetry {
   // Poligon telemetry
   poligonKills: number;
   poligonLastDamageText: string | null;
+  poligonLastDamageIsHeadshot: boolean;
   // Multiplayer match info
   scoreRed: number;
   scoreBlue: number;
@@ -189,8 +197,7 @@ const TOUCH_LOOK_RAD_PER_PX = 0.0044;
 const MAX_MOUSE_SPIKE_PX = 320;
 const POINTER_LOCK_IGNORE_INITIAL_EVENTS = 2;
 const HUD_PUSH_INTERVAL_SEC = 0.05; // ~20 Hz React HUD senkronu
-const STEP_DIST_WALK = 2.05;
-const STEP_DIST_SPRINT = 2.45;
+const STEP_STRIDE_METERS = 2.05;
 const DRY_FIRE_COOLDOWN_MS = 260;
 const AIR_CROSSHAIR_SPREAD_PX = 20;
 const ADS_LERP_RATE = 30; // ~95 ms pürüzsüz silah bazlı FOV geçişi
@@ -198,12 +205,12 @@ const WORLD_GRENADE_POOL_SIZE = 12;
 
 /**
  * Saf Three.js 3D Pixel-Art FPS Oyun Motoru (React Three Fiber YOK).
- * v0.4:
- * - Tisaş M1911 (7/14, yarı otomatik, 1.35 sn reload, 4 slot Scroll)
- * - Maç başına 1 hak el bombası (Poligon 4 sn yenilenme kaldırıldı)
- * - Silah bazlı ADS (1.10x / 1.15x / 1.20x / 1.25x) ve -%20 ADS hareket hızı
- * - TurboDuty benzeri ham fare (unadjustedMovement + spike koruması) & yaylı 1P silah kinematiği
- * - 1P (0.75 sn) ve 3P (2.20 sn) ölümde yere düşme animasyonu
+ * v0.5:
+ * - Bölgesel vuruş hasarı (Kafa / Üst Gövde / Alt Gövde) + Poligon/MP altın kafa geri bildirimi
+ * - Shift ile -%30 yavaş yürüme (hızlı koşma & stamina kaldırıldı)
+ * - Yürüyüş kamerası baş salınımı (evaluateWalkCameraBob) + iniş oturması (cameraLandingDip) + sol/sağ ayak sesi
+ * - Korunan v0.4: Tisaş M1911 (7/14, 4 slot Scroll), maç başı 1 bomba, silah bazlı ADS & -%20 hız,
+ *   TurboDuty ham fare & silah salınımı, 1P/3P ölümde yere düşme animasyonu
  */
 export class GameEngine {
   private readonly container: HTMLElement;
@@ -256,6 +263,7 @@ export class GameEngine {
   private poligonNextMeleeAtMs = 0;
   private poligonKills = 0;
   private poligonLastDamageText: string | null = null;
+  private poligonLastDamageIsHeadshot = false;
 
   // Çok oyunculu yerel ateş/slot/bıçak/bomba tahmini (0 ms tepki + çift ses engeli)
   private mpNextShotAtMs = 0;
@@ -278,6 +286,7 @@ export class GameEngine {
   // 1P ölümde yere düşme animasyonu durumu
   private deathFallActive = false;
   private deathFallCompleted = false;
+  private deathFallStartedAtMs = 0;
   private deathFallElapsedSec = 0;
   private deathFallProgress = 0;
   private deathFallVignetteOpacity = 0;
@@ -306,17 +315,27 @@ export class GameEngine {
   private touchFiring = false;
   private touchForward = 0;
   private touchStrafe = 0;
-  private touchSprint = false;
   private touchCrouch = false;
   private touchJump = false;
   private readonly keys = new Set<string>();
   private yaw: number;
   private pitch = 0;
   private smoothEyeHeight: number = PLAYER_PHYSICS.standingEyeHeight;
-  private isCurrentlySprinting = false;
+  private isCurrentlySlowWalking = false;
+
+  // v0.5 yürüyüş kamerası baş salınımı & yere iniş oturması
+  private walkBobPhase = 0;
+  private camBobOffsetX = 0;
+  private camBobOffsetY = 0;
+  private camBobRoll = 0;
+  private camBobPitch = 0;
+  private cameraLandingDip = 0;
+  private cameraWasGrounded = true;
+  private cameraPeakFallSpeed = 0;
 
   // Vuruş hissiyatı efektleri & 4 köşe hasar vinyeti
-  private hitmarkerKind: 'none' | 'hit' | 'kill' = 'none';
+  private hitmarkerKind: 'none' | 'hit' | 'headshot' | 'kill' = 'none';
+  private hitmarkerIsHeadshot = false;
   private hitmarkerRemainingSec = 0;
   private hitmarkerSeq = 0;
   private floatingDamageSeq = 0;
@@ -334,7 +353,6 @@ export class GameEngine {
   private reducedMotion = false;
   private crosshairKickPx = 0;
   private airSpreadPx = 0;
-  private stepDistAccum = 0;
 
   // Döngü & FPS ölçümü
   private rafId: number | null = null;
@@ -493,7 +511,6 @@ export class GameEngine {
     if (!enabled) {
       this.touchForward = 0;
       this.touchStrafe = 0;
-      this.touchSprint = false;
       this.touchCrouch = false;
       this.touchJump = false;
       this.touchFiring = false;
@@ -504,10 +521,9 @@ export class GameEngine {
     }
   }
 
-  public setTouchMove(forward: number, strafe: number, sprint: boolean): void {
+  public setTouchMove(forward: number, strafe: number, _sprint = false): void {
     this.touchForward = Math.max(-1, Math.min(1, forward));
     this.touchStrafe = Math.max(-1, Math.min(1, strafe));
-    this.touchSprint = sprint;
   }
 
   public setTouchCrouch(crouching: boolean): void {
@@ -563,7 +579,6 @@ export class GameEngine {
       this.semiAutoShotConsumed = false;
       this.touchForward = 0;
       this.touchStrafe = 0;
-      this.touchSprint = false;
       this.touchJump = false;
     }
   }
@@ -739,6 +754,7 @@ export class GameEngine {
 
     this.deathFallActive = true;
     this.deathFallCompleted = false;
+    this.deathFallStartedAtMs = performance.now();
     this.deathFallElapsedSec = 0;
     this.deathFallProgress = 0;
     this.deathFallVignetteOpacity = 0;
@@ -756,6 +772,16 @@ export class GameEngine {
     this.pushHudTelemetry();
   }
 
+  private resetWalkCameraState(): void {
+    this.camBobOffsetX = 0;
+    this.camBobOffsetY = 0;
+    this.camBobRoll = 0;
+    this.camBobPitch = 0;
+    this.cameraLandingDip = 0;
+    this.cameraWasGrounded = true;
+    this.cameraPeakFallSpeed = 0;
+  }
+
   private resetLocalDeathFall(): void {
     this.deathFallActive = false;
     this.deathFallCompleted = false;
@@ -763,6 +789,7 @@ export class GameEngine {
     this.deathFallProgress = 0;
     this.deathFallVignetteOpacity = 0;
     this.deathFallSoundPlayed = false;
+    this.resetWalkCameraState();
     this.viewmodel.setDeathFallDrop(0, 0, true);
   }
 
@@ -1125,15 +1152,17 @@ export class GameEngine {
     }
   }
 
-  /** Yalnızca ateş edene / vurana gelen isabet ve öldürme onayı */
+  /** Yalnızca ateş edene / vurana gelen isabet, kafa vuruşu ve öldürme onayı */
   public handleHitConfirm(event: MatchHitConfirmEvent): void {
     if (this.disposed) return;
-    this.hitmarkerKind = event.isKill ? 'kill' : 'hit';
-    this.hitmarkerRemainingSec = event.isKill ? 0.22 : 0.12;
+    const isHeadshot = Boolean(event.isHeadshot);
+    this.hitmarkerKind = event.isKill ? 'kill' : isHeadshot ? 'headshot' : 'hit';
+    this.hitmarkerIsHeadshot = isHeadshot;
+    this.hitmarkerRemainingSec = event.isKill ? 0.22 : isHeadshot ? 0.17 : 0.12;
     this.hitmarkerSeq += 1;
-    this.audio.playHit(event.isKill, event.source);
+    this.audio.playHit(event.isKill, event.source, isHeadshot);
     if (event.damage > 0) {
-      this.emitFloatingDamage(event.damage, event.isKill);
+      this.emitFloatingDamage(event.damage, event.isKill, isHeadshot, event.hitZone);
     }
     this.pushHudTelemetry();
   }
@@ -1170,10 +1199,22 @@ export class GameEngine {
     this.audio.playOvertime();
   }
 
-  private emitFloatingDamage(damage: number, isKill: boolean): void {
+  private emitFloatingDamage(
+    damage: number,
+    isKill: boolean,
+    isHeadshot = false,
+    hitZone?: HitZone
+  ): void {
     const id = ++this.floatingDamageSeq;
     const slot = (id - 1) % 6;
-    this.callbacks.onFloatingDamage?.({ id, damage: Math.round(damage), isKill, slot });
+    this.callbacks.onFloatingDamage?.({
+      id,
+      damage: Math.round(damage),
+      isKill,
+      slot,
+      isHeadshot,
+      hitZone,
+    });
   }
 
   private applyGraphicsQuality(): void {
@@ -1615,11 +1656,13 @@ export class GameEngine {
         this.audio.playTargetBreak();
       }
       this.hitmarkerKind = res.destroyed ? 'kill' : 'hit';
+      this.hitmarkerIsHeadshot = false;
       this.hitmarkerRemainingSec = res.destroyed ? 0.22 : 0.12;
       this.hitmarkerSeq += 1;
-      this.audio.playHit(res.destroyed, 'knife');
-      this.emitFloatingDamage(KNIFE_CONFIG.damage, res.destroyed);
+      this.audio.playHit(res.destroyed, 'knife', false);
+      this.emitFloatingDamage(KNIFE_CONFIG.damage, res.destroyed, false);
       this.poligonLastDamageText = `Son Vuruş: Bıçak -${KNIFE_CONFIG.damage}`;
+      this.poligonLastDamageIsHeadshot = false;
     }
 
     this.pushHudTelemetry();
@@ -1853,14 +1896,16 @@ export class GameEngine {
 
     if (totalDamage > 0) {
       this.hitmarkerKind = anyKill ? 'kill' : 'hit';
+      this.hitmarkerIsHeadshot = false;
       this.hitmarkerRemainingSec = anyKill ? 0.22 : 0.12;
       this.hitmarkerSeq += 1;
-      this.audio.playHit(anyKill, 'grenade');
-      this.emitFloatingDamage(totalDamage, anyKill);
+      this.audio.playHit(anyKill, 'grenade', false);
+      this.emitFloatingDamage(totalDamage, anyKill, false);
       this.poligonLastDamageText =
         hitsCount > 1
           ? `Son Vuruş: Bomba (${hitsCount}) -${totalDamage}`
           : `Son Vuruş: Bomba -${totalDamage}`;
+      this.poligonLastDamageIsHeadshot = false;
     }
 
     this.pushHudTelemetry();
@@ -2040,6 +2085,8 @@ export class GameEngine {
     let totalDamageDealt = 0;
     let pelletsHit = 0;
     let anyKill = false;
+    let anyHeadshot = false;
+    let lastHitZone: HitZone | undefined;
     let closestWallDist = Infinity;
     const damageByDummy = new Map<PoligonDummy, { dmg: number; hitPoint: Vec3 }>();
 
@@ -2077,7 +2124,20 @@ export class GameEngine {
 
       if (hitDummy) {
         this.effects.spawnSparks(hitPoint, 'hit');
-        const dmg = calculateWeaponDamage(weapon, bestDist);
+        const hitZone = classifyPlayerHitZone(
+          hitPoint.y,
+          hitDummy.spec.y,
+          hitDummy.spec.stance === 'crouching'
+        );
+        const dmg = weapon.zoneDamage
+          ? calculateWeaponDamage(weapon, bestDist, hitZone)
+          : calculateWeaponDamage(weapon, bestDist);
+        if (weapon.zoneDamage) {
+          lastHitZone = hitZone;
+          if (hitZone === 'head') {
+            anyHeadshot = true;
+          }
+        }
         totalDamageDealt += dmg;
         pelletsHit += 1;
         const prev = damageByDummy.get(hitDummy);
@@ -2107,15 +2167,22 @@ export class GameEngine {
     }
 
     if (totalDamageDealt > 0) {
-      this.hitmarkerKind = anyKill ? 'kill' : 'hit';
-      this.hitmarkerRemainingSec = anyKill ? 0.22 : 0.12;
+      this.hitmarkerKind = anyKill ? 'kill' : anyHeadshot ? 'headshot' : 'hit';
+      this.hitmarkerIsHeadshot = anyHeadshot;
+      this.hitmarkerRemainingSec = anyKill ? 0.22 : anyHeadshot ? 0.17 : 0.12;
       this.hitmarkerSeq += 1;
-      this.audio.playHit(anyKill, firearmId);
-      this.emitFloatingDamage(totalDamageDealt, anyKill);
-      this.poligonLastDamageText =
-        weapon.pellets > 1
-          ? `Son Vuruş: ${pelletsHit} saçma -${totalDamageDealt}`
-          : `Son Vuruş: ${weapon.shortName} -${totalDamageDealt}`;
+      this.audio.playHit(anyKill, firearmId, anyHeadshot);
+      this.emitFloatingDamage(totalDamageDealt, anyKill, anyHeadshot, lastHitZone);
+      if (weapon.zoneDamage && lastHitZone) {
+        this.poligonLastDamageText = `${formatHitZoneLabel(lastHitZone)} -${totalDamageDealt}`;
+        this.poligonLastDamageIsHeadshot = lastHitZone === 'head';
+      } else {
+        this.poligonLastDamageText =
+          weapon.pellets > 1
+            ? `Son Vuruş: ${pelletsHit} saçma -${totalDamageDealt}`
+            : `Son Vuruş: ${weapon.shortName} -${totalDamageDealt}`;
+        this.poligonLastDamageIsHeadshot = false;
+      }
     } else if (closestWallDist < 28) {
       this.audio.playWallImpact(closestWallDist);
     }
@@ -2126,19 +2193,21 @@ export class GameEngine {
   private readMoveInput(): {
     forward: number;
     strafe: number;
+    walk: boolean;
     sprint: boolean;
     crouch: boolean;
     jump: boolean;
   } {
     if (!this.isControlActive() || this.inputBlocked || this.isSpectator || this.deathFallActive) {
-      return { forward: 0, strafe: 0, sprint: false, crouch: false, jump: false };
+      return { forward: 0, strafe: 0, walk: false, sprint: false, crouch: false, jump: false };
     }
 
     if (this.touchMode) {
       return {
         forward: this.touchForward,
         strafe: this.touchStrafe,
-        sprint: this.touchSprint,
+        walk: false,
+        sprint: false,
         crouch: this.touchCrouch,
         jump: this.touchJump,
       };
@@ -2150,14 +2219,14 @@ export class GameEngine {
     const strafe =
       (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
       (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
-    const sprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const walk = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     const crouch =
       this.keys.has('ControlLeft') ||
       this.keys.has('ControlRight') ||
       this.keys.has('KeyC');
     const jump = this.keys.has('Space');
 
-    return { forward, strafe, sprint, crouch, jump };
+    return { forward, strafe, walk, sprint: false, crouch, jump };
   }
 
   private getLocalNetPlayer(): PlayerNetState | null {
@@ -2329,7 +2398,12 @@ export class GameEngine {
         this.poligonState = stepPlayerPhysics(
           this.poligonState,
           {
-            ...move,
+            forward: move.forward,
+            strafe: move.strafe,
+            walk: move.walk,
+            sprint: false,
+            crouch: move.crouch,
+            jump: move.jump,
             ads: adsEligible,
             yaw: this.yaw,
             pitch: this.pitch,
@@ -2342,21 +2416,17 @@ export class GameEngine {
 
       localGrounded = this.poligonState.isGrounded;
       const horizSpeed = Math.hypot(this.poligonState.vx, this.poligonState.vz);
-      const effectiveSprint =
-        !adsEligible &&
-        !this.poligonState.isCrouching &&
-        !this.poligonState.sprintExhausted &&
-        this.poligonState.stamina > 0 &&
-        move.sprint &&
-        horizSpeed > 6.0;
-      this.isCurrentlySprinting = effectiveSprint;
+      const isSlowWalking =
+        !this.poligonState.isCrouching && move.walk && horizSpeed > 0.1;
+      this.isCurrentlySlowWalking = isSlowWalking;
 
-      this.updateFootsteps(
+      this.updateWalkCameraAndFootsteps(
         dt,
         horizSpeed,
+        this.poligonState.vy,
         this.poligonState.isGrounded,
         this.poligonState.isCrouching,
-        effectiveSprint
+        isSlowWalking
       );
 
       this.updateFirstPersonCamera(
@@ -2381,7 +2451,7 @@ export class GameEngine {
         horizSpeed,
         this.poligonState.isGrounded,
         this.poligonState.isCrouching,
-        effectiveSprint,
+        isSlowWalking,
         move.strafe,
         this.poligonState.vy
       );
@@ -2395,11 +2465,14 @@ export class GameEngine {
 
       if (this.deathFallActive) {
         this.physicsAccumSec = 0;
-        this.isCurrentlySprinting = false;
+        this.isCurrentlySlowWalking = false;
         adsEligible = false;
         activeZoomFactor = 1.0;
 
-        this.deathFallElapsedSec += dt;
+        this.deathFallElapsedSec = Math.max(
+          this.deathFallElapsedSec + dt,
+          (nowMs - this.deathFallStartedAtMs) / 1000
+        );
         const soundAt = this.reducedMotion
           ? DEATH_FALL_REDUCED_SOUND_AT_SEC
           : DEATH_FALL_SOUND_AT_SEC;
@@ -2469,7 +2542,8 @@ export class GameEngine {
               dt: SERVER_TICK_DT,
               forward: move.forward,
               strafe: move.strafe,
-              sprint: move.sprint,
+              walk: move.walk,
+              sprint: false,
               crouch: move.crouch,
               jump: move.jump,
               ads: adsEligible,
@@ -2487,16 +2561,17 @@ export class GameEngine {
         const horizSpeed = Math.hypot(st.vx, st.vz);
         localGrounded = st.isGrounded;
 
-        const effectiveSprint =
-          !adsEligible &&
-          !st.isCrouching &&
-          !st.sprintExhausted &&
-          st.stamina > 0 &&
-          move.sprint &&
-          horizSpeed > 6.0;
-        this.isCurrentlySprinting = effectiveSprint;
+        const isSlowWalking = !st.isCrouching && move.walk && horizSpeed > 0.1;
+        this.isCurrentlySlowWalking = isSlowWalking;
 
-        this.updateFootsteps(dt, horizSpeed, st.isGrounded, st.isCrouching, effectiveSprint);
+        this.updateWalkCameraAndFootsteps(
+          dt,
+          horizSpeed,
+          st.vy,
+          st.isGrounded,
+          st.isCrouching,
+          isSlowWalking
+        );
         this.updateFirstPersonCamera(dt, pos.x, pos.y, pos.z, st.isCrouching);
 
         const reloadProgress = localNet.isReloading
@@ -2508,13 +2583,14 @@ export class GameEngine {
           horizSpeed,
           st.isGrounded,
           st.isCrouching,
-          effectiveSprint,
+          isSlowWalking,
           move.strafe,
           st.vy
         );
       } else {
         this.physicsAccumSec = 0;
-        this.isCurrentlySprinting = false;
+        this.isCurrentlySlowWalking = false;
+        this.resetWalkCameraState();
         adsEligible = false;
         activeZoomFactor = 1.0;
         if (this.isSpectator) {
@@ -2601,6 +2677,7 @@ export class GameEngine {
       this.hitmarkerRemainingSec -= dt;
       if (this.hitmarkerRemainingSec <= 0) {
         this.hitmarkerKind = 'none';
+        this.hitmarkerIsHeadshot = false;
       }
     }
 
@@ -2652,23 +2729,80 @@ export class GameEngine {
     this.rafId = window.requestAnimationFrame(this.frameLoop);
   };
 
-  private updateFootsteps(
+  private updateWalkCameraAndFootsteps(
     dt: number,
     horizSpeed: number,
+    verticalVel: number,
     isGrounded: boolean,
     isCrouching: boolean,
-    isSprinting: boolean
+    isSlowWalking: boolean
   ): void {
-    if (!isGrounded || horizSpeed < 0.8) {
-      this.stepDistAccum = 0;
-      return;
+    // 1. Havadan yere iniş oturması (cameraLandingDip, max -0.055 m) + iniş darbe sesi
+    if (!isGrounded) {
+      if (verticalVel < 0) {
+        this.cameraPeakFallSpeed = Math.max(
+          this.cameraPeakFallSpeed,
+          Math.abs(verticalVel)
+        );
+      }
+    } else {
+      if (!this.cameraWasGrounded) {
+        const impactStrength = Math.max(
+          0.25,
+          Math.min(1, Math.max(this.cameraPeakFallSpeed, 3.0) / 11.5)
+        );
+        if (!this.reducedMotion) {
+          this.cameraLandingDip = -CAMERA_LANDING_DIP_MAX * impactStrength;
+        }
+        this.audio.playLandingImpact(impactStrength);
+        this.cameraPeakFallSpeed = 0;
+      }
+      if (this.reducedMotion) {
+        this.cameraLandingDip = 0;
+      } else if (this.cameraLandingDip !== 0) {
+        this.cameraLandingDip *= Math.exp(-CAMERA_BOB_DAMP_RATE * dt);
+        if (Math.abs(this.cameraLandingDip) < 0.0001) {
+          this.cameraLandingDip = 0;
+        }
+      }
     }
-    this.stepDistAccum += horizSpeed * dt;
-    const threshold = isSprinting && !isCrouching ? STEP_DIST_SPRINT : STEP_DIST_WALK;
-    if (this.stepDistAccum >= threshold) {
-      this.stepDistAccum -= threshold;
-      this.audio.playFootstep(isCrouching, isSprinting && !isCrouching);
+    this.cameraWasGrounded = isGrounded;
+
+    // 2. Adım fazı ilerlemesi & kamera çukuruna birebir senkron sol/sağ AVM ayak sesi
+    const stance: WalkCameraBobStance = isCrouching
+      ? 'crouch'
+      : isSlowWalking
+        ? 'slowWalk'
+        : 'walk';
+
+    if (isGrounded && horizSpeed > 0.15) {
+      const prevBucket = Math.floor((this.walkBobPhase - 0.75 * Math.PI) / Math.PI);
+      this.walkBobPhase += dt * (horizSpeed / STEP_STRIDE_METERS) * Math.PI;
+      const nextBucket = Math.floor((this.walkBobPhase - 0.75 * Math.PI) / Math.PI);
+      if (nextBucket > prevBucket && horizSpeed >= 0.8) {
+        this.audio.playFootstep(stance);
+      }
     }
+
+    // 3. Yürüyüş kamerası hedef salınımı & yumuşak başlama/durma sönümü (exp(-12 * dt))
+    const targetBob = evaluateWalkCameraBob({
+      phase: this.walkBobPhase,
+      speedHoriz: horizSpeed,
+      isGrounded,
+      stance,
+      adsBlend: this.adsBlend,
+      reducedMotion: this.reducedMotion,
+    });
+    const blend = 1 - Math.exp(-CAMERA_BOB_DAMP_RATE * dt);
+    this.camBobOffsetX += (targetBob.offsetX - this.camBobOffsetX) * blend;
+    this.camBobOffsetY += (targetBob.offsetY - this.camBobOffsetY) * blend;
+    this.camBobRoll += (targetBob.rollRad - this.camBobRoll) * blend;
+    this.camBobPitch += (targetBob.pitchRad - this.camBobPitch) * blend;
+
+    if (Math.abs(this.camBobOffsetX) < 1e-5) this.camBobOffsetX = 0;
+    if (Math.abs(this.camBobOffsetY) < 1e-5) this.camBobOffsetY = 0;
+    if (Math.abs(this.camBobRoll) < 1e-5) this.camBobRoll = 0;
+    if (Math.abs(this.camBobPitch) < 1e-5) this.camBobPitch = 0;
   }
 
   private updateFirstPersonCamera(
@@ -2691,8 +2825,19 @@ export class GameEngine {
       shakeRoll = (Math.random() * 2 - 1) * intensity;
     }
 
-    this.camera.position.set(x, y + this.smoothEyeHeight, z);
-    this.camera.rotation.set(clampPitch(this.pitch + shakePitch), this.yaw, shakeRoll);
+    const rightX = Math.cos(this.yaw);
+    const rightZ = -Math.sin(this.yaw);
+
+    this.camera.position.set(
+      x + rightX * this.camBobOffsetX,
+      y + this.smoothEyeHeight + this.camBobOffsetY + this.cameraLandingDip,
+      z + rightZ * this.camBobOffsetX
+    );
+    this.camera.rotation.set(
+      clampPitch(this.pitch + this.camBobPitch + shakePitch),
+      this.yaw,
+      this.camBobRoll + shakeRoll
+    );
   }
 
   private updateSpectatorCamera(): void {
@@ -2773,10 +2918,7 @@ export class GameEngine {
         respawnRemainingMs: 0,
         isCrouching: this.poligonState.isCrouching,
         isGrounded: this.poligonState.isGrounded,
-        isSprinting: this.isCurrentlySprinting,
-        stamina: this.poligonState.stamina,
-        maxStamina: PLAYER_PHYSICS.maxStamina,
-        sprintExhausted: this.poligonState.sprintExhausted,
+        isSlowWalking: this.isCurrentlySlowWalking,
         isSpectator: false,
         spectatingName: null,
         weaponId: this.poligonWeaponId,
@@ -2803,6 +2945,7 @@ export class GameEngine {
         spawnProtectionRemainingMs: 0,
         crosshairSpreadPx: Math.max(-2, moveSpread + this.airSpreadPx + this.crosshairKickPx),
         hitmarkerKind: this.hitmarkerKind,
+        hitmarkerIsHeadshot: this.hitmarkerIsHeadshot,
         hitmarkerSeq: this.hitmarkerSeq,
         damageIndicatorAngleRad: null,
         damageIndicatorOpacity: 0,
@@ -2813,6 +2956,7 @@ export class GameEngine {
         lastDeath: null,
         poligonKills: this.poligonKills,
         poligonLastDamageText: this.poligonLastDamageText,
+        poligonLastDamageIsHeadshot: this.poligonLastDamageIsHeadshot,
         scoreRed: 0,
         scoreBlue: 0,
         remainingSeconds: null,
@@ -2845,10 +2989,7 @@ export class GameEngine {
       respawnRemainingMs: localNet?.respawnRemainingMs ?? 0,
       isCrouching: localNet?.isAlive ? predState.isCrouching : false,
       isGrounded: localNet?.isAlive ? predState.isGrounded : true,
-      isSprinting: localNet?.isAlive ? this.isCurrentlySprinting : false,
-      stamina: localNet?.isAlive ? predState.stamina : PLAYER_PHYSICS.maxStamina,
-      maxStamina: PLAYER_PHYSICS.maxStamina,
-      sprintExhausted: localNet?.isAlive ? predState.sprintExhausted : false,
+      isSlowWalking: localNet?.isAlive ? this.isCurrentlySlowWalking : false,
       isSpectator: this.isSpectator,
       spectatingName: this.spectatingName,
       weaponId: activeWeaponId,
@@ -2873,6 +3014,7 @@ export class GameEngine {
       spawnProtectionRemainingMs: localNet?.spawnProtectionRemainingMs ?? 0,
       crosshairSpreadPx: Math.max(-2, moveSpread + this.airSpreadPx + this.crosshairKickPx),
       hitmarkerKind: this.hitmarkerKind,
+      hitmarkerIsHeadshot: this.hitmarkerIsHeadshot,
       hitmarkerSeq: this.hitmarkerSeq,
       damageIndicatorAngleRad: localNet
         ? this.computeDamageAngle(predState.x, predState.z)
@@ -2885,6 +3027,7 @@ export class GameEngine {
       lastDeath: localNet?.lastDeath ?? null,
       poligonKills: 0,
       poligonLastDamageText: null,
+      poligonLastDamageIsHeadshot: false,
       scoreRed: snap?.scoreRed ?? 0,
       scoreBlue: snap?.scoreBlue ?? 0,
       remainingSeconds: snap?.remainingSeconds ?? null,

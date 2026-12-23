@@ -13,6 +13,7 @@ import {
   WEAPONS,
   calculateGrenadeDamage,
   calculateWeaponDamage,
+  classifyPlayerHitZone,
   createThrownGrenadeState,
   generatePelletDirections,
   getAimDirection,
@@ -34,6 +35,7 @@ import {
   type EquipmentSlot,
   type FirearmId,
   type GrenadeNetState,
+  type HitZone,
   type MapCollider,
   type MatchDamageTakenEvent,
   type MatchEndCondition,
@@ -168,6 +170,11 @@ const MAX_INPUT_QUEUE = 12;
 const MAX_INPUT_BUDGET_SEC = 0.12;
 const HISTORY_RETENTION_MS = POSITION_HISTORY_MS + 60;
 const CLOCK_SKEW_FALLBACK_MS = 5_000;
+const HIT_ZONE_PRIORITY: Readonly<Record<HitZone, number>> = {
+  lower: 1,
+  upper: 2,
+  head: 3,
+};
 
 function round3(value: number): number {
   return Math.round(value * 1000) / 1000;
@@ -612,7 +619,10 @@ export class MatchEngine {
 
     const rewoundPoses = this.getRewoundPoses(packet.clientTimeMs, nowMs, shooter.ping);
     const hits: ShotHitInfo[] = [];
-    const damageByVictim = new Map<string, number>();
+    const damageByVictim = new Map<
+      string,
+      { totalDamage: number; hitZone?: HitZone; isHeadshot: boolean }
+    >();
 
     for (let p = 0; p < pelletDirs.length; p += 1) {
       const dir = pelletDirs[p];
@@ -620,6 +630,7 @@ export class MatchEngine {
       const maxTargetDist = wallHit ? wallHit.distance : firearm.maxRangeMeters;
 
       let closestVictimId: string | null = null;
+      let closestVictimPose: PlayerPoseRecord | null = null;
       let closestDist = maxTargetDist;
       let closestPoint: Vec3 = wallHit
         ? wallHit.point
@@ -644,7 +655,7 @@ export class MatchEngine {
         };
         if (!pose.isAlive) continue;
 
-        // Tüm vücut tek AABB: headshot ekstra hasar YOK; duvar arkası maxTargetDist ile engelli
+        // Duvar arkası maxTargetDist ile engelli; bölgesel ayrım isabet yüksekliğinden hesaplanır
         const hit = raycastPlayerBox(
           origin,
           dir,
@@ -657,10 +668,20 @@ export class MatchEngine {
           closestDist = hit.distance;
           closestPoint = hit.point;
           closestVictimId = candidate.id;
+          closestVictimPose = pose;
         }
       }
 
-      if (closestVictimId) {
+      if (closestVictimId && closestVictimPose) {
+        const rawHitZone = classifyPlayerHitZone(
+          closestPoint.y,
+          closestVictimPose.y,
+          closestVictimPose.isCrouching
+        );
+        const effectiveHitZone: HitZone | undefined = firearm.zoneDamage
+          ? rawHitZone
+          : undefined;
+
         hits.push({
           endPoint: {
             x: round3(closestPoint.x),
@@ -669,13 +690,30 @@ export class MatchEngine {
           },
           hitPlayerId: closestVictimId,
           hitWall: false,
+          ...(effectiveHitZone ? { hitZone: effectiveHitZone } : {}),
         });
 
-        const dmg = calculateWeaponDamage(firearm, closestDist);
-        damageByVictim.set(
-          closestVictimId,
-          (damageByVictim.get(closestVictimId) ?? 0) + dmg
-        );
+        const dmg = calculateWeaponDamage(firearm, closestDist, effectiveHitZone);
+        const prev = damageByVictim.get(closestVictimId);
+        if (!prev) {
+          damageByVictim.set(closestVictimId, {
+            totalDamage: dmg,
+            hitZone: effectiveHitZone,
+            isHeadshot: effectiveHitZone === 'head',
+          });
+        } else {
+          prev.totalDamage += dmg;
+          if (
+            effectiveHitZone &&
+            (!prev.hitZone ||
+              HIT_ZONE_PRIORITY[effectiveHitZone] > HIT_ZONE_PRIORITY[prev.hitZone])
+          ) {
+            prev.hitZone = effectiveHitZone;
+          }
+          if (effectiveHitZone === 'head') {
+            prev.isHeadshot = true;
+          }
+        }
       } else {
         hits.push({
           endPoint: {
@@ -699,7 +737,7 @@ export class MatchEngine {
       hits,
     });
 
-    for (const [victimId, totalDamage] of damageByVictim.entries()) {
+    for (const [victimId, hitSummary] of damageByVictim.entries()) {
       if (this.isFinished()) break;
 
       const victim = this.players.get(victimId);
@@ -708,11 +746,13 @@ export class MatchEngine {
       this.applyDamage(
         shooter,
         victim,
-        totalDamage,
+        hitSummary.totalDamage,
         firearmId,
         shooter.x,
         shooter.z,
-        nowMs
+        nowMs,
+        hitSummary.hitZone,
+        hitSummary.isHeadshot
       );
     }
 
@@ -1022,12 +1062,14 @@ export class MatchEngine {
               isCrouching: player.isCrouching,
               isGrounded: player.isGrounded,
               moveSpeedMultiplier,
-              stamina: player.stamina,
-              sprintExhausted: player.sprintExhausted,
-              staminaRegenDelayRemaining: player.staminaRegenDelayRemaining,
+              stamina: PLAYER_PHYSICS.maxStamina,
+              sprintExhausted: false,
+              staminaRegenDelayRemaining: 0,
             },
             {
               ...nextInput,
+              sprint: false,
+              walk: nextInput.walk === true,
               ads: effectiveAds,
             },
             nextInput.dt,
@@ -1044,9 +1086,9 @@ export class MatchEngine {
           player.pitch = nextState.pitch;
           player.isCrouching = nextState.isCrouching;
           player.isGrounded = nextState.isGrounded;
-          player.stamina = nextState.stamina;
-          player.sprintExhausted = nextState.sprintExhausted;
-          player.staminaRegenDelayRemaining = nextState.staminaRegenDelayRemaining;
+          player.stamina = PLAYER_PHYSICS.maxStamina;
+          player.sprintExhausted = false;
+          player.staminaRegenDelayRemaining = 0;
           player.lastProcessedSeq = nextInput.seq;
         }
       } else {
@@ -1066,14 +1108,15 @@ export class MatchEngine {
             isCrouching: player.isCrouching,
             isGrounded: player.isGrounded,
             moveSpeedMultiplier,
-            stamina: player.stamina,
-            sprintExhausted: player.sprintExhausted,
-            staminaRegenDelayRemaining: player.staminaRegenDelayRemaining,
+            stamina: PLAYER_PHYSICS.maxStamina,
+            sprintExhausted: false,
+            staminaRegenDelayRemaining: 0,
           },
           {
             forward: 0,
             strafe: 0,
             sprint: false,
+            walk: false,
             crouch: player.isCrouching,
             jump: false,
             ads: effectiveAds,
@@ -1092,9 +1135,9 @@ export class MatchEngine {
         player.vz = idleState.vz;
         player.isCrouching = idleState.isCrouching;
         player.isGrounded = idleState.isGrounded;
-        player.stamina = idleState.stamina;
-        player.sprintExhausted = idleState.sprintExhausted;
-        player.staminaRegenDelayRemaining = idleState.staminaRegenDelayRemaining;
+        player.stamina = PLAYER_PHYSICS.maxStamina;
+        player.sprintExhausted = false;
+        player.staminaRegenDelayRemaining = 0;
       }
     }
 
@@ -1417,7 +1460,9 @@ export class MatchEngine {
     source: CombatSourceId,
     damageOriginX: number,
     damageOriginZ: number,
-    nowMs: number
+    nowMs: number,
+    hitZone?: HitZone,
+    isHeadshot = false
   ): void {
     if (this.isFinished() || !victim.isAlive || victim.spawnProtected) {
       return;
@@ -1436,6 +1481,8 @@ export class MatchEngine {
       damage: rawDamage,
       isKill,
       source,
+      ...(hitZone ? { hitZone } : {}),
+      isHeadshot,
     });
 
     this.hooks.onDamageTaken?.(victim.id, {
@@ -1447,10 +1494,11 @@ export class MatchEngine {
       damage: rawDamage,
       newHp: victim.hp,
       isFatal: isKill,
+      ...(hitZone ? { hitZone } : {}),
     });
 
     if (isKill) {
-      this.applyKill(attacker, victim, source, nowMs);
+      this.applyKill(attacker, victim, source, nowMs, isHeadshot);
     }
   }
 
@@ -1458,7 +1506,8 @@ export class MatchEngine {
     attacker: InternalPlayer,
     victim: InternalPlayer,
     source: CombatSourceId,
-    nowMs: number
+    nowMs: number,
+    isHeadshot = false
   ): void {
     victim.isAlive = false;
     victim.awaitingDeploy = false;
@@ -1479,6 +1528,7 @@ export class MatchEngine {
       killerName: attacker.nickname,
       killerTeam: attacker.team,
       weaponId: source,
+      isHeadshot,
     };
 
     attacker.kills += 1;
@@ -1497,6 +1547,7 @@ export class MatchEngine {
       victimName: victim.nickname,
       victimTeam: victim.team,
       weaponId: source,
+      isHeadshot,
       timestamp: nowMs,
     });
 

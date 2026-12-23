@@ -226,10 +226,11 @@ export function sanitizePlayerInput(raw: unknown): PlayerInputPacket | null {
     dt: Math.max(VALIDATION.minInputDt, Math.min(VALIDATION.maxInputDt, input.dt)),
     forward,
     strafe,
-    sprint: Boolean(input.sprint),
+    sprint: false,
+    walk: input.walk === true,
     crouch: Boolean(input.crouch),
     jump: Boolean(input.jump),
-    ads: Boolean(input.ads),
+    ads: input.ads === true,
     yaw: normalizeYaw(input.yaw),
     pitch: clampPitch(input.pitch),
   };

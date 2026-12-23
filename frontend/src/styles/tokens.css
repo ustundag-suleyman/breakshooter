@@ -47,6 +47,12 @@
     0 6px 0 rgba(14, 10, 10, 0.92),
     0 18px 44px rgba(0, 0, 0, 0.56);
 
+  /* === v0.5 Kafa Vuruşu (Headshot) Görsel Vurgu Tokenları === */
+  --hud-headshot-gold: #FBBF24;
+  --hud-headshot-text: #FDE68A;
+  --hud-headshot-bg: #261E11;
+  --hud-headshot-glow: rgba(251, 191, 36, 0.72);
+
   /* === v0.4 Ölüm Düşüşü Koyu Kırmızı Vinyet === */
   --hud-death-vignette-core: rgba(72, 10, 10, 0.16);
   --hud-death-vignette-edge: rgba(138, 18, 16, 0.88);
@@ -90,10 +96,6 @@
   --status-info-border: rgba(103, 206, 255, 0.42);
 
   --hud-hp-critical: #FF5A52;
-  --hud-stamina-fill: #FAF7F5;
-  --hud-stamina-low: #FBBF24;
-  --hud-stamina-regen: #B8E6FF;
-  --hud-stamina-exhausted: #FF5A52;
   --hud-damage-corner: rgba(218, 70, 62, 0.78);
   --hud-damage-corner-mid: rgba(184, 34, 28, 0.34);
   --hud-damage-float: #FFF3D6;
