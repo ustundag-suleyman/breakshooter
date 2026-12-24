@@ -45,6 +45,22 @@ export const FOOTSTEP_MIN_SPEED = 0.8;
 
 export type WalkCameraBobStance = 'walk' | 'slowWalk' | 'crouch';
 
+/** v0.7.2: MPT-76 hareket artısı; diğer silahlar için eski yayılımı korur. */
+export function computeCrosshairMoveSpreadPx(
+  weaponId: WeaponId,
+  activeSlot: EquipmentSlot,
+  isCrouching: boolean,
+  speed: number
+): number {
+  if (activeSlot === 'primary' && weaponId === 'rifle') {
+    const moveRatio = !Number.isFinite(speed) || speed < 0.15
+      ? 0
+      : Math.min(1, speed / PLAYER_PHYSICS.walkSpeed);
+    return isCrouching ? -2 + 10.8 * moveRatio * 0.75 : 10.8 * moveRatio;
+  }
+  return isCrouching ? -2 : Math.min(6, speed * 0.7);
+}
+
 export interface WalkCameraBobAmplitude {
   readonly vertical: number;
   readonly horizontal: number;

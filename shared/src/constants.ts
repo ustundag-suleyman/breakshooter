@@ -18,7 +18,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v0.7.1' as const;
+export const APP_VERSION = 'v0.7.2' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -141,13 +141,14 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
       lower: 11,
     },
     pellets: 1,
-    fireRatePerSec: 9.5,
-    magazineSize: 30,
-    reserveAmmo: 120,
+    fireRatePerSec: 9.0,
+    magazineSize: 25,
+    reserveAmmo: 125,
     reloadSeconds: 1.8,
     moveSpeedMultiplier: 1.0,
     adsZoomFactor: 1.25,
     baseSpreadRad: 0.006,
+    moveSpreadRad: 0.009,
     airSpreadMultiplier: 4.5,
     falloffStartMeters: 30,
     falloffEndMeters: 55,
@@ -202,7 +203,7 @@ export const PISTOL_CONFIG: Readonly<PistolConfig> = {
   fireRatePerSec: 4.5,
   semiAuto: true,
   magazineSize: 7,
-  reserveAmmo: 14,
+  reserveAmmo: 21,
   reloadSeconds: 1.35,
   moveSpeedMultiplier: 1.08,
   adsZoomFactor: 1.15,
@@ -252,8 +253,8 @@ export const GRENADE_CONFIG: Readonly<GrenadeConfig> = {
   fullDamageRadiusMeters: 1.5,
   blastRadiusMeters: 5.0,
   fuseSeconds: 2.0,
-  throwSpeed: 21.0,
-  throwUpwardBoost: 3.6,
+  throwSpeed: 24.5,
+  throwUpwardBoost: 4.1,
   gravity: 18.0,
   bounceRestitution: 0.42,
   groundFriction: 0.72,

@@ -265,35 +265,21 @@ export function PixelSyringeGlyph({
       className={className}
       aria-hidden="true"
     >
-      {/* Gümüş iğne ucu */}
-      <rect x="11" y="1" width="2" height="4" fill="#E2E8F0" />
-      <rect x="11" y="1" width="1" height="2" fill="#FFFFFF" />
-      {/* İğne yakası & kapak */}
-      <rect x="8" y="5" width="1" height="2" fill="#120E0E" />
-      <rect x="15" y="5" width="1" height="2" fill="#120E0E" />
-      <rect x="9" y="5" width="6" height="2" fill="#4A5260" />
-      <rect x="8" y="6" width="8" height="1" fill="#4A5260" />
-      {/* Gövde duvarları & üst boş cam */}
-      <rect x="7" y="7" width="2" height="9" fill="#2B303A" />
-      <rect x="15" y="7" width="2" height="9" fill="#2B303A" />
-      <rect x="9" y="7" width="6" height="2" fill="#1B2420" />
-      {/* Zümrüt serum haznesi */}
-      <rect x="9" y="9" width="6" height="7" fill={serumMain} />
-      <rect x="10" y="9" width="1" height="6" fill={serumHi} />
-      <rect x="14" y="9" width="1" height="6" fill={serumShade} />
-      {/* Ölçek çentikleri & tıbbi kırmızı/beyaz şerit */}
-      <rect x="9" y="10" width="2" height="1" fill="#120E0E" />
-      <rect x="9" y="13" width="2" height="1" fill="#120E0E" />
-      <rect x="8" y="15" width="8" height="1" fill="#FAF7F5" />
-      <rect x="11" y="15" width="2" height="1" fill="#DA463E" />
-      {/* Parmak tutucu kanat (flange) */}
-      <rect x="5" y="16" width="14" height="2" fill="#4A5260" />
-      <rect x="5" y="17" width="14" height="1" fill="#2B303A" />
-      {/* Piston çubuğu & başlık */}
-      <rect x="10" y="18" width="4" height="3" fill="#94A3B8" />
-      <rect x="13" y="18" width="1" height="3" fill="#64748B" />
-      <rect x="7" y="21" width="10" height="2" fill="#DA463E" />
-      <rect x="8" y="21" width="8" height="1" fill="#FF9A94" />
+      {/* Keskin bloklar iğneyi sol alttan sağ üst uca doğru 45° taşır. */}
+      <polygon points="18,2 20,0 23,3 21,5" fill="#E2E8F0" />
+      <polygon points="16,4 20,0 22,2 18,6" fill="#CBD5E1" />
+      <polygon points="15,5 18,2 21,5 18,8" fill="#4A5260" />
+      <polygon points="6,14 15,5 19,9 10,18" fill="#2B303A" />
+      <polygon points="8,14 15,7 17,9 10,16" fill="#1B2420" />
+      <polygon points="9,15 15,9 17,11 11,17" fill={serumMain} />
+      <polygon points="10,15 15,10 16,11 11,16" fill={serumHi} />
+      <polygon points="14,12 16,10 17,11 15,13" fill={serumShade} />
+      <polygon points="10,17 12,15 14,17 12,19" fill="#FAF7F5" />
+      <polygon points="11,17 12,16 13,17 12,18" fill="#DA463E" />
+      <polygon points="4,16 7,13 11,17 8,20" fill="#4A5260" />
+      <polygon points="7,19 10,16 13,19 10,22" fill="#94A3B8" />
+      <polygon points="4,20 7,17 10,20 7,23" fill="#DA463E" />
+      <polygon points="5,20 7,18 8,19 6,21" fill="#FF9A94" />
     </svg>
   );
 }

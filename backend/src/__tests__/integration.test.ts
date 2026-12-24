@@ -125,7 +125,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     };
     expect(healthJson.service).toBe('breakshooter');
     expect(healthJson.version).toBe(APP_VERSION);
-    expect(healthJson.version).toBe('v0.7.1');
+    expect(healthJson.version).toBe('v0.7.2');
     expect(healthJson.status).toBe('ok');
 
     const host = await connectClient(baseUrl);
@@ -1186,8 +1186,10 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
         )
     )) as MatchSnapshot;
     const hostPistolNet = pistolAdsSnap.players.find((p) => p.id === host.id)!;
+    expect(hostPistolNet.ammo).toBe(25);
+    expect(hostPistolNet.reserveAmmo).toBe(125);
     expect(hostPistolNet.pistolAmmo).toBe(6);
-    expect(hostPistolNet.pistolReserveAmmo).toBe(14);
+    expect(hostPistolNet.pistolReserveAmmo).toBe(21);
     expect(hostPistolNet.isAds).toBe(true);
     expect(hostPistolNet.stamina).toBe(100);
 

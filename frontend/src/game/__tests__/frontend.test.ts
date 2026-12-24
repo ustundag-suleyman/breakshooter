@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
   ADS_ZOOM_FACTOR,
@@ -51,6 +53,7 @@ import {
   canUseAds,
   computeDamageCornerDecaySec,
   computeDamageCornerPeak,
+  computeCrosshairMoveSpreadPx,
   computeKdRatio,
   computeReloadShellCount,
   cycleEquipmentSlot,
@@ -66,6 +69,8 @@ import {
   shouldPlayFootstep,
   sortMatchStatsAndPickMvp,
 } from '../equipment.ts';
+import { MatchHud } from '../../components/MatchHud.tsx';
+import type { HudTelemetry } from '../GameEngine.ts';
 import { buildAvmMapScene } from '../MapBuilder.ts';
 import {
   LocalPredictionController,
@@ -1090,8 +1095,8 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
 });
 
 describe('v0.7.1 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, doğuşta bomba, Shift -%30 & korunan kurallar)', () => {
-  it('v0.7.1 sürümünü, yeni silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
-    expect(APP_VERSION).toBe('v0.7.1');
+  it('v0.7.2 sürümünü, yeni silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
+    expect(APP_VERSION).toBe('v0.7.2');
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(MATCH_FORMATS).toContain('4v4');
     expect(FORMAT_TEAM_CAPACITY['4v4']).toBe(4);
@@ -1113,11 +1118,11 @@ describe('v0.7.1 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, do
     expect(classifyPlayerHitZone(0.7, 0, true)).toBe('upper');
     expect(classifyPlayerHitZone(1.05, 0, true)).toBe('head');
 
-    // v0.7 silah dengesi: MPT-76 19/14/11 & 30/120
-    expect(WEAPONS.rifle.fireRatePerSec).toBe(9.5);
+    // v0.7.2 silah dengesi: MPT-76 19/14/11 & 25/125, 9.0/sn
+    expect(WEAPONS.rifle.fireRatePerSec).toBe(9.0);
     expect(WEAPONS.rifle.damagePerPellet).toBe(14);
-    expect(WEAPONS.rifle.magazineSize).toBe(30);
-    expect(WEAPONS.rifle.reserveAmmo).toBe(120);
+    expect(WEAPONS.rifle.magazineSize).toBe(25);
+    expect(WEAPONS.rifle.reserveAmmo).toBe(125);
     expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'head')).toBe(19);
     expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'upper')).toBe(14);
     expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'lower')).toBe(11);
@@ -1131,7 +1136,7 @@ describe('v0.7.1 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, do
     expect(calculateWeaponDamage(WEAPONS.smg, 5, 'upper')).toBe(12);
     expect(calculateWeaponDamage(WEAPONS.smg, 5, 'lower')).toBe(11);
 
-    // v0.7 silah dengesi: Tisaş M1911 16/12/10 & 7/14
+    // v0.7.2 silah dengesi: Tisaş M1911 16/12/10 & 7/21
     expect(PISTOL_CONFIG.typeLabel).toBe('Tabanca');
     expect(PISTOL_CONFIG.name).toBe('Tisaş M1911');
     expect(PISTOL_CONFIG.shortName).toBe('M1911');
@@ -1141,7 +1146,7 @@ describe('v0.7.1 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, do
     expect(calculateWeaponDamage(PISTOL_CONFIG, 5, 'lower')).toBe(10);
     expect(PISTOL_CONFIG.fireRatePerSec).toBe(4.5);
     expect(PISTOL_CONFIG.magazineSize).toBe(7);
-    expect(PISTOL_CONFIG.reserveAmmo).toBe(14);
+    expect(PISTOL_CONFIG.reserveAmmo).toBe(21);
     expect(PISTOL_CONFIG.semiAuto).toBe(true);
     expect(PISTOL_CONFIG.reloadSeconds).toBe(1.35);
     expect(PISTOL_CONFIG.adsZoomFactor).toBe(1.15);
@@ -1178,8 +1183,8 @@ describe('v0.7.1 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, do
     expect(GRENADE_CONFIG.maxCarry).toBe(1);
     expect(GRENADE_CONFIG.refillOnRespawn).toBe(true);
     expect(GRENADE_CONFIG.poligonRegenSeconds).toBe(0);
-    expect(GRENADE_CONFIG.throwSpeed).toBe(21.0);
-    expect(GRENADE_CONFIG.throwUpwardBoost).toBe(3.6);
+    expect(GRENADE_CONFIG.throwSpeed).toBe(24.5);
+    expect(GRENADE_CONFIG.throwUpwardBoost).toBe(4.1);
     expect(GRENADE_CONFIG.maxDamage).toBe(30);
     expect(GRENADE_CONFIG.minDamage).toBe(8);
     expect(GRENADE_CONFIG.fuseSeconds).toBe(2.0);
@@ -1206,6 +1211,81 @@ describe('v0.7.1 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, do
     const groundedAngle = Math.acos(Math.min(1, -groundedDir.z));
     const airAngle = Math.acos(Math.min(1, -airDir.z));
     expect(airAngle).toBeGreaterThan(groundedAngle * 3);
+  });
+});
+
+describe('v0.7.2 MPT-76 hareket artısı ve Poligon mermi dağılımı', () => {
+  it('MPT-76 artısını hız ve duruşa göre genişletir, diğer silahların yayılımını korur', () => {
+    expect(computeCrosshairMoveSpreadPx('rifle', 'primary', false, 0)).toBe(0);
+    expect(computeCrosshairMoveSpreadPx('rifle', 'primary', false, 3.85)).toBeCloseTo(7.56, 2);
+    expect(computeCrosshairMoveSpreadPx('rifle', 'primary', false, 5.5)).toBeCloseTo(10.8, 2);
+    expect(computeCrosshairMoveSpreadPx('rifle', 'primary', true, 0)).toBe(-2);
+    expect(computeCrosshairMoveSpreadPx('rifle', 'primary', true, 3)).toBeCloseTo(2.418, 2);
+    expect(computeCrosshairMoveSpreadPx('smg', 'primary', false, 5.5)).toBeCloseTo(3.85, 5);
+    expect(computeCrosshairMoveSpreadPx('rifle', 'pistol', false, 5.5)).toBeCloseTo(3.85, 5);
+  });
+
+  it('Poligon hareket hızını shared saçılma hesabına verir', () => {
+    const base = { x: 0, y: 0, z: -1 };
+    const stationary = generatePelletDirections(
+      base,
+      WEAPONS.rifle,
+      false,
+      true,
+      () => 0.99,
+      0
+    )[0];
+    const moving = generatePelletDirections(
+      base,
+      WEAPONS.rifle,
+      false,
+      true,
+      () => 0.99,
+      PLAYER_PHYSICS.walkSpeed
+    )[0];
+    const stationaryAngle = Math.acos(Math.min(1, -stationary.z));
+    const movingAngle = Math.acos(Math.min(1, -moving.z));
+    expect(movingAngle).toBeGreaterThan(stationaryAngle);
+  });
+});
+
+describe('v0.7.2 arkaplansız şırınga HUD yapısı', () => {
+  it('şırıngayı E ile sağlık satırının üstünde gösterir ve kutu/ek etiket üretmez', () => {
+    const hud = {
+      mode: 'poligon', fps: 60, hp: 42, maxHp: 100, isAlive: true,
+      awaitingDeploy: false, deployRemainingMs: 0, respawnRemainingMs: 0,
+      isCrouching: false, isGrounded: true, isSlowWalking: false,
+      isSpectator: false, spectatingName: null, weaponId: 'rifle', pendingWeaponId: 'rifle',
+      activeSlot: 'primary', grenades: 1, healCharges: 1, isHealing: true, healProgress: 0.5,
+      healCornerOpacity: 0, healToastSeq: 0, healToastAmount: 30, adsBlend: 0,
+      activeAdsZoomFactor: 1, meleeSwingActive: false, ammo: 25, maxAmmo: 25,
+      reserveAmmo: 125, pistolAmmo: 7, pistolMaxAmmo: 7, pistolReserveAmmo: 21,
+      isReloading: false, reloadProgress: 0, spawnProtected: false,
+      spawnProtectionRemainingMs: 0, crosshairSpreadPx: 0, hitmarkerKind: 'none',
+      hitmarkerIsHeadshot: false, hitmarkerSeq: 0, damageIndicatorAngleRad: null,
+      damageIndicatorOpacity: 0, damageCornerOpacity: 0, deathFallActive: false,
+      deathFallProgress: 0, deathFallVignetteOpacity: 0, lastDeath: null,
+      poligonKills: 0, poligonLastDamageText: null, poligonLastDamageIsHeadshot: false,
+      scoreRed: 0, scoreBlue: 0, remainingSeconds: null, elapsedSeconds: 0,
+      isOvertime: false, targetKills: null,
+    } as HudTelemetry;
+    const markup = renderToStaticMarkup(createElement(MatchHud, {
+      hud, pingMs: null, showPerformanceHud: false, killFeed: [], floatingDamages: [],
+      healToast: null, localPlayerId: 'local', overtimeBannerVisible: false,
+      isFullscreen: false, isTablet: false, isPhone: false, scoreboardOpen: false,
+      onToggleFullscreen: () => undefined, onOpenMenu: () => undefined,
+      onToggleScoreboard: () => undefined,
+    }));
+
+    expect(markup.indexOf('hud-heal-slot')).toBeLessThan(markup.indexOf('hud-pixel-hp'));
+    expect(markup).toContain('Can İğnesi uygulanıyor');
+    expect(markup).toContain('>E</span>');
+    expect(markup).toContain('viewBox="0 0 24 24"');
+    expect(markup).toContain('hud-heal-progress-bar');
+    expect(markup).not.toContain('[E]');
+    expect(markup).not.toContain('hud-heal-qty');
+    expect(markup).not.toContain('hud-heal-amount');
+    expect(markup).not.toContain('hud-heal-meta');
   });
 });
 

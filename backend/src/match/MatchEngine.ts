@@ -631,12 +631,14 @@ export class MatchEngine {
     };
 
     const baseDir = getAimDirection(packet.yaw, packet.pitch);
+    const shooterHorizontalSpeed = Math.hypot(shooter.vx, shooter.vz);
     const pelletDirs = generatePelletDirections(
       baseDir,
       firearm,
       shooter.isCrouching,
       shooter.isGrounded,
-      this.rng
+      this.rng,
+      shooterHorizontalSpeed
     );
 
     const rewoundPoses = this.getRewoundPoses(packet.clientTimeMs, nowMs, shooter.ping);

@@ -24,6 +24,7 @@ import {
   calculateWeaponDamage,
   canStandUp,
   classifyPlayerHitZone,
+  computeEffectiveSpreadRad,
   createThrownGrenadeState,
   generatePelletDirections,
   getAimDirection,
@@ -72,9 +73,9 @@ function makeStandingState(
   };
 }
 
-describe('AVM Harita Geometrisi, v0.7 Sabitleri ve Bütünlüğü', () => {
-  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.7 sabitleri içerir', () => {
-    expect(APP_VERSION).toBe('v0.7.1');
+describe('AVM Harita Geometrisi, v0.7.2 Sabitleri ve Bütünlüğü', () => {
+  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.7.2 sabitleri içerir', () => {
+    expect(APP_VERSION).toBe('v0.7.2');
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(EQUIPMENT_SLOTS).toEqual(['primary', 'pistol', 'knife', 'grenade']);
     expect(FIREARM_IDS).toEqual(['shotgun', 'rifle', 'smg', 'pistol']);
@@ -102,8 +103,8 @@ describe('AVM Harita Geometrisi, v0.7 Sabitleri ve Bütünlüğü', () => {
     expect(GRENADE_CONFIG.maxCarry).toBe(1);
     expect(GRENADE_CONFIG.refillOnRespawn).toBe(true);
     expect(GRENADE_CONFIG.poligonRegenSeconds).toBe(0);
-    expect(GRENADE_CONFIG.throwSpeed).toBe(21.0);
-    expect(GRENADE_CONFIG.throwUpwardBoost).toBe(3.6);
+    expect(GRENADE_CONFIG.throwSpeed).toBe(24.5);
+    expect(GRENADE_CONFIG.throwUpwardBoost).toBe(4.1);
     expect(GRENADE_CONFIG.maxDamage).toBe(30);
     expect(GRENADE_CONFIG.minDamage).toBe(8);
     expect(GRENADE_CONFIG.fullDamageRadiusMeters).toBe(1.5);
@@ -142,20 +143,22 @@ describe('AVM Harita Geometrisi, v0.7 Sabitleri ve Bütünlüğü', () => {
     expect(WEAPONS.shotgun.falloffEndMeters).toBe(23);
     expect(WEAPONS.shotgun.minDamageRatio).toBe(0.35);
     expect(WEAPONS.shotgun.zoneDamage).toBeUndefined();
+    expect(WEAPONS.shotgun.moveSpreadRad).toBeUndefined();
 
     expect(WEAPONS.rifle.adsZoomFactor).toBe(1.25);
     expect(WEAPONS.rifle.damagePerPellet).toBe(14);
-    expect(WEAPONS.rifle.fireRatePerSec).toBe(9.5);
-    expect(WEAPONS.rifle.magazineSize).toBe(30);
-    expect(WEAPONS.rifle.reserveAmmo).toBe(120);
+    expect(WEAPONS.rifle.fireRatePerSec).toBe(9.0);
+    expect(WEAPONS.rifle.magazineSize).toBe(25);
+    expect(WEAPONS.rifle.reserveAmmo).toBe(125);
+    expect(WEAPONS.rifle.moveSpreadRad).toBe(0.009);
     expect(WEAPONS.rifle.zoneDamage).toEqual({ head: 19, upper: 14, lower: 11 });
 
     expect(WEAPONS.smg.adsZoomFactor).toBe(1.2);
     expect(WEAPONS.smg.damagePerPellet).toBe(12);
     expect(WEAPONS.smg.fireRatePerSec).toBe(11.4);
-    expect(WEAPONS.smg.fireRatePerSec).toBeCloseTo(WEAPONS.rifle.fireRatePerSec * 1.2, 6);
     expect(WEAPONS.smg.magazineSize).toBe(32);
     expect(WEAPONS.smg.reserveAmmo).toBe(160);
+    expect(WEAPONS.smg.moveSpreadRad).toBeUndefined();
     expect(WEAPONS.smg.zoneDamage).toEqual({ head: 16, upper: 12, lower: 11 });
 
     expect(PISTOL_CONFIG).toEqual({
@@ -169,7 +172,7 @@ describe('AVM Harita Geometrisi, v0.7 Sabitleri ve Bütünlüğü', () => {
       fireRatePerSec: 4.5,
       semiAuto: true,
       magazineSize: 7,
-      reserveAmmo: 14,
+      reserveAmmo: 21,
       reloadSeconds: 1.35,
       moveSpeedMultiplier: 1.08,
       adsZoomFactor: 1.15,
@@ -180,6 +183,7 @@ describe('AVM Harita Geometrisi, v0.7 Sabitleri ve Bütünlüğü', () => {
       minDamageRatio: 0.72,
       maxRangeMeters: 65,
     });
+    expect(PISTOL_CONFIG.moveSpreadRad).toBeUndefined();
 
     expect(getFirearmConfig('pistol')).toBe(PISTOL_CONFIG);
     expect(getFirearmConfig('rifle')).toBe(WEAPONS.rifle);
@@ -967,6 +971,141 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(calculateWeaponDamage(PISTOL_CONFIG, 65, 'upper')).toBe(9);
   });
 
+  it('v0.7.2 computeEffectiveSpreadRad ve generatePelletDirections MPT-76 yürüyüş dağılımı sıralamasını ve diğer silahların etkilenmemesini doğrular', () => {
+    const baseDir = getAimDirection(0, 0);
+    const maxRng = () => 1;
+    const angleOf = (dir: { x: number; y: number; z: number }) =>
+      Math.acos(Math.max(-1, Math.min(1, dir.x * baseDir.x + dir.y * baseDir.y + dir.z * baseDir.z)));
+
+    // Sarsılmaz MPT-76 efektif dağılım değerleri
+    const rifleCrouchStill = computeEffectiveSpreadRad(WEAPONS.rifle, true, true, 0);
+    const rifleStandStill = computeEffectiveSpreadRad(WEAPONS.rifle, false, true, 0);
+    const rifleDeadzone = computeEffectiveSpreadRad(WEAPONS.rifle, false, true, 0.14);
+    const rifleCrouchMove = computeEffectiveSpreadRad(
+      WEAPONS.rifle,
+      true,
+      true,
+      PLAYER_PHYSICS.crouchSpeed
+    );
+    const rifleSlowWalk = computeEffectiveSpreadRad(
+      WEAPONS.rifle,
+      false,
+      true,
+      PLAYER_PHYSICS.slowWalkSpeed
+    );
+    const rifleFullWalk = computeEffectiveSpreadRad(
+      WEAPONS.rifle,
+      false,
+      true,
+      PLAYER_PHYSICS.walkSpeed
+    );
+    const rifleOverCap = computeEffectiveSpreadRad(WEAPONS.rifle, false, true, 8.5);
+    const rifleAirborne = computeEffectiveSpreadRad(
+      WEAPONS.rifle,
+      false,
+      false,
+      PLAYER_PHYSICS.walkSpeed
+    );
+    const rifleAirCrouch = computeEffectiveSpreadRad(
+      WEAPONS.rifle,
+      true,
+      false,
+      PLAYER_PHYSICS.walkSpeed
+    );
+
+    expect(rifleCrouchStill).toBeCloseTo(0.0045, 6);
+    expect(rifleStandStill).toBeCloseTo(0.006, 6);
+    expect(rifleDeadzone).toBeCloseTo(0.006, 6);
+    expect(rifleCrouchMove).toBeCloseTo(0.0045 + 0.009 * (3.0 / 5.5) * 0.75, 6);
+    expect(rifleSlowWalk).toBeCloseTo(0.0123, 6);
+    expect(rifleFullWalk).toBeCloseTo(0.015, 6);
+    expect(rifleOverCap).toBeCloseTo(0.015, 6);
+    expect(rifleAirborne).toBeCloseTo(0.032, 6);
+    expect(rifleAirCrouch).toBeCloseTo(0.032, 6);
+
+    // Negatif veya NaN hız güvenli şekilde 0 sayılır
+    expect(computeEffectiveSpreadRad(WEAPONS.rifle, false, true, -3)).toBeCloseTo(0.006, 6);
+    expect(computeEffectiveSpreadRad(WEAPONS.rifle, false, true, Number.NaN)).toBeCloseTo(0.006, 6);
+
+    // Sıkı sıralama: eğilip sabit < ayakta sabit < eğilip yürüyüş < Shift yavaş yürüyüş < tam hız yürüyüş < hava
+    expect(rifleCrouchStill).toBeLessThan(rifleStandStill);
+    expect(rifleStandStill).toBeLessThan(rifleCrouchMove);
+    expect(rifleCrouchMove).toBeLessThan(rifleSlowWalk);
+    expect(rifleSlowWalk).toBeLessThan(rifleFullWalk);
+    expect(rifleFullWalk).toBeLessThan(rifleAirborne);
+
+    // generatePelletDirections geriye dönük uyumluluk (6. parametre opsiyonel) ve yatay hız yayılımı
+    const [pDefault] = generatePelletDirections(baseDir, WEAPONS.rifle, false, true, maxRng);
+    const [pCrouchMove] = generatePelletDirections(
+      baseDir,
+      WEAPONS.rifle,
+      true,
+      true,
+      maxRng,
+      PLAYER_PHYSICS.crouchSpeed
+    );
+    const [pSlowWalk] = generatePelletDirections(
+      baseDir,
+      WEAPONS.rifle,
+      false,
+      true,
+      maxRng,
+      PLAYER_PHYSICS.slowWalkSpeed
+    );
+    const [pFullWalk] = generatePelletDirections(
+      baseDir,
+      WEAPONS.rifle,
+      false,
+      true,
+      maxRng,
+      PLAYER_PHYSICS.walkSpeed
+    );
+    const [pAir] = generatePelletDirections(
+      baseDir,
+      WEAPONS.rifle,
+      false,
+      false,
+      maxRng,
+      PLAYER_PHYSICS.walkSpeed
+    );
+    expect(angleOf(pDefault)).toBeCloseTo(0.006, 4);
+    expect(angleOf(pCrouchMove)).toBeCloseTo(rifleCrouchMove, 4);
+    expect(angleOf(pSlowWalk)).toBeCloseTo(0.0123, 4);
+    expect(angleOf(pFullWalk)).toBeCloseTo(0.015, 4);
+    expect(angleOf(pAir)).toBeCloseTo(0.032, 4);
+
+    // Diğer silahlar (shotgun, smg, pistol) yatay hızdan etkilenmez
+    for (const otherWeapon of [WEAPONS.shotgun, WEAPONS.smg, PISTOL_CONFIG]) {
+      expect(computeEffectiveSpreadRad(otherWeapon, false, true, 0)).toBeCloseTo(
+        otherWeapon.baseSpreadRad,
+        6
+      );
+      expect(
+        computeEffectiveSpreadRad(otherWeapon, false, true, PLAYER_PHYSICS.slowWalkSpeed)
+      ).toBeCloseTo(otherWeapon.baseSpreadRad, 6);
+      expect(
+        computeEffectiveSpreadRad(otherWeapon, false, true, PLAYER_PHYSICS.walkSpeed)
+      ).toBeCloseTo(otherWeapon.baseSpreadRad, 6);
+      expect(
+        computeEffectiveSpreadRad(otherWeapon, true, true, PLAYER_PHYSICS.crouchSpeed)
+      ).toBeCloseTo(otherWeapon.baseSpreadRad * 0.75, 6);
+
+      const stationaryPellets = generatePelletDirections(baseDir, otherWeapon, false, true, maxRng, 0);
+      const movingPellets = generatePelletDirections(
+        baseDir,
+        otherWeapon,
+        false,
+        true,
+        maxRng,
+        PLAYER_PHYSICS.walkSpeed
+      );
+      expect(angleOf(movingPellets[movingPellets.length - 1])).toBeCloseTo(
+        angleOf(stationaryPellets[stationaryPellets.length - 1]),
+        6
+      );
+    }
+  });
+
   it('v0.6 classifyPlayerHitZone ayakta ve eğilirken tüm sınır değerlerini doğru sınıflar', () => {
     // Ayakta (playerBaseY = 0): [0.00, 0.80) lower, [0.80, 1.42) upper, [1.42, 1.80] head
     expect(classifyPlayerHitZone(0.0, 0, false)).toBe('lower');
@@ -1096,24 +1235,81 @@ describe('El Bombası Fiziği (stepGrenadePhysics) ve Hasar Düşüşü (calcula
     expect(calculateGrenadeDamage(12)).toBe(0);
   });
 
-  it('v0.6 düz atış 21 m/s ve 3.6 m/s yükseliş desteğiyle 2 saniyede eski 17.8 m menzili belirgin aşar', () => {
-    const floor: AABB = {
-      minX: -100,
-      maxX: 100,
-      minY: -0.5,
-      maxY: 0,
-      minZ: -100,
-      maxZ: 100,
-    };
-    const initial = createThrownGrenadeState({ x: 0, y: 1.62, z: 0 }, 0, 0, [floor]);
-    expect(Math.hypot(initial.vx, initial.vz)).toBeCloseTo(21.0, 5);
-    expect(initial.vy).toBeCloseTo(3.6, 5);
+  it('v0.7.2 düz atış 24.5 m/s ve 4.1 m/s yükselişle ilk düşüşte ~17.0 m (+%24) gider ve düz/+15° atışta 6.0 m tavana çarpmaz', () => {
+    const floorAndCeiling: AABB[] = [
+      {
+        minX: -100,
+        maxX: 100,
+        minY: -0.5,
+        maxY: 0,
+        minZ: -100,
+        maxZ: 100,
+      },
+      {
+        minX: -100,
+        maxX: 100,
+        minY: 6.0,
+        maxY: 6.5,
+        minZ: -100,
+        maxZ: 100,
+      },
+    ];
 
-    let grenade = initial;
+    // 1. Düz atış (pitch = 0, eyeHeight = 1.62 m)
+    const flatInit = createThrownGrenadeState({ x: 0, y: 1.62, z: 0 }, 0, 0, floorAndCeiling);
+    expect(Math.hypot(flatInit.vx, flatInit.vz)).toBeCloseTo(24.5, 5);
+    expect(flatInit.vy).toBeCloseTo(4.1, 5);
+
+    let flatGrenade = flatInit;
+    let firstBounceDistance: number | null = null;
+    let flatMaxY = flatInit.y;
+    let flatHitCeiling = false;
+
     for (let i = 0; i < 120; i += 1) {
-      grenade = stepGrenadePhysics(grenade, SERVER_TICK_DT, [floor]);
+      const prevVy = flatGrenade.vy;
+      flatGrenade = stepGrenadePhysics(flatGrenade, SERVER_TICK_DT, floorAndCeiling);
+      flatMaxY = Math.max(flatMaxY, flatGrenade.y);
+      if (prevVy > 0 && flatGrenade.vy < 0 && flatGrenade.y > 5.0) {
+        flatHitCeiling = true;
+      }
+      if (firstBounceDistance === null && prevVy < 0 && flatGrenade.vy >= 0) {
+        firstBounceDistance = Math.abs(flatGrenade.z - flatInit.z);
+      }
     }
-    expect(Math.abs(grenade.z - initial.z)).toBeGreaterThan(23.0);
+
+    expect(firstBounceDistance).not.toBeNull();
+    // İlk düşüş mesafesi ~17.0 m (eski ~13.75 m -> +%24)
+    expect(firstBounceDistance!).toBeGreaterThan(16.4);
+    expect(firstBounceDistance!).toBeLessThan(17.7);
+    expect(flatMaxY).toBeCloseTo(2.09, 1);
+    expect(flatHitCeiling).toBe(false);
+    // 2 saniye sonunda toplam menzil v0.6'daki 23 m'yi belirgin aşar
+    expect(Math.abs(flatGrenade.z - flatInit.z)).toBeGreaterThan(26.5);
+
+    // 2. Normal +15° yukarı atışta da 6.0 m tavana çarpmaz (y_max ~ 4.77 m)
+    const pitch15 = (15 * Math.PI) / 180;
+    const highInit = createThrownGrenadeState(
+      { x: 0, y: 1.62, z: 0 },
+      0,
+      pitch15,
+      floorAndCeiling
+    );
+    let highGrenade = highInit;
+    let highMaxY = highInit.y;
+    let highHitCeiling = false;
+
+    for (let i = 0; i < 120; i += 1) {
+      const prevVy = highGrenade.vy;
+      highGrenade = stepGrenadePhysics(highGrenade, SERVER_TICK_DT, floorAndCeiling);
+      highMaxY = Math.max(highMaxY, highGrenade.y);
+      if (prevVy > 0 && highGrenade.vy < 0 && highGrenade.y > 5.2) {
+        highHitCeiling = true;
+      }
+    }
+
+    expect(highHitCeiling).toBe(false);
+    expect(highMaxY).toBeGreaterThan(4.4);
+    expect(highMaxY).toBeLessThan(5.2);
   });
 
   it('stepGrenadePhysics duvar, tavan ve zemin sekmesini restitution=0.42 ve sürtünmeyle uygular, duvardan geçmez', () => {

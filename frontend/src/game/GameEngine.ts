@@ -61,6 +61,7 @@ import {
   canUseAds,
   computeDamageCornerDecaySec,
   computeDamageCornerPeak,
+  computeCrosshairMoveSpreadPx,
   computeReloadShellCount,
   cycleEquipmentSlot,
   evaluateDeathFall1P,
@@ -224,7 +225,7 @@ const HEAL_CORNER_RISE_SEC = 0.08;
  * - Bölgesel vuruş hasarı (Kafa / Üst Gövde / Alt Gövde) + Poligon/MP altın kafa geri bildirimi
  * - Shift ile -%30 yavaş yürüme (hızlı koşma & stamina kaldırıldı)
  * - Yürüyüş kamerası baş salınımı (evaluateWalkCameraBob) + iniş oturması (cameraLandingDip) + sol/sağ ayak sesi
- * - Korunan v0.4: Tisaş M1911 (7/14, 4 slot Scroll), maç başı 1 bomba, silah bazlı ADS & -%20 hız,
+ * - Korunan v0.4: Tisaş M1911 (7/21, 4 slot Scroll), maç başı 1 bomba, silah bazlı ADS & -%20 hız,
  *   TurboDuty ham fare & silah salınımı, 1P/3P ölümde yere düşme animasyonu
  */
 export class GameEngine {
@@ -259,7 +260,7 @@ export class GameEngine {
   private lastReloadTotalMs = 1800;
   private localReloadAudioAtMs = 0;
 
-  // Poligon durumu (sonlu şarjör + Tisaş M1911 7/14 + patlama sonrası yenilenen tek bomba)
+  // Poligon durumu (sonlu şarjör + Tisaş M1911 7/21 + patlama sonrası yenilenen tek bomba)
   private readonly dummies: PoligonDummy[] = [];
   private readonly poligonGrenades: LocalPoligonGrenade[] = [];
   private poligonGrenadeSeq = 0;
@@ -666,7 +667,7 @@ export class GameEngine {
 
   /**
    * Poligon Antrenman'da 1/2/3: ana silahı seçip primary slota geçer,
-   * ana silah + Tisaş M1911 (7/14) cephanesini yeniler; el bombasını yenilemez (#1, #2).
+   * ana silah + Tisaş M1911 (7/21) cephanesini yeniler; el bombasını yenilemez (#1, #2).
    */
   public setPoligonWeapon(weaponId: WeaponId): void {
     if (this.mode !== 'poligon') return;
@@ -2279,7 +2280,9 @@ export class GameEngine {
       baseDir,
       weapon,
       this.poligonState.isCrouching,
-      this.poligonState.isGrounded
+      this.poligonState.isGrounded,
+      Math.random,
+      Math.hypot(this.poligonState.vx, this.poligonState.vz)
     );
 
     let totalDamageDealt = 0;
@@ -3189,7 +3192,12 @@ export class GameEngine {
     if (this.mode === 'poligon') {
       const cfg = WEAPONS[this.poligonWeaponId];
       const speed = Math.hypot(this.poligonState.vx, this.poligonState.vz);
-      const moveSpread = this.poligonState.isCrouching ? -2 : Math.min(6, speed * 0.7);
+      const moveSpread = computeCrosshairMoveSpreadPx(
+        this.poligonWeaponId,
+        this.poligonActiveSlot,
+        this.poligonState.isCrouching,
+        speed
+      );
       const reloadTotal =
         this.poligonReloadSlot === 'pistol'
           ? PISTOL_CONFIG.reloadSeconds
@@ -3289,7 +3297,12 @@ export class GameEngine {
     const cfg = WEAPONS[activeWeaponId];
     const predState = this.prediction.getState();
     const speed = Math.hypot(predState.vx, predState.vz);
-    const moveSpread = predState.isCrouching ? -2 : Math.min(6, speed * 0.7);
+    const moveSpread = computeCrosshairMoveSpreadPx(
+      activeWeaponId,
+      effectiveSlot,
+      predState.isCrouching,
+      speed
+    );
     const dmgOpacity = Math.max(0, Math.min(1, this.damageIndicatorRemSec / 0.55));
 
     this.callbacks.onHudUpdate({

@@ -584,8 +584,36 @@ export function applySpreadToDirection(
 }
 
 /**
+ * Silahın duruş, yer/hava durumu ve yatay hareket hızına göre efektif mermi dağılım açısını (radyan) hesaplar.
+ * - Havada (isGrounded === false): airSpreadMultiplier uygulanır (Sarsılmaz MPT-76 için min 0.032 rad), eğilme/hareket indirimi uygulanmaz.
+ * - Yerde (isGrounded === true): eğilmede taban dağılım %25 daralır; `moveSpreadRad` tanımlı silahlarda (MPT-76) yatay hıza bağlı dağılım eklenir.
+ */
+export function computeEffectiveSpreadRad(
+  weapon: FirearmConfig,
+  isCrouching: boolean,
+  isGrounded = true,
+  horizontalSpeed = 0
+): number {
+  if (!isGrounded) {
+    let effectiveSpread = weapon.baseSpreadRad * weapon.airSpreadMultiplier;
+    if (weapon.id === 'rifle') {
+      effectiveSpread = Math.max(effectiveSpread, 0.032);
+    }
+    return effectiveSpread;
+  }
+
+  const base = isCrouching ? weapon.baseSpreadRad * 0.75 : weapon.baseSpreadRad;
+  const safeSpeed =
+    Number.isFinite(horizontalSpeed) && horizontalSpeed > 0 ? horizontalSpeed : 0;
+  const speedRatio =
+    safeSpeed < 0.15 ? 0 : Math.min(1, safeSpeed / PLAYER_PHYSICS.walkSpeed);
+  const crouchMoveFactor = isCrouching ? 0.75 : 1.0;
+  return base + (weapon.moveSpreadRad ?? 0) * speedRatio * crouchMoveFactor;
+}
+
+/**
  * Silahın tek bir atışında üreteceği tüm mermi/saçma yön vektörlerini oluşturur.
- * - Yerinde (isGrounded === true): eğilmede %25 daha dar dağılım.
+ * - Yerde (isGrounded === true): eğilmede %25 daha dar taban dağılım + varsa yatay hız kaynaklı `moveSpreadRad`.
  * - Havada (isGrounded === false): airSpreadMultiplier uygulanır (Sarsılmaz MPT-76 için min 0.032 rad), eğilme indirimi uygulanmaz.
  */
 export function generatePelletDirections(
@@ -593,17 +621,15 @@ export function generatePelletDirections(
   weapon: FirearmConfig,
   isCrouching: boolean,
   isGrounded = true,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  horizontalSpeed = 0
 ): Vec3[] {
-  let effectiveSpread: number;
-  if (!isGrounded) {
-    effectiveSpread = weapon.baseSpreadRad * weapon.airSpreadMultiplier;
-    if (weapon.id === 'rifle') {
-      effectiveSpread = Math.max(effectiveSpread, 0.032);
-    }
-  } else {
-    effectiveSpread = isCrouching ? weapon.baseSpreadRad * 0.75 : weapon.baseSpreadRad;
-  }
+  const effectiveSpread = computeEffectiveSpreadRad(
+    weapon,
+    isCrouching,
+    isGrounded,
+    horizontalSpeed
+  );
 
   if (weapon.pellets <= 1) {
     const angle = rng() * Math.PI * 2;

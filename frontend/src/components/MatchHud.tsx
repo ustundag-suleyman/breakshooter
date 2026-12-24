@@ -827,6 +827,28 @@ export function MatchHud({
             </span>
           )}
 
+          <div
+            className={`hud-heal-slot ${healSlotStateClass}`}
+            aria-label={healSlotAria}
+            title="Can İğnesi · E · Her doğuşta 1 kez"
+          >
+            <PixelSyringeGlyph
+              size={24}
+              depleted={hud.healCharges === 0 && !hud.isHealing}
+              healing={hud.isHealing}
+              className="hud-heal-icon"
+            />
+            <span className="hud-heal-key">E</span>
+            {hud.isHealing && (
+              <span className="hud-heal-progress-bar" aria-hidden="true">
+                <span
+                  className="hud-heal-progress-fill"
+                  style={{ width: `${Math.round(hud.healProgress * 100)}%` }}
+                />
+              </span>
+            )}
+          </div>
+
           <div className="hud-pixel-hp" aria-label={`Can ${hud.hp}`}>
             <div className="hud-pixel-hp-row">
               <PixelHeartGlyph critical={hud.hp <= 30} />
@@ -837,34 +859,6 @@ export function MatchHud({
               </span>
               <span className="hud-pixel-hp-unit">HP</span>
             </div>
-          </div>
-
-          <div
-            className={`hud-heal-slot ${healSlotStateClass}`}
-            aria-label={healSlotAria}
-            title="Can İğnesi ([E] · +30 HP · Her doğuşta 1 kez)"
-          >
-            {!isTablet && <span className="hud-heal-key">[E]</span>}
-            <PixelSyringeGlyph
-              size={isPhone ? 16 : 24}
-              depleted={hud.healCharges === 0 && !hud.isHealing}
-              healing={hud.isHealing}
-              className="hud-heal-icon"
-            />
-            <span className="hud-heal-meta">
-              <span className="hud-heal-qty tabular-nums">×{hud.healCharges}</span>
-              <span className="hud-heal-amount tabular-nums">
-                +{HEAL_INJECTOR_CONFIG.healAmount}
-              </span>
-            </span>
-            {hud.isHealing && (
-              <span className="hud-heal-progress-bar" aria-hidden="true">
-                <span
-                  className="hud-heal-progress-fill"
-                  style={{ width: `${Math.round(hud.healProgress * 100)}%` }}
-                />
-              </span>
-            )}
           </div>
         </div>
       )}

@@ -2423,8 +2423,9 @@ kbd {
   z-index: 3;
   pointer-events: none;
   display: inline-flex;
-  align-items: flex-end;
-  gap: 14px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 
 .hud-pixel-hp {
@@ -2436,7 +2437,7 @@ kbd {
 .hud-heal-toast {
   position: absolute;
   left: 0;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + 8px);
   font-family: var(--font-pixel);
   font-size: 16px;
   font-weight: 700;
@@ -2466,25 +2467,17 @@ kbd {
 
 .hud-heal-slot {
   position: relative;
-  min-width: 86px;
-  height: 42px;
-  padding: 4px 8px 6px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  padding: 0;
+  border: 0;
   border-radius: 0;
-  border: 2px solid var(--pixel-border-dark);
-  background: rgba(43, 37, 37, 0.86);
-  overflow: hidden;
+  background: transparent;
+  box-shadow: none;
 }
 
 .hud-heal-slot.is-ready-needed {
-  background: var(--hud-heal-dark);
-  border-color: var(--hud-heal-emerald);
-  box-shadow:
-    0 0 0 2px var(--pixel-border-dark),
-    0 3px 0 rgba(14, 10, 10, 0.90),
-    0 0 12px var(--hud-heal-glow);
   opacity: 1;
 }
 
@@ -2494,99 +2487,48 @@ kbd {
 
 @keyframes bs-heal-urgent-pulse {
   0%, 100% {
-    box-shadow:
-      0 0 0 2px var(--pixel-border-dark),
-      0 3px 0 rgba(14, 10, 10, 0.90),
-      0 0 10px rgba(74, 222, 128, 0.34);
+    filter: drop-shadow(0 0 1px rgba(74, 222, 128, 0.2));
   }
   50% {
-    box-shadow:
-      0 0 0 2px var(--pixel-border-dark),
-      0 3px 0 rgba(14, 10, 10, 0.90),
-      0 0 18px rgba(74, 222, 128, 0.72);
+    filter: drop-shadow(0 0 5px rgba(74, 222, 128, 0.65));
   }
 }
 
 .hud-heal-slot.is-ready-full {
-  background: rgba(43, 37, 37, 0.86);
-  border-color: var(--pixel-border-dark);
-  box-shadow:
-    inset 2px 2px 0 rgba(74, 222, 128, 0.18),
-    inset -2px -2px 0 var(--pixel-bevel-shadow),
-    0 3px 0 rgba(14, 10, 10, 0.88);
   opacity: 0.90;
 }
 
 .hud-heal-slot.is-healing {
-  background: #193A26;
-  border-color: var(--hud-heal-bright);
-  box-shadow:
-    0 0 0 2px var(--pixel-border-dark),
-    0 0 18px rgba(74, 222, 128, 0.55);
+  filter: drop-shadow(0 0 5px rgba(74, 222, 128, 0.65));
   opacity: 1;
 }
 
 .hud-heal-slot.is-depleted {
-  background: rgba(25, 20, 20, 0.72);
-  border-color: var(--pixel-border-dark);
-  opacity: 0.36;
-  filter: grayscale(0.75);
+  opacity: 0.35;
+  filter: grayscale(0.8);
 }
 
 .hud-heal-key {
-  border-radius: 0;
-  padding: 2px 4px;
-  background: var(--pixel-well-bg);
-  border: 1px solid var(--pixel-border-dark);
-  font-family: var(--font-pixel);
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--text-primary);
-  line-height: 1;
-}
-
-.hud-heal-icon {
-  flex-shrink: 0;
-  filter: drop-shadow(1px 1px 0 rgba(14, 10, 10, 0.9));
-}
-
-.hud-heal-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.05;
-}
-
-.hud-heal-qty {
   font-family: var(--font-pixel);
   font-size: 13px;
   font-weight: 700;
   color: var(--text-primary);
-  text-shadow: var(--hud-shadow-pixel);
+  line-height: 1;
+  text-shadow: 0 1px 0 rgba(14, 10, 10, 0.95), 0 0 5px rgba(74, 222, 128, 0.42);
 }
 
-.hud-heal-slot.is-depleted .hud-heal-qty {
-  color: var(--text-muted);
-}
-
-.hud-heal-amount {
-  font-family: var(--font-pixel);
-  font-size: 9.5px;
-  font-weight: 700;
-  color: var(--hud-heal-bright);
-}
-
-.hud-heal-slot.is-depleted .hud-heal-amount {
-  color: var(--text-muted);
+.hud-heal-icon {
+  flex-shrink: 0;
+  filter: drop-shadow(1px 1px 0 rgba(14, 10, 10, 0.95)) drop-shadow(0 0 3px rgba(74, 222, 128, 0.18));
 }
 
 .hud-heal-progress-bar {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: -4px;
   height: 3px;
-  background: rgba(18, 14, 14, 0.78);
+  background: rgba(18, 14, 14, 0.55);
 }
 
 .hud-heal-progress-fill {
@@ -2799,7 +2741,7 @@ kbd {
 .hud-layer.is-tablet .hud-vitals-cluster {
   left: 24px;
   bottom: 20px;
-  gap: 10px;
+  gap: 5px;
 }
 
 .hud-layer.is-tablet .hud-pixel-weapon {
@@ -4164,9 +4106,9 @@ kbd {
   .hud-vitals-cluster {
     left: 12px;
     bottom: 16px;
-    flex-direction: column-reverse;
+    flex-direction: column;
     align-items: flex-start;
-    gap: 5px;
+    gap: 3px;
   }
 
   .hud-pixel-hp-row {
@@ -4182,23 +4124,11 @@ kbd {
   }
 
   .hud-heal-slot {
-    min-width: 54px;
-    height: 32px;
-    padding: 2px 5px;
-    gap: 3px;
+    gap: 4px;
   }
 
   .hud-heal-key {
-    padding: 1px 3px;
-    font-size: 8.5px;
-  }
-
-  .hud-heal-qty {
     font-size: 11px;
-  }
-
-  .hud-heal-amount {
-    display: none;
   }
 
   .hud-heal-toast {

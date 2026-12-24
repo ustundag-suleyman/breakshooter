@@ -1,145 +1,122 @@
-# breakshooter — Geliştirici Teslimat ve Sorumluluk Ayrımı (`v0.7`)
+# breakshooter — Geliştirici Teslimat ve Sorumluluk Ayrımı (`v0.7.2`)
 
-Bu belge `docs/V0_7_SPEC.md`, `design/DESIGN_SYSTEM.md` ve `design/SCREENS_AND_FLOWS.md` spesifikasyonlarının **`shared/`**, **`backend/`** ve **`frontend/`** katmanlarına net bölünmesini, `v0.7` ortak veri/protokol sözleşmelerini, animasyon/ses gereksinimlerini ve kabul ölçütlerini tanımlar. `v0.7`'de tam ekip akışı (**Tasarımcı + Backend → Frontend → bağımsız QA/Reviewer PASS → Release/DevOps**) zorunludur.
+Bu belge `docs/V0_7_2_SPEC.md`, `design/DESIGN_SYSTEM.md` ve `design/SCREENS_AND_FLOWS.md` spesifikasyonlarının **`shared/`**, **`backend/`** ve **`frontend/`** katmanlarına net bölünmesini, `v0.7.2` ortak veri/fizik sözleşmelerini, arkaplansız çapraz şırınga HUD gereksinimlerini ve kabul ölçütlerini tanımlar. `v0.7.2` yayın akışı kullanıcı onayı doğrultusunda **Tasarımcı + Backend (paralel) → Frontend + canlı tarayıcı doğrulaması → QA turu bu sürüm için kullanıcı talimatıyla pas geçilir → Release/DevOps canlı yayın (`main`, `v0.7.2`, Render Frankfurt + Vercel)** olarak yürütülür.
 
 ---
 
-## 1. Paket ve Sorumluluk Matrisi (`v0.7`)
+## 1. Paket ve Sorumluluk Matrisi (`v0.7.2`)
 
-| Paket | Sorumlu | `v0.7` Teslimat Sınırı |
+| Paket | Sorumlu | `v0.7.2` Teslimat Sınırı |
 | :--- | :--- | :--- |
-| **`shared/` (`@breakshooter/shared`)** | **Backend** (uygular & test eder) · **Frontend** (tüketir) | `APP_VERSION = 'v0.7'`, `package.json` `0.7.0`; `WEAPONS` ve `PISTOL_CONFIG` güncellemeleri (`rifle`: `zoneDamage {19,14,11}`, `damagePerPellet: 14`, `30/120`; `smg`: `zoneDamage {16,12,11}`, `damagePerPellet: 12`, `32/160`, `11.4/sn`; `pistol`: `zoneDamage {16,12,10}`, `damagePerPellet: 12`, `7/14`, `4.5/sn`; `shotgun`: `8×10` bölgesiz, `magazineSize: 6`, `reserveAmmo: 30`, `falloffStartMeters: 10`, `falloffEndMeters: 23`, `minDamageRatio: 0.35`, `baseSpreadRad: 0.058`); yeni `HealInjectorConfig`, `MatchHealEvent`, `HEAL_INJECTOR_CONFIG` (`id: 'heal_injector'`, `maxCarry: 1`, `refillOnRespawn: true`, `healAmount: 30`, `useDurationMs: 600`, `poligonResetDelayMs: 2000`); `PlayerNetState` yeni alanları (`healCharges`, `isHealing`, `healRemainingMs`); `RATE_LIMITS` (`healMaxPerSecond: 4`, `healBurst: 3`); `protocol.ts` yeni olaylar (`ServerToClientEvents`: `'presence:updated'`, `'match:heal'`; `ClientToServerEvents`: `'player:heal'`, `'net:ping'` ack'te `onlineCount?: number`). |
-| **`backend/` (`@breakshooter/backend`)** | **Backend** | `package.json` `0.7.0`; Breakball uyumlu canlı çevrimiçi sayaç (`server.ts`: `getOnlineCount(excludeSocketId?)`, `broadcastPresence(excludeSocketId?)`, bağlantıda `rooms:update` ardından yayın, `net:ping` ack içinde `onlineCount`, `disconnect`'te `broadcastPresence(socket.id)`, `/health` `connectedClients` korunur); sunucu otoriteli Can Yenileme İğnesi (`MatchEngine.ts`: doğuşta `healCharges = 1`, `handleHeal(playerId, nowMs)` doğrulamaları, `600 ms` action lock + reload/ADS iptali + `step(dt)` bitiminde `+30 HP` max `100` tavan + erken ölümde `isHealing` temizleme + `onHeal` `start`/`complete` olayları; `RoomManager.ts` `handlePlayerHeal` / `onMatchHeal`; `server.ts` `player:heal` -> `match:heal` + immediate snapshot; `rateLimiter.ts` `allowHeal`); güncellenmiş silah dengesi ve korunan güvenlik/oynanış kuralları (`TRUST_PROXY=1`, `CLIENT_IP_HEADER`, sıkı `CORS_ORIGIN`, IP oda şifre limiti, her doğuşta `1` el bombası `21.0 m/s`, `Shift` yavaş yürüme, silah bazlı ADS, `3 sn` doğuş koruması); kapsamlı `v0.7` Vitest birim/entegrasyon testleri. |
-| **`frontend/` (`@breakshooter/frontend`)** | **Frontend** | `package.json` `0.7.0`, `[v0.7]` rozeti; `SocketContext.tsx` `onlineCount: number | null` + `sendHeal()`; `Icons.tsx` `UsersIcon`; `HomePage.tsx` & `global.css` `.badge-online` / `.badge-online-icon` (0 px telefon taşması); `GameEngine.ts` & `equipment.ts` `C` eğilme toggle (`resolveDesktopCrouchInput`, ölüm/doğuş/menü/blur/touch sıfırlama güvenliği); `WeaponModels.ts` & `AudioEngine.ts` Beretta `1..6` fişek doldurma (`WEAPONS.shotgun.magazineSize = 6`) + yeni 1P `buildHealInjectorMesh()` & `0.60 sn` (`reduced-motion: 0.30 sn`) iğne vurma animasyonu + `playHealInjectStart()` / `playHealComplete()`; `tokens.css` & `global.css` & `equipment.ts` belirginleştirilmiş 4 köşe hasar vinyeti (`48% 48%`, `inset 0 0 68px`, güncel `computeDamageCornerPeak` / `computeDamageCornerDecaySec`); `MatchEndOverlay.tsx` & `global.css` `max-width: 960px` yan yana ayrı Kırmızı/Mavi 7 sütunlu pixel-art takım tabloları (`KAZANAN` etiketi, `"Oyuncu yok"` satırı, Silkscreen sıra); `MatchHud.tsx` sol alt `.hud-vitals-cluster` + `.hud-heal-slot` (`[E]` + `PixelSyringeGlyph` + 4 görsel durum + `.heal-corner-vignette` + `+30 HP` toast); `TabletTouchControls.tsx` `E / İğne` dokunmatik butonu; Poligon can iğnesi testi (`2.0 sn` reset); `HowToPlayCard`, `DeployOverlay`, `DeathOverlay`, `GameView` pointer-lock ipucu ve korunan silah kartı kuralları (kartlarda `/sn` yok, UZI `Yakın-Orta · Çok Seri`, `WaitingLobbyView` kısa metin). |
+| **`shared/` (`@breakshooter/shared`)** | **Backend** (uygular & test eder) · **Frontend** (tüketir) | `APP_VERSION = 'v0.7.2'`, `package.json` `0.7.2`; `FirearmConfig` içine opsiyonel `moveSpreadRad?: number`; `WEAPONS.rifle` güncellemesi (`magazineSize: 25`, `reserveAmmo: 125`, `fireRatePerSec: 9.0`, `moveSpreadRad: 0.009`; `zoneDamage {19,14,11}` ve `damagePerPellet: 14` korunur); `PISTOL_CONFIG` güncellemesi (`magazineSize: 7`, **`reserveAmmo: 21`**); `GRENADE_CONFIG` güncellemesi (**`throwSpeed: 24.5`**, **`throwUpwardBoost: 4.1`**; diğer bomba sabitleri korunur); `shared/src/physics.ts` içine yeni dışa aktarılan **`computeEffectiveSpreadRad(weapon, isCrouching, isGrounded, horizontalSpeed)`** ve **`generatePelletDirections(..., horizontalSpeed = 0)`** 6. opsiyonel parametresi. Tüm `v0.7` sabit ve protokolleri (`HEAL_INJECTOR_CONFIG`, `presence:updated`, `player:heal`, `match:heal`, Beretta `6/30` & `10–23 m`, M11 UZI `32/160` & `16/12/11`, `Shift` yavaş yürüme, `3 sn` koruma) korunur. |
+| **`backend/` (`@breakshooter/backend`)** | **Backend** | `package.json` `0.7.2` (kök `package.json` dahil); `MatchEngine.ts` atış doğrulamasında sunucu tarafındaki yatay hızı (`Math.hypot(shooter.vx, shooter.vz)`) `generatePelletDirections` 6. parametresi olarak geçirir (yalnız `WEAPONS.rifle` `moveSpreadRad: 0.009` kullanır; havada mevcut `0.032 rad` korunur); yeni MPT-76 (`25/125`, `9.0/sn`, yürüyüş dağılımı), M1911 (`7/21`) ve el bombası (`24.5 / 4.1`, `~17.0 m`) sabitlerini kapsayan Vitest birim/entegrasyon testleri. |
+| **`frontend/` (`@breakshooter/frontend`)** | **Frontend** | `package.json` `0.7.2`, `[v0.7.2]` rozeti; **`Icons.tsx`** içinde `24×24` doğrudan 45° diyagonal `shapeRendering="crispEdges"` **`PixelSyringeGlyph`** (CSS `rotate()` yok; hem sol alt HUD hem tablet sağ alt `İğne` tuşu kullanır); **`MatchHud.tsx` & `global.css`** içinde dikey `.hud-vitals-cluster` (`flex-direction: column; align-items: flex-start`), üstte arkaplansız/çerçevesiz/kutusuz çapraz şırınga + sade `E` harfi (`[E]` parantezi, kutu, `×1`/`+30` yok), `4` görsel durum, `isHealing` minimal `3 px` yeşil ilerleme çizgisi, şırınga üstünden (`bottom: calc(100% + 8px)`) çakışmasız yükselen `+30 HP` toast'ı, tablette `.hud-pixel-hp-num: 36px` (`28 px` joystick boşluğu) ve telefonda `flex-direction: column` (eski `column-reverse` kaldırılır); **`GameEngine.ts`** içinde yalnız MPT-76 için yürürken `+%50` hedef artısı genişliği (`moveSpread = 10.8 * moveRatio` / eğilmede `-2 + 10.8 * moveRatio * 0.75`, tam yürüyüş `~17.7 px`) ve Poligon atışında `Math.hypot(this.poligonState.vx, this.poligonState.vz)` aktarımı; `WeaponCardGrid` & Poligon ESC kartlarında güncel `25 / 125` (`19/14/11 · 25/125`) ve `7 / 21` tutarlılığı (kartlarda `/sn` HİÇ yok, UZI `Yakın-Orta · Çok Seri`, `WaitingLobbyView` kısa metin korunur); `frontend.test.ts` ve canlı tarayıcı doğrulaması (`1280×800`, `1024×768`, `390×844`). |
 
 ---
 
-## 2. `v0.7` Özellik Bazlı Net İş Ayrımı Tablosu
+## 2. `v0.7.2` Özellik Bazlı Net İş Ayrımı Tablosu
 
 | # | Özellik | `shared/` & `backend/` Sorumluluğu | `frontend/` Sorumluluğu |
 | :---: | :--- | :--- | :--- |
-| **1** | **Ana Sayfa Canlı Çevrimiçi Oyuncu Sayacı (Breakball Tarzı)** | `protocol.ts`: `'presence:updated': (payload: { onlineCount: number }) => void` ve `net:ping` ack'te `onlineCount?: number`. `server.ts`: `getOnlineCount(excludeSocketId?)`, `broadcastPresence(excludeSocketId?)`, `connection` (`rooms:update` sonrası), `net:ping` ack ve `disconnect` yayınları. | `SocketContext.tsx`: `onlineCount: number | null` (`presence:updated` ve `net:ping` ack güncellemesi, `disconnect`/`connect_error` -> `null`). `Icons.tsx`: `UsersIcon`. `HomePage.tsx` & `global.css`: `.top-header-right` içinde `Bağlı · X ms` yanında `.badge.badge-online.tabular-nums` (`{onlineCount} çevrimiçi`, `title`/`aria-label`), `390×844` 0 px yatay taşma. |
-| **2** | **Eğilme Tuşu `C` Aç/Kapa (Toggle) & `Ctrl` Yedeği** | Mevcut sunucu-otoriter `shared/src/physics.ts` `canStandUp` kontrolü ve `crouchSpeed = 3.0 m/s` korunur (alçak engel altında ayağa kalkma engeli otomatik çalışır). | `equipment.ts`: `resolveDesktopCrouchInput(crouchToggled, ctrlHeld) => crouchToggled || ctrlHeld`. `GameEngine.ts`: `KeyC` (`!e.repeat`) toggle, `Ctrl` hold yedeği; ölüm, doğuş, `awaitingDeploy`, `setInputBlocked(true)`, pointer-lock çıkışı, `blur` ve `setTouchMode(true)` anlarında `crouchToggled = false`. `HowToPlayCard.tsx` (`C aç/kapa · Ctrl basılı tut`) ve `GameView.tsx` pointer-lock ipucu güncellemesi; tablet `Eğil` toggle korunur. |
-| **3** | **Silah Dengesi Güncellemeleri** | `shared/src/constants.ts`: MPT-76 `19/14/11`, `damagePerPellet: 14`, `30/120`; UZI `16/12/11`, `damagePerPellet: 12`, `32/160`; M1911 `16/12/10`, `damagePerPellet: 12`, `7/14`; Beretta `8×10`, `6/30`, `falloffStartMeters: 10`, `falloffEndMeters: 23`, `minDamageRatio: 0.35`, `baseSpreadRad: 0.058`. Birim & maç motoru testleri. | `WeaponCardGrid` & Poligon ESC kartları yeni hasar/şarjör değerlerini gösterir (kartlarda `/sn` HİÇ yok, UZI `Yakın-Orta · Çok Seri`, `WaitingLobbyView` `"Maç içinde yalnızca ölüm ekranında değiştirilebilir"` korunur). `WeaponModels.ts` (`reloadShellCount`) ve `AudioEngine.ts` (`playReload` shotgun) sınırı `4` yerine `WEAPONS.shotgun.magazineSize` (`6`) olur (`1–6` fişek). Poligon bölgesel hasar etiketleri otomatik güncellenir. |
-| **4** | **Mermi İsabetinde Köşe Kırmızı Efektinin Belirginleştirilmesi** | — (Tamamen istemci görsel katmanı; mevcut `match:damage_taken` korunur). | `tokens.css`: `--hud-damage-corner: rgba(232, 42, 36, 0.94)`, `--hud-damage-corner-mid: rgba(196, 26, 22, 0.56)`, `--hud-damage-edge-glow: rgba(218, 36, 30, 0.44)`. `global.css`: `.damage-corner-vignette` `48% 48%` (`54%`/`82%`) + `box-shadow: inset 0 0 68px var(--hud-damage-edge-glow)`; `.damage-corner-critical` `36% 36%` & `0.20..0.44`. `equipment.ts`: `computeDamageCornerPeak` (`min 0.58`, `0.52 + (damage/45)*0.48`) ve `computeDamageCornerDecaySec` (`0.68 / 0.56 / 0.46 sn`). Merkez nişangah `%100` şeffaf kalır. |
-| **5** | **Maç Sonu Ayrı Yan Yana Takım Tabloları (`MatchEndOverlay`)** | Mevcut `MatchEndedEvent` sözleşmesi (`stats` deterministik sırası + `mvp` + `scoreRed`/`scoreBlue`) değişmeden korunur. | `MatchEndOverlay.tsx` & `global.css`: `.modal-card.match-end` `max-width: 960px` (`width: min(960px, calc(100vw - 24px))`); üstte Kazanan Banner + Altın MVP Kartı korunur; altta `.match-end-teams` ile Sol `KIRMIZI TAKIM` / Sağ `MAVİ TAKIM` ayrı 7 sütunlu (`#`, `Oyuncu`, `Öld.`, `Ölm.`, `K/D`, `Hasar`, `Ping`) keskin pixel-art tablolar (`KAZANAN` etiketi, Silkscreen `.rank-cell`, boş takımda `"Oyuncu yok"`; `>= 768px` yan yana, `< 768px` üst üste, `0 px` taşma). |
-| **6** | **Her Doğuşta Tek Seferlik Can Yenileme İğnesi (`E`, `+30 HP`, `600 ms`)** | `shared/`: `HealInjectorConfig`, `MatchHealEvent`, `HEAL_INJECTOR_CONFIG`, `PlayerNetState` (`healCharges`, `isHealing`, `healRemainingMs`), `RATE_LIMITS` (`healMaxPerSecond: 4`, `healBurst: 3`), `player:heal` / `match:heal`. `backend/`: `MatchEngine.handleHeal`, `600 ms` kilit + reload/ADS iptali + `+30 HP` (max `100`), ölümde iptal, doğuşta `1` yenileme, `RoomManager` + `server.ts` + `ClientRateLimiter.allowHeal`. | `SocketContext.tsx`: `sendHeal()`, `match:heal` dinleyici. `GameEngine.ts`: `KeyE` (`!e.repeat`) tetikleme, yerel 0 ms 1P animasyon + Poligon `poligonHealCharges = 1` & `2.0 sn` reset. `WeaponModels.ts`: `buildHealInjectorMesh()` + `0.60 sn` (`reduced-motion: 0.30 sn`) 4 fazlı vurma animasyonu. `AudioEngine.ts`: `playHealInjectStart()` & `playHealComplete()`. `MatchHud.tsx` & `global.css`: `.hud-vitals-cluster` + `.hud-heal-slot` (`[E]` + `PixelSyringeGlyph` + 4 durum + dolum çubuğu) + `.heal-corner-vignette` (`0.42 sn`) + `+30 HP` toast. `TabletTouchControls.tsx`: sağ aksiyon alt satıra `54×54` `İğne` tuşu (0 px çakışma). `HowToPlayCard`, `DeployOverlay`, `DeathOverlay` metin güncellemeleri. |
+| **1** | **Şırınga HUD Tam Yenilemesi (Arkaplansız 45° Çapraz + Sade `E`, HP Üstünde)** | — (Mevcut `HEAL_INJECTOR_CONFIG`, `player:heal`, `match:heal` ve `PlayerNetState.healCharges/isHealing/healRemainingMs` değişmeden korunur). | `Icons.tsx`: `24×24` doğrudan 45° diyagonal `shapeRendering="crispEdges"` `PixelSyringeGlyph` (iğne ucu sağ üste bakar; 14 integer `<path>`, 1 px `#120E0E` kontur, `depleted`/`healing` renkleri). `MatchHud.tsx` & `global.css`: `.hud-vitals-cluster` dikey (`flex-direction: column; align-items: flex-start`), üstte arkaplansız/çerçevesiz/kutusuz `.hud-heal-slot` (yalnızca şırınga + sade `E`; `[E]`, `×1`, `+30` yok), altında `♥ 100 HP`. 4 durum (`is-ready-needed` + `<=50 HP` `drop-shadow` nefesi, `is-ready-full` `opacity: 0.78`, `is-healing` parlak yeşil + altında minimal `3 px` ilerleme çizgisi, `is-depleted` soluk gri `opacity: 0.35`). `.hud-heal-toast` `bottom: calc(100% + 8px)` (şırınganın üstünden çakışmasız yükselir). Tablet (`1024×768`: `24×24` + `15px E` + `36px HP` → `28 px` joystick boşluğu; sağ alt `54×54` dokunmatik `İğne` korunur) ve Telefon (`390×844`: `flex-direction: column`, `20×20` + `13px E` + `30px HP` → `82 px` yatay, `14 px` banner boşluğu, `0 px` taşma). |
+| **2** | **Sarsılmaz MPT-76 Denge (`25/125`, `9.0/sn`), Yürüyüş Artısı (`+%50`) & Paralel Mermi Dağılımı** | `shared/src/types.ts`: `FirearmConfig.moveSpreadRad?: number`. `shared/src/constants.ts`: `WEAPONS.rifle` → `magazineSize: 25`, `reserveAmmo: 125`, `fireRatePerSec: 9.0`, `moveSpreadRad: 0.009`. `shared/src/physics.ts`: `computeEffectiveSpreadRad` + `generatePelletDirections(..., horizontalSpeed = 0)`. `backend/src/match/MatchEngine.ts`: `Math.hypot(shooter.vx, shooter.vz)` aktarımı + Vitest testleri. | `GameEngine.ts`: yalnız `activeSlot === 'primary' && weaponId === 'rifle'` için `moveRatio = speed < 0.15 ? 0 : Math.min(1, speed / PLAYER_PHYSICS.walkSpeed)`, ayakta `moveSpread = 10.8 * moveRatio` (`gap`: sabit `8.5 px`, Shift `~14.9 px`, tam hız `~17.7 px`), eğilerek `moveSpread = -2 + 10.8 * moveRatio * 0.75` (`6.8 px` / `~10.6 px`); diğer silahlar mevcut formülü korur. Poligon atışında `Math.hypot(this.poligonState.vx, this.poligonState.vz)` `generatePelletDirections`'a geçer. `WeaponCardGrid` & Poligon ESC: `Şarjör: 25 / 125` (`19/14/11 · 25/125`, kartlarda `/sn` yok). |
+| **3** | **Tisaş M1911 Yedek Cephane Artışı (`7 / 21`)** | `shared/src/constants.ts`: `PISTOL_CONFIG.reserveAmmo = 21` (`magazineSize: 7`, 3 tam yedek şarjör). Birim & doğuş testleri güncellenir. | HUD sayaç (`7 / 21`), Poligon silah sıfırlama ve doğuş cephanesi otomatik `PISTOL_CONFIG`'den beslenir; `frontend.test.ts` ve varsa metin kontrolleri güncellenir. |
+| **4** | **El Bombası Fırlatma Menzil Artışı (`~17.0 m`)** | `shared/src/constants.ts`: `GRENADE_CONFIG.throwSpeed = 24.5`, `throwUpwardBoost = 4.1` (düz atış ilk temas `~13.75 m → ~17.0 m`, `6.0 m` tavan altına tam sığar). Fizik/yörünge testleri güncellenir. | İstemci bomba fırlatma önizleme/Poligon simülasyonu ortak `GRENADE_CONFIG`'i tüketir; yaşam içi yenilenme çubuğu yoktur ve her doğuşta `1` bomba korunur. |
+| **5** | **Korunan `v0.7` Temelleri** | Canlı çevrimiçi sayaç (`presence:updated`, `net:ping` `onlineCount`), `C` eğilme sunucu `canStandUp`, Beretta `8×10 · 6/30 · 10–23 m`, M11 UZI `16/12/11 · 32/160`, `Shift` yavaş yürüme (`3.85 m/s`), `3 sn` doğuş koruması ve tüm güvenlik kuralları korunur. | Ana sayfa `.badge-online`, `C` toggle + `Ctrl` hold, belirgin 4 köşe hasar vinyeti (`48% 48%`), yan yana ayrı Kırmızı/Mavi 7 sütunlu `MatchEndOverlay` (`960px`), Beretta `1–6` fişek reload, 1P `buildHealInjectorMesh()` (`0.60 sn`) & sesler, keskin pixel-art skor tabelası ve kart sadeleştirmesi (`/sn` yok) korunur. |
 
 ---
 
-## 3. Ortak `shared/` Veri ve Protokol Sözleşmesi (`v0.7`)
+## 3. Ortak `shared/` Veri ve Fizik Sözleşmesi (`v0.7.2`)
 
 ### 3.1 Sabitler (`shared/src/constants.ts`)
 
 ```ts
-export const APP_VERSION = 'v0.7' as const;
+export const APP_VERSION = 'v0.7.2' as const;
 
-export const HEAL_INJECTOR_CONFIG: Readonly<HealInjectorConfig> = {
-  id: 'heal_injector',
-  name: 'Can İğnesi',
-  shortName: 'İğne',
-  maxCarry: 1,
-  refillOnRespawn: true,
-  healAmount: 30,
-  useDurationMs: 600,
-  poligonResetDelayMs: 2000,
-} as const;
-
-// RATE_LIMITS ekleri:
-// healMaxPerSecond: 4,
-// healBurst: 3,
-
-// WEAPONS & PISTOL_CONFIG v0.7 güncellemeleri:
-// WEAPONS.shotgun: damagePerPellet: 10, pellets: 8, magazineSize: 6, reserveAmmo: 30,
+// WEAPONS & PISTOL_CONFIG & GRENADE_CONFIG v0.7.2 güncel değerleri:
+// WEAPONS.shotgun: damagePerPellet: 10, pellets: 8, magazineSize: 6,  reserveAmmo: 30,
 //                  falloffStartMeters: 10, falloffEndMeters: 23, minDamageRatio: 0.35,
 //                  baseSpreadRad: 0.058, fireRatePerSec: 1.4, zoneDamage: undefined
-// WEAPONS.rifle:   damagePerPellet: 14, pellets: 1, magazineSize: 30, reserveAmmo: 120,
-//                  fireRatePerSec: 9.5,  zoneDamage: { head: 19, upper: 14, lower: 11 }
+// WEAPONS.rifle:   damagePerPellet: 14, pellets: 1, magazineSize: 25, reserveAmmo: 125,
+//                  fireRatePerSec: 9.0,  baseSpreadRad: 0.006, moveSpreadRad: 0.009,
+//                  zoneDamage: { head: 19, upper: 14, lower: 11 }
 // WEAPONS.smg:     damagePerPellet: 12, pellets: 1, magazineSize: 32, reserveAmmo: 160,
 //                  fireRatePerSec: 11.4, zoneDamage: { head: 16, upper: 12, lower: 11 }
-// PISTOL_CONFIG:   damagePerPellet: 12, pellets: 1, magazineSize: 7,  reserveAmmo: 14,
+// PISTOL_CONFIG:   damagePerPellet: 12, pellets: 1, magazineSize: 7,  reserveAmmo: 21,
 //                  fireRatePerSec: 4.5,  zoneDamage: { head: 16, upper: 12, lower: 10 }
-// Korunan sabitler:
 // GRENADE_CONFIG:  maxCarry: 1, refillOnRespawn: true, poligonRegenSeconds: 0,
-//                  throwSpeed: 21.0, throwUpwardBoost: 3.6
+//                  throwSpeed: 24.5, throwUpwardBoost: 4.1, gravity: 18.0, fuseSeconds: 2.0,
+//                  maxDamage: 30, minDamage: 8, fullDamageRadiusMeters: 1.5, blastRadiusMeters: 5.0
+// HEAL_INJECTOR_CONFIG: id: 'heal_injector', maxCarry: 1, refillOnRespawn: true,
+//                       healAmount: 30, useDurationMs: 600, poligonResetDelayMs: 2000
 // PLAYER_PHYSICS:  walkSpeed: 5.5, slowWalkSpeedMultiplier: 0.7, slowWalkSpeed: 3.85,
 //                  crouchSpeed: 3.0, adsMoveSpeedMultiplier: 0.8, spawnProtectionSeconds: 3.0
 ```
 
-### 3.2 Yeni ve Genişletilmiş Tipler (`shared/src/types.ts` & `shared/src/protocol.ts`)
+### 3.2 Hareket Mermi Dağılımı Sözleşmesi (`shared/src/types.ts` & `shared/src/physics.ts`)
 
 ```ts
-// shared/src/types.ts
-export interface HealInjectorConfig {
-  id: 'heal_injector';
-  name: string;
-  shortName: string;
-  maxCarry: number;
-  refillOnRespawn: boolean;
-  healAmount: number;
-  useDurationMs: number;
-  poligonResetDelayMs: number;
+// shared/src/types.ts — FirearmConfig ek alanı:
+export interface FirearmConfig {
+  // ...mevcut alanlar
+  moveSpreadRad?: number; // v0.7.2: yalnızca WEAPONS.rifle için 0.009
 }
 
-export interface MatchHealEvent {
-  playerId: string;
-  team: TeamId;
-  phase: 'start' | 'complete';
-  healAmount?: number;
-  newHp?: number;
+// shared/src/physics.ts
+export function computeEffectiveSpreadRad(
+  weapon: FirearmConfig,
+  isCrouching: boolean,
+  isGrounded = true,
+  horizontalSpeed = 0
+): number {
+  if (!isGrounded) {
+    return Math.max(weapon.baseSpreadRad * weapon.airSpreadMultiplier, 0.032);
+  }
+  const base = isCrouching ? weapon.baseSpreadRad * 0.75 : weapon.baseSpreadRad;
+  const speedRatio =
+    horizontalSpeed < 0.15 ? 0 : Math.min(1, horizontalSpeed / PLAYER_PHYSICS.walkSpeed);
+  const crouchMoveFactor = isCrouching ? 0.75 : 1.0;
+  return base + (weapon.moveSpreadRad ?? 0) * speedRatio * crouchMoveFactor;
 }
 
-// PlayerNetState içine eklenen zorunlu alanlar:
-// healCharges: number;      // 0 veya 1
-// isHealing: boolean;
-// healRemainingMs: number;
-
-// shared/src/protocol.ts
-// ClientToServerEvents:
-// 'net:ping': (payload: { sentAt: number }, ack: (res: { sentAt: number; serverTimeMs: number; onlineCount?: number }) => void) => void;
-// 'player:heal': (ack?: AckCallback<{ ok: true }>) => void;
-//
-// ServerToClientEvents:
-// 'presence:updated': (payload: { onlineCount: number }) => void;
-// 'match:heal': (event: MatchHealEvent) => void;
+export function generatePelletDirections(
+  baseDir: Vec3,
+  weapon: FirearmConfig,
+  isCrouching: boolean,
+  isGrounded = true,
+  rng: () => number = Math.random,
+  horizontalSpeed = 0
+): Vec3[]
 ```
 
-### 3.3 İstemci Yardımcıları ve HUD Telemetri Sözleşmesi (`frontend/`)
+### 3.3 İstemci MPT-76 Hedef Artısı & Şırınga HUD Sözleşmesi (`frontend/`)
 
-- **`frontend/src/game/equipment.ts`**:
-  - `resolveDesktopCrouchInput(crouchToggled: boolean, ctrlHeld: boolean): boolean` → `return crouchToggled || ctrlHeld;`
-  - `computeDamageCornerPeak(damage: number): number` → `damage <= 0 ? 0.58 : Math.max(0.58, Math.min(1.0, 0.52 + (damage / 45) * 0.48))`
-  - `computeDamageCornerDecaySec(damage: number): number` → `damage >= 50 ? 0.68 : damage >= 24 ? 0.56 : 0.46`
-  - Korunan `evaluateWalkCameraBob` (`stance: 'walk' | 'slowWalk' | 'crouch'`, ADS `%75` sönüm, `reducedMotion: 0`).
-- **`frontend/src/game/GameEngine.ts` (`HudTelemetry` ekleri)**:
-  - `healCharges: number` (`0 | 1`)
-  - `isHealing: boolean`
-  - `healProgress: number` (`0..1`, enjeksiyon ilerleme çubuğu için)
-  - `healCornerOpacity: number` (`0..1`, `0.42 sn` yeşil köşe parıltısı için)
-  - `healToastSeq: number` & `healToastAmount: number` (sol alt `+30 HP` bildirimi için)
+- **`frontend/src/game/GameEngine.ts` (MPT-76 `moveSpread` hesabı)**:
+  - `activeSlot === 'primary' && weaponId === 'rifle'`:
+    - `const moveRatio = speed < 0.15 ? 0 : Math.min(1, speed / PLAYER_PHYSICS.walkSpeed);`
+    - `const moveSpread = isCrouching ? -2 + 10.8 * moveRatio * 0.75 : 10.8 * moveRatio;`
+  - Diğer tüm silahlar (`shotgun`, `smg`, `pistol`): mevcut `isCrouching ? -2 : Math.min(6, speed * 0.7)` korunur.
+  - Poligon ateşinde `generatePelletDirections(..., Math.hypot(this.poligonState.vx, this.poligonState.vz))` çağrılır.
+- **`frontend/src/components/Icons.tsx` (`PixelSyringeGlyph`)**:
+  - `viewBox="0 0 24 24"`, `shapeRendering="crispEdges"`, doğrudan 45° diyagonal 14 integer `<path>` katmanı (`DESIGN_SYSTEM.md §4.2 B` tablosundaki tam koordinatlarla); CSS `rotate()` kullanılmaz.
+- **`frontend/src/components/MatchHud.tsx` & `frontend/src/styles/global.css`**:
+  - `.hud-vitals-cluster` dikey düzendedir (`flex-direction: column; align-items: flex-start`): DOM sırası önce `.hud-heal-toast` (varsa, `bottom: calc(100% + 8px)`), sonra `.hud-heal-slot` (arkaplansız `PixelSyringeGlyph` + sade `<span>E</span>` + yalnız `isHealing`'de `.hud-heal-progress-bar`), en altta `.hud-pixel-hp` (`♥ 100 HP`).
+  - Eski `.hud-heal-meta`, `.hud-heal-qty` (`×1`), `.hud-heal-amount` (`+30`) ve `[E]` köşeli parantezleri `.hud-heal-slot` içinden kaldırılır.
 
 ---
 
-## 4. `v0.7` Kabul ve Doğrulama Kontrol Listesi
+## 4. `v0.7.2` Kabul ve Doğrulama Kontrol Listesi
 
 ### Backend & Shared (`npm run typecheck`, `npm test`, `npm run build`)
-- `APP_VERSION === 'v0.7'` ve tüm paketler (`root`, `shared`, `backend`, `frontend`) `0.7.0`.
-- **Çevrimiçi Sayaç**: İstemci bağlandıkça/ayrıldıkça `presence:updated` ve `net:ping` ack içindeki `onlineCount` tam doğru (`1 → 2 → 3 → 2 → 1`) artıp azalır; `/health` `connectedClients` korunur.
-- **Silah Dengesi**: `MPT-76` (`19/14/11`, `30/120`), `M11 UZI` (`16/12/11`, `32/160`, `11.4/sn`), `Tisaş M1911` (`16/12/10`, `7/14`, `4.5/sn`), `Beretta Superpoze` (`8×10`, `6/30`, `falloff 10..23 m`, `minDamageRatio: 0.35`, `baseSpreadRad: 0.058`) birim ve maç motoru testleriyle doğrulanır.
-- **Can Yenileme İğnesi (`MatchEngine.handleHeal`)**:
-  - Başlangıçta ve her yeniden doğuşta `healCharges === 1` (kullanılmadan ölünürse de birikmez).
-  - `100 HP` iken reddedilir (`INVALID_STATE: 'Canın zaten dolu.'`) ve hak harcanmaz.
-  - Hasarlıyken (örn. `50 HP`) kabul edilir: `healCharges` `0` olur, `isHealing = true`, `600 ms` boyunca ateş/bıçak/bomba/reload/slot kilitlenir, aktif reload/ADS iptal edilir, `match:heal` `start` yayınlanır.
-  - `600 ms` sonunda canlıysa `+30 HP` (`80 HP`, max `100 HP` tavanlı) uygulanır ve `match:heal` `complete` yayınlanır; aynı yaşamda ikinci kullanım reddedilir (`INVALID_STATE: 'Can iğnesi hakkın kalmadı.'`).
-  - `600 ms` dolmadan oyuncu ölürse `isHealing` ve `healRemainingMs` temizlenir, ölü oyuncuya can eklenmez; yeniden doğunca `healCharges === 1` olur.
-  - `ClientRateLimiter.allowHeal` çalışır (`healMaxPerSecond: 4`, `healBurst: 3`).
+- `APP_VERSION === 'v0.7.2'` ve tüm paketler (`root`, `shared`, `backend`, `frontend`) `0.7.2`.
+- **Sarsılmaz MPT-76**: `magazineSize === 25`, `reserveAmmo === 125`, `fireRatePerSec === 9.0`, `moveSpreadRad === 0.009`; `computeEffectiveSpreadRad` ayakta sabit `0.006`, eğilip sabit `0.0045`, eğilip yürürken `~0.0082`, Shift yavaş yürürken `~0.0123`, tam hız yürürken `0.015`, havada `0.032` döndürür; diğer silahlarda yatay hız dağılımı değiştirmez. `MatchEngine.ts` atışta `Math.hypot(shooter.vx, shooter.vz)` geçirir.
+- **Tisaş M1911**: `magazineSize === 7`, `reserveAmmo === 21` (doğuşta `7/21`).
+- **El Bombası**: `throwSpeed === 24.5`, `throwUpwardBoost === 4.1`; düz atış ilk düşüş `~17.0 m`, düz ve `+15°` atışta `6.0 m` tavan altına sığar.
 
-### Frontend, QA/Reviewer & Canlı Tarayıcı Doğrulaması (`1280×800`, `1024×768`, `390×844`)
-- Kökten `npm run typecheck`, `npm test` ve `npm run build` sıfır hatayla geçer (`resolveDesktopCrouchInput`, `computeDamageCornerPeak`, `computeDamageCornerDecaySec`, `evaluateWalkCameraBob` birim testleri dahil).
-- **Ana Sayfa Canlı Çevrimiçi Sayaç**: Bağlantı kurulunca `Bağlı · X ms` yanında `N çevrimiçi` rozeti görünür; ikinci sekme açılıp kapanınca canlı artar/azalır; `390×844` üst çubukta `0 px` yatay taşma.
-- **`C` Eğilme Toggle**: `C` bir kez basılıp bırakılınca eğili kalır, tekrar basılınca kalkar (`Ctrl` basılı tutma korunur); ölüm, doğuş, `awaitingDeploy`, pointer-lock çıkışı, `blur` ve touch modunda sıfırlanır.
-- **Silah Kartları & Beretta 6 Fişek**: Kartlarda `/sn` görünmez, yeni hasar ve şarjör değerleri (`6/30`, `30/120`, `32/160`) eksiksiz görünür, UZI alt başlığı `Yakın-Orta · Çok Seri` ve `WaitingLobbyView` metni `"Maç içinde yalnızca ölüm ekranında değiştirilebilir"` korunur; Beretta `1–6` eksik fişek animasyonu ve sesi senkron çalışır.
-- **Hasar Köşe Vinyeti**: Mermi isabetinde 4 köşe kırmızı efekt (`48% 48%` + `inset` kenar derinliği + yeni parlama/sönüm eğrisi) belirgin görünür, merkez nişangah `%100` şeffaf kalır.
-- **Maç Sonu Ayrı Takım Tabloları**: `MatchEndOverlay` (`960px`) üstte Kazanan Banner + Altın MVP Kartı, altta Sol Kırmızı / Sağ Mavi 7 sütunlu pixel-art tablolar (`KAZANAN` etiketi, Silkscreen sıra fontu, boş takımda `"Oyuncu yok"`); `1280×800` & `1024×768` yan yana, `390×844` üst üste, `0 px` yatay taşma.
-- **Can Yenileme İğnesi**: Sol alt `.hud-vitals-cluster` yanında keskin `0px` `[E]` + `PixelSyringeGlyph` + 4 görsel durum; Poligon'da (`2.0 sn` reset) ve canlı 1v1 maçta `E` ile `0.60 sn` 1P şırınga animasyonu + ses + yeşil köşe parıltısı + `+30 HP` bildirimi çalışır; tablet `E / İğne` tuşu 0 px çakışmasız yerleşir.
-- **Bağımsız QA/Reviewer PASS & Yayın**: Tüm canlı tarayıcı (`1280×800`, `1024×768`, `390×844`) kontrolleri (`0` konsol/sayfa hatası, `0 px` yatay taşma) ve bağımsız QA/Reviewer PASS onayı ardından Release/DevOps commit/tag (`v0.7`) ve Render Frankfurt + Vercel canlı yayın sağlık doğrulamasını tamamlar.
+### Frontend & Canlı Tarayıcı Doğrulaması (`1280×800`, `1024×768`, `390×844`)
+- Kökten `npm run typecheck`, `npm test` ve `npm run build` sıfır hatayla geçer.
+- **Arkaplansız 45° Çapraz Şırınga HUD**: Sol alt `.hud-vitals-cluster` dikey düzende üstte arkaplansız/çerçevesiz/kutusuz 45° çapraz pixel-art şırınga + hemen sağında sade `E` harfi (`[E]`, `×1`, `+30` ve kutu yok), altta `♥ 100 HP` görünür. 4 görsel durum (hazır + hasarlı / `<= 50 HP` yeşil `drop-shadow` nefesi, hazır + 100 HP sakin, uygulanıyor `600 ms` + altında minimal `3 px` yeşil çizgi, tükendi soluk gri `~0.35`) ve şırınganın üstünden çakışmasız yükselen `+30 HP` toast'ı doğrulanır.
+- **MPT-76 Yürüyüş Artısı & Poligon Dağılımı**: Poligon ve canlı maçta MPT-76 ile sabit dururken artı boşluğu `8.5 px`, Shift yürüyüşte `~14.9 px`, tam hız yürüyüşte `~17.7 px` (`+%50`), eğilip yürürken `~10.6 px` olur; diğer silahların hedef artısı değişmez. Poligon atışında MPT-76 yürürken dağılım artışı gözlenir.
+- **Kartlar, Cephane & Bomba**: Silah kartlarında `Şarjör: 25 / 125` (kompakt `19/14/11 · 25/125`, kartlarda `/sn` yok), HUD'da MPT-76 `25 / 125` ve M1911 `7 / 21`, Poligon/maçta el bombası belirgin biçimde daha uzağa (`~17.0 m`) ulaşır.
+- **Responsive (`1280×800`, `1024×768`, `390×844`)**: Tablette sol alt dikey küme joystick'in `28 px` altında çakışmadan durur ve sağ alt `54×54` dokunmatik `İğne` tuşu korunur; telefonda `flex-direction: column` ile şırınga HP üstünde kalır (`82 px` sağ boşluk, `14 px` alt banner boşluğu, `0 px` taşma, `0` konsol/sayfa hatası).
+- **Release/DevOps (Kullanıcı Onaylı QA Muafiyeti)**: Frontend + canlı tarayıcı doğrulaması bitince QA turu pas geçilerek doğrudan commit, `v0.7.2` etiketi, GitHub `main` push ve Render Frankfurt + Vercel production dağıtım & sağlık kontrolü yapılır.

@@ -107,6 +107,7 @@ export interface FirearmConfig {
   moveSpeedMultiplier: number;
   adsZoomFactor: number;
   baseSpreadRad: number;
+  moveSpreadRad?: number;
   airSpreadMultiplier: number;
   falloffStartMeters: number;
   falloffEndMeters: number;
