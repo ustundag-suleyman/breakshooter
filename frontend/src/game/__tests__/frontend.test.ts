@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ADS_ZOOM_FACTOR,
   APP_VERSION,
@@ -30,6 +30,7 @@ import {
   type PlayerNetState,
   type PlayerPhysicsState,
 } from '@breakshooter/shared';
+import { AudioEngine } from '../AudioEngine.ts';
 import { CharacterRig } from '../CharacterRig.ts';
 import { EffectsPool } from '../EffectsPool.ts';
 import {
@@ -45,6 +46,7 @@ import {
   DEATH_FALL_MAX_ROLL_RAD,
   DEATH_FALL_REDUCED_DURATION_SEC,
   DEATH_FALL_REDUCED_MAX_ROLL_RAD,
+  FOOTSTEP_MIN_SPEED,
   WALK_CAMERA_BOB_AMPLITUDES,
   canUseAds,
   computeDamageCornerDecaySec,
@@ -61,6 +63,7 @@ import {
   getSlotMoveSpeedMultiplier,
   resolveDesktopCrouchInput,
   resolveQuickToggleSlot,
+  shouldPlayFootstep,
   sortMatchStatsAndPickMvp,
 } from '../equipment.ts';
 import { buildAvmMapScene } from '../MapBuilder.ts';
@@ -932,6 +935,145 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     expect(formatHitZoneLabel('upper')).toBe('Üst Gövde');
     expect(formatHitZoneLabel('lower')).toBe('Alt Gövde');
   });
+
+  it('v0.7.1 shouldPlayFootstep yalnızca normal ayakta yürürken yerde ve yeterli hızda true döner; slowWalk ve crouch her zaman false', () => {
+    expect(FOOTSTEP_MIN_SPEED).toBe(0.8);
+
+    // Normal ayakta yürüme, yerde ve yeterli hız -> true
+    expect(shouldPlayFootstep('walk', true, FOOTSTEP_MIN_SPEED)).toBe(true);
+    expect(shouldPlayFootstep('walk', true, PLAYER_PHYSICS.walkSpeed)).toBe(true);
+
+    // Shift yavaş yürüme ('slowWalk') -> her zaman false
+    expect(shouldPlayFootstep('slowWalk', true, PLAYER_PHYSICS.slowWalkSpeed)).toBe(false);
+    expect(shouldPlayFootstep('slowWalk', true, PLAYER_PHYSICS.walkSpeed)).toBe(false);
+    expect(shouldPlayFootstep('slowWalk', false, PLAYER_PHYSICS.slowWalkSpeed)).toBe(false);
+
+    // C/Ctrl eğilme ('crouch') -> her zaman false
+    expect(shouldPlayFootstep('crouch', true, PLAYER_PHYSICS.crouchSpeed)).toBe(false);
+    expect(shouldPlayFootstep('crouch', true, PLAYER_PHYSICS.walkSpeed)).toBe(false);
+    expect(shouldPlayFootstep('crouch', false, PLAYER_PHYSICS.crouchSpeed)).toBe(false);
+
+    // Havada -> false
+    expect(shouldPlayFootstep('walk', false, PLAYER_PHYSICS.walkSpeed)).toBe(false);
+
+    // Düşük veya geçersiz hız -> false
+    expect(shouldPlayFootstep('walk', true, 0)).toBe(false);
+    expect(shouldPlayFootstep('walk', true, 0.5)).toBe(false);
+    expect(shouldPlayFootstep('walk', true, 0.799)).toBe(false);
+    expect(shouldPlayFootstep('walk', true, -2.5)).toBe(false);
+    expect(shouldPlayFootstep('walk', true, Number.NaN)).toBe(false);
+    expect(shouldPlayFootstep('walk', true, Number.POSITIVE_INFINITY)).toBe(false);
+  });
+
+  it('v0.7.1 AudioEngine.playFootstep yalnızca walk duruşunda ses düğümü üretir; slowWalk ve crouch 0 düğüm üretir, iniş darbesi korunur', () => {
+    const createOscillator = vi.fn(() => ({
+      type: 'sine' as OscillatorType,
+      frequency: {
+        setValueAtTime: vi.fn(),
+        exponentialRampToValueAtTime: vi.fn(),
+      },
+      connect: vi.fn(),
+      start: vi.fn(),
+      stop: vi.fn(),
+    }));
+    const createBufferSource = vi.fn(() => ({
+      buffer: null as AudioBuffer | null,
+      connect: vi.fn(),
+      start: vi.fn(),
+      stop: vi.fn(),
+    }));
+    const createBiquadFilter = vi.fn(() => ({
+      type: 'lowpass' as BiquadFilterType,
+      frequency: {
+        setValueAtTime: vi.fn(),
+        exponentialRampToValueAtTime: vi.fn(),
+      },
+      Q: { value: 1 },
+      connect: vi.fn(),
+    }));
+    const createGain = vi.fn(() => ({
+      gain: {
+        value: 1,
+        setValueAtTime: vi.fn(),
+        exponentialRampToValueAtTime: vi.fn(),
+        setTargetAtTime: vi.fn(),
+      },
+      connect: vi.fn(),
+    }));
+    const createBuffer = vi.fn((_channels: number, length: number) => ({
+      getChannelData: () => new Float32Array(length),
+    }));
+    const audioContextCtor = vi.fn(() => ({
+      state: 'running',
+      currentTime: 1.0,
+      sampleRate: 44100,
+      destination: {},
+      resume: vi.fn(),
+      createGain,
+      createBuffer,
+      createOscillator,
+      createBufferSource,
+      createBiquadFilter,
+    }));
+
+    vi.stubGlobal('window', { AudioContext: audioContextCtor });
+    try {
+      // İlk koruma: bağlam henüz açılmamışken slowWalk/crouch AudioContext bile oluşturmaz
+      const coldAudio = new AudioEngine();
+      coldAudio.playFootstep('slowWalk');
+      coldAudio.playFootstep('crouch');
+      expect(audioContextCtor).not.toHaveBeenCalled();
+
+      // Bağlam ısıtıldıktan sonra test
+      const audio = new AudioEngine();
+      audio.unlock();
+      expect(audioContextCtor).toHaveBeenCalledTimes(1);
+
+      createOscillator.mockClear();
+      createBufferSource.mockClear();
+      createBiquadFilter.mockClear();
+      createGain.mockClear();
+
+      // Shift yavaş yürüme ve C/Ctrl eğilme -> 0 ses düğümü
+      audio.playFootstep('slowWalk');
+      audio.playFootstep('crouch');
+      expect(createOscillator).not.toHaveBeenCalled();
+      expect(createBufferSource).not.toHaveBeenCalled();
+      expect(createBiquadFilter).not.toHaveBeenCalled();
+      expect(createGain).not.toHaveBeenCalled();
+
+      // Normal ayakta yürüme ('walk') -> 1 ton + 1 gürültü (toplam 2 kaynak + 1 filtre + 2 kazanç)
+      audio.playFootstep('walk');
+      expect(createOscillator).toHaveBeenCalledTimes(1);
+      expect(createBufferSource).toHaveBeenCalledTimes(1);
+      expect(createBiquadFilter).toHaveBeenCalledTimes(1);
+      expect(createGain).toHaveBeenCalledTimes(2);
+
+      // Varsayılan parametre de 'walk' olarak çalışır
+      createOscillator.mockClear();
+      createBufferSource.mockClear();
+      createBiquadFilter.mockClear();
+      createGain.mockClear();
+      audio.playFootstep();
+      expect(createOscillator).toHaveBeenCalledTimes(1);
+      expect(createBufferSource).toHaveBeenCalledTimes(1);
+      expect(createBiquadFilter).toHaveBeenCalledTimes(1);
+      expect(createGain).toHaveBeenCalledTimes(2);
+
+      // Havadan yere iniş darbe sesi (playLandingImpact) aynen korunur
+      createOscillator.mockClear();
+      createBufferSource.mockClear();
+      createBiquadFilter.mockClear();
+      createGain.mockClear();
+      audio.playLandingImpact(0.75);
+      expect(createOscillator).toHaveBeenCalledTimes(1);
+      expect(createBufferSource).toHaveBeenCalledTimes(1);
+      expect(createBiquadFilter).toHaveBeenCalledTimes(1);
+      expect(createGain).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü hariç)', () => {
@@ -947,9 +1089,9 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v0.7 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, doğuşta bomba, Shift -%30 & korunan kurallar)', () => {
-  it('v0.7 sürümünü, yeni silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
-    expect(APP_VERSION).toBe('v0.7');
+describe('v0.7.1 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, doğuşta bomba, Shift -%30 & korunan kurallar)', () => {
+  it('v0.7.1 sürümünü, yeni silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
+    expect(APP_VERSION).toBe('v0.7.1');
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(MATCH_FORMATS).toContain('4v4');
     expect(FORMAT_TEAM_CAPACITY['4v4']).toBe(4);

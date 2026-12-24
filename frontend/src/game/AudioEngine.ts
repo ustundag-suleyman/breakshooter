@@ -1,13 +1,13 @@
 import { WEAPONS, type CombatSourceId, type FirearmId } from '@breakshooter/shared';
 
 /**
- * v0.7 Düşük Gecikmeli & Çok Katmanlı Prosedürel Web Audio Motoru:
+ * v0.7.1 Düşük Gecikmeli & Çok Katmanlı Prosedürel Web Audio Motoru:
  * - `AudioContext({ latencyHint: 'interactive' })` + ilk jestte 1-örneklik sessiz warm-up
  * - 3 ana silah + Tisaş M1911 (.45) için çok katmanlı atış + AVM salon yansıması
  * - Silaha ve eksik fişek sayısına (Beretta 1–6) faz-kilitli metalik şarjör sesleri (iptal destekli)
  * - Belirgin rakip isabet, kafa vuruşu metalik kask tınısı & öldürücü çift tınılı bitiriş onayı
  * - Tamamen ayrışan kuru duvar/beton isabet sesi
- * - Sol/sağ ±%6 alternatifli sıcak AVM ayak sesi (Shift yavaş yürüyüşte ~%45 kısık) + iniş darbesi
+ * - Sol/sağ ±%6 alternatifli sıcak AVM normal yürüyüş ayak sesi (Shift yavaş yürüme ve C/Ctrl eğilmede tamamen sessiz) + iniş darbesi
  * - Taktik bıçak, el bombası pim/atış/sekme/patlama, can yenileme iğnesi ve 1P ölüm yere düşme sesi
  */
 export class AudioEngine {
@@ -557,11 +557,12 @@ export class AudioEngine {
   }
 
   /**
-   * v0.5 Sol/sağ ±%6 alternatifli sıcak AVM zemin adım sesi (DESIGN_SYSTEM.md §7).
-   * Shift yavaş yürüyüşte ~%45 kısık, eğilmede en sakin düzeyde çalınır.
+   * v0.7.1 Sol/sağ ±%6 alternatifli sıcak AVM normal yürüyüş ayak sesi.
+   * Yalnızca 'walk' duruşunda çalınır; Shift yavaş yürüme ('slowWalk') ve
+   * C/Ctrl eğilme ('crouch') derinlikli koruma olarak tamamen sessizdir.
    */
   public playFootstep(stance: 'walk' | 'slowWalk' | 'crouch' = 'walk'): void {
-    if (!this.canPlay()) return;
+    if (stance !== 'walk' || !this.canPlay()) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
 
@@ -569,31 +570,23 @@ export class AudioEngine {
     const pitchFactor = this.stepAlternator === 1 ? 1.06 : 0.94;
     const now = ctx.currentTime;
 
-    const thumpStart = stance === 'crouch' ? 125 : stance === 'slowWalk' ? 135 : 150;
-    const thumpEnd = stance === 'crouch' ? 65 : stance === 'slowWalk' ? 68 : 72;
-    const thumpGain = stance === 'crouch' ? 0.03 : stance === 'slowWalk' ? 0.034 : 0.075;
-
-    const scuffStart = stance === 'crouch' ? 390 : stance === 'slowWalk' ? 430 : 480;
-    const scuffEnd = stance === 'crouch' ? 340 : stance === 'slowWalk' ? 370 : 420;
-    const scuffGain = stance === 'crouch' ? 0.038 : stance === 'slowWalk' ? 0.043 : 0.095;
-
     this.scheduleTone(
       ctx,
       now,
       0.042,
       'triangle',
-      thumpStart * pitchFactor,
-      thumpEnd * pitchFactor,
-      thumpGain
+      150 * pitchFactor,
+      72 * pitchFactor,
+      0.075
     );
     this.scheduleNoiseBurst(
       ctx,
       now,
       0.044,
       'bandpass',
-      scuffStart * pitchFactor,
-      scuffEnd * pitchFactor,
-      scuffGain,
+      480 * pitchFactor,
+      420 * pitchFactor,
+      0.095,
       1.4
     );
   }

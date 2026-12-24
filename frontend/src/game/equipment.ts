@@ -41,6 +41,7 @@ export const DEATH_FALL_3P_ANGLE_RAD = (88 * Math.PI) / 180;
 export const CAMERA_LANDING_DIP_MAX = 0.055;
 export const CAMERA_BOB_DAMP_RATE = 12;
 export const WALK_BOB_MIN_SPEED = 0.15;
+export const FOOTSTEP_MIN_SPEED = 0.8;
 
 export type WalkCameraBobStance = 'walk' | 'slowWalk' | 'crouch';
 
@@ -130,6 +131,24 @@ export function evaluateWalkCameraBob(input: WalkCameraBobInput): WalkCameraBobP
     rollRad: horizontalWave * amp.roll * scale,
     pitchRad: verticalWave * amp.pitch * scale,
   };
+}
+
+/**
+ * v0.7.1 Yalnızca normal ayakta yürürken ('walk') ve yerde en az FOOTSTEP_MIN_SPEED
+ * hızıyla hareket edilirken ayak sesi çalınır; Shift yavaş yürüme ('slowWalk') ve
+ * C/Ctrl eğilme ('crouch') tamamen sessizdir.
+ */
+export function shouldPlayFootstep(
+  stance: WalkCameraBobStance,
+  isGrounded: boolean,
+  horizSpeed: number
+): boolean {
+  return (
+    stance === 'walk' &&
+    isGrounded &&
+    Number.isFinite(horizSpeed) &&
+    horizSpeed >= FOOTSTEP_MIN_SPEED
+  );
 }
 
 /**

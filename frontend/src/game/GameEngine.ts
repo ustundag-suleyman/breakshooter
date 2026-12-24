@@ -69,6 +69,7 @@ import {
   getSlotMoveSpeedMultiplier,
   resolveDesktopCrouchInput,
   resolveQuickToggleSlot,
+  shouldPlayFootstep,
   type WalkCameraBobStance,
 } from './equipment.ts';
 import { buildAvmMapScene, type BuiltMapScene } from './MapBuilder.ts';
@@ -2647,7 +2648,9 @@ export class GameEngine {
         this.poligonState.vy,
         this.poligonState.isGrounded,
         this.poligonState.isCrouching,
-        isSlowWalking
+        isSlowWalking,
+        move.crouch,
+        move.walk
       );
 
       this.updateFirstPersonCamera(
@@ -2814,7 +2817,9 @@ export class GameEngine {
           st.vy,
           st.isGrounded,
           st.isCrouching,
-          isSlowWalking
+          isSlowWalking,
+          move.crouch,
+          move.walk
         );
         this.updateFirstPersonCamera(dt, pos.x, pos.y, pos.z, st.isCrouching);
 
@@ -3005,7 +3010,9 @@ export class GameEngine {
     verticalVel: number,
     isGrounded: boolean,
     isCrouching: boolean,
-    isSlowWalking: boolean
+    isSlowWalking: boolean,
+    inputCrouch: boolean,
+    inputWalk: boolean
   ): void {
     // 1. Havadan yere iniş oturması (cameraLandingDip, max -0.055 m) + iniş darbe sesi
     if (!isGrounded) {
@@ -3038,19 +3045,30 @@ export class GameEngine {
     }
     this.cameraWasGrounded = isGrounded;
 
-    // 2. Adım fazı ilerlemesi & kamera çukuruna birebir senkron sol/sağ AVM ayak sesi
+    // 2. Adım fazı ilerlemesi & yalnızca normal ayakta yürürken sol/sağ AVM ayak sesi
+    // (120/144 Hz sub-tick sızıntısını önlemek için fizik durumuna ek olarak o karedeki
+    // crouch/walk girdisi de dikkate alınır; Shift yavaş yürüme ve C/Ctrl eğilme sessizdir.)
     const stance: WalkCameraBobStance = isCrouching
       ? 'crouch'
       : isSlowWalking
         ? 'slowWalk'
         : 'walk';
+    const footstepStance: WalkCameraBobStance =
+      isCrouching || inputCrouch
+        ? 'crouch'
+        : isSlowWalking || inputWalk
+          ? 'slowWalk'
+          : 'walk';
 
     if (isGrounded && horizSpeed > 0.15) {
       const prevBucket = Math.floor((this.walkBobPhase - 0.75 * Math.PI) / Math.PI);
       this.walkBobPhase += dt * (horizSpeed / STEP_STRIDE_METERS) * Math.PI;
       const nextBucket = Math.floor((this.walkBobPhase - 0.75 * Math.PI) / Math.PI);
-      if (nextBucket > prevBucket && horizSpeed >= 0.8) {
-        this.audio.playFootstep(stance);
+      if (
+        nextBucket > prevBucket &&
+        shouldPlayFootstep(footstepStance, isGrounded, horizSpeed)
+      ) {
+        this.audio.playFootstep('walk');
       }
     }
 
