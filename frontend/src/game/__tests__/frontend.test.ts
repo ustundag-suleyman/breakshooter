@@ -7,6 +7,7 @@ import {
   EQUIPMENT_SLOTS,
   FORMAT_TEAM_CAPACITY,
   GRENADE_CONFIG,
+  HEAL_INJECTOR_CONFIG,
   KNIFE_CONFIG,
   MAP_MATERIAL_IDS,
   MATCH_FORMATS,
@@ -58,6 +59,7 @@ import {
   getAdsCameraFovDeg,
   getAdsSensitivityMultiplier,
   getSlotMoveSpeedMultiplier,
+  resolveDesktopCrouchInput,
   resolveQuickToggleSlot,
   sortMatchStatsAndPickMvp,
 } from '../equipment.ts';
@@ -76,6 +78,7 @@ import type { TextureAtlas } from '../TextureAtlas.ts';
 import {
   ViewmodelController,
   buildGrenadeMesh,
+  buildHealInjectorMesh,
   buildKnifeMesh,
   buildShotgunShellMesh,
   buildWeaponMesh,
@@ -148,6 +151,9 @@ function makeNetPlayer(overrides: Partial<PlayerNetState> = {}): PlayerNetState 
     pendingWeaponId: 'rifle',
     activeSlot: 'primary',
     grenades: GRENADE_CONFIG.maxCarry,
+    healCharges: HEAL_INJECTOR_CONFIG.maxCarry,
+    isHealing: false,
+    healRemainingMs: 0,
     ammo: WEAPONS.rifle.magazineSize,
     reserveAmmo: WEAPONS.rifle.reserveAmmo,
     pistolAmmo: PISTOL_CONFIG.magazineSize,
@@ -427,7 +433,7 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.5 Shift -%30 
 });
 
 describe('v0.4 1P/3P Pixel-Art Tisaş M1911, Silahlar, TurboDuty Kinematiği ve Efekt Havuzu', () => {
-  it('Tisaş M1911 (11 parça), 3 ana silah, kırmızı 12 cal fişek, bıçak ve el bombası doğru parça yapısına sahiptir', () => {
+  it('Tisaş M1911 (11 parça), 3 ana silah, kırmızı 12 cal fişek, bıçak, el bombası ve can iğnesi (10 parça) doğru parça yapısına sahiptir', () => {
     const shotgun = buildWeaponMesh('shotgun');
     const rifle = buildWeaponMesh('rifle');
     const smg = buildWeaponMesh('smg');
@@ -435,6 +441,7 @@ describe('v0.4 1P/3P Pixel-Art Tisaş M1911, Silahlar, TurboDuty Kinematiği ve 
     const shell = buildShotgunShellMesh();
     const knife = buildKnifeMesh();
     const grenadeWorld = buildGrenadeMesh(true);
+    const healInjector = buildHealInjectorMesh();
 
     expect(pistol.structuralPartCount).toBe(11);
     expect(pistol.slideGroup).not.toBeNull();
@@ -460,6 +467,10 @@ describe('v0.4 1P/3P Pixel-Art Tisaş M1911, Silahlar, TurboDuty Kinematiği ve 
     expect(grenadeWorld.structuralPartCount).toBe(8);
     expect(grenadeWorld.ledMesh).not.toBeNull();
 
+    expect(healInjector.structuralPartCount).toBe(10);
+    expect(healInjector.plungerPart.children.length).toBe(2);
+    expect(healInjector.serumPart).toBeInstanceOf(THREE.Mesh);
+
     disposeObjectTree(shotgun.group);
     disposeObjectTree(rifle.group);
     disposeObjectTree(smg.group);
@@ -468,9 +479,10 @@ describe('v0.4 1P/3P Pixel-Art Tisaş M1911, Silahlar, TurboDuty Kinematiği ve 
     shell.ownedTexture?.dispose();
     disposeObjectTree(knife.group);
     disposeObjectTree(grenadeWorld.group);
+    disposeObjectTree(healInjector.group);
   });
 
-  it('ViewmodelController M1911 ateş/reload, 180 ms draw, yaylı mouse sway ve Beretta kırmızı fişek animasyonlarını yürütür', () => {
+  it('ViewmodelController M1911 ateş/reload, 180 ms draw, mouse sway, Beretta 6 fişek ve 1P Can İğnesi animasyonlarını yürütür', () => {
     const vm = new ViewmodelController();
 
     // Tisaş M1911 slot geçişi -> draw animasyonu sıfırdan başlar
@@ -497,10 +509,13 @@ describe('v0.4 1P/3P Pixel-Art Tisaş M1911, Silahlar, TurboDuty Kinematiği ve 
     vm.update(0.016, 0, true, false, false, 0, 0);
     vm.setReloadState(false, 0);
 
-    // Beretta Superpoze kırmızı 12 cal fişek yükleme
+    // v0.7 Beretta Superpoze 6 fişek kırmızı 12 cal yükleme
     vm.setActiveSlot('primary');
     vm.setWeapon('shotgun');
-    vm.setReloadShellCount(3);
+    vm.setReloadShellCount(6);
+    expect(vm.getReloadShellCount()).toBe(6);
+    vm.setReloadShellCount(9);
+    expect(vm.getReloadShellCount()).toBe(WEAPONS.shotgun.magazineSize);
     vm.setReloadState(true, 0.1);
     vm.update(0.016, 0, true, false);
     expect(vm.isShellVisible()).toBe(false);
@@ -510,6 +525,19 @@ describe('v0.4 1P/3P Pixel-Art Tisaş M1911, Silahlar, TurboDuty Kinematiği ve 
     vm.setReloadState(true, 0.9);
     vm.update(0.016, 0, true, false);
     expect(vm.isShellVisible()).toBe(false);
+    vm.setReloadState(false, 0);
+
+    // v0.7 Can Yenileme İğnesi 4 fazlı 1P animasyonu
+    expect(vm.isHealInjectorVisible()).toBe(false);
+    vm.setHealState(true, 0.15);
+    vm.update(0.016, 0, true, false);
+    expect(vm.isHealInjectorVisible()).toBe(true);
+    vm.setHealState(true, 0.62);
+    vm.update(0.016, 0, true, false);
+    expect(vm.isHealInjectorVisible()).toBe(true);
+    vm.setHealState(false, 0);
+    vm.update(0.016, 0, true, false);
+    expect(vm.isHealInjectorVisible()).toBe(false);
 
     // Bıçak & El Bombası
     vm.setActiveSlot('knife');
@@ -598,6 +626,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     expect(canUseAds({ ...base, activeSlot: 'grenade' })).toBe(false);
     expect(canUseAds({ ...base, isReloading: true })).toBe(false);
     expect(canUseAds({ ...base, isThrowingGrenade: true })).toBe(false);
+    expect(canUseAds({ ...base, isHealing: true })).toBe(false);
     expect(canUseAds({ ...base, isAlive: false })).toBe(false);
     expect(canUseAds({ ...base, isSpectator: true })).toBe(false);
     expect(canUseAds({ ...base, inputBlocked: true })).toBe(false);
@@ -709,10 +738,17 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     atlas.dispose();
   });
 
-  it('eksik fişek/mermi sayısını, slot hız çarpanlarını ve 4 köşe hasar eğrisini doğru hesaplar', () => {
-    expect(computeReloadShellCount('shotgun', 0, 24)).toBe(4);
-    expect(computeReloadShellCount('shotgun', 2, 24)).toBe(2);
-    expect(computeReloadShellCount('shotgun', 3, 24)).toBe(1);
+  it('v0.7 C aç/kapa eğilme (resolveDesktopCrouchInput), Beretta 1..6 fişek, slot hız çarpanları ve belirgin 4 köşe hasar eğrisini doğru hesaplar', () => {
+    // v0.7 #2: C toggle + Ctrl hold yedeği
+    expect(resolveDesktopCrouchInput(false, false)).toBe(false);
+    expect(resolveDesktopCrouchInput(true, false)).toBe(true);
+    expect(resolveDesktopCrouchInput(false, true)).toBe(true);
+    expect(resolveDesktopCrouchInput(true, true)).toBe(true);
+
+    // v0.7 #3: Beretta 6 fişek (1..6)
+    expect(computeReloadShellCount('shotgun', 0, 30)).toBe(6);
+    expect(computeReloadShellCount('shotgun', 2, 30)).toBe(4);
+    expect(computeReloadShellCount('shotgun', 5, 30)).toBe(1);
     expect(computeReloadShellCount('shotgun', 0, 2)).toBe(2);
     expect(computeReloadShellCount('pistol', 3, 14)).toBe(4);
 
@@ -721,16 +757,22 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     expect(getSlotMoveSpeedMultiplier('smg', 'grenade')).toBe(1.0);
     expect(getSlotMoveSpeedMultiplier('smg', 'primary')).toBe(1.1);
 
-    const lightPeak = computeDamageCornerPeak(11);
-    const mediumPeak = computeDamageCornerPeak(30);
-    const heavyPeak = computeDamageCornerPeak(80);
-    expect(lightPeak).toBeGreaterThanOrEqual(0.35);
-    expect(mediumPeak).toBeGreaterThan(lightPeak);
-    expect(heavyPeak).toBe(0.95);
+    // v0.7 #4: Belirginleştirilmiş 4 köşe kırmızı hasar eğrisi
+    expect(computeDamageCornerPeak(0)).toBeCloseTo(0.58, 4);
+    expect(computeDamageCornerPeak(-5)).toBeCloseTo(0.58, 4);
+    expect(computeDamageCornerPeak(11)).toBeCloseTo(0.52 + (11 / 45) * 0.48, 4);
+    expect(computeDamageCornerPeak(14)).toBeCloseTo(0.52 + (14 / 45) * 0.48, 4);
+    expect(computeDamageCornerPeak(19)).toBeCloseTo(0.52 + (19 / 45) * 0.48, 4);
+    expect(computeDamageCornerPeak(30)).toBeCloseTo(0.84, 4);
+    expect(computeDamageCornerPeak(45)).toBeCloseTo(1.0, 4);
+    expect(computeDamageCornerPeak(80)).toBe(1.0);
 
-    expect(computeDamageCornerDecaySec(17)).toBe(0.36);
-    expect(computeDamageCornerDecaySec(30)).toBe(0.46);
-    expect(computeDamageCornerDecaySec(80)).toBe(0.56);
+    expect(computeDamageCornerDecaySec(11)).toBe(0.46);
+    expect(computeDamageCornerDecaySec(23)).toBe(0.46);
+    expect(computeDamageCornerDecaySec(24)).toBe(0.56);
+    expect(computeDamageCornerDecaySec(49)).toBe(0.56);
+    expect(computeDamageCornerDecaySec(50)).toBe(0.68);
+    expect(computeDamageCornerDecaySec(80)).toBe(0.68);
   });
 
   it('Maç sonu genel sıralaması ve MVP 5 kademeli deterministik kurala uyar', () => {
@@ -905,9 +947,9 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v0.6 Paylaşımlı sözleşme uyumu (Bölgesel hasar, doğuşta bomba, Shift -%30 & korunan v0.4)', () => {
-  it('v0.6 sürümünü, bölgesel hitbox/hasarları, yavaş yürüme sabitlerini, M1911, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
-    expect(APP_VERSION).toBe('v0.6');
+describe('v0.7 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, doğuşta bomba, Shift -%30 & korunan kurallar)', () => {
+  it('v0.7 sürümünü, yeni silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
+    expect(APP_VERSION).toBe('v0.7');
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(MATCH_FORMATS).toContain('4v4');
     expect(FORMAT_TEAM_CAPACITY['4v4']).toBe(4);
@@ -929,24 +971,32 @@ describe('v0.6 Paylaşımlı sözleşme uyumu (Bölgesel hasar, doğuşta bomba,
     expect(classifyPlayerHitZone(0.7, 0, true)).toBe('upper');
     expect(classifyPlayerHitZone(1.05, 0, true)).toBe('head');
 
-    // v0.6 bölgesel hasarlar ve UZI 11.4/sn atış hızı
+    // v0.7 silah dengesi: MPT-76 19/14/11 & 30/120
     expect(WEAPONS.rifle.fireRatePerSec).toBe(9.5);
-    expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'head')).toBe(18);
-    expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'upper')).toBe(13);
-    expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'lower')).toBe(10);
+    expect(WEAPONS.rifle.damagePerPellet).toBe(14);
+    expect(WEAPONS.rifle.magazineSize).toBe(30);
+    expect(WEAPONS.rifle.reserveAmmo).toBe(120);
+    expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'head')).toBe(19);
+    expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'upper')).toBe(14);
+    expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'lower')).toBe(11);
 
+    // v0.7 silah dengesi: M11 UZI 16/12/11 & 32/160 (11.4/sn)
     expect(WEAPONS.smg.fireRatePerSec).toBe(11.4);
-    expect(calculateWeaponDamage(WEAPONS.smg, 5, 'head')).toBe(15);
-    expect(calculateWeaponDamage(WEAPONS.smg, 5, 'upper')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.smg, 5, 'lower')).toBe(8);
+    expect(WEAPONS.smg.damagePerPellet).toBe(12);
+    expect(WEAPONS.smg.magazineSize).toBe(32);
+    expect(WEAPONS.smg.reserveAmmo).toBe(160);
+    expect(calculateWeaponDamage(WEAPONS.smg, 5, 'head')).toBe(16);
+    expect(calculateWeaponDamage(WEAPONS.smg, 5, 'upper')).toBe(12);
+    expect(calculateWeaponDamage(WEAPONS.smg, 5, 'lower')).toBe(11);
 
+    // v0.7 silah dengesi: Tisaş M1911 16/12/10 & 7/14
     expect(PISTOL_CONFIG.typeLabel).toBe('Tabanca');
     expect(PISTOL_CONFIG.name).toBe('Tisaş M1911');
     expect(PISTOL_CONFIG.shortName).toBe('M1911');
     expect(PISTOL_CONFIG.damagePerPellet).toBe(12);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 5, 'head')).toBe(18);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 5, 'head')).toBe(16);
     expect(calculateWeaponDamage(PISTOL_CONFIG, 5, 'upper')).toBe(12);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 5, 'lower')).toBe(8);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 5, 'lower')).toBe(10);
     expect(PISTOL_CONFIG.fireRatePerSec).toBe(4.5);
     expect(PISTOL_CONFIG.magazineSize).toBe(7);
     expect(PISTOL_CONFIG.reserveAmmo).toBe(14);
@@ -954,11 +1004,30 @@ describe('v0.6 Paylaşımlı sözleşme uyumu (Bölgesel hasar, doğuşta bomba,
     expect(PISTOL_CONFIG.reloadSeconds).toBe(1.35);
     expect(PISTOL_CONFIG.adsZoomFactor).toBe(1.15);
 
-    // Beretta Superpoze bölge farkı yok (10×8 sabit)
+    // v0.7 Beretta Superpoze: 8×10 bölgesiz, 6/30, falloff 10–23 m, min 0.35, spread 0.058
     expect(WEAPONS.shotgun.zoneDamage).toBeUndefined();
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 5, 'head')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 5, 'upper')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 5, 'lower')).toBe(10);
+    expect(WEAPONS.shotgun.pellets).toBe(8);
+    expect(WEAPONS.shotgun.damagePerPellet).toBe(10);
+    expect(WEAPONS.shotgun.magazineSize).toBe(6);
+    expect(WEAPONS.shotgun.reserveAmmo).toBe(30);
+    expect(WEAPONS.shotgun.falloffStartMeters).toBe(10);
+    expect(WEAPONS.shotgun.falloffEndMeters).toBe(23);
+    expect(WEAPONS.shotgun.minDamageRatio).toBe(0.35);
+    expect(WEAPONS.shotgun.baseSpreadRad).toBe(0.058);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 10, 'head')).toBe(10);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 10, 'upper')).toBe(10);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 10, 'lower')).toBe(10);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 14)).toBe(8);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 18)).toBe(6);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 23)).toBe(4);
+
+    // v0.7 Can Yenileme İğnesi sözleşmesi
+    expect(HEAL_INJECTOR_CONFIG.id).toBe('heal_injector');
+    expect(HEAL_INJECTOR_CONFIG.maxCarry).toBe(1);
+    expect(HEAL_INJECTOR_CONFIG.refillOnRespawn).toBe(true);
+    expect(HEAL_INJECTOR_CONFIG.healAmount).toBe(30);
+    expect(HEAL_INJECTOR_CONFIG.useDurationMs).toBe(600);
+    expect(HEAL_INJECTOR_CONFIG.poligonResetDelayMs).toBe(2000);
 
     expect(WEAPONS.shotgun.adsZoomFactor).toBe(1.1);
     expect(WEAPONS.smg.adsZoomFactor).toBe(1.2);

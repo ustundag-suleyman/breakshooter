@@ -1,14 +1,14 @@
-import type { CombatSourceId, FirearmId } from '@breakshooter/shared';
+import { WEAPONS, type CombatSourceId, type FirearmId } from '@breakshooter/shared';
 
 /**
- * v0.5 Düşük Gecikmeli & Çok Katmanlı Prosedürel Web Audio Motoru:
+ * v0.7 Düşük Gecikmeli & Çok Katmanlı Prosedürel Web Audio Motoru:
  * - `AudioContext({ latencyHint: 'interactive' })` + ilk jestte 1-örneklik sessiz warm-up
  * - 3 ana silah + Tisaş M1911 (.45) için çok katmanlı atış + AVM salon yansıması
- * - Silaha ve eksik fişek sayısına (1–4) faz-kilitli metalik şarjör sesleri (iptal destekli)
+ * - Silaha ve eksik fişek sayısına (Beretta 1–6) faz-kilitli metalik şarjör sesleri (iptal destekli)
  * - Belirgin rakip isabet, kafa vuruşu metalik kask tınısı & öldürücü çift tınılı bitiriş onayı
  * - Tamamen ayrışan kuru duvar/beton isabet sesi
  * - Sol/sağ ±%6 alternatifli sıcak AVM ayak sesi (Shift yavaş yürüyüşte ~%45 kısık) + iniş darbesi
- * - Taktik bıçak, el bombası pim/atış/sekme/patlama ve 1P ölüm yere düşme sesi
+ * - Taktik bıçak, el bombası pim/atış/sekme/patlama, can yenileme iğnesi ve 1P ölüm yere düşme sesi
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -244,10 +244,13 @@ export class AudioEngine {
   }
 
   /**
-   * v0.4 Silaha ve eksik fişek sayısına faz-kilitli metalik şarjör doldurma zaman çizelgesi
-   * (DESIGN_SYSTEM.md §7).
+   * v0.7 Silaha ve eksik fişek sayısına faz-kilitli metalik şarjör doldurma zaman çizelgesi
+   * (DESIGN_SYSTEM.md §7 — Beretta Superpoze 1..6 fişek).
    */
-  public playReload(weaponId: FirearmId, shellCount = 4): void {
+  public playReload(
+    weaponId: FirearmId,
+    shellCount: number = WEAPONS.shotgun.magazineSize
+  ): void {
     this.cancelReload();
     if (!this.canPlay()) return;
     const ctx = this.ensureContext();
@@ -269,8 +272,11 @@ export class AudioEngine {
     }
 
     if (weaponId === 'shotgun') {
-      // Beretta Superpoze (1.6s): 0.06s kırma -> N adet (1..4) kırmızı 12 cal fişek -> 1.42s tok kapanış
-      const count = Math.max(1, Math.min(4, Math.round(shellCount)));
+      // Beretta Superpoze (1.6s): 0.06s kırma -> N adet (1..6) kırmızı 12 cal fişek -> 1.42s tok kapanış
+      const count = Math.max(
+        1,
+        Math.min(WEAPONS.shotgun.magazineSize, Math.round(shellCount))
+      );
       // 0.06s: Üst mandal klik + namlu kırma metalik açılış
       this.scheduleTone(ctx, now + 0.06, 0.026, 'square', 1150, 720, 0.17, true);
       this.scheduleTone(ctx, now + 0.075, 0.065, 'triangle', 620, 280, 0.2, true);
@@ -492,6 +498,40 @@ export class AudioEngine {
     this.scheduleNoiseBurst(ctx, now, 0.09, 'bandpass', 2200, 700, 0.34 * g, 0.9);
     // 70 ms AVM salon yankısı (640->210 Hz, 320 ms)
     this.scheduleNoiseBurst(ctx, now + 0.07, 0.32, 'lowpass', 640, 210, 0.32 * g, 0.7);
+  }
+
+  /**
+   * v0.7 Can Yenileme İğnesi başlangıç sesi (DESIGN_SYSTEM.md §7):
+   * Kısa mekanik kapak/kilit tıkı + pnömatik enjeksiyon fısıltısı.
+   */
+  public playHealInjectStart(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain || !this.noiseBuffer) return;
+
+    const now = ctx.currentTime;
+    // t = 0: kısa mekanik kapak/kilit tıkı (1650 -> 920 Hz)
+    this.scheduleTone(ctx, now, 0.018, 'triangle', 1650, 920, 0.28);
+    this.scheduleTone(ctx, now, 0.012, 'square', 1650, 960, 0.08);
+    // t = 0.06 sn: pnömatik enjeksiyon fısıltısı (1800 -> 3600 -> 1400 Hz, 190 ms)
+    this.scheduleNoiseBurst(ctx, now + 0.06, 0.075, 'bandpass', 1800, 3600, 0.24, 2.4);
+    this.scheduleNoiseBurst(ctx, now + 0.13, 0.12, 'bandpass', 3600, 1400, 0.22, 2.4);
+  }
+
+  /**
+   * v0.7 Can Yenileme İğnesi tamamlanma sesi (DESIGN_SYSTEM.md §7):
+   * Temiz, sıcak çift notalı can yenileme tınısı (C5 523.25 Hz -> G5 783.99 Hz + üst harmonik).
+   */
+  public playHealComplete(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    this.scheduleTone(ctx, now, 0.09, 'sine', 523.25, 523.25, 0.26);
+    this.scheduleTone(ctx, now, 0.075, 'triangle', 523.25, 523.25, 0.08);
+    this.scheduleTone(ctx, now + 0.075, 0.17, 'sine', 783.99, 783.99, 0.3);
+    this.scheduleTone(ctx, now + 0.075, 0.08, 'sine', 1568, 1568, 0.08);
   }
 
   /** Hasar yeme darbe sesi */

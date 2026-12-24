@@ -809,4 +809,22 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
       'https://explicit.example'
     );
   });
+
+  it('ClientRateLimiter.allowHeal burst/refill limitlerini uygular ve removeClient ile temizlenir', () => {
+    const limiter = new ClientRateLimiter();
+    const baseMs = 100_000;
+
+    for (let i = 0; i < RATE_LIMITS.healBurst; i += 1) {
+      expect(limiter.allowHeal('p1', baseMs)).toBe(true);
+    }
+    expect(limiter.allowHeal('p1', baseMs)).toBe(false);
+
+    // 4/sn -> 250 ms sonra 1 token dolar
+    expect(limiter.allowHeal('p1', baseMs + 250)).toBe(true);
+    expect(limiter.allowHeal('p1', baseMs + 250)).toBe(false);
+
+    // removeClient sonrası sayaç sıfırlanır
+    limiter.removeClient('p1');
+    expect(limiter.allowHeal('p1', baseMs + 250)).toBe(true);
+  });
 });

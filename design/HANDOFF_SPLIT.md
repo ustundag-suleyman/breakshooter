@@ -1,135 +1,145 @@
-# breakshooter — Geliştirici Teslimat ve Sorumluluk Ayrımı (`v0.6`)
+# breakshooter — Geliştirici Teslimat ve Sorumluluk Ayrımı (`v0.7`)
 
-Bu belge `docs/V0_6_SPEC.md`, `design/DESIGN_SYSTEM.md` ve `design/SCREENS_AND_FLOWS.md` spesifikasyonlarının **`shared/`**, **`backend/`** ve **`frontend/`** katmanlarına net bölünmesini, `v0.6` ortak veri/protokol sözleşmelerini, animasyon/ses gereksinimlerini ve doğrulama ölçütlerini tanımlar. QA/Reviewer bağımsız incelemesi, ardından Release/DevOps doğrulaması zorunludur.
+Bu belge `docs/V0_7_SPEC.md`, `design/DESIGN_SYSTEM.md` ve `design/SCREENS_AND_FLOWS.md` spesifikasyonlarının **`shared/`**, **`backend/`** ve **`frontend/`** katmanlarına net bölünmesini, `v0.7` ortak veri/protokol sözleşmelerini, animasyon/ses gereksinimlerini ve kabul ölçütlerini tanımlar. `v0.7`'de tam ekip akışı (**Tasarımcı + Backend → Frontend → bağımsız QA/Reviewer PASS → Release/DevOps**) zorunludur.
 
 ---
 
-## 1. Paket ve Sorumluluk Matrisi (`v0.6`)
+## 1. Paket ve Sorumluluk Matrisi (`v0.7`)
 
-| Paket | Sorumlu | `v0.6` Teslimat Sınırı |
+| Paket | Sorumlu | `v0.7` Teslimat Sınırı |
 | :--- | :--- | :--- |
-| **`shared/` (`@breakshooter/shared`)** | **Backend** (uygular & test eder) · **Frontend** (tüketir) | `APP_VERSION = 'v0.6'`, `package.json` `0.6.0`; `HitZone = 'head' | 'upper' | 'lower'`, `FirearmHitZoneDamage`, `PLAYER_HIT_ZONES` (ayakta `lowerMaxY: 0.80, upperMaxY: 1.42`; eğilirken `lowerMaxY: 0.45, upperMaxY: 0.90`); `WEAPONS` ve `PISTOL_CONFIG` değerleri (`rifle`: `zoneDamage {18,13,10}`, `damagePerPellet: 13`, `9.5/sn`; `smg`: `zoneDamage {15,10,8}`, `damagePerPellet: 10`, `fireRatePerSec: 11.4`; `pistol`: `zoneDamage {18,12,8}`, `damagePerPellet: 12`, `4.5/sn`; `shotgun`: `10 × 8` sabit, `zoneDamage` tanımsız); `GRENADE_CONFIG` (`maxCarry: 1`, `refillOnRespawn: true`, `poligonRegenSeconds: 0`, `throwSpeed: 21.0`, `throwUpwardBoost: 3.6`); ortak yardımcılar `classifyPlayerHitZone(hitY, playerBaseY, isCrouching)` ve `calculateWeaponDamage(weapon, distanceMeters, hitZone?)`; korunan yavaş yürüme ve ADS sabitleri; geriye uyumlu opsiyonel `hitZone?` / `isHeadshot?` alanları (`FirearmConfig`, `ShotHitInfo`, `MatchHitConfirmEvent`, `MatchDamageTakenEvent`, `MatchKillFeedEvent`, `PlayerDeathInfo`). |
-| **`backend/` (`@breakshooter/backend`)** | **Backend** | `package.json` `0.6.0`; `MatchEngine.ts` `handleShoot` içinde her isabet noktasında `classifyPlayerHitZone(closestPoint.y, pose.y, pose.isCrouching)` ve `firearm.zoneDamage` tanımlı silahlarda (`rifle`, `smg`, `pistol`) `calculateWeaponDamage(firearm, closestDist, hitZone)` hesabı (`shotgun` için bölgesel ayrım yapılmaz, `isHeadshot = false`); `match:shot` (`hits[i].hitZone`), `match:hit_confirm` (`hitZone`, `isHeadshot`), `match:damage_taken` (`hitZone`), `match:kill_feed` (`isHeadshot`) ve `lastDeath` (`isHeadshot`) alanlarının doldurulması; çok oyunculuda başlangıçta ve her yeniden doğuşta `player.grenades = GRENADE_CONFIG.maxCarry` (`1`), aynı yaşam içinde yenilenme yok ve `maxCarry` aşılmaz; korunan canlı güvenlik (`TRUST_PROXY=1`, `CLIENT_IP_HEADER`, sıkı `CORS_ORIGIN`, IP şifre limiti, M1911 `7/14`, silah bazlı ADS & `-%20` hız, `3 sn` doğuş koruması); kapsamlı `v0.6` Vitest birim/entegrasyon testleri. |
-| **`frontend/` (`@breakshooter/frontend`)** | **Frontend** | `package.json` `0.6.0`, `[v0.6]` rozeti; `WeaponCardGrid` kartlarında ateş hızı `/sn` gizlenir, silah başına gösterilen alt satır yalnızca `Şarjör: 4 / 24`, `Şarjör: 30 / 90` veya `Şarjör: 32 / 96` olur; UZI alt başlığı `Yakın-Orta · Çok Seri`; `WaitingLobbyView` başlangıç silahı açıklaması birebir `Maç içinde yalnızca ölüm ekranında değiştirilebilir`; `HowToPlayCard`, `DeployOverlay`, `DeathOverlay` ve Poligon tooltip metinleri güncellenir; `equipment.ts` içinde `evaluateWalkCameraBob` (`walk`/`slowWalk`/`crouch`; ADS `%75` sönüm, `reducedMotion: 0`); Poligon bölgesel hasarlar (`MPT-76 18/13/10`, `UZI 15/10/8`, `M1911 18/12/8`), yürüme kamerası, genişletilmiş `DynamicCrosshair`, kafa vuruşu geri bildirimi, kaldırılmış stamina barı ve ses yönlendirmeleri korunur; masaüstü/tablet/telefon doğrulaması. |
+| **`shared/` (`@breakshooter/shared`)** | **Backend** (uygular & test eder) · **Frontend** (tüketir) | `APP_VERSION = 'v0.7'`, `package.json` `0.7.0`; `WEAPONS` ve `PISTOL_CONFIG` güncellemeleri (`rifle`: `zoneDamage {19,14,11}`, `damagePerPellet: 14`, `30/120`; `smg`: `zoneDamage {16,12,11}`, `damagePerPellet: 12`, `32/160`, `11.4/sn`; `pistol`: `zoneDamage {16,12,10}`, `damagePerPellet: 12`, `7/14`, `4.5/sn`; `shotgun`: `8×10` bölgesiz, `magazineSize: 6`, `reserveAmmo: 30`, `falloffStartMeters: 10`, `falloffEndMeters: 23`, `minDamageRatio: 0.35`, `baseSpreadRad: 0.058`); yeni `HealInjectorConfig`, `MatchHealEvent`, `HEAL_INJECTOR_CONFIG` (`id: 'heal_injector'`, `maxCarry: 1`, `refillOnRespawn: true`, `healAmount: 30`, `useDurationMs: 600`, `poligonResetDelayMs: 2000`); `PlayerNetState` yeni alanları (`healCharges`, `isHealing`, `healRemainingMs`); `RATE_LIMITS` (`healMaxPerSecond: 4`, `healBurst: 3`); `protocol.ts` yeni olaylar (`ServerToClientEvents`: `'presence:updated'`, `'match:heal'`; `ClientToServerEvents`: `'player:heal'`, `'net:ping'` ack'te `onlineCount?: number`). |
+| **`backend/` (`@breakshooter/backend`)** | **Backend** | `package.json` `0.7.0`; Breakball uyumlu canlı çevrimiçi sayaç (`server.ts`: `getOnlineCount(excludeSocketId?)`, `broadcastPresence(excludeSocketId?)`, bağlantıda `rooms:update` ardından yayın, `net:ping` ack içinde `onlineCount`, `disconnect`'te `broadcastPresence(socket.id)`, `/health` `connectedClients` korunur); sunucu otoriteli Can Yenileme İğnesi (`MatchEngine.ts`: doğuşta `healCharges = 1`, `handleHeal(playerId, nowMs)` doğrulamaları, `600 ms` action lock + reload/ADS iptali + `step(dt)` bitiminde `+30 HP` max `100` tavan + erken ölümde `isHealing` temizleme + `onHeal` `start`/`complete` olayları; `RoomManager.ts` `handlePlayerHeal` / `onMatchHeal`; `server.ts` `player:heal` -> `match:heal` + immediate snapshot; `rateLimiter.ts` `allowHeal`); güncellenmiş silah dengesi ve korunan güvenlik/oynanış kuralları (`TRUST_PROXY=1`, `CLIENT_IP_HEADER`, sıkı `CORS_ORIGIN`, IP oda şifre limiti, her doğuşta `1` el bombası `21.0 m/s`, `Shift` yavaş yürüme, silah bazlı ADS, `3 sn` doğuş koruması); kapsamlı `v0.7` Vitest birim/entegrasyon testleri. |
+| **`frontend/` (`@breakshooter/frontend`)** | **Frontend** | `package.json` `0.7.0`, `[v0.7]` rozeti; `SocketContext.tsx` `onlineCount: number | null` + `sendHeal()`; `Icons.tsx` `UsersIcon`; `HomePage.tsx` & `global.css` `.badge-online` / `.badge-online-icon` (0 px telefon taşması); `GameEngine.ts` & `equipment.ts` `C` eğilme toggle (`resolveDesktopCrouchInput`, ölüm/doğuş/menü/blur/touch sıfırlama güvenliği); `WeaponModels.ts` & `AudioEngine.ts` Beretta `1..6` fişek doldurma (`WEAPONS.shotgun.magazineSize = 6`) + yeni 1P `buildHealInjectorMesh()` & `0.60 sn` (`reduced-motion: 0.30 sn`) iğne vurma animasyonu + `playHealInjectStart()` / `playHealComplete()`; `tokens.css` & `global.css` & `equipment.ts` belirginleştirilmiş 4 köşe hasar vinyeti (`48% 48%`, `inset 0 0 68px`, güncel `computeDamageCornerPeak` / `computeDamageCornerDecaySec`); `MatchEndOverlay.tsx` & `global.css` `max-width: 960px` yan yana ayrı Kırmızı/Mavi 7 sütunlu pixel-art takım tabloları (`KAZANAN` etiketi, `"Oyuncu yok"` satırı, Silkscreen sıra); `MatchHud.tsx` sol alt `.hud-vitals-cluster` + `.hud-heal-slot` (`[E]` + `PixelSyringeGlyph` + 4 görsel durum + `.heal-corner-vignette` + `+30 HP` toast); `TabletTouchControls.tsx` `E / İğne` dokunmatik butonu; Poligon can iğnesi testi (`2.0 sn` reset); `HowToPlayCard`, `DeployOverlay`, `DeathOverlay`, `GameView` pointer-lock ipucu ve korunan silah kartı kuralları (kartlarda `/sn` yok, UZI `Yakın-Orta · Çok Seri`, `WaitingLobbyView` kısa metin). |
 
 ---
 
-## 2. `v0.6` Özellik Bazlı Net İş Ayrımı Tablosu
+## 2. `v0.7` Özellik Bazlı Net İş Ayrımı Tablosu
 
 | # | Özellik | `shared/` & `backend/` Sorumluluğu | `frontend/` Sorumluluğu |
 | :---: | :--- | :--- | :--- |
-| **1** | **Bölgesel Vuruş Hasarları & Kafa Vuruşu Geri Bildirimi** | `HitZone`, `FirearmHitZoneDamage`, `PLAYER_HIT_ZONES`, `classifyPlayerHitZone`, `calculateWeaponDamage(weapon, dist, hitZone?)`; `MPT-76` (`18/13/10`), `M11 UZI` (`15/10/8`), `M1911` (`18/12/8`, `damagePerPellet: 12`), `Beretta` sabit `8×10` (`zoneDamage` tanımsız). `MatchEngine.handleShoot` bölgesel hasar + `hitZone`/`isHeadshot` olay aktarımı. | Poligon bölgesel hasar (`MPT-76 18/13/10`, `UZI 15/10/8`, `M1911 18/12/8`); `WeaponCardGrid` yalnızca vuruş hasarını ve şarjör değerini gösterir; altın-amber (`#FBBF24`) kafa hitmarker, `★ KAFA`, Kill Feed/`DeathOverlay` rozeti ve kafa vuruşu kask tınısı korunur. |
-| **2** | **M11 UZI Atış Hızı Dengesi (`11.4/sn`)** | `WEAPONS.smg.fireRatePerSec = 11.4` (`9.5 × 1.20`, MPT-76'dan tam `+%20` seri), `damagePerPellet = 10`, `zoneDamage = { head: 15, upper: 10, lower: 8 }`. | İstemci atış aralığı `WEAPONS.smg.fireRatePerSec` üzerinden senkronlanır; kartta `/sn` görünmez, başlık `Yakın-Orta · Çok Seri` olur ve `+%10` oynanış hızı korunur. |
-| **3** | **`Shift` ile Yavaş Yürüme (`-%30`) & Hızlı Koşmanın Kaldırılması** | `PLAYER_PHYSICS`: `walkSpeed: 5.5`, `slowWalkSpeedMultiplier: 0.7`, `slowWalkSpeed: 3.85`, `crouchSpeed: 3.0`, `adsMoveSpeedMultiplier: 0.8`. `PlayerMoveInput`/`PlayerInputPacket`: `walk?: boolean`. `sanitizePlayerInput`: `walk: input.walk === true`, `sprint: false`. `stepPlayerPhysics`: `isSlowWalking` tüm yönlerde `0.7×` (`3.85 m/s`), `crouch` öncelikli (`3.0 m/s`), `walk + ads = 3.08 m/s`, `sprint: true` hız artışı sağlamaz (`stamina === 100`, `sprintExhausted === false`). | `GameEngine.ts`: `ShiftLeft`/`ShiftRight` -> `walk: true`, `sprint: false` (`isSlowWalking`). `MatchHud.tsx` & `global.css`: `.hud-stamina-wrap`, `PixelBoltGlyph` ve `YORGUN` tamamen kaldırılır. `TabletTouchControls.tsx`: `AUTO_SPRINT_THRESHOLD`, `autoSprinting` ve `▲` sprint oku kaldırılır (`onMoveChange(forward, strafe, false)`). `HowToPlayCard.tsx`: `Shift` = **`Yürü`** (`Normal yürüyüşten -%30 yavaş`). |
-| **4** | **Karakter Yürüyüş Hissi, Çok Hafif Kamera Sarsıntısı & Ayak Sesi** | — (Tamamen istemci kamera ve ses katmanı). | `equipment.ts` -> `evaluateWalkCameraBob` (`stance: 'walk' | 'slowWalk' | 'crouch'`, ADS `%75` sönüm, `reducedMotion: 0`); `GameEngine.ts` -> `cameraLandingDip` (`max -0.055 m`), `exp(-12 * dt)` durma sönümü; `AudioEngine.playFootstep` -> sol/sağ `±6%` alternasyon + sıcak AVM alt katman + adım fazı senkronu + `Shift` yavaş yürüyüşte `~%45` kısık ve hıza orantılı seyrek adım + iniş darbesi. |
-| **5** | **Tüm Silahlarda Daha Geniş Hedef Artısı (`DynamicCrosshair`)** | — (Tamamen istemci HUD katmanı; hareket hızı `walk` ile doğal dağılım düşüşü sağlar). | `MatchHud.tsx` -> `DynamicCrosshair` (`120×120` SVG): `MPT-76` (`gap 8.5->5.5`, `len 11.0->9.0`, `sw 2.2`, `r 1.4`), `UZI` (`gap 11.0->7.5`, `len 9.0->7.5`, `sw 2.2`, `r 1.4`), `M1911` (`gap 7.0->4.6`, `len 8.0->6.5`, `sw 2.0`, `r 1.4`), `Superpoze` (`r 19.0->16.2`, yarım kiriş `6.5`, `sw 2.4`, `r 1.6`), `Bıçak` (`tickOffset 12->16`, çizgi `5 px`), `Bomba` (`r 14`). |
-| **6** | **v0.6 Sürüm & Kalite Cilalaması** | `APP_VERSION = 'v0.6'`, paketler `0.6.0`; `sanitizePlayerInput` içinde strict boolean `ads: input.ads === true` ve `walk: input.walk === true`, `sprint: false`. | `[v0.6]` rozeti; `global.css` içinde `.scoreboard-table td.num.rank-cell` için `font-family: var(--font-pixel)` specificity düzeltmesi. |
-| **7** | **Her Yeniden Doğuşta El Bombası & Artırılmış Fırlatma** | `GRENADE_CONFIG`: `maxCarry: 1`, `refillOnRespawn: true`, `poligonRegenSeconds: 0`, `throwSpeed: 21.0 m/s`, `throwUpwardBoost: 3.6 m/s`; oyuncuya başlangıçta ve her yeniden doğuşta tek stok verilir, yaşam içinde zamanlı yenilenme yoktur. Poligon'da patlama tamamlanınca tek stok yeniden hazır olur. | Slotta `×1`/`×0` ve yenilenme çubuğu olmaması; HowToPlayCard `Her doğuşta 1 el bombası`; Deploy/Death metinleri ve Poligon `[6]` tooltip'i şartnamedeki ifadelerle birebir eşlenir. |
-| **8** | **Silah Kartı Metinleri ve Başlangıç Silahı Açıklaması** | Oyun tarafındaki diğer silah atış hızları ve M1911 `4.5/sn`, `7/14` değerleri değişmeden kalır; kart sunumu için rate verisi istemciye sunum girdisi yapılmaz. | Dört `WeaponCardGrid` ekranında hiçbir `/sn` satırı görünmez; alt satır sadece silahın `Şarjör: … / …` değeridir. `WaitingLobbyView` metni `Maç içinde yalnızca ölüm ekranında değiştirilebilir` olur. |
+| **1** | **Ana Sayfa Canlı Çevrimiçi Oyuncu Sayacı (Breakball Tarzı)** | `protocol.ts`: `'presence:updated': (payload: { onlineCount: number }) => void` ve `net:ping` ack'te `onlineCount?: number`. `server.ts`: `getOnlineCount(excludeSocketId?)`, `broadcastPresence(excludeSocketId?)`, `connection` (`rooms:update` sonrası), `net:ping` ack ve `disconnect` yayınları. | `SocketContext.tsx`: `onlineCount: number | null` (`presence:updated` ve `net:ping` ack güncellemesi, `disconnect`/`connect_error` -> `null`). `Icons.tsx`: `UsersIcon`. `HomePage.tsx` & `global.css`: `.top-header-right` içinde `Bağlı · X ms` yanında `.badge.badge-online.tabular-nums` (`{onlineCount} çevrimiçi`, `title`/`aria-label`), `390×844` 0 px yatay taşma. |
+| **2** | **Eğilme Tuşu `C` Aç/Kapa (Toggle) & `Ctrl` Yedeği** | Mevcut sunucu-otoriter `shared/src/physics.ts` `canStandUp` kontrolü ve `crouchSpeed = 3.0 m/s` korunur (alçak engel altında ayağa kalkma engeli otomatik çalışır). | `equipment.ts`: `resolveDesktopCrouchInput(crouchToggled, ctrlHeld) => crouchToggled || ctrlHeld`. `GameEngine.ts`: `KeyC` (`!e.repeat`) toggle, `Ctrl` hold yedeği; ölüm, doğuş, `awaitingDeploy`, `setInputBlocked(true)`, pointer-lock çıkışı, `blur` ve `setTouchMode(true)` anlarında `crouchToggled = false`. `HowToPlayCard.tsx` (`C aç/kapa · Ctrl basılı tut`) ve `GameView.tsx` pointer-lock ipucu güncellemesi; tablet `Eğil` toggle korunur. |
+| **3** | **Silah Dengesi Güncellemeleri** | `shared/src/constants.ts`: MPT-76 `19/14/11`, `damagePerPellet: 14`, `30/120`; UZI `16/12/11`, `damagePerPellet: 12`, `32/160`; M1911 `16/12/10`, `damagePerPellet: 12`, `7/14`; Beretta `8×10`, `6/30`, `falloffStartMeters: 10`, `falloffEndMeters: 23`, `minDamageRatio: 0.35`, `baseSpreadRad: 0.058`. Birim & maç motoru testleri. | `WeaponCardGrid` & Poligon ESC kartları yeni hasar/şarjör değerlerini gösterir (kartlarda `/sn` HİÇ yok, UZI `Yakın-Orta · Çok Seri`, `WaitingLobbyView` `"Maç içinde yalnızca ölüm ekranında değiştirilebilir"` korunur). `WeaponModels.ts` (`reloadShellCount`) ve `AudioEngine.ts` (`playReload` shotgun) sınırı `4` yerine `WEAPONS.shotgun.magazineSize` (`6`) olur (`1–6` fişek). Poligon bölgesel hasar etiketleri otomatik güncellenir. |
+| **4** | **Mermi İsabetinde Köşe Kırmızı Efektinin Belirginleştirilmesi** | — (Tamamen istemci görsel katmanı; mevcut `match:damage_taken` korunur). | `tokens.css`: `--hud-damage-corner: rgba(232, 42, 36, 0.94)`, `--hud-damage-corner-mid: rgba(196, 26, 22, 0.56)`, `--hud-damage-edge-glow: rgba(218, 36, 30, 0.44)`. `global.css`: `.damage-corner-vignette` `48% 48%` (`54%`/`82%`) + `box-shadow: inset 0 0 68px var(--hud-damage-edge-glow)`; `.damage-corner-critical` `36% 36%` & `0.20..0.44`. `equipment.ts`: `computeDamageCornerPeak` (`min 0.58`, `0.52 + (damage/45)*0.48`) ve `computeDamageCornerDecaySec` (`0.68 / 0.56 / 0.46 sn`). Merkez nişangah `%100` şeffaf kalır. |
+| **5** | **Maç Sonu Ayrı Yan Yana Takım Tabloları (`MatchEndOverlay`)** | Mevcut `MatchEndedEvent` sözleşmesi (`stats` deterministik sırası + `mvp` + `scoreRed`/`scoreBlue`) değişmeden korunur. | `MatchEndOverlay.tsx` & `global.css`: `.modal-card.match-end` `max-width: 960px` (`width: min(960px, calc(100vw - 24px))`); üstte Kazanan Banner + Altın MVP Kartı korunur; altta `.match-end-teams` ile Sol `KIRMIZI TAKIM` / Sağ `MAVİ TAKIM` ayrı 7 sütunlu (`#`, `Oyuncu`, `Öld.`, `Ölm.`, `K/D`, `Hasar`, `Ping`) keskin pixel-art tablolar (`KAZANAN` etiketi, Silkscreen `.rank-cell`, boş takımda `"Oyuncu yok"`; `>= 768px` yan yana, `< 768px` üst üste, `0 px` taşma). |
+| **6** | **Her Doğuşta Tek Seferlik Can Yenileme İğnesi (`E`, `+30 HP`, `600 ms`)** | `shared/`: `HealInjectorConfig`, `MatchHealEvent`, `HEAL_INJECTOR_CONFIG`, `PlayerNetState` (`healCharges`, `isHealing`, `healRemainingMs`), `RATE_LIMITS` (`healMaxPerSecond: 4`, `healBurst: 3`), `player:heal` / `match:heal`. `backend/`: `MatchEngine.handleHeal`, `600 ms` kilit + reload/ADS iptali + `+30 HP` (max `100`), ölümde iptal, doğuşta `1` yenileme, `RoomManager` + `server.ts` + `ClientRateLimiter.allowHeal`. | `SocketContext.tsx`: `sendHeal()`, `match:heal` dinleyici. `GameEngine.ts`: `KeyE` (`!e.repeat`) tetikleme, yerel 0 ms 1P animasyon + Poligon `poligonHealCharges = 1` & `2.0 sn` reset. `WeaponModels.ts`: `buildHealInjectorMesh()` + `0.60 sn` (`reduced-motion: 0.30 sn`) 4 fazlı vurma animasyonu. `AudioEngine.ts`: `playHealInjectStart()` & `playHealComplete()`. `MatchHud.tsx` & `global.css`: `.hud-vitals-cluster` + `.hud-heal-slot` (`[E]` + `PixelSyringeGlyph` + 4 durum + dolum çubuğu) + `.heal-corner-vignette` (`0.42 sn`) + `+30 HP` toast. `TabletTouchControls.tsx`: sağ aksiyon alt satıra `54×54` `İğne` tuşu (0 px çakışma). `HowToPlayCard`, `DeployOverlay`, `DeathOverlay` metin güncellemeleri. |
 
 ---
 
-## 3. Ortak `shared/` Veri ve Protokol Sözleşmesi (`v0.6`)
+## 3. Ortak `shared/` Veri ve Protokol Sözleşmesi (`v0.7`)
 
-### 3.1 Sabitler ve Hitbox Sınırları (`shared/src/constants.ts`)
+### 3.1 Sabitler (`shared/src/constants.ts`)
 
 ```ts
-export const APP_VERSION = 'v0.6' as const;
+export const APP_VERSION = 'v0.7' as const;
 
-export const PLAYER_HIT_ZONES = {
-  standing: {
-    lowerMaxY: 0.80, // [0.00, 0.80) m -> alt gövde (bacaklar)
-    upperMaxY: 1.42, // [0.80, 1.42) m -> üst gövde (gövde ve kollar)
-                     // [1.42, 1.80] m -> kafa ve kask
-  },
-  crouching: {
-    lowerMaxY: 0.45, // [0.00, 0.45) m -> alt gövde
-    upperMaxY: 0.90, // [0.45, 0.90) m -> üst gövde
-                     // [0.90, 1.25] m -> kafa ve kask
-  },
+export const HEAL_INJECTOR_CONFIG: Readonly<HealInjectorConfig> = {
+  id: 'heal_injector',
+  name: 'Can İğnesi',
+  shortName: 'İğne',
+  maxCarry: 1,
+  refillOnRespawn: true,
+  healAmount: 30,
+  useDurationMs: 600,
+  poligonResetDelayMs: 2000,
 } as const;
 
-export const PLAYER_PHYSICS = {
-  // ...korunan fizik sabitleri
-  walkSpeed: 5.5,
-  slowWalkSpeedMultiplier: 0.7, // normal hareketten -%30 daha yavaş
-  slowWalkSpeed: 3.85,          // 5.5 * 0.7
-  crouchSpeed: 3.0,
-  adsMoveSpeedMultiplier: 0.8,
-} as const;
+// RATE_LIMITS ekleri:
+// healMaxPerSecond: 4,
+// healBurst: 3,
 
-// WEAPONS & PISTOL_CONFIG v0.6 hasar / atış hızı güncellemeleri:
-// WEAPONS.shotgun: damagePerPellet: 10, pellets: 8, fireRatePerSec: 1.4, zoneDamage: undefined
-// WEAPONS.rifle:   damagePerPellet: 13, pellets: 1, fireRatePerSec: 9.5,  zoneDamage: { head: 18, upper: 13, lower: 10 }
-// WEAPONS.smg:     damagePerPellet: 10, pellets: 1, fireRatePerSec: 11.4, zoneDamage: { head: 15, upper: 10, lower: 8 }
-// PISTOL_CONFIG:   damagePerPellet: 12, pellets: 1, fireRatePerSec: 4.5,  zoneDamage: { head: 18, upper: 12, lower: 8 }
+// WEAPONS & PISTOL_CONFIG v0.7 güncellemeleri:
+// WEAPONS.shotgun: damagePerPellet: 10, pellets: 8, magazineSize: 6, reserveAmmo: 30,
+//                  falloffStartMeters: 10, falloffEndMeters: 23, minDamageRatio: 0.35,
+//                  baseSpreadRad: 0.058, fireRatePerSec: 1.4, zoneDamage: undefined
+// WEAPONS.rifle:   damagePerPellet: 14, pellets: 1, magazineSize: 30, reserveAmmo: 120,
+//                  fireRatePerSec: 9.5,  zoneDamage: { head: 19, upper: 14, lower: 11 }
+// WEAPONS.smg:     damagePerPellet: 12, pellets: 1, magazineSize: 32, reserveAmmo: 160,
+//                  fireRatePerSec: 11.4, zoneDamage: { head: 16, upper: 12, lower: 11 }
+// PISTOL_CONFIG:   damagePerPellet: 12, pellets: 1, magazineSize: 7,  reserveAmmo: 14,
+//                  fireRatePerSec: 4.5,  zoneDamage: { head: 16, upper: 12, lower: 10 }
+// Korunan sabitler:
 // GRENADE_CONFIG:  maxCarry: 1, refillOnRespawn: true, poligonRegenSeconds: 0,
 //                  throwSpeed: 21.0, throwUpwardBoost: 3.6
+// PLAYER_PHYSICS:  walkSpeed: 5.5, slowWalkSpeedMultiplier: 0.7, slowWalkSpeed: 3.85,
+//                  crouchSpeed: 3.0, adsMoveSpeedMultiplier: 0.8, spawnProtectionSeconds: 3.0
 ```
 
-### 3.2 Yeni ve Genişletilmiş Tipler (`shared/src/types.ts`)
+### 3.2 Yeni ve Genişletilmiş Tipler (`shared/src/types.ts` & `shared/src/protocol.ts`)
 
 ```ts
-export type HitZone = 'head' | 'upper' | 'lower';
-
-export interface FirearmHitZoneDamage {
-  head: number;
-  upper: number;
-  lower: number;
+// shared/src/types.ts
+export interface HealInjectorConfig {
+  id: 'heal_injector';
+  name: string;
+  shortName: string;
+  maxCarry: number;
+  refillOnRespawn: boolean;
+  healAmount: number;
+  useDurationMs: number;
+  poligonResetDelayMs: number;
 }
 
-// Geriye uyumlu opsiyonel alan ekleri:
-// PlayerMoveInput & PlayerInputPacket: walk?: boolean; (sprint: boolean korunur ancak hız artışı sağlamaz)
-// FirearmConfig:        zoneDamage?: FirearmHitZoneDamage;
-// ShotHitInfo:          hitZone?: HitZone;
-// MatchHitConfirmEvent: hitZone?: HitZone; isHeadshot?: boolean;
-// MatchDamageTakenEvent: hitZone?: HitZone;
-// MatchKillFeedEvent:   isHeadshot?: boolean;
-// PlayerDeathInfo:      isHeadshot?: boolean;
+export interface MatchHealEvent {
+  playerId: string;
+  team: TeamId;
+  phase: 'start' | 'complete';
+  healAmount?: number;
+  newHp?: number;
+}
+
+// PlayerNetState içine eklenen zorunlu alanlar:
+// healCharges: number;      // 0 veya 1
+// isHealing: boolean;
+// healRemainingMs: number;
+
+// shared/src/protocol.ts
+// ClientToServerEvents:
+// 'net:ping': (payload: { sentAt: number }, ack: (res: { sentAt: number; serverTimeMs: number; onlineCount?: number }) => void) => void;
+// 'player:heal': (ack?: AckCallback<{ ok: true }>) => void;
+//
+// ServerToClientEvents:
+// 'presence:updated': (payload: { onlineCount: number }) => void;
+// 'match:heal': (event: MatchHealEvent) => void;
 ```
 
-### 3.3 Ortak Fizik, Doğrulama ve İstemci Telemetri Sözleşmesi
+### 3.3 İstemci Yardımcıları ve HUD Telemetri Sözleşmesi (`frontend/`)
 
-- **`shared/src/physics.ts`**:
-  - `classifyPlayerHitZone(hitY: number, playerBaseY: number, isCrouching: boolean): HitZone`
-  - `calculateWeaponDamage(weapon: FirearmConfig, distanceMeters: number, hitZone?: HitZone): number`:
-    - `baseDamage = (weapon.zoneDamage && hitZone) ? weapon.zoneDamage[hitZone] : weapon.damagePerPellet`
-    - Mesafe düşümü (`falloffStartMeters`, `falloffEndMeters`, `minDamageRatio`) `baseDamage` üzerinden uygulanır (`Math.max(1, Math.round(baseDamage * ratio))`).
-  - `stepPlayerPhysics`:
-    - `const isSlowWalking = !isCrouching && input.walk === true && hasMoveInput;`
-    - `const baseSpeed = isCrouching ? PLAYER_PHYSICS.crouchSpeed : isSlowWalking ? PLAYER_PHYSICS.walkSpeed * PLAYER_PHYSICS.slowWalkSpeedMultiplier : PLAYER_PHYSICS.walkSpeed;`
-    - `vx = wishX * baseSpeed * speedMult * adsMult; vz = wishZ * baseSpeed * speedMult * adsMult;`
-    - `sprint: true` gönderilse dahi asla `walkSpeed` üstünde hız verilmez; `stamina = PLAYER_PHYSICS.maxStamina` (`100`), `sprintExhausted = false`, `staminaRegenDelayRemaining = 0`.
-- **`shared/src/validation.ts`**:
-  - `sanitizePlayerInput`: `walk: input.walk === true`, `sprint: false`, `ads: input.ads === true` (strict boolean; string/number gibi truthy değerler reddedilir).
-- **`frontend/src/game/GameEngine.ts` (HUD & Kayan Hasar Ekleri)**:
-  - `HudTelemetry`:
-    - `hitmarkerKind: 'none' | 'hit' | 'headshot' | 'kill'`
-    - `hitmarkerIsHeadshot: boolean` (öldürücü kafa vuruşunda `#FF5A52` + altın dış parlama kombinasyonu için)
-    - `poligonLastDamageIsHeadshot?: boolean` (Poligon `Kafa -18` altın vurgusu için)
-  - `FloatingDamageEvent`: `isHeadshot?: boolean`, `hitZone?: HitZone`.
 - **`frontend/src/game/equipment.ts`**:
-  - `evaluateWalkCameraBob(input)` -> `{ offsetX, offsetY, rollRad, pitchRad }` saf hesaplayıcı (`stance: 'walk' | 'slowWalk' | 'crouch'`, `adsBlend` `%75` sönümleme, `reducedMotion: true` -> sıfır).
+  - `resolveDesktopCrouchInput(crouchToggled: boolean, ctrlHeld: boolean): boolean` → `return crouchToggled || ctrlHeld;`
+  - `computeDamageCornerPeak(damage: number): number` → `damage <= 0 ? 0.58 : Math.max(0.58, Math.min(1.0, 0.52 + (damage / 45) * 0.48))`
+  - `computeDamageCornerDecaySec(damage: number): number` → `damage >= 50 ? 0.68 : damage >= 24 ? 0.56 : 0.46`
+  - Korunan `evaluateWalkCameraBob` (`stance: 'walk' | 'slowWalk' | 'crouch'`, ADS `%75` sönüm, `reducedMotion: 0`).
+- **`frontend/src/game/GameEngine.ts` (`HudTelemetry` ekleri)**:
+  - `healCharges: number` (`0 | 1`)
+  - `isHealing: boolean`
+  - `healProgress: number` (`0..1`, enjeksiyon ilerleme çubuğu için)
+  - `healCornerOpacity: number` (`0..1`, `0.42 sn` yeşil köşe parıltısı için)
+  - `healToastSeq: number` & `healToastAmount: number` (sol alt `+30 HP` bildirimi için)
 
 ---
 
-## 4. `v0.6` Kabul ve Doğrulama Kontrol Listesi
+## 4. `v0.7` Kabul ve Doğrulama Kontrol Listesi
 
 ### Backend & Shared (`npm run typecheck`, `npm test`, `npm run build`)
-- `APP_VERSION === 'v0.6'` ve tüm paketler (`root`, `shared`, `backend`, `frontend`) `0.6.0`.
-- `classifyPlayerHitZone`: ayakta `[0.00, 0.80) / [0.80, 1.42) / [1.42, 1.80]` ve eğilirken `[0.00, 0.45) / [0.45, 0.90) / [0.90, 1.25]` sınır doğrulaması.
-- `calculateWeaponDamage`: MPT-76 (`18/13/10`), M11 UZI (`15/10/8`, `fireRatePerSec === 11.4`), Tisaş M1911 (`18/12/8`, `damagePerPellet === 12`), Beretta Superpoze (`10` sabit, bölge farkı yok) ve mesafe falloff uyumu.
-- El bombası: başlangıç ve her yeniden doğuşta stok `1`; bomba kullanılmadan ölünse de stok `1` kalır ve birikmez. Aynı yaşamda süreli yenilenme yoktur. Poligon bombası patladıktan sonra stok `1` olur, yenilenme çubuğu gösterilmez. Fırlatma sabitleri `21.0 m/s` ve `3.6 m/s`.
-- `MatchEngine`: bölgesel hasar uygulaması, `isHeadshot` / `hitZone` olayları (`match:shot`, `match:hit_confirm`, `match:damage_taken`, `match:kill_feed`, `lastDeath`) ve `shotgun`'da `isHeadshot === false`.
-- `stepPlayerPhysics`:
-  - Normal WASD hızı `walkSpeed * speedMult` (`5.5 m/s` @ `1.0x`); `sprint: true` gönderilse dahi hız artışı olmaz (`5.5 m/s` tavanı, `stamina === 100`, `sprintExhausted === false`).
-  - `walk: true` (`Shift`) tüm yönlerde (`W`, `S`, `A`, `D`, çapraz) normal hızın tam `%70`'i (`0.70x` = `3.85 m/s` @ `1.0x`, yani `-%30`).
-  - `walk: true` + `ads: true` birlikte çalışır (`5.5 * 0.7 * 0.8 = 3.08 m/s`).
-  - `crouch: true` + `walk: true` durumunda `crouchSpeed` (`3.0 m/s`) uygulanır, ekstra yavaşlatma yapılmaz.
-- `sanitizePlayerInput({ ads: 'false', walk: 'true', sprint: true } as unknown as PlayerInputPacket)` -> `ads: false, walk: false, sprint: false`.
+- `APP_VERSION === 'v0.7'` ve tüm paketler (`root`, `shared`, `backend`, `frontend`) `0.7.0`.
+- **Çevrimiçi Sayaç**: İstemci bağlandıkça/ayrıldıkça `presence:updated` ve `net:ping` ack içindeki `onlineCount` tam doğru (`1 → 2 → 3 → 2 → 1`) artıp azalır; `/health` `connectedClients` korunur.
+- **Silah Dengesi**: `MPT-76` (`19/14/11`, `30/120`), `M11 UZI` (`16/12/11`, `32/160`, `11.4/sn`), `Tisaş M1911` (`16/12/10`, `7/14`, `4.5/sn`), `Beretta Superpoze` (`8×10`, `6/30`, `falloff 10..23 m`, `minDamageRatio: 0.35`, `baseSpreadRad: 0.058`) birim ve maç motoru testleriyle doğrulanır.
+- **Can Yenileme İğnesi (`MatchEngine.handleHeal`)**:
+  - Başlangıçta ve her yeniden doğuşta `healCharges === 1` (kullanılmadan ölünürse de birikmez).
+  - `100 HP` iken reddedilir (`INVALID_STATE: 'Canın zaten dolu.'`) ve hak harcanmaz.
+  - Hasarlıyken (örn. `50 HP`) kabul edilir: `healCharges` `0` olur, `isHealing = true`, `600 ms` boyunca ateş/bıçak/bomba/reload/slot kilitlenir, aktif reload/ADS iptal edilir, `match:heal` `start` yayınlanır.
+  - `600 ms` sonunda canlıysa `+30 HP` (`80 HP`, max `100 HP` tavanlı) uygulanır ve `match:heal` `complete` yayınlanır; aynı yaşamda ikinci kullanım reddedilir (`INVALID_STATE: 'Can iğnesi hakkın kalmadı.'`).
+  - `600 ms` dolmadan oyuncu ölürse `isHealing` ve `healRemainingMs` temizlenir, ölü oyuncuya can eklenmez; yeniden doğunca `healCharges === 1` olur.
+  - `ClientRateLimiter.allowHeal` çalışır (`healMaxPerSecond: 4`, `healBurst: 3`).
 
-### Frontend & Canlı Tarayıcı Doğrulaması (`1280×800`, `1024×768`, `390×844`)
-- Kökten `npm run typecheck`, `npm test` ve `npm run build` sıfır hatayla geçer.
-- `evaluateWalkCameraBob` birim testleri: dururken `0`, `walk` > `slowWalk` > `crouch` genlik sıralaması ve düşük sınırları, ADS'te `%75` sönümleme, `reducedMotion: true` iken `0`.
-- Canlı tarayıcı kontrolü (`1280×800`, `1024×768`, `390×844`): `0` konsol/sayfa hatası, `0 px` yatay taşma, `[v0.6]` rozeti, stamina barının tamamen kaldırılmış olması, `HowToPlayCard` `Shift = Yürü (-%30)` ve `Her doğuşta 1 el bombası` metinleri; `WeaponCardGrid` kartlarında `/sn` olmaması, yalnızca doğru `Şarjör: … / …` alt satırı ve `M11 UZI` başlığı `Yakın-Orta · Çok Seri`; Başlangıç Silahın açıklamasının tam metni; Poligon'da kafa/üst/alt hasarları (`MPT-76 18/13/10`, `UZI 15/10/8`, `M1911 18/12/8`) + altın kafa geri bildirimi; el bombasının her doğuşta ve Poligon patlamasından sonra `×1` olması, `×0` durumunda yenilenme barı olmaması; `Shift` yavaş yürüme, genişletilmiş hedef artısı, yürüyüş kamerası salınımı ve `.scoreboard-table td.num.rank-cell` `--font-pixel` görünümü.
-- Canlı yayın sonrası Render Frankfurt (`/health` -> `v0.6`, sıkı CORS, temiz `/api/rooms`) ve Vercel (`https://breakshooter.vercel.app`) doğrulaması (Release/DevOps).
+### Frontend, QA/Reviewer & Canlı Tarayıcı Doğrulaması (`1280×800`, `1024×768`, `390×844`)
+- Kökten `npm run typecheck`, `npm test` ve `npm run build` sıfır hatayla geçer (`resolveDesktopCrouchInput`, `computeDamageCornerPeak`, `computeDamageCornerDecaySec`, `evaluateWalkCameraBob` birim testleri dahil).
+- **Ana Sayfa Canlı Çevrimiçi Sayaç**: Bağlantı kurulunca `Bağlı · X ms` yanında `N çevrimiçi` rozeti görünür; ikinci sekme açılıp kapanınca canlı artar/azalır; `390×844` üst çubukta `0 px` yatay taşma.
+- **`C` Eğilme Toggle**: `C` bir kez basılıp bırakılınca eğili kalır, tekrar basılınca kalkar (`Ctrl` basılı tutma korunur); ölüm, doğuş, `awaitingDeploy`, pointer-lock çıkışı, `blur` ve touch modunda sıfırlanır.
+- **Silah Kartları & Beretta 6 Fişek**: Kartlarda `/sn` görünmez, yeni hasar ve şarjör değerleri (`6/30`, `30/120`, `32/160`) eksiksiz görünür, UZI alt başlığı `Yakın-Orta · Çok Seri` ve `WaitingLobbyView` metni `"Maç içinde yalnızca ölüm ekranında değiştirilebilir"` korunur; Beretta `1–6` eksik fişek animasyonu ve sesi senkron çalışır.
+- **Hasar Köşe Vinyeti**: Mermi isabetinde 4 köşe kırmızı efekt (`48% 48%` + `inset` kenar derinliği + yeni parlama/sönüm eğrisi) belirgin görünür, merkez nişangah `%100` şeffaf kalır.
+- **Maç Sonu Ayrı Takım Tabloları**: `MatchEndOverlay` (`960px`) üstte Kazanan Banner + Altın MVP Kartı, altta Sol Kırmızı / Sağ Mavi 7 sütunlu pixel-art tablolar (`KAZANAN` etiketi, Silkscreen sıra fontu, boş takımda `"Oyuncu yok"`); `1280×800` & `1024×768` yan yana, `390×844` üst üste, `0 px` yatay taşma.
+- **Can Yenileme İğnesi**: Sol alt `.hud-vitals-cluster` yanında keskin `0px` `[E]` + `PixelSyringeGlyph` + 4 görsel durum; Poligon'da (`2.0 sn` reset) ve canlı 1v1 maçta `E` ile `0.60 sn` 1P şırınga animasyonu + ses + yeşil köşe parıltısı + `+30 HP` bildirimi çalışır; tablet `E / İğne` tuşu 0 px çakışmasız yerleşir.
+- **Bağımsız QA/Reviewer PASS & Yayın**: Tüm canlı tarayıcı (`1280×800`, `1024×768`, `390×844`) kontrolleri (`0` konsol/sayfa hatası, `0 px` yatay taşma) ve bağımsız QA/Reviewer PASS onayı ardından Release/DevOps commit/tag (`v0.7`) ve Render Frankfurt + Vercel canlı yayın sağlık doğrulamasını tamamlar.

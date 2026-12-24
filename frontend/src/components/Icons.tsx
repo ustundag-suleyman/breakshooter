@@ -215,3 +215,85 @@ export function ScoreboardIcon({ size = 15, ...rest }: IconProps) {
     </svg>
   );
 }
+
+export function UsersIcon({ size = 14, ...rest }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...rest}
+    >
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+  );
+}
+
+/**
+ * DESIGN_SYSTEM.md §4.2 B — 24×24 keskin pixel-art Can İğnesi (şırınga) SVG ikonu.
+ */
+export function PixelSyringeGlyph({
+  size = 24,
+  depleted = false,
+  healing = false,
+  className,
+}: {
+  size?: number;
+  depleted?: boolean;
+  healing?: boolean;
+  className?: string;
+}) {
+  const serumMain = depleted ? '#4A5260' : healing ? '#86EFAC' : '#4ADE80';
+  const serumHi = depleted ? '#5E6878' : healing ? '#DCFCE7' : '#86EFAC';
+  const serumShade = depleted ? '#39404B' : healing ? '#4ADE80' : '#22C55E';
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      shapeRendering="crispEdges"
+      className={className}
+      aria-hidden="true"
+    >
+      {/* Gümüş iğne ucu */}
+      <rect x="11" y="1" width="2" height="4" fill="#E2E8F0" />
+      <rect x="11" y="1" width="1" height="2" fill="#FFFFFF" />
+      {/* İğne yakası & kapak */}
+      <rect x="8" y="5" width="1" height="2" fill="#120E0E" />
+      <rect x="15" y="5" width="1" height="2" fill="#120E0E" />
+      <rect x="9" y="5" width="6" height="2" fill="#4A5260" />
+      <rect x="8" y="6" width="8" height="1" fill="#4A5260" />
+      {/* Gövde duvarları & üst boş cam */}
+      <rect x="7" y="7" width="2" height="9" fill="#2B303A" />
+      <rect x="15" y="7" width="2" height="9" fill="#2B303A" />
+      <rect x="9" y="7" width="6" height="2" fill="#1B2420" />
+      {/* Zümrüt serum haznesi */}
+      <rect x="9" y="9" width="6" height="7" fill={serumMain} />
+      <rect x="10" y="9" width="1" height="6" fill={serumHi} />
+      <rect x="14" y="9" width="1" height="6" fill={serumShade} />
+      {/* Ölçek çentikleri & tıbbi kırmızı/beyaz şerit */}
+      <rect x="9" y="10" width="2" height="1" fill="#120E0E" />
+      <rect x="9" y="13" width="2" height="1" fill="#120E0E" />
+      <rect x="8" y="15" width="8" height="1" fill="#FAF7F5" />
+      <rect x="11" y="15" width="2" height="1" fill="#DA463E" />
+      {/* Parmak tutucu kanat (flange) */}
+      <rect x="5" y="16" width="14" height="2" fill="#4A5260" />
+      <rect x="5" y="17" width="14" height="1" fill="#2B303A" />
+      {/* Piston çubuğu & başlık */}
+      <rect x="10" y="18" width="4" height="3" fill="#94A3B8" />
+      <rect x="13" y="18" width="1" height="3" fill="#64748B" />
+      <rect x="7" y="21" width="10" height="2" fill="#DA463E" />
+      <rect x="8" y="21" width="8" height="1" fill="#FF9A94" />
+    </svg>
+  );
+}

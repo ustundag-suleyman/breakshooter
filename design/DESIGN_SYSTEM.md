@@ -1,19 +1,19 @@
-# breakshooter — Tasarım Sistemi ve 3D Pixel-Art Rehberi (`v0.6`)
+# breakshooter — Tasarım Sistemi ve 3D Pixel-Art Rehberi (`v0.7`)
 
-> **Marka / Sürüm**: `breakshooter` · `APP_VERSION = 'v0.6'` (paket sürümü `0.6.0`, `<title>breakshooter</title>`, tüm arayüz Türkçe).
-> **UI Estetik Yönelimi**: **Modern-Arcade Pixel-Art Taktik Nişancı** — `#484141` sıcak koyu antrasit arka plan üzerinde `#332D2D` derin kart katmanları, `#DA463E` canlı kırmızı-mercan marka vurgusu, altın `#FBBF24` MVP & kafa vuruşu vurgusu; oyun içinde kutusuz pixel-art HUD ve **keskin `0px` köşeli arcade pixel-art skor tabelası / `Tab` skor tablosu / Maç Sonu MVP ekranı**.
+> **Marka / Sürüm**: `breakshooter` · `APP_VERSION = 'v0.7'` (paket sürümü `0.7.0`, `<title>breakshooter</title>`, tüm arayüz Türkçe).
+> **UI Estetik Yönelimi**: **Modern-Arcade Pixel-Art Taktik Nişancı** — `#484141` sıcak koyu antrasit arka plan üzerinde `#332D2D` derin kart katmanları, `#DA463E` canlı kırmızı-mercan marka vurgusu, altın `#FBBF24` MVP & kafa vuruşu vurgusu, zümrüt `#4ADE80` can yenileme iğnesi vurgusu; oyun içinde kutusuz pixel-art HUD ve **keskin `0px` köşeli arcade pixel-art skor tabelası / `Tab` skor tablosu / yan yana takım tablolu Maç Sonu MVP ekranı**.
 > **3D Sanat Dili**: Terraria esintili renkli, canlı ve keskin **3D Pixel-Art** (`THREE.NearestFilter`, mipmap kapalı). Karakterler ortalama **gerçek insan oranlarında** (`1.80 m` ayakta, `1.25 m` eğilirken), 3 bölgeli hitbox'a hizalı eklemli blok modellerdir.
-> **Tek Doğruluk Kaynağı**: Güncel sürüm kararları için `docs/V0_6_SPEC.md`; çalışma sınırları için `AGENTS.md`.
+> **Tek Doğruluk Kaynağı**: Güncel sürüm kararları için `docs/V0_7_SPEC.md`; çalışma sınırları için `AGENTS.md`.
 
 ---
 
-## 1. Tasarım İlkeleri (`v0.6`)
+## 1. Tasarım İlkeleri (`v0.7`)
 
-1. **Bölgesel Vuruş Geri Bildirimi & Silah Dengesi (`v0.6`)**: `Sarsılmaz MPT-76` (`18/13/10`, `9.5/sn`), `M11 UZI` (`15/10/8`, `11.4/sn` — MPT-76'dan `+%20` seri) ve `Tisaş M1911` (`18/12/8`, `4.5/sn`) karakterin 3D eklem oranlarına hizalı 3 bölgede (Kafa / Üst Gövde / Alt Gövde) hasar verir; `Beretta Superpoze` mevcut `8×10` saçma modelini bölge ayrımı olmadan korur. Kafa vuruşları **altın-amber (`#FBBF24`)** hitmarker (öldürücü kafa vuruşunda `#FF5A52` + altın dış parlama), kayan hasarda altın `★ KAFA` etiketi, Kill Feed'de keskin `0px` `KAFA` rozeti ve metalik kask tınılı sesle anında ayırt edilir.
-2. **Shift ile Yavaş Yürüme, Doğal Karakter Yürüyüşü ve Çok Hafif Kamera Sarsıntısı (`v0.6`)**: Hızlı koşma (`7.8 m/s`), `3 sn` stamina sistemi ve alt orta stamina barı tamamen kaldırılır; yerine **`Shift` = Yavaş Yürüme** (`walkSpeed = 5.5 m/s` yerine **`-%30` daha yavaş `3.85 m/s`**, tüm yönlerde sınırsız, ADS ile uyumlu `3.08 m/s`, eğilmede `3.0 m/s` öncelikli) gelir. `evaluateWalkCameraBob` adım fazına senkron yumuşak baş salınımı (`walk` `±0.024 m`, `slowWalk` `±0.014 m`, `crouch` `±0.011 m`) ve iniş oturması (`cameraLandingDip`, max `-0.055 m`) üretir; ADS'te **`%75` sönümlenir**, `prefers-reduced-motion: reduce` iken `0` olur. Sol/sağ alternatifli (`±6%` perde) yumuşak AVM ayak sesleri `Shift` yavaş yürüyüşte **`~%45`** kısık ve hıza orantılı seyrek çalınır.
-3. **Keskin Pixel-Art Skor Kimliği (`v0.4` kazanımları korunur)**: Üst orta canlı skor tabelası (`.hud-score-capsule`), Poligon üst barı (`.hud-poligon-capsule`), `Tab` skor tablosu (`ScoreboardOverlay`) ve Maç Sonu genel tablo/MVP ekranı (`MatchEndOverlay`) **keskin `0px` piksel köşeli**, `2px` koyu dış çerçeveli (`#120E0E`), `2px` iç piksel bevel vurgulu, sert alt piksel gölgeli (`0 4px 0 rgba(14,10,10,0.88)`), kare piksel takım rozetli ve `--font-pixel` (`Silkscreen`) rakamlıdır. Maç Sonu sıra numarası (`.scoreboard-table td.num.rank-cell`) `--font-pixel` kullanır.
-4. **4 Slotlu Kutusuz Pixel-Art HUD, Genişletilmiş Hedef Artısı, Silah Bazlı ADS ve Ölüm Kinematiği**: Sol altta yalnızca can (`100 HP`), alt orta alan tamamen temiz (stamina barı kaldırıldı), sağ altta aktif ekipman `64×24` piksel sprite'ı + sayaç + 4 slotlu kompakt şerit (`[1] Ana Silah | [2] M1911 | [3] Bıçak | [4] Bomba ×1`) yer alır. Çok oyunculuda tek bomba `maxCarry: 1` olur ve her yeniden doğuşta `×1` verilir; yaşam içinde zamanlı yenilenme ve yenilenme çubuğu yoktur. Poligon'da bomba patladıktan sonra tek stok yeniden hazır olur. Merkezde tüm silahlarda ~%35–40 genişletilmiş, ferah ve okunaklı `DynamicCrosshair`, silah bazlı ADS (`1.10x–1.25x`, `~95 ms`, `-%20` hareket hızı), `3 sn` doğuş koruması, TurboDuty 1P fare/silah hissiyatı ve `0.75 sn` 1P / `2.20 sn` 3P ölüm yere düşüşü korunur.
-5. **60+ FPS Disiplini & WCAG 2.1 Kontrastı**: Statik AVM geometrisi en fazla `14` piksel materyal grubunda birleştirilir; düşük kutu sayılı 1P/3P modeller, `NearestFilter` dokular ve nesne havuzu (`EffectsPool`) korunur. Koyu yüzeylerde en az `4.5:1` (AA) kontrast sağlanır; Türkçe karakterli etiketler (`Ç, Ğ, İ, Ö, Ş, Ü`) `--font-display`/`--font-sans`, saf sayılar ve saatler `--font-pixel` (`Silkscreen`) ile çizilir.
+1. **Silah Dengesi & Bölgesel Vuruş Geri Bildirimi (`v0.7`)**: `Sarsılmaz MPT-76` (`19/14/11`, `30/120`, `9.5/sn`), `M11 UZI` (`16/12/11`, `32/160`, `11.4/sn` — MPT-76'dan `+%20` seri) ve `Tisaş M1911` (`16/12/10`, `7/14`, `4.5/sn`) karakterin 3D eklem oranlarına hizalı 3 bölgede (Kafa / Üst Gövde / Alt Gövde) hasar verir; `Beretta Superpoze` `8×10` saçma hasarını **`6 / 30`** şarjör, **`10–23 m`** etkili menzil (`minDamageRatio: 0.35`), **`baseSpreadRad: 0.058`** ve **`1–6` fişek** doldurma animasyonuyla sunar. Kafa vuruşları **altın-amber (`#FBBF24`)** hitmarker (öldürücü kafa vuruşunda `#FF5A52` + altın dış parlama), kayan hasarda altın `★ KAFA` etiketi, Kill Feed'de keskin `0px` `KAFA` rozeti ve metalik kask tınılı sesle anında ayırt edilir. Silah kartlarında `/sn` ateş hızı gösterilmez ve UZI alt başlığı `Yakın-Orta · Çok Seri` olarak korunur.
+2. **Her Doğuşta Tek Seferlik Can Yenileme İğnesi (`E`, `+30 HP`, `600 ms`, `v0.7`)**: Sol alt can göstergesinin yanında keskin `0px` pixel-art `[E]` tuş rozetli ve `PixelSyringeGlyph` SVG'li can iğnesi slotu (`.hud-heal-slot`) bulunur (`4` görsel durum: hazır & can eksik, hazır & can dolu, enjeksiyon sürüyor + alt piksel dolum çubuğu, tükendi `×0`). `E` tuşuna basıldığında `0.60 sn` (`reduced-motion: 0.30 sn`) kısa 1P pixel-art şırınga vurma & piston basma animasyonu, pnömatik enjeksiyon + çift notalı iyileşme sesi, yeşil köşe parıltısı (`.heal-corner-vignette`) ve `+30 HP` bildirimi oynar. Tablet dokunmatik katmana `E / İğne` tuşu 0 px çakışmasız eklenir.
+3. **Belirginleştirilmiş Hasar Köşe Vinyeti & Yan Yana Takım Tablolu Maç Sonu (`v0.7`)**: Mermi isabetinde 4 köşedeki kırmızı hasar vinyeti (`48% 48%` elipsler + `inset 0 0 68px` kenar derinliği + yükseltilmiş `computeDamageCornerPeak` / `computeDamageCornerDecaySec` eğrisi) merkez nişangahı **`%100` şeffaf** bırakarak düşük hasarlı tek mermilerde bile net algılanır. `MatchEndOverlay` (`max-width: 960px`) üstte Kazanan Banner + Altın Piksel MVP kartını korur; altta **Kırmızı Takım** ve **Mavi Takım** için ayrı, yan yana 7 sütunlu (`#`, `Oyuncu`, `Öld.`, `Ölm.`, `K/D`, `Hasar`, `Ping`) keskin pixel-art tablolar sunar (`1280×800` & `1024×768` yan yana, `390×844` üst üste, 0 px taşma).
+4. **Canlı Çevrimiçi Oyuncu Sayacı, `C` Aç/Kapa Eğilme ve `Shift` Yavaş Yürüme (`v0.7`)**: Ana sayfa üst çubuğunda (`.top-header-right`) `Bağlı · X ms` rozetinin hemen yanında Breakball tarzı `UsersIcon` + `{onlineCount} çevrimiçi` rozeti (`.badge-online`) canlı güncellenir. Eğilme tuşu **`C` aç/kapa (toggle)** çalışır (`Ctrl` basılı tutma yedeği ve ölüm/doğuş/menü sıfırlama güvenliğiyle). `Shift` = `-%30` yavaş yürüme (`3.85 m/s`, stamina çubuğu yok), `evaluateWalkCameraBob` yürüyüş kamerası salınımı ve sol/sağ alternatifli AVM ayak sesleri korunur.
+5. **Korunan Kazanımlar, 60+ FPS Disiplini & WCAG 2.1 Kontrastı**: Keskin `0px` pixel-art üst skor tabelası / Poligon barı / `Tab` skor tablosu, 4 slotlu kutusuz sağ alt HUD (`[1] Ana Silah | [2] M1911 | [3] Bıçak | [4] Bomba ×1`), her doğuşta `1` el bombası (`21.0 m/s`, `3.6 m/s`, yaşam içi yenilenme çubuğu yok), genişletilmiş `DynamicCrosshair`, silah bazlı ADS (`1.10x–1.25x`, `-%20` hız), `3 sn` doğuş koruması, TurboDuty 1P fare/silah hissiyatı ve `0.75 sn` 1P / `2.20 sn` 3P ölüm düşüşü korunur. Statik AVM geometrisi en fazla `14` piksel materyal grubunda birleştirilir; koyu yüzeylerde en az `4.5:1` (AA) kontrast sağlanır.
 
 ---
 
@@ -49,14 +49,17 @@
 | `--accent-hover` | `#C83B33` | `#FFFFFF` ile **`5.09:1` (AA)** | Birincil CTA hover durumu |
 | `--accent-active` | `#B8312A` | `#FFFFFF` ile **`5.98:1` (AA)** | Birincil CTA basılı (active) durumu |
 | `--accent-strong` | `#C83B33` | `#FFFFFF` ile **`5.09:1` (AA)** | Küçük (`12–13px`) aktif segmented control ve dolu rozetler |
-| `--accent-text` | `#FF9A94` | `#484141` üzerinde **`4.89:1` (AA)**; `#2B2525` üzerinde **`7.31:1` (AAA)** | Koyu zemin üzerinde marka metni, `v0.6` rozeti, seçili silah başlığı, MVP hasar metriği |
-| `--accent-tint` | `rgba(218, 70, 62, 0.18)` | — | `v0.6` rozeti dolgusu, seçili silah kartı ve aktif slot vurgusu |
+| `--accent-text` | `#FF9A94` | `#484141` üzerinde **`4.89:1` (AA)**; `#2B2525` üzerinde **`7.31:1` (AAA)**; `#524A4A` ikon grafiğinde `4.36:1` (UI AA) | Koyu zemin üzerinde marka metni, `v0.7` rozeti, `.badge-online-icon`, seçili silah başlığı, MVP hasar metriği |
+| `--accent-tint` | `rgba(218, 70, 62, 0.18)` | — | `v0.7` rozeti dolgusu, seçili silah kartı ve aktif slot vurgusu |
 | `--accent-glow` | `rgba(218, 70, 62, 0.34)` | — | Birincil CTA dış ışıltısı, odak gölgesi |
 | `--mvp-gold` / `--hud-headshot-gold` | `#FBBF24` | `#2B2525` üzerinde **`8.94:1` (AAA)**; `#120E0E` ile `11.6:1` | MVP çerçevesi, **kafa vuruşu hitmarker**, kayan hasar altın vurgusu, öldürücü kafa vuruşu dış parlaması, `SON VURUŞ` |
-| `--mvp-gold-text` / `--hud-headshot-text` | `#FDE68A` | `#261E11` üzerinde **`12.8:1` (AAA)**; `#191414` üzerinde `14.1:1` | `MAÇIN MVP'Sİ` rozeti, **Kill Feed `KAFA` rozeti**, Poligon kafa hasar etiketi |
-| `--hud-headshot-bg` | `#261E11` | `#FDE68A` ile **`12.8:1` (AAA)** | **YENİ (`v0.6`)**: Kill Feed `KAFA` rozeti ve Poligon kafa etiketi koyu sıcak altın tabanı |
-| `--hud-headshot-glow` | `rgba(251, 191, 36, 0.72)` | — | **YENİ (`v0.6`)**: Kafa vuruşu hitmarker ve öldürücü kafa vuruşu altın dış parlaması |
-| `--mvp-gold-tint` | `rgba(251, 191, 36, 0.16)` | — | MVP kartı ve genel tablo MVP satırı sıcak altın dolgu |
+| `--mvp-gold-text` / `--hud-headshot-text` | `#FDE68A` | `#261E11` üzerinde **`12.8:1` (AAA)**; `#191414` üzerinde `14.1:1` | `MAÇIN MVP'Sİ` rozeti, `KAZANAN` takım etiketi, **Kill Feed `KAFA` rozeti**, Poligon kafa hasar etiketi |
+| `--hud-headshot-bg` | `#261E11` | `#FDE68A` ile **`12.8:1` (AAA)** | Kill Feed `KAFA` rozeti, `KAZANAN` mini etiketi ve Poligon kafa etiketi koyu sıcak altın tabanı |
+| `--hud-headshot-glow` | `rgba(251, 191, 36, 0.72)` | — | Kafa vuruşu hitmarker ve öldürücü kafa vuruşu altın dış parlaması |
+| `--hud-heal-emerald` | `#4ADE80` | `#162E20` üzerinde **`8.72:1` (AAA)**; `#2B2525` üzerinde **`8.58:1` (AAA)** | **YENİ (`v0.7`)**: Can İğnesi (`E`) hazır kenarlık, zümrüt serum dolgusu, enjeksiyon dolum çubuğu |
+| `--hud-heal-bright` | `#86EFAC` | `#191414` üzerinde **`12.6:1` (AAA)** | **YENİ (`v0.7`)**: Can İğnesi `+30` etiketi, aktif enjeksiyon çerçevesi ve `+30 HP` yüzen bildirim |
+| `--hud-heal-dark` | `#162E20` | `#86EFAC` ile **`10.4:1` (AAA)** | **YENİ (`v0.7`)**: Hazır & can eksik / enjeksiyon sürüyor iğne kutusu koyu zümrüt tabanı |
+| `--mvp-gold-tint` | `rgba(251, 191, 36, 0.16)` | — | MVP kartı ve takım tablosu MVP satırı sıcak altın dolgu |
 | `--mvp-gold-border` | `rgba(251, 191, 36, 0.72)` | — | MVP piksel çerçeve vurgusu |
 | `--text-on-accent` | `#FFFFFF` | Hover `#C83B33` üzerinde `5.09:1` | Dolu marka butonları |
 
@@ -68,7 +71,7 @@
 | :--- | :--- | :--- | :--- |
 | `--text-primary` | `#FAF7F5` | `9.34:1` / `14.02:1` (AAA) | Başlıklar, silah adları, oyuncu adları, canlı skor/saat, kutusuz HUD sayıları |
 | `--text-secondary` | `#D8D0CE` | `6.56:1` / `9.85:1` (AA+/AAA) | Alt etiketler, siyah bant silah tipi metni, pasif slotlar |
-| `--text-muted` | `#BDB3B1` | `4.86:1` / `7.29:1` (AA/AAA) | Placeholder, yedek mermi `/ 90`, `/ 14`, yardımcı ipucu, tablo başlıkları |
+| `--text-muted` | `#BDB3B1` | `4.86:1` / `7.29:1` (AA/AAA) | Placeholder, yedek mermi `/ 120`, `/ 160`, `/ 30`, `/ 14`, yardımcı ipucu, tablo başlıkları |
 | `--status-success` | `#4ADE80` | `5.72:1` / `8.58:1` (AA+) | Canlı kare (`■`), `>=55 FPS`, `<60 ms` ping, `K/D >= 1.0`, bağlı |
 | `--status-warning` | `#FBBF24` | `5.97:1` / `8.94:1` (AA+) | `40–54 FPS`, `60–120 ms` ping, düşük şarjör, Host tacı, **SON VURUŞ** |
 | `--status-danger` | `#FF9088` | `4.55:1` / `6.84:1` (AA) | Ölü (`✕`), `<40 FPS`, `>120 ms` ping, kritik can (`<= 30 HP`), boş mermi/bomba `×0` |
@@ -76,9 +79,9 @@
 | `--team-red` / `--team-red-text` | `#DA463E` / `#FF9A94` | `4.89:1` / `7.31:1` | Kırmızı Takım kanat/kare rozet ve metin |
 | `--team-blue` / `--team-blue-text` | `#3B82F6` / `#8CC4FF` | `5.43:1` / `8.16:1` | Mavi Takım kanat/kare rozet ve metin |
 
-### 2.4 Doğrudan Kullanılabilir `tokens.css` Ek ve Güncel Bloğu (`v0.6`)
+### 2.4 Doğrudan Kullanılabilir `tokens.css` Ek ve Güncel Bloğu (`v0.7`)
 
-Mevcut `tokens.css` içindeki tüm `v0.3`/`v0.4` tokenları korunur; aşağıdaki `v0.6` kafa vuruşu tokenları eklenir:
+Mevcut `tokens.css` içindeki tüm `v0.3`/`v0.4`/`v0.5` tokenları korunur; `v0.7` kapsamında belirginleştirilmiş hasar köşe vinyeti tokenları güncellenir ve can yenileme iğnesi zümrüt tokenları eklenir:
 
 ```css
 :root {
@@ -95,11 +98,24 @@ Mevcut `tokens.css` içindeki tüm `v0.3`/`v0.4` tokenları korunur; aşağıdak
     0 6px 0 rgba(14, 10, 10, 0.92),
     0 18px 44px rgba(0, 0, 0, 0.56);
 
-  /* === v0.6 Kafa Vuruşu (Headshot) Görsel Vurgu Tokenları === */
+  /* === Kafa Vuruşu (Headshot) Görsel Vurgu Tokenları (korunur) === */
   --hud-headshot-gold: #FBBF24;
   --hud-headshot-text: #FDE68A;
   --hud-headshot-bg: #261E11;
   --hud-headshot-glow: rgba(251, 191, 36, 0.72);
+
+  /* === v0.7 Belirginleştirilmiş 4 Köşe Hasar Vinyeti Tokenları === */
+  --hud-damage-corner: rgba(232, 42, 36, 0.94);
+  --hud-damage-corner-mid: rgba(196, 26, 22, 0.56);
+  --hud-damage-edge-glow: rgba(218, 36, 30, 0.44);
+
+  /* === v0.7 Can Yenileme İğnesi (E, +30 HP) Zümrüt HUD Tokenları === */
+  --hud-heal-emerald: #4ADE80;
+  --hud-heal-bright: #86EFAC;
+  --hud-heal-dark: #162E20;
+  --hud-heal-glow: rgba(74, 222, 128, 0.42);
+  --hud-heal-corner: rgba(74, 222, 128, 0.54);
+  --hud-heal-corner-mid: rgba(34, 197, 94, 0.24);
 
   /* === v0.4 Ölüm Düşüşü Koyu Kırmızı Vinyet (korunur) === */
   --hud-death-vignette-core: rgba(72, 10, 10, 0.16);
@@ -117,6 +133,30 @@ Mevcut `tokens.css` içindeki tüm `v0.3`/`v0.4` tokenları korunur; aşağıdak
   --team-blue-border: rgba(140, 196, 255, 0.52);
 }
 ```
+
+### 2.5 Ana Sayfa Canlı Çevrimiçi Oyuncu Sayacı (`.badge-online`, `v0.7` #1)
+
+Breakball ana sayfa üst çubuğuyla birebir görsel dilde, `.top-header-right` içinde `Bağlı · X ms` rozetinin hemen sağına ve ses kapatma butonunun soluna yalnızca **`connectionStatus === 'connected' && onlineCount !== null`** iken eklenir:
+
+```css
+.badge-online {
+  background: var(--bg-interactive);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+}
+
+.badge-online-icon {
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+```
+
+| Öğe / Ekran | Ölçü & Tasarım Kuralı |
+| :--- | :--- |
+| **`UsersIcon` (`Icons.tsx`)** | `12×12` (`viewBox="0 0 24 24"`, `strokeWidth={1.8}`, `strokeLinecap="round"`, `strokeLinejoin="round"`, `fill="none"`): ön kişi baş/omuz silueti + sağ arka ikinci kişi baş/omuz silueti (`className="badge-online-icon"`, `aria-hidden="true"`). |
+| **Metin & Erişilebilirlik** | Sınıf: `badge badge-online tabular-nums`; içerik: `<UsersIcon size={12} className="badge-online-icon" />` + `{onlineCount} çevrimiçi`; `title="Şu an {onlineCount} çevrimiçi oyuncu"` ve `aria-label="Şu an {onlineCount} çevrimiçi oyuncu"`. Kontrast: `#FAF7F5` on `#524A4A` = **`8.32:1` (AAA)**. |
+| **Masaüstü (`1280×800`) & Tablet (`1024×768`)** | `.top-header` tek satır (`height: 60px`, `padding: 0 24px`), `.top-header-right` `gap: 12px`; üç öğe (`Bağlı · X ms` · `{N} çevrimiçi` · `Ses`) tek satırda sağa hizalanır. |
+| **Telefon (`390×844`, `<= 600px`)** | `.top-header`: `height: auto; min-height: 52px; padding: 7px 10px; gap: 6px; flex-wrap: wrap;`. `.brand-wordmark`: `16px`; `.brand-version`: `9.5px`. `.top-header-right`: `gap: 4px; flex-wrap: wrap; justify-content: flex-end;`. `.top-header-right .badge`: `height: 24px; padding: 0 6px; font-size: 10.5px; gap: 4px; white-space: nowrap;`. `.top-header-right .icon-btn`: `width: 30px; height: 30px;`. `390px` genişlikte tek satırda (`~348px <= 370px`) rahatça oturur; `1000+ çevrimiçi` veya daha dar genişlikte `flex-wrap` emniyetiyle **`0 px` yatay taşma** garanti edilir. |
 
 ---
 
@@ -179,70 +219,155 @@ Eski yuvarlatılmış cam kapsül (`border-radius: 14px`, `backdrop-filter: blur
 | **Canlı / Ölü Piksel Simgesi** | Eski yuvarlak `●` kaldırılır → Canlı: `8×8px` keskin kare piksel kutu (`■`, `border-radius: 0`, `#4ADE80`, `border: 1px solid #120E0E`); Ölü: keskin piksel `✕` (`#FF9088`, `--font-pixel 11px`). |
 | **Satırlar & Sütunlar** | 5 sütun: `Oyuncu`, `K`, `D`, `Hasar`, `Ping`. Başlık alt çizgisi `2px solid #120E0E`, satır ayırıcısı `1px solid rgba(250,247,245,0.08)`, çift satırlarda `--pixel-row-alt`. `(Sen)` satırı: `rgba(218,70,62,0.18)` dolgu + `inset 4px 0 0 #DA463E`. |
 
-### 3.3 Maç Sonu Genel Tablo & MVP Ekranı (`MatchEndOverlay` — `.modal-card.match-end`)
+### 3.3 Maç Sonu Ayrı Yan Yana Takım Tabloları & MVP Ekranı (`MatchEndOverlay` — `.modal-card.match-end`, `v0.7` #5)
+
+Tek birleşik 8 sütunlu genel tablo `v0.7`'de kaldırılır; üstteki Kazanan Takım Banner + Altın Piksel MVP Kartı korunurken, altta **Kırmızı Takım** (sol) ve **Mavi Takım** (sağ) için ayrı iki keskin pixel-art 7 sütunlu tablo yan yana yerleştirilir:
 
 | Öğe | CSS / Tasarım Kuralı |
 | :--- | :--- |
-| **Dış Modal (`.modal-card.match-end`)** | `max-width: 740px`, `border-radius: 0`, `background: var(--pixel-panel-bg)`, `border: 2px solid #120E0E`, `border-top: 4px solid var(--team-red / --team-blue)`, `box-shadow: inset 2px 2px 0 var(--pixel-bevel-light), inset -2px -2px 0 var(--pixel-bevel-shadow), var(--pixel-shadow-modal)`. |
+| **Dış Modal (`.modal-card.match-end`)** | **`max-width: 960px`**, **`width: min(960px, calc(100vw - 24px))`**, `border-radius: 0`, `background: var(--pixel-panel-bg)`, `border: 2px solid #120E0E`, `border-top: 4px solid var(--team-red / --team-blue)`, `box-shadow: inset 2px 2px 0 var(--pixel-bevel-light), inset -2px -2px 0 var(--pixel-bevel-shadow), var(--pixel-shadow-modal)`. |
 | **Kazanan Bandı & Skor** | Kazanan başlığı (`--font-display 800 24px`, `20px` tel), varsa `SON VURUŞ İLE ZAFER` keskin `0px` piksel rozeti (`#FBBF24`), skor çizgisi (`25 — 19`) **`--font-pixel 36px 700`** (`26px` tel) + `--hud-shadow-pixel`. |
 | **Altın Piksel MVP Kartı (`.match-end-mvp-card`)** | `border-radius: 0`, `border: 2px solid #FBBF24`, `border-left: 6px solid #FBBF24`, `background: linear-gradient(135deg, rgba(251,191,36,0.18) 0%, #241F1F 58%, rgba(218,70,62,0.10) 100%)`, `box-shadow: 0 0 0 2px #120E0E, 0 4px 0 rgba(14,10,10,0.90)`. |
 | **Pixel Taç SVG (`14×12`, `crispEdges`)** | 3 uç `(1,2,2,2)`, `(6,1,2,3)`, `(11,2,2,2)` `#FDE68A`; gövde `(1,4,12,5)` `#FBBF24`; taban `(2,9,10,2)` `#D97706`; merkez yakut piksel `(6,6,2,2)` `#DA463E`. |
 | **MVP Metrik Kutuları (`.mvp-metric`)** | 4 keskin kutu (`border-radius: 0`, `#191414`, `border: 2px solid #120E0E`, `inset 1px 1px 0 rgba(250,247,245,0.08)`): `ÖLDÜRME` (`#FDE68A`), `ÖLME` (`#FAF7F5`), `K/D` (`#4ADE80`/`#D8D0CE`), `HASAR` (`#FF9A94`) — değerler `--font-pixel 16px 700`. |
-| **8 Sütunlu Pixel Genel Tablo (`.match-end-table-wrap`)** | `border-radius: 0`, `background: #191414`, `border: 2px solid #120E0E`, `box-shadow: inset 2px 2px 0 rgba(0,0,0,0.48)`. Sütunlar: `#`, `Takım`, `Oyuncu`, `Öldürme`, `Ölme`, `K/D`, `Hasar`, `Ping`. **(`v0.6` CSS Specificity Düzeltmesi)**: `.scoreboard-table td.num.rank-cell` için `font-family: var(--font-pixel); font-size: 12px; font-weight: 700; color: var(--text-muted);` tanımlanır (böylece `.scoreboard-table td.num`'daki `var(--font-mono)` kuralını kesin olarak ezer); `.scoreboard-table td.num.rank-cell.is-first` `#FBBF24` renk alır. Takım sütunu `8×8px` kare piksel rozet (`border-radius: 0`) + `Kırm.` / `Mavi`; `MVP` rozeti `border-radius: 0`, `#FBBF24` zemin, `#120E0E` metin + `1px solid #120E0E`; satır sol şeridi `.is-mvp` `4px #FBBF24`, `.is-self` `4px #DA463E`. |
-| **Responsive Taşmasız Garanti** | `1280×800` ve `1024×768`: 8 sütun yatay kaydırmasız tek bakışta sığar. `390×844`: `.match-end-mvp-card` dikey + `.mvp-metrics` `2×2` grid, `.match-end-table-wrap` `overflow-x: auto` + `font-size: 11px` + `padding: 6px 4px` (`white-space: nowrap`) ile modal/sayfa dışına **`0px`** yatay taşma. |
+| **İki Sütunlu Takım Izgarası (`.match-end-teams`)** | `display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;`. `< 768px` telefon görünümünde `grid-template-columns: 1fr; gap: 10px;` olarak üst üste istiflenir. |
+| **Takım Paneli (`.match-end-team-panel.red` / `.blue`)** | `border-radius: 0`, `background: #191414` (`--pixel-well-bg`), `border: 2px solid #120E0E`, `border-top: 3px solid var(--team-red / --team-blue)`, `box-shadow: inset 2px 2px 0 rgba(0,0,0,0.48)`, `min-width: 0`. Üst başlık (`.match-end-team-head`, `padding: 8px 10px`, `background: #241F1F`, `border-bottom: 2px solid #120E0E`): sol tarafta `10×10px` kare takım piksel rozeti + `KIRMIZI TAKIM` / `MAVİ TAKIM` (`--font-display 800 13px`) + kazanan takımda **`KAZANAN`** mini piksel etiketi (`.match-end-winner-tag`: `border-radius: 0`, `background: #261E11`, `border: 1.5px solid #FBBF24`, `color: #FDE68A`, `font-size: 9.5px`, `padding: 1px 5px`); sağ tarafta takım skoru (`--font-pixel 20px 700`, `--hud-shadow-pixel`). |
+| **7 Sütunlu Takım Tablosu (`.match-end-team-table`)** | Takım adı panel başlığında yer aldığı için tekrarlanan `Takım` sütunu kaldırılır. 7 sütun: `#`, `Oyuncu`, `Öld.`, `Ölm.`, `K/D`, `Hasar`, `Ping`. **Sıra Numarası Fontu**: `.scoreboard-table td.num.rank-cell` için `font-family: var(--font-pixel); font-size: 12px; font-weight: 700; color: var(--text-muted);` (`.is-first` `#FBBF24`); her takım kendi içinde backend'in deterministik sıralamasını koruyarak `01`, `02`… numaralanır. `Oyuncu` hücresi (`MVP` keskin `0px` rozet + Host tacı + kullanıcı adı + `(Sen)`), `max-width` + `text-overflow: ellipsis` ile taşmaz. Satır sol şeridi `.is-mvp` `4px #FBBF24`, `.is-self` `4px #DA463E`. |
+| **Boş Takım Satırı (`.match-end-empty-row`)** | Bir takımda oyuncu kalmadıysa `<td colSpan={7}>Oyuncu yok</td>` (`text-align: center`, `padding: 18px 8px`, `color: var(--text-muted)`, `font-size: 12.5px`); iki panelin yan yana görsel dengesi bozulmaz. |
+| **Responsive Taşmasız Garanti** | `1280×800` ve `1024×768` (`>= 768px`): `960px` modal içinde 2 panel yan yana (`~450px` / panel), 7 kompakt sütun yatay kaydırmasız tek bakışta tam sığar (`0 px` taşma). `390×844` (`< 768px`): `.match-end-mvp-card` dikey + `.mvp-metrics` `2×2` grid, `.match-end-teams` tek sütun (`1fr`) üst üste, `.match-end-table-wrap` `overflow-x: auto` + `font-size: 11px` + `padding: 6px 4px` (`white-space: nowrap`) ile modal ve sayfa dışına **`0 px`** yatay taşma. |
 
 ---
 
-## 4. Global Silah & Ekipman Kartları ve HUD Bileşenleri (`v0.6`)
+## 4. Global Silah & Ekipman Kartları ve HUD Bileşenleri (`v0.7`)
 
-### 4.1 Global Silah & Ekipman (`CombatSourceId`) Tablosu (`v0.6` Oyun Değerleri)
+### 4.1 Global Silah & Ekipman (`CombatSourceId` + `HealInjectorConfig`) Tablosu (`v0.7` Oyun Değerleri)
 
-`WeaponId` ana silah seçimi (`shotgun`, `rifle`, `smg`), `FirearmId = WeaponId | 'pistol'`, `EquipmentSlot = 'primary' | 'pistol' | 'knife' | 'grenade'` ve `CombatSourceId = WeaponId | 'pistol' | 'knife' | 'grenade'` olarak tek kaynaktan (`shared/`) tüketilir:
+`WeaponId` ana silah seçimi (`shotgun`, `rifle`, `smg`), `FirearmId = WeaponId | 'pistol'`, `EquipmentSlot = 'primary' | 'pistol' | 'knife' | 'grenade'`, `CombatSourceId = WeaponId | 'pistol' | 'knife' | 'grenade'` ve tek seferlik iyileşme ekipmanı `HEAL_INJECTOR_CONFIG` (`id: 'heal_injector'`) tek kaynaktan (`shared/`) tüketilir:
 
-| `CombatSourceId` | Slot | Üst Siyah Bant (`typeLabel`) | Ana Ad (`name`) | Kill Feed (`shortName`) | Hasar (`Kafa / Üst / Alt`) | Oyun Atış Hızı* | Şarjör / Yedek | ADS Yakınlaştırma | Rol / Özellik |
+| Kimlik | Slot / Tuş | Üst Siyah Bant (`typeLabel`) | Ana Ad (`name`) | Kill Feed (`shortName`) | Hasar (`Kafa / Üst / Alt`) / Etki | Oyun Atış Hızı* | Şarjör / Yedek | ADS Yakınlaştırma | Rol / Menzil & Özellik |
 | :--- | :---: | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| `shotgun` | `primary` | **Pompalı Tüfek** | **Beretta Superpoze** | `Beretta Superpoze` | **`8×10`** (`80`, bölge farkı yok) | `1.4/sn` | `4 / 24` | `1.10x` (`68.18°`) | Yakın Mesafe · Yıkıcı |
-| `rifle` | `primary` | **Tam Otomatik Tüfek** | **Sarsılmaz MPT-76** | `Sarsılmaz MPT-76` | **`18 / 13 / 10`** (`damagePerPellet = 13`) | **`9.5/sn`** | `30 / 90` | `1.25x` (`60.00°`) | Orta-Uzak · Dengeli |
-| `smg` | `primary` | **Hafif Makineli Tüfek** | **M11 UZI** | `M11 UZI` | **`15 / 10 / 8`** (`damagePerPellet = 10`) | **`11.4/sn`** (`+%20`) | `32 / 96` | `1.20x` (`62.50°`) | Yakın-Orta · Çok Seri |
-| `pistol` | `pistol` | **Tabanca** | **Tisaş M1911** | `M1911` | **`18 / 12 / 8`** (`damagePerPellet = 12`) | **`4.5/sn`** (Yarı Oto) | `7 / 14` | `1.15x` (`65.22°`) | Yan Silah · +%8 Hız |
-| `knife` | `knife` | **Yakın Dövüş** | **Taktik Bıçak** | `Bıçak` | `50` | `1.6/sn` | `∞` | — | `2.3 m` · +%12 Hız |
-| `grenade` | `grenade` | **Patlayıcı** | **El Bombası** | `El Bombası` | `30` (`1.5m`) → `8` (`5m`) | — | `1` (her doğuşta) | — | `2.0 sn` fünye · yaşam içinde yenilenmez |
+| `shotgun` | `primary` (`1`) | **Pompalı Tüfek** | **Beretta Superpoze** | `Beretta Superpoze` | **`8×10`** (`80`, bölge farkı yok) | `1.4/sn` | **`6 / 30`** | `1.10x` (`68.18°`) | Yakın-Orta · Falloff **`10–23 m`** (`min 0.35`), **`baseSpreadRad: 0.058`** |
+| `rifle` | `primary` (`1`) | **Tam Otomatik Tüfek** | **Sarsılmaz MPT-76** | `Sarsılmaz MPT-76` | **`19 / 14 / 11`** (`damagePerPellet = 14`) | `9.5/sn` | **`30 / 120`** | `1.25x` (`60.00°`) | Orta-Uzak · Dengeli (`30–55 m`, `min 0.85`) |
+| `smg` | `primary` (`1`) | **Hafif Makineli Tüfek** | **M11 UZI** | `M11 UZI` | **`16 / 12 / 11`** (`damagePerPellet = 12`) | `11.4/sn` (`+%20`) | **`32 / 160`** | `1.20x` (`62.50°`) | Yakın-Orta · Çok Seri (`16–34 m`, `min 0.75`) |
+| `pistol` | `pistol` (`2`) | **Tabanca** | **Tisaş M1911** | `M1911` | **`16 / 12 / 10`** (`damagePerPellet = 12`) | `4.5/sn` (Yarı Oto) | `7 / 14` | `1.15x` (`65.22°`) | Yan Silah · +%8 Hız (`18–42 m`, `min 0.72`) |
+| `knife` | `knife` (`3`) | **Yakın Dövüş** | **Taktik Bıçak** | `Bıçak` | `50` | `1.6/sn` | `∞` | — | `2.3 m` · +%12 Hız |
+| `grenade` | `grenade` (`4`) | **Patlayıcı** | **El Bombası** | `El Bombası` | `30` (`1.5m`) → `8` (`5m`) | — | `1` (her doğuşta) | — | `2.0 sn` fünye · `21.0 m/s` · yaşam içinde yenilenmez |
+| `heal_injector` | Yardımcı (`E`) | **Tıbbi Ekipman** | **Can İğnesi** | `İğne` | **`+30 HP`** (max `100 HP`) | `600 ms` kullanım | **`1`** (her doğuşta) | — | Her doğuşta 1 kez · `100 HP` iken harcanmaz · Poligon `2.0 sn` sıfırlama |
 
-\* Oyun atış hızı, ateş aralığı ve denge içindir; WeaponCardGrid kartlarında ve Başlangıç Silahın alanında gösterilmez.
+\* Oyun atış hızı, ateş aralığı ve denge içindir; `WeaponCardGrid` kartlarında ve Başlangıç Silahın alanında HİÇ gösterilmez.
 
-- **El Bombası Kaynak ve Fırlatma Kuralı**: `maxCarry: 1`, `refillOnRespawn: true`, `poligonRegenSeconds: 0`; `throwSpeed: 21.0 m/s`, `throwUpwardBoost: 3.6 m/s`. Çok oyunculuda oyuncu başlangıçta ve her yeniden doğuşta `1` bomba alır; aynı yaşam içinde zamanlı yenilenme ve sayaç çubuğu yoktur, stok üst üste birikmez. Poligon'da patlama bitince tek bomba yeniden hazır olur; zamanlı yenilenme çubuğu gösterilmez.
-
-- **`WeaponCardGrid` (`v0.6`) İstatistik Gösterim Kuralı**:
-  - **Normal Kartlar (Bekleme Lobisi, `DeployOverlay`, `DeathOverlay`, Poligon ESC)** — taşmasız 2 kompakt satır (`tabular-nums`); kartlarda ateş hızı `/sn` gösterilmez:
-    - `Beretta Superpoze`: `Hasar: 8×10 (Saçma)` / `Şarjör: 4 / 24`
-    - `Sarsılmaz MPT-76`: `Kafa 18 · Üst 13 · Alt 10` / `Şarjör: 30 / 90`
-    - `M11 UZI`: `Kafa 15 · Üst 10 · Alt 8` / `Şarjör: 32 / 96`
-    - M11 UZI alt başlığı: `Yakın-Orta · Çok Seri`; oynanıştaki `+%10` hareket hızı kart metninde yazılmaz.
+- **Beretta Superpoze `v0.7` Etkili Menzil Eğrisi**: `0–10 m`: tam `10` hasar/saçma · `14 m`: `8` hasar/saçma · `18 m`: `6` hasar/saçma · `23 m+`: `4` hasar/saçma (`minDamageRatio: 0.35`); `baseSpreadRad: 0.058` (`-%10.8` toparlanmış saçma konisi).
+- **El Bombası Kaynak ve Fırlatma Kuralı (korunur)**: `maxCarry: 1`, `refillOnRespawn: true`, `poligonRegenSeconds: 0`; `throwSpeed: 21.0 m/s`, `throwUpwardBoost: 3.6 m/s`. Çok oyunculuda başlangıçta ve her yeniden doğuşta `1` bomba verilir; aynı yaşam içinde zamanlı yenilenme ve sayaç çubuğu yoktur. Poligon'da patlama bitince tek bomba yeniden hazır olur.
+- **`WeaponCardGrid` (`v0.7`) İstatistik Gösterim Kuralı**:
+  - **Normal Kartlar (Bekleme Lobisi, `DeployOverlay`, `DeathOverlay`, Poligon ESC)** — taşmasız 2 kompakt satır (`tabular-nums`); kartlarda ateş hızı `/sn` HİÇ gösterilmez:
+    - `Beretta Superpoze`: `Hasar: 8×10 (Saçma)` / **`Şarjör: 6 / 30`**
+    - `Sarsılmaz MPT-76`: **`Kafa 19 · Üst 14 · Alt 11`** / **`Şarjör: 30 / 120`**
+    - `M11 UZI`: alt başlık **`Yakın-Orta · Çok Seri`** (oynanıştaki `+%10` hareket hızı korunur, kartta yazılmaz) · **`Kafa 16 · Üst 12 · Alt 11`** / **`Şarjör: 32 / 160`**
   - **Kompakt Kartlar (`EscSettingsModal` Poligon seçici)**:
-    - `8×10 · 4/24` · `18/13/10 · 30/90` · `15/10/8 · 32/96`
-  - **Sabit Yan Silah (`Tisaş M1911`)**: `WeaponCardGrid` yalnızca 3 ana silahı (`WEAPON_LIST`) sunar; **Tisaş M1911 (`Kafa 18 · Üst 12 · Alt 8 · 7/14`)** tüm oyuncuların Slot #2 sabit yan silahıdır (her doğuşta `7/14` yenilenir). Ateş hızı `4.5/sn` oyun istatistiği olarak korunur, kart alanında gösterilmez.
-  - **Başlangıç Silahın Bilgi Metni (`WaitingLobbyView`)**: birebir `Maç içinde yalnızca ölüm ekranında değiştirilebilir`; yan silah, hasar veya bomba kuralı bu alana eklenmez.
-  - **Bomba Mikro Metinleri**: `HowToPlayCard` notu `Her doğuşta 1 el bombası`; `DeployOverlay` alt notu `Doğuşta 3 saniye hasar koruması aktif olur · Her doğuşta 1 el bombası verilir · Canlıyken ana silah değiştirilmez.`; `DeathOverlay` alt notu `Yeniden doğuşta 3 saniye hasar koruması aktif olur; ana silah, Tisaş M1911 cephanesi ve el bombası (1 adet) yenilenir.`.
+    - **`8×10 · 6/30`** · **`19/14/11 · 30/120`** · **`16/12/11 · 32/160`**
+  - **Sabit Yan Silah (`Tisaş M1911`)**: `WeaponCardGrid` yalnızca 3 ana silahı (`WEAPON_LIST`) sunar; **Tisaş M1911 (`Kafa 16 · Üst 12 · Alt 10 · 7/14`)** tüm oyuncuların Slot #2 sabit yan silahıdır (her doğuşta `7/14` yenilenir; `4.5/sn` mekanik hız korunur, kartta yazılmaz).
+  - **Başlangıç Silahın Bilgi Metni (`WaitingLobbyView`, korunur)**: birebir `Maç içinde yalnızca ölüm ekranında değiştirilebilir`.
+  - **Alt Bilgi Mikro Metinleri (`v0.7`)**:
+    - `HowToPlayCard`: Eğilme **`C aç/kapa · Ctrl basılı tut`**; Ateş/At **`Her doğuşta 1 el bombası`**; Can İğnesi **`Can İğnesi · +30 HP · Her doğuşta 1 kez · [E]`**.
+    - `DeployOverlay`: `Doğuşta 3 saniye hasar koruması aktif olur · Her doğuşta 1 el bombası ve 1 can iğnesi ([E] +30 HP) verilir · Canlıyken ana silah değiştirilmez.`
+    - `DeathOverlay`: `Yeniden doğuşta 3 saniye hasar koruması aktif olur; ana silah, Tisaş M1911 cephanesi, el bombası (1 adet) ve 1 can iğnesi ([E] +30 HP) yenilenir.`
 
-### 4.2 Kutusuz Pixel-Art HUD Öğeleri (`v0.6`)
+### 4.2 Kutusuz Pixel-Art HUD Öğeleri (`v0.7`)
 
 #### A. Sol Üst — `3.0 sn` Doğuş Koruması Çubuğu
 - `PLAYER_PHYSICS.spawnProtectionSeconds = 3.0` (`3000 ms`).
 - İlerleme çubuğu `spawnProtectionRemainingMs / 3000` oranında akar (`3.0s → 0.0s`). İlk ateş (`primary`/`pistol`), bıçak veya bomba eylemi doğuş korumasını anında sonlandırır.
 
-#### B. Sol Alt Can & `Shift` Yavaş Yürüme — Alt Orta Stamina Barının Kaldırılması (`v0.6`)
-- Sol altta yalnızca `PixelHeartGlyph` + `44px` (`34px` tel) `--font-pixel` can + `HP` bulunur.
-- **Alt Orta Stamina Barı Kaldırılır (`v0.6`)**: Eski `.hud-stamina-wrap`, şimşek ikonu (`PixelBoltGlyph`) ve `YORGUN` etiketi masaüstü, tablet ve telefon görünümlerinden **tamamen kaldırılır**; alt orta görüş alanı temiz ve engelsiz kalır.
-- **`Shift` ile Yavaş Yürüme Kuralları (`v0.6`)**:
-  - Hızlı koşma (`7.8 m/s`, `3 sn` dayanıklılık tüketimi ve yorgunluk kilidi) tamamen kaldırılır.
-  - Normal hareket hızı `walkSpeed = 5.5 m/s` iken `Shift` basılı tutulduğunda hareket hızı tam **`-%30`** azalır (`slowWalkSpeedMultiplier = 0.7`, **`slowWalkSpeed = 3.85 m/s`**).
-  - Tüm yönlerde (ileri, geri, yan, çapraz) sınırsız çalışır; ayrı bir HUD göstergesine ihtiyaç duymaz (daha sakin yürüyüş kamerası, daha düşük hareket dağılımı ve kısık ayak sesiyle hissedilir).
-  - Eğilme (`Ctrl` / `C`, `crouchSpeed = 3.0 m/s`) aktifken eğilme hızı önceliklidir (`Shift` üst üste binip ekstra yavaşlatmaz).
-  - Sağ tık yakınlaştırma (`ADS`, `0.80x`) ile birlikte uyumlu çalışır (`3.85 × 0.80 = 3.08 m/s`).
+#### B. Sol Alt Can Kümesi (`.hud-vitals-cluster`), Pixel-Art Can İğnesi (`.hud-heal-slot`, `v0.7` #6) & `Shift`/`C` Hareket Kuralları
+- **Sol Alt Küme (`.hud-vitals-cluster`)**: `position: absolute; left: 26px; bottom: 24px; z-index: 3; display: inline-flex; align-items: flex-end; gap: 14px; pointer-events: none;`.
+  - Sol öğe: Mevcut kutusuz pixel-art `PixelHeartGlyph` + `44px` (`34px` tel) `--font-pixel` can + `HP` (`.hud-pixel-hp`).
+  - Sağ öğe (**YENİ `v0.7`**): Keskin **`0px`** köşeli **pixel-art Can İğnesi göstergesi (`.hud-heal-slot`)** — `min-width: 86px; height: 42px; padding: 4px 8px 6px; position: relative; display: inline-flex; align-items: center; gap: 6px; border-radius: 0; border: 2px solid var(--pixel-border-dark);`.
+    - **`[E]` Tuş Rozeti (`.hud-heal-key`)**: `border-radius: 0`, `padding: 2px 4px`, `background: #191414`, `border: 1px solid #120E0E`, `font-family: var(--font-pixel)`, `font-size: 10px`, `font-weight: 700`, `color: #FAF7F5`, `line-height: 1`. (Tablette dokunmatik `E / İğne` butonu ayrı bulunduğu için HUD slotu sade şırınga + `×1` / `+30` gösterebilir; masaüstünde `[E]` daima görünür.)
+    - **Pixel-Art Şırınga SVG (`PixelSyringeGlyph`, `24×24`, `shapeRendering="crispEdges"`)**:
 
-#### C. Hasar Köşe Vinyeti + Ölüm Yere Düşme Vinyeti
-- Canlı hasar: `v0.3` 4 köşe yumuşak kırmızı radyal parlama (`.damage-corner-vignette`) ve `<= 30 HP` düşük ritimli köşe nefesi (`.damage-corner-critical`) korunur; merkez `damage-arc-svg` (`z-index: 4`) temiz kalır.
-- **Ölüm Düşüşü Vinyeti (`.death-fall-vignette`, YENİ `v0.4`)**:
+| Bölge | `24×24` Koordinatlar (`x, y, w, h`) | Renk (`#hex`) | Detay |
+| :--- | :--- | :---: | :--- |
+| Gümüş iğne ucu | `(11,1,2,4)` `#E2E8F0`; parlama `(11,1,1,2)` `#FFFFFF` | `#E2E8F0` / `#FFFFFF` | Keskin dikey iğne ucu |
+| İğne yakası & kapak | `(9,5,6,2)` `#4A5260`; kenar `(8,5,1,2)`, `(15,5,1,2)` `#120E0E`; üst şerit `(8,6,8,1)` `#4A5260` | `#4A5260` / `#120E0E` | Koyu çelik bağlantı |
+| Gövde duvarları & üst boşluk | Sol `(7,7,2,9)`, sağ `(15,7,2,9)` `#2B303A`; üst boş cam `(9,7,6,2)` `#1B2420` | `#2B303A` / `#1B2420` | Keskin piksel silindir profili |
+| Zümrüt serum haznesi | Dolgu `(9,9,6,7)` `#4ADE80`, sol parlama `(10,9,1,6)` `#86EFAC`, sağ gölge `(14,9,1,6)` `#22C55E` *(tükendiğinde `#4A5260`)* | `#4ADE80` / `#86EFAC` | Can yenileme serumu (`isHealing`'de `#86EFAC` parlar) |
+| Ölçek çizgileri & tıbbi şerit | Çentikler `(9,10,2,1)`, `(9,13,2,1)` `#120E0E`; tıbbi bant `(8,15,8,1)` `#FAF7F5` + merkez kırmızı `(11,15,2,1)` `#DA463E` | `#FAF7F5` / `#DA463E` | Kırmızı/beyaz tıbbi vurgu |
+| Parmak tutucu kanat (flange) | `(5,16,14,2)` `#4A5260`, alt gölge `(5,17,14,1)` `#2B303A` | `#4A5260` / `#2B303A` | 2px keskin kanat |
+| Piston çubuğu & başlık | Çubuk `(10,18,4,3)` `#94A3B8`, gölge `(13,18,1,3)` `#64748B`; başlık `(7,21,10,2)` `#DA463E`, üst parlama `(8,21,8,1)` `#FF9A94` | `#94A3B8` / `#DA463E` | Kırmızı basma pistonu |
+
+- **Stok & Miktar Metni (`.hud-heal-meta`)**: Dikey iki satır (`line-height: 1.05`) — üst **`×1`** / **`×0`** (`--font-pixel 13px 700`), alt **`+30`** (`--font-pixel 9.5px 700`, `color: var(--hud-heal-bright)`).
+- **4 Net Görsel Durum (`.hud-heal-slot`)**:
+
+| Durum | Koşul | Arka Plan / Kenarlık / Gölge | Ek Davranış |
+| :--- | :--- | :--- | :--- |
+| **1. Hazır & Can Eksik** (`.is-ready-needed`) | `healCharges > 0 && hp < 100 && !isHealing` | `background: var(--hud-heal-dark)` (`#162E20`), `border-color: var(--hud-heal-emerald)` (`#4ADE80`), `box-shadow: 0 0 0 2px #120E0E, 0 3px 0 rgba(14,10,10,0.90), 0 0 12px var(--hud-heal-glow)`, `opacity: 1` | `hp <= 50` iken `.is-urgent` hafif ritmik zümrüt kenar nabzı (`1.4s ease-in-out infinite`; `reduced-motion`: sabit) |
+| **2. Hazır & Can Dolu** (`.is-ready-full`) | `healCharges > 0 && hp === 100 && !isHealing` | `background: rgba(43, 37, 37, 0.86)`, `border-color: #120E0E`, `box-shadow: inset 2px 2px 0 rgba(74,222,128,0.18), inset -2px -2px 0 var(--pixel-bevel-shadow), 0 3px 0 rgba(14,10,10,0.88)`, `opacity: 0.90` | Sakin, net okunaklı durum; oyuncu her doğuşta `E` iğnesinin hazır olduğunu görür (Poligon'da `100 HP` iken de test edilebilir) |
+| **3. Enjeksiyon Sürüyor** (`.is-healing`) | `isHealing === true` | `background: #193A26`, `border-color: var(--hud-heal-bright)` (`#86EFAC`), `box-shadow: 0 0 0 2px #120E0E, 0 0 18px rgba(74,222,128,0.55)`, `opacity: 1` | Alt kenarda `3px` keskin piksel dolum çubuğu (`.hud-heal-progress-bar`, dolgu `#4ADE80`, `width: ${healProgress * 100}%`, `600 ms`) |
+| **4. Tükendi** (`.is-depleted`) | `healCharges === 0 && !isHealing` | `background: rgba(25, 20, 20, 0.72)`, `border-color: #120E0E`, `opacity: 0.36`, `filter: grayscale(0.75)` | `×0` (`#BDB3B1`); sonraki yeniden doğuşa (veya Poligon'da `2.0 sn` resetine) kadar sönük |
+
+- **Yeşil İyileşme Köşe Parıltısı (`.heal-corner-vignette`) & `+30 HP` Bildirimi (`.hud-heal-toast`)**:
+    - Enjeksiyon tamamlandığında (`match:heal` `phase: 'complete'` veya Poligon enjeksiyon bitimi):
+      - `.heal-corner-vignette` (`position: absolute; inset: 0; z-index: 2; pointer-events: none;`): 4 köşede yumuşak zümrüt radyal parıltı (`radial-gradient(ellipse 38% 38% at 0% 0% / 100% 0% / 0% 100% / 100% 100%, var(--hud-heal-corner) 0%, var(--hud-heal-corner-mid) 52%, transparent 80%)`), **`0.42 sn`** (`0 → 0.85` `80 ms`, sonra `0`'a yumuşak sönüm). Merkez nişangah **`%100` şeffaf** kalır.
+      - `.hud-heal-toast`: Sol alt HP kümesinin hemen üstünde (`left: 0; bottom: calc(100% + 6px)`), **`+30 HP`** (uygulanan gerçek artış `+${applied} HP`; Poligon tam can testinde `+30 HP`), `--font-pixel 16px 700`, `color: var(--hud-heal-bright)`, `text-shadow: 0 0 8px rgba(74,222,128,0.55), var(--hud-shadow-pixel)`, `700 ms` yukarı süzülme (`0 → -22px`; `reduced-motion`: hareket `0`, `400 ms` fade).
+  - **Responsive Çakışmasızlık Ölçüleri (`.hud-vitals-cluster` & `.hud-heal-slot`)**:
+    - **Masaüstü (`1280×800`)**: `left: 26px; bottom: 24px; gap: 14px;` — toplam genişlik `~244px`, sağ alt silah kümesiyle arada **`>720 px`** boşluk, alt orta tamamen temiz (`0 px` çakışma).
+    - **Tablet (`1024×768`)**: `left: 24px; bottom: 20px; gap: 10px;` — yükseklik `42px` (`bottom 20..62`), sol joystick (`bottom: 112px`) ile arada **`50 px`** dikey boşluk (`0 px` çakışma).
+    - **Telefon (`390×844`)**: `.hud-layer.is-phone .hud-vitals-cluster` `left: 12px; bottom: 72px; gap: 6px;`; `.hud-heal-slot` kompakt (`min-width: 54px; height: 32px; padding: 2px 5px; gap: 3px;`, şırınga `16×16`, `.hud-heal-amount` `+30` gizlenir, `[E]` `8.5px` + `×1` `11px` kalır → sol alt toplam `~156px`). Sağ alt 4'lü slot şeridi `~172px` (`x = 206..378`) ile arada **`38 px+`** yatay boşluk ve `.phone-info-banner` (`bottom: 10px`) ile **`14 px`** dikey boşluk (`0 px` çakışma, `0 px` taşma).
+- **Alt Orta Stamina Barı Yoktur (korunur)**: Eski `.hud-stamina-wrap`, şimşek ikonu ve `YORGUN` durumu tamamen kaldırılmıştır.
+- **`Shift` Yavaş Yürüme & `C` Aç/Kapa Eğilme Kuralları (`v0.7`)**:
+  - `Shift` basılı tutulduğunda hareket hızı normal hızdan (`5.5 m/s`) tam **`-%30` daha yavaş** (`3.85 m/s`, tüm yönlerde sınırsız, ADS ile `3.08 m/s`, eğilme `3.0 m/s` öncelikli).
+  - **`C` Eğilme Aç/Kapa (Toggle, `v0.7` #2)**: `KeyC` (`!e.repeat`, kontrol aktif, `!inputBlocked`, `!isSpectator`, `!deathFallActive`) eğilmeyi açar/kapatır (`keyup` kapatmaz); `ControlLeft`/`ControlRight` (`Ctrl`) basılı tutma yedeği korunur (`resolveDesktopCrouchInput(crouchToggled, ctrlHeld) = crouchToggled || ctrlHeld`). Ölüm, yeniden doğuş, `awaitingDeploy`, `setInputBlocked(true)`, pointer-lock çıkışı (`!locked`), pencere `blur` ve `setTouchMode(true)` anlarında `crouchToggled = false` sıfırlanır. Alçak engel altında `C` kapatıldığında `shared/src/physics.ts` `canStandUp` üst boşluk açılana kadar eğili tutup boşluk açılınca otomatik ayağa kaldırır.
+
+#### C. Mermi İsabetinde Belirginleştirilmiş 4 Köşe Hasar Vinyeti (`v0.7` #4) + Ölüm Yere Düşme Vinyeti
+- **Canlı Hasar Köşe Vinyeti (`.damage-corner-vignette`, `v0.7` #4)**:
+  - Mermi isabetinde ekranın 4 köşesindeki kırmızı efekt daha geniş ve doygun hale getirilir; **merkez nişangah ve orta görüş alanı `%100` şeffaf kalır** ve `damage-arc-svg` (`z-index: 4`) üzerinde tam okunurlukla çalışır:
+  ```css
+  .damage-corner-vignette {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 48% 48% at 0% 0%, var(--hud-damage-corner) 0%, var(--hud-damage-corner-mid) 54%, transparent 82%),
+      radial-gradient(ellipse 48% 48% at 100% 0%, var(--hud-damage-corner) 0%, var(--hud-damage-corner-mid) 54%, transparent 82%),
+      radial-gradient(ellipse 48% 48% at 0% 100%, var(--hud-damage-corner) 0%, var(--hud-damage-corner-mid) 54%, transparent 82%),
+      radial-gradient(ellipse 48% 48% at 100% 100%, var(--hud-damage-corner) 0%, var(--hud-damage-corner-mid) 54%, transparent 82%);
+    box-shadow: inset 0 0 68px var(--hud-damage-edge-glow);
+    will-change: opacity;
+  }
+
+  .damage-corner-critical {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 36% 36% at 0% 0%, rgba(232, 42, 36, 0.62) 0%, rgba(196, 26, 22, 0.24) 50%, transparent 78%),
+      radial-gradient(ellipse 36% 36% at 100% 0%, rgba(232, 42, 36, 0.62) 0%, rgba(196, 26, 22, 0.24) 50%, transparent 78%),
+      radial-gradient(ellipse 36% 36% at 0% 100%, rgba(232, 42, 36, 0.62) 0%, rgba(196, 26, 22, 0.24) 50%, transparent 78%),
+      radial-gradient(ellipse 36% 36% at 100% 100%, rgba(232, 42, 36, 0.62) 0%, rgba(196, 26, 22, 0.24) 50%, transparent 78%);
+    animation: bs-critical-corner-breath 2s ease-in-out infinite;
+  }
+
+  @keyframes bs-critical-corner-breath {
+    0%, 100% { opacity: 0.20; }
+    50% { opacity: 0.44; }
+  }
+  ```
+  - **Parlama & Sönüm Eğrisi (`frontend/src/game/equipment.ts`)**:
+    - `computeDamageCornerPeak(damage)`: `damage <= 0` → **`0.58`**; aksi hâlde **`Math.max(0.58, Math.min(1.0, 0.52 + (damage / 45) * 0.48))`**.
+    - `computeDamageCornerDecaySec(damage)`: `damage >= 50` → **`0.68 sn`** · `damage >= 24` → **`0.56 sn`** · `< 24` → **`0.46 sn`**.
+
+| Alınan Hasar (`damage`) | Zirve Opaklığı (`computeDamageCornerPeak`) | Sönüm Süresi (`computeDamageCornerDecaySec`) | Örnek Kaynak |
+| :---: | :---: | :---: | :--- |
+| `<= 0` (taban) | `0.580` | `0.46 sn` | Güvenli alt sınır |
+| `11 HP` | **`0.637`** | **`0.46 sn`** | MPT-76 / UZI alt gövde tek mermi |
+| `14 HP` | **`0.669`** | **`0.46 sn`** | MPT-76 üst gövde tek mermi |
+| `19 HP` | **`0.723`** | **`0.46 sn`** | MPT-76 kafa vuruşu |
+| `30 HP` | **`0.840`** | **`0.56 sn`** | El Bombası tam hasar |
+| `45+ HP` / `50 HP` | **`1.000`** | **`0.56 sn` / `0.68 sn`** | Bıçak (`50 HP`) / yakın Beretta saçması |
+
+- **Ölüm Düşüşü Vinyeti (`.death-fall-vignette`, korunur)**:
   - `deathFallActive === true` iken (`0.00 → 0.75 sn`) tam ekran koyu kırmızı kararma katmanı `opacity: 0 → 0.55` yükselir:
   ```css
   .death-fall-vignette {
@@ -259,9 +384,9 @@ Eski yuvarlatılmış cam kapsül (`border-radius: 14px`, `backdrop-filter: blur
   }
   ```
 
-#### D. Silah Bazlı ADS Yakınlaştırma & Genişletilmiş Hedef Artısı (`DynamicCrosshair`, `v0.6`)
+#### D. Silah Bazlı ADS Yakınlaştırma & Genişletilmiş Hedef Artısı (`DynamicCrosshair`, korunur)
 
-`DynamicCrosshair` (`120×120` SVG çerçevesi içinde) `v0.6`'te tüm silahlarda ~%35–40 daha geniş, okunaklı ve ferah hale getirilir. `adsBlend ∈ [0, 1]` (`ADS_LERP_RATE = 30`, `~95 ms` akıcı geçiş) ile her ateşli silahın FOV'u, fare hassasiyeti ve nişangah geometrisi kendi `adsZoomFactor` değerine göre ölçeklenir:
+`DynamicCrosshair` (`120×120` SVG çerçevesi içinde) tüm silahlarda ~%35–40 genişletilmiş, okunaklı ve ferah geometrisini korur. `adsBlend ∈ [0, 1]` (`ADS_LERP_RATE = 30`, `~95 ms` akıcı geçiş) ile her ateşli silahın FOV'u, fare hassasiyeti ve nişangah geometrisi kendi `adsZoomFactor` değerine göre ölçeklenir:
 
 | Silah (`activeSlot`) | `adsZoomFactor` | Hedef FOV (`75° / zoom`) | ADS Fare Çarpanı (`1 / zoom`) | Dinlenme Nişangahı (`adsBlend = 0`) | ADS Nişangahı (`adsBlend = 1`) | Çizgi & Merkez Nokta | Yayılma Sönümü |
 | :--- | :---: | :---: | :---: | :--- | :--- | :---: | :---: |
@@ -296,7 +421,7 @@ Eski yuvarlatılmış cam kapsül (`border-radius: 14px`, `backdrop-filter: blur
 | 7'lik şarjör tabanı | `(39,22,8,1)` `#4B5463`, `(40,23,6,1)` `#1B1F26` | `#4B5463` / `#1B1F26` | Çıkarılabilir tek-sıra şarjör dibi |
 
 - **Bağlama Duyarlı Pixel Sayaç**:
-  - `primary`: `4 / 24`, `30 / 90`, `32 / 96` (`34px / 20px` `--font-pixel`).
+  - `primary`: **`6 / 30`**, **`30 / 120`**, **`32 / 160`** (`34px / 20px` `--font-pixel`).
   - **`pistol`**: **`7 / 14`** (`34px / 20px` `--font-pixel`; `ammo <= 2` iken `#FBBF24` düşük uyarı, `ammo === 0` iken `#FF9088`, `0 / 0` nabız).
   - `knife`: `BIÇAK` + `∞`.
   - `grenade`: `BOMBA` + `×1` (harcanınca slot atlanır, geçici gösterimde `×0` `#FF9088`; sonraki doğuşta veya Poligon'da patlama tamamlanınca `×1`).
@@ -309,7 +434,7 @@ Eski yuvarlatılmış cam kapsül (`border-radius: 14px`, `backdrop-filter: blur
   - **El Bombası Yenilenme Çubuğu Yoktur**: `.hud-slot-regen-bar` ve `.hud-slot-regen-text` gösterilmez. `grenades === 0` olduğunda Slot 4 `×0` (`opacity: 0.38`, `#FF9088`) olur ve `Scroll` döngüsünde atlanır. Çok oyunculuda her yeniden doğuşta stok `×1` olur; Poligon'da patlama tamamlanınca stok `×1` olur.
   - **Scroll İpucu (Yalnızca Masaüstü)**: `↕ Scroll` (`10px` mono).
 
-#### F. Kafa Vuruşu Görsel Geri Bildirim Rehberi (`v0.6`, `MatchHud.tsx` & `global.css`)
+#### F. Kafa Vuruşu Görsel Geri Bildirim Rehberi (`v0.7` Değerleri, `MatchHud.tsx` & `global.css`)
 
 1. **Hitmarker Durumları (`hitmarkerKind: 'none' | 'hit' | 'headshot' | 'kill'` + `hitmarkerIsHeadshot: boolean`)**:
 
@@ -321,7 +446,7 @@ Eski yuvarlatılmış cam kapsül (`border-radius: 14px`, `backdrop-filter: blur
 | **`kill` + `isHeadshot`** (öldürücü kafa vuruşu) | **`#FF5A52`** | **`2.8 px`** | **`1.28`** | `drop-shadow(0 0 2px #120E0E) drop-shadow(0 0 5px #FBBF24) drop-shadow(0 0 11px rgba(251,191,36,0.85))` | Kırmızı iç X + güçlü altın dış parlama |
 
 2. **Kayan Hasar Sayısı (`.floating-damage-num`)**:
-   - Normal isabet: `#FAF7F5`, `18px` `--font-pixel` (`-13`, `-10`).
+   - Normal isabet: `#FAF7F5`, `18px` `--font-pixel` (`-14`, `-12`, `-11`, `-10`).
    - Normal öldürme (`.is-kill`): `#FF5A52`, `22px` `--font-pixel`.
    - **Kafa Vuruşu (`.is-headshot`)**: Altın-amber `#FBBF24` sayı (`20px` `--font-pixel`, `text-shadow: 0 0 8px rgba(251,191,36,0.58), var(--hud-shadow-pixel)`), solunda kompakt etiket **`★ KAFA`** (`--font-display 800 10px`, `#FDE68A`, `letter-spacing: 0.05em`).
    - **Öldürücü Kafa Vuruşu (`.is-kill.is-headshot`)**: `#FF5A52` `22px` sayı + `#FBBF24` `★ KAFA` ön etiketi + altın dış metin gölgesi (`0 0 10px rgba(251,191,36,0.78), var(--hud-shadow-pixel)`).
@@ -350,16 +475,16 @@ Eski yuvarlatılmış cam kapsül (`border-radius: 14px`, `backdrop-filter: blur
 
 4. **Poligon Son Hasar Etiketi (`.hud-poligon-dmg`)**:
    - Bölgesel silahlarda (`rifle`, `smg`, `pistol`) vuruş bölgesini açıkça yazar:
-     - Kafa (`head`): **`Kafa -18`** / `Kafa -15` / `Kafa -18` (sırasıyla MPT-76 / UZI / M1911; `.hud-poligon-dmg.is-headshot` → `color: #FDE68A`, `background: #261E11`, `border: 1px solid rgba(251,191,36,0.65)`, `padding: 1px 6px`, `border-radius: 0`)
-     - Üst Gövde (`upper`): **`Üst Gövde -13`** / `Üst Gövde -10` / `Üst Gövde -12` (`#FAF7F5`)
-     - Alt Gövde (`lower`): **`Alt Gövde -10`** / `Alt Gövde -8` / `Alt Gövde -8` (`#D8D0CE`)
+     - Kafa (`head`): **`Kafa -19`** / **`Kafa -16`** / **`Kafa -16`** (sırasıyla MPT-76 / UZI / M1911; `.hud-poligon-dmg.is-headshot` → `color: #FDE68A`, `background: #261E11`, `border: 1px solid rgba(251,191,36,0.65)`, `padding: 1px 6px`, `border-radius: 0`)
+     - Üst Gövde (`upper`): **`Üst Gövde -14`** / **`Üst Gövde -12`** / **`Üst Gövde -12`** (`#FAF7F5`)
+     - Alt Gövde (`lower`): **`Alt Gövde -11`** / **`Alt Gövde -11`** / **`Alt Gövde -10`** (`#D8D0CE`)
    - `Beretta Superpoze`: mevcut toplam saçma metni korunur (örn. `Beretta Superpoze -80`).
 
 ---
 
 ## 5. 3D Pixel-Art Karakter, 3 Bölgeli Hitbox Oranları & 3P Ölüm Devrilmesi (`CharacterRig.ts`)
 
-### 5.1 Korunan Ölçüler, 3 Bölgeli Hitbox Hizalaması (`v0.6`) & 3P Görsel Kurallar
+### 5.1 Korunan Ölçüler, 3 Bölgeli Hitbox Hizalaması & 3P Görsel Kurallar
 - Gerçek insan oranları (`1.80 m` ayakta / `1.25 m` eğilirken, göz `1.62 m` / `1.06 m`, genişlik `0.70 m`) ve `90 ms` hit flash korunur.
 - **3 Bölgeli Hitbox Sınırları (`PLAYER_HIT_ZONES`, `CharacterRig.ts` ile birebir hizalı)**:
 
@@ -408,7 +533,7 @@ Bir rakip veya takım arkadaşı canlıyken öldüğünde (`isAlive: true -> fal
   - `0.42–0.74`: Yeni 7'lik şarjör aşağıdan yuvaya sertçe oturur (`-0.19 → 0`); `p ≈ 0.68` tok kilit darbesi (`Y +0.016*S`, `pitch -0.03`).
   - `0.74–0.94`: `slideGroup` arkaya çekilir (`Z +0.052`, `0.75–0.84`) ve yayla sertçe ileri bırakılır (`0.84–0.90`, `Z → 0`, `pitch +0.035`).
   - `0.94–1.00`: Dinlenme/nişan konumuna yumuşak dönüş.
-- *(Korunan `v0.3` şarjör animasyonları: Beretta Superpoze `1.6 sn` namlu kırma + eksik fişek kadar `1..4` kırmızı 12 cal pixel-art fişek, Sarsılmaz MPT-76 `1.8 sn`, M11 UZI `1.4 sn` birebir korunur.)*
+- *(Güncellenen `v0.7` & korunan şarjör animasyonları: **Beretta Superpoze** `1.6 sn` namlu kırma + eksik fişek kadar **`1..6`** (`WEAPONS.shotgun.magazineSize = 6`) kırmızı 12 cal pixel-art fişek tek tek hazneye yerleşir; Sarsılmaz MPT-76 `1.8 sn` ve M11 UZI `1.4 sn` birebir korunur.)*
 
 ### 6.2 Silah Bazlı 1P Viewmodel Duruş, ADS Hizalama ve Geri Tepme Tablosu (`VIEWMODEL_SCALE = 0.26`)
 
@@ -445,7 +570,7 @@ Bir rakip veya takım arkadaşı canlıyken öldüğünde (`isAlive: true -> fal
   6. **`0.75 sn` (Overlay Geçişi)**: `deathFallActive` kapanır, `GameView` hemen `DeathOverlay`'i gösterir.
 - **`prefers-reduced-motion: reduce`**: Süre `0.35 sn`, maksimum kamera yatışı **`±15°`** (`±0.26 rad`), zemin sekmesi **`0`** (kapalı), vinyet `0 → 0.45`.
 
-### 6.5 Karakter Yürüyüş Hissi ve Çok Hafif Kamera Sarsıntısı (`evaluateWalkCameraBob`, `v0.6`)
+### 6.5 Karakter Yürüyüş Hissi ve Çok Hafif Kamera Sarsıntısı (`evaluateWalkCameraBob`, korunur)
 
 Yerde hareket ederken karakterin her adımını organik ama nişanı bozmayan, son derece düşük genlikli bir baş salınımı ile hissettirmek için `frontend/src/game/equipment.ts` içinde saf ve test edilebilir `evaluateWalkCameraBob` hesaplayıcısı (`stance: 'walk' | 'slowWalk' | 'crouch'`) tanımlanır:
 
@@ -453,7 +578,7 @@ Yerde hareket ederken karakterin her adımını organik ama nişanı bozmayan, s
 | :--- | :---: | :---: | :---: | :---: |
 | **Normal Yürüyüş (`walk`, `5.5 m/s`)** | **`±0.024 m`** | **`±0.012 m`** | **`±0.0060 rad`** (`≈ ±0.34°`) | **`±0.0030 rad`** |
 | **`Shift` Yavaş Yürüme (`slowWalk`, `3.85 m/s`, `-%30`)** | **`±0.014 m`** | **`±0.007 m`** | **`±0.0035 rad`** (`≈ ±0.20°`) | **`±0.0018 rad`** |
-| **Eğilme (`crouch`, `3.0 m/s`)** | **`±0.011 m`** | **`±0.006 m`** | **`±0.0028 rad`** | **`±0.0014 rad`** |
+| **Eğilme (`crouch`, `3.0 m/s`, `C` toggle / `Ctrl` hold)** | **`±0.011 m`** | **`±0.006 m`** | **`±0.0028 rad`** | **`±0.0014 rad`** |
 | **Durma / Havada** | `0` | `0` | `0` | `0` |
 
 - **ADS Sönümlemesi**: Sağ tık yakınlaştırma (`adsBlend: 0..1`) açıkken tüm kamera salınım genlikleri **`%75` azaltılır** (`adsScale = 1 - 0.75 * adsBlend`) — nişangah hedef üzerinde kaya gibi sabit kalır.
@@ -462,15 +587,44 @@ Yerde hareket ederken karakterin her adımını organik ama nişanı bozmayan, s
 - **`Shift` Yavaş Yürüme Uyumu**: `!isCrouching && move.walk && horizSpeed > 0.1` durumunda tüm yönlerde (ileri, geri, yan, çapraz) sakin `slowWalk` baş salınımı uygulanır; hızlı koşma (`sprint`) modu yoktur.
 - **`prefers-reduced-motion: reduce`**: Kamera baş salınımı (`offsetX`, `offsetY`), mikro roll, mikro pitch ve `cameraLandingDip` tamamen **`0`** döndürülür.
 
+### 6.6 1P Pixel-Art Can Yenileme İğnesi 3D Modeli (`buildHealInjectorMesh`) ve `0.60 sn` Animasyon (`v0.7` #6)
+
+Yalnızca `E` (veya tablet `İğne`) basıldığında kısa süreliğine sahneye giren, `10` keskin piksel kutusundan oluşan 1P şırınga/otomatik enjektör modeli (`WeaponModels.ts`, eksen `+Y` piston → `-Y` iğne ucu):
+
+| Parça | Grup / Ad | Boyut `(W × H × D)` | Konum `(x, y, z)` | Renk (`#hex`) | Detay |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| Gümüş iğne ucu | `needleTip` | `0.007 × 0.044 × 0.007` | `(0, -0.098, 0)` | `#E2E8F0` | Parlak ince iğne ucu |
+| İğne yakası | `needleCollar` | `0.022 × 0.018 × 0.022` | `(0, -0.068, 0)` | `#4A5260` | Metal konik bağlantı |
+| Alt tıbbi başlık | `lowerCap` | `0.036 × 0.016 × 0.036` | `(0, -0.052, 0)` | `#2B303A` | Koyu çelik alt gövde halkası |
+| Kırmızı / beyaz tıbbi şerit | `medStripeWhite` / `medStripeRed` | Beyaz `0.038×0.014×0.038`, Kırmızı `0.040×0.008×0.014` | `(0, -0.038, 0)` / `(0, -0.038, +0.014)` | `#FAF7F5` / `#DA463E` | Hemen tanınan tıbbi simge şeridi |
+| Gövde dış şasisi (2 dikey yan kaburga) | `chassisBars` | `0.040 × 0.092 × 0.012` (×2 yan) | `(0, +0.012, ±0.014)` | `#2B303A` | Cam hazneyi koruyan koyu çelik çerçeve |
+| Parlak zümrüt serum haznesi | `serumPart` | `0.028 × 0.084 × 0.028` | `(0, +0.012, 0)` | `#4ADE80` (emissive `#22C55E`) | Faz 3'te boşalır (`scale.y: 1 → 0.15`) ve `#86EFAC` parlar |
+| Üst çelik yaka & parmak kanadı | `fingerFlange` | `0.064 × 0.012 × 0.034` | `(0, +0.062, 0)` | `#4A5260` | Geniş keskin piksel kanat |
+| Hareketli piston çubuğu | `plungerPart / rod` | `0.014 × 0.072 × 0.014` | `(0, +0.096, 0)` | `#94A3B8` | Faz 3'te hazne içine iner (`offsetY: 0 → -0.068`) |
+| Piston basma kapağı | `plungerPart / cap` | `0.042 × 0.014 × 0.042` | `(0, +0.132, 0)` | `#DA463E` | Kırmızı başparmak kapağı |
+
+- **1P İğne Vurma Animasyon Zaman Çizelgesi (`HEAL_ANIM_DURATION_SEC = 0.60 sn`, `prefers-reduced-motion: 0.30 sn`)**:
+
+| Faz | İlerleme (`p ∈ [0, 1]`) | Süre (`600 ms` toplam) | Aktif Silah & 1P İğne Kinematiği | Görsel / Ses Senkronu |
+| :--- | :---: | :---: | :--- | :--- |
+| **Faz 1 — Çekiş** | `0.00–0.22` | `0–132 ms` | Aktif silah aşağı iner (`Y: 0 → -0.28*S`, `pitch: 0 → -0.55 rad`); iğne sağ-alttan ön görüşe yükselir (`(0.20, -0.34, -0.34)*S → (0.11, -0.15, -0.31)*S`). | `p = 0.00`: `AudioEngine.playHealInjectStart()` kapak tıkı |
+| **Faz 2 — Batırma** | `0.22–0.44` | `132–264 ms` | İğne içeri/sola açılanıp kısa batırma hamlesi yapar (`X: 0.11 → 0.03`, `Y: -0.15 → -0.19`, `Z: -0.31 → -0.27`, `roll: +0.20 → +0.58 rad`, `pitch: -0.15 → -0.36 rad`). | `p = 0.10`: pnömatik enjeksiyon fısıltısı başlar |
+| **Faz 3 — Piston Basma** | `0.44–0.78` | `264–468 ms` | `plungerPart` hazne içine itilir (`offsetY: 0 → -0.068`), `serumPart` boşalır (`scale.y: 1 → 0.15`) ve `#86EFAC` anlık parlar; hafif mekanik klik titreşimi (`Y -0.006*S`). | HUD `.hud-heal-progress-fill` `%44 → %78` akışı |
+| **Faz 4 — Geri Dönüş** | `0.78–1.00` | `468–600 ms` | İğne aşağı-sağa çekilip gizlenir; aktif silah pürüzsüzce elde hazır duruşa döner (`Y: -0.28*S → 0`, `pitch: -0.55 → 0`). | `p = 1.00` (`match:heal` `complete`): `playHealComplete()` + `.heal-corner-vignette` (`0.42 sn`) + `+30 HP` bildirim |
+
+- **`prefers-reduced-motion: reduce`**: Toplam süre **`0.30 sn`**, batırma hamlesi ve roll genliği `%50` yumuşatılır, mikro-titreşim `0` olur; yeşil köşe parıltısı hafifçe (`opacity max 0.45`) sönümlenir.
+
 ---
 
-## 7. `v0.6` Ses Tasarımı Ekleri (`AudioEngine.ts`)
+## 7. `v0.7` Ses Tasarımı Ekleri (`AudioEngine.ts`)
 
-`v0.3`/`v0.4`'ün tüm ses katmanları (Beretta kırmızı 12 cal fişekli reload, MPT-76/UZI/M1911 atış ve reload, kuru duvar isabeti, bıçak, el bombası, `playDeathFall`) korunur; `v0.6`'te **kafa vuruşu kask tınısı** ve **sol/sağ alternatifli AVM ayak sesi + iniş darbesi** eklenir:
+Mevcut tüm ses katmanları (MPT-76/UZI/M1911 atış ve reload, kuru duvar isabeti, bıçak, el bombası, `playDeathFall`, kafa vuruşu kask tınısı ve sol/sağ alternatifli AVM ayak sesleri) korunur; `v0.7`'de **Can İğnesi sesleri** eklenir ve **Beretta Superpoze 6 fişek** reload sesi güncellenir:
 
 | Ses Olayı | Çok Katmanlı Reçete & Zamanlama | İşitsel Hedef |
 | :--- | :--- | :--- |
-| **Kafa Vuruşu Kask/Kafa Tınısı (`playHit(isKill, source, isHeadshot)`)** *(YENİ `v0.6`)* | `isHeadshot === true` iken standart isabet üzerine eklenir:<br>1) Keskin üst kask kliki (`3100 → 2200 Hz` üçgen/kare `24 ms`, gain `0.58`)<br>2) Metalik kask yankısı (`1850 Hz` sinüs `72 ms`, gain `0.36` + `2780 Hz` üst harmonik `48 ms`, gain `0.18`)<br>3) Kısa kask çatlağı gürültüsü (`3200 → 2100 Hz` bant geçiren `22 ms`, Q `1.8`, gain `0.24`)<br>4) `isKill === true` ise mevcut `C6 → G6` çift tınılı bitiriş onayı korunur | Silah patlamasını ve gövde isabetini net biçimde yaran, tatmin edici parlak kask/kafa vuruşu onayı |
-| **Sol/Sağ Alternatifli AVM Ayak Sesi & Yere İniş (`playFootstep`)** *(YENİ `v0.6`)* | • `stepAlternator` (`+1` / `-1` her adımda değişir) ile doğal **`±6%`** perde farkı (`pitchFactor = 0.94` / `1.06`)<br>• **Sıcak tok alt katman**: `150 → 72 Hz` (`slowWalk` `135 → 68 Hz`, `crouch` `125 → 65 Hz`) × `pitchFactor` sinüs/üçgen (`42 ms`, gain: `walk` `0.075`, **`slowWalk` `~0.034` (`~%45` ses düzeyi)**, `crouch` `0.030`)<br>• **AVM zemin sürtünme tıkı**: `480 → 420 Hz` (`slowWalk` `430 → 370 Hz`, `crouch` `390 → 340 Hz`) × `pitchFactor` bant geçiren gürültü (`44 ms`, Q `1.4`, gain: `walk` `0.095`, **`slowWalk` `~0.043` (`~%45` ses düzeyi)**, `crouch` `0.038`)<br>• **Adım aralığı**: `Shift` yavaş yürüyüşte adım aralığı hıza (`0.70×`) orantılı daha seyrek çalınır<br>• **İniş darbesi**: Havadan yere inişte `cameraLandingDip` ile eşzamanlı tok taban darbesi (`130 → 52 Hz` `65 ms` + `420 → 240 Hz` düşük geçiren `55 ms`) | `evaluateWalkCameraBob` adım çukuru ile birebir senkron; normal yürüyüşte tok, `Shift` yavaş yürüyüşte gizlilik hissi veren belirgin kısık (`~%45`) ve seyrek AVM zemin adımları |
-| **Tisaş M1911 `.45` Atış & `1.35 sn` Reload (`v0.4` korunur)** | `.45` atış (`260→88 Hz` + `3200→1400 Hz` + `now+28 ms` sürgü tıkı); reload (`0.08s` kilit → `0.24s` çıkarma → `0.92s` oturtma → `1.04s/1.16s` sürgü şaklaması); `cancelReload()` destekli | Keskin yarı otomatik tabanca tınısı ve faz-kilitli şarjör mekaniği |
-| **1P Ölüm Yere Düşme (`playDeathFall()`, `v0.4` korunur)** | `t ≈ 0.42 sn`'de `135→42 Hz` sinüs+üçgen (`140 ms`, gain `0.48`) + `420→140 Hz` düşük geçiren (`110 ms`, gain `0.26`) | 1P kameranın zemine oturuşunu fiziksel ağırlıkla tamamlar |
+| **Can İğnesi Başlangıç (`playHealInjectStart()`, `v0.7` #6)** *(YENİ)* | 1) `t = 0`: kısa mekanik koruyucu kapak/kilit tıkı (`1650 → 920 Hz` üçgen/kare `18 ms`, gain `0.28`)<br>2) `t = 0.06 sn`: pnömatik enjeksiyon fısıltısı (`bandpass` beyaz gürültü taraması `1800 → 3600 → 1400 Hz`, Q `2.4`, `190 ms`, gain `0.24`) | Kısa, temiz ve taktiksel otomatik enjektör hissi |
+| **Can İğnesi Tamamlanma (`playHealComplete()`, `v0.7` #6)** *(YENİ)* | 1) `t = 0`: sıcak birinci nota `C5 (523.25 Hz)` sinüs + yumuşak üçgen (`90 ms`, gain `0.26`)<br>2) `t = 0.075 sn`: ferah ikinci nota `G5 (783.99 Hz)` sinüs (`170 ms`, gain `0.30`, üstel sönüm) + hafif ışıltı üst harmoniği `1568 Hz` (`80 ms`, gain `0.08`) | `+30 HP` yenilenmesini kafa vuruşu veya kill sesiyle karıştırmadan anında onaylayan pozitif tıbbi tını |
+| **Beretta Superpoze `1–6` Fişek Reload (`playReload('shotgun', ...)` `v0.7` #3)** | `reloadShellCount` sınırı `4` yerine `WEAPONS.shotgun.magazineSize` (**`6`**) olarak kullanılır; namlu kırma tıkı → eksik fişek sayısı kadar (`1..6`) ritmik kırmızı 12 cal fişek yerleştirme sesi → namlu kapanış kilidi | 6'lı şarjör animasyonunun her bir fişeğiyle birebir faz senkronu |
+| **Kafa Vuruşu Kask/Kafa Tınısı (`playHit(isKill, source, isHeadshot)`, korunur)** | `isHeadshot === true` iken standart isabet üzerine eklenir: keskin üst kask kliki (`3100 → 2200 Hz` `24 ms`), metalik kask yankısı (`1850 Hz` `72 ms` + `2780 Hz` `48 ms`), kask çatlağı gürültüsü (`3200 → 2100 Hz` `22 ms`); `isKill === true` ise `C6 → G6` bitiriş onayı korunur | Silah patlamasını ve gövde isabetini net biçimde yaran, tatmin edici parlak kask/kafa vuruşu onayı |
+| **Sol/Sağ Alternatifli AVM Ayak Sesi & Yere İniş (`playFootstep`, korunur)** | `stepAlternator` (`±6%` perde), sıcak tok alt katman + AVM zemin sürtünme tıkı; `Shift` yavaş yürüyüşte **`~%45`** kısık ve hıza (`0.70×`) orantılı seyrek; havadan yere inişte `cameraLandingDip` ile eşzamanlı iniş darbesi | Normal yürüyüşte tok, `Shift` yavaş yürüyüşte gizlilik hissi veren AVM zemin adımları |
+| **Tisaş M1911 `.45` Atış & `1.35 sn` Reload & `playDeathFall()` (korunur)** | `.45` atış (`260→88 Hz` + `3200→1400 Hz` + sürgü tıkı); `1.35 sn` faz-kilitli reload (`cancelReload()` destekli); `t ≈ 0.42 sn` `playDeathFall()` tok düşme darbesi | Keskin yarı otomatik tabanca tınısı ve 1P ölüm düşüş ağırlığı |

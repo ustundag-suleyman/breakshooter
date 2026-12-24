@@ -8,6 +8,7 @@ import type {
   MatchEndedEvent,
   MatchFormat,
   MatchGrenadeExplodeEvent,
+  MatchHealEvent,
   MatchHitConfirmEvent,
   MatchKillFeedEvent,
   MatchMeleeEvent,
@@ -142,6 +143,9 @@ export interface ClientToServerEvents {
   /** El bombası fırlatma (sunucu bomba stoğu ve güvenli fırlatma noktasını doğrular) */
   'player:throw_grenade': (payload: PlayerShootPacket) => void;
 
+  /** Can yenileme iğnesi (E): her doğuşta tek seferlik +30 HP, 600 ms kullanım */
+  'player:heal': (ack?: AckCallback<{ ok: true }>) => void;
+
   /** Maçta yalnızca doğmadan önce (awaitingDeploy) veya ölüyken (isAlive === false) silah seçimi */
   'player:select_weapon': (
     payload: { weaponId: WeaponId },
@@ -157,7 +161,7 @@ export interface ClientToServerEvents {
   /** Canlı RTT (ms) ölçümü */
   'net:ping': (
     payload: { sentAt: number },
-    ack: (res: { sentAt: number; serverTimeMs: number }) => void
+    ack: (res: { sentAt: number; serverTimeMs: number; onlineCount?: number }) => void
   ) => void;
 
   /** İstemci tarafından ölçülen RTT (ms) bilgisini skor tablosu için bildirir */
@@ -167,6 +171,9 @@ export interface ClientToServerEvents {
 export interface ServerToClientEvents {
   /** Açık odalar listesi güncellendiğinde lobi tarayıcılarına yayınlanır */
   'rooms:update': (rooms: RoomSummary[]) => void;
+
+  /** Çevrimiçi bağlı istemci sayısı değiştiğinde tüm istemcilere yayınlanır */
+  'presence:updated': (payload: { onlineCount: number }) => void;
 
   /** Oda ayarları, oyuncular, roller, host, sohbet veya durum değiştiğinde oda üyelerine yayınlanır */
   'room:state': (room: RoomState) => void;
@@ -185,6 +192,9 @@ export interface ServerToClientEvents {
 
   /** El bombası patlama efekti ve sesi yayını */
   'match:grenade_explode': (event: MatchGrenadeExplodeEvent) => void;
+
+  /** Can yenileme iğnesi başlangıç ve tamamlanma bildirimi */
+  'match:heal': (event: MatchHealEvent) => void;
 
   /** Yalnızca ateş edene: beyaz/kırmızı hitmarker ve ses onayı */
   'match:hit_confirm': (event: MatchHitConfirmEvent) => void;

@@ -56,6 +56,25 @@ export interface GrenadeConfig {
   throwAnimMs: number;
 }
 
+export interface HealInjectorConfig {
+  id: 'heal_injector';
+  name: string;
+  shortName: string;
+  maxCarry: number;
+  refillOnRespawn: boolean;
+  healAmount: number;
+  useDurationMs: number;
+  poligonResetDelayMs: number;
+}
+
+export interface MatchHealEvent {
+  playerId: string;
+  team: TeamId;
+  phase: 'start' | 'complete';
+  healAmount?: number;
+  newHp?: number;
+}
+
 export interface GrenadePhysicsState {
   x: number;
   y: number;
@@ -359,6 +378,9 @@ export interface PlayerNetState {
   pendingWeaponId: WeaponId;
   activeSlot: EquipmentSlot;
   grenades: number;
+  healCharges: number;
+  isHealing: boolean;
+  healRemainingMs: number;
   ammo: number;
   reserveAmmo: number;
   pistolAmmo: number;

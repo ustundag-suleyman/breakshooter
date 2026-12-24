@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   AVM_MAP_COLLIDERS,
   GRENADE_CONFIG,
+  HEAL_INJECTOR_CONFIG,
   KNIFE_CONFIG,
   PISTOL_CONFIG,
   PLAYER_PHYSICS,
@@ -33,6 +34,7 @@ import {
   type HitZone,
   type MatchDamageTakenEvent,
   type MatchGrenadeExplodeEvent,
+  type MatchHealEvent,
   type MatchHitConfirmEvent,
   type MatchMeleeEvent,
   type MatchShotEvent,
@@ -65,6 +67,7 @@ import {
   evaluateWalkCameraBob,
   formatHitZoneLabel,
   getSlotMoveSpeedMultiplier,
+  resolveDesktopCrouchInput,
   resolveQuickToggleSlot,
   type WalkCameraBobStance,
 } from './equipment.ts';
@@ -114,6 +117,12 @@ export interface HudTelemetry {
   pendingWeaponId: WeaponId;
   activeSlot: EquipmentSlot;
   grenades: number;
+  healCharges: number;
+  isHealing: boolean;
+  healProgress: number;
+  healCornerOpacity: number;
+  healToastSeq: number;
+  healToastAmount: number;
   adsBlend: number;
   activeAdsZoomFactor: number;
   meleeSwingActive: boolean;
@@ -161,6 +170,7 @@ export interface GameEngineCallbacks {
   onSendSwitchSlot?: (slot: EquipmentSlot) => void;
   onSendMelee?: (packet: PlayerShootPacket) => void;
   onSendThrowGrenade?: (packet: PlayerShootPacket) => void;
+  onSendHeal?: (onResult?: (ok: boolean) => void) => void;
   getServerClockOffsetMs?: () => number;
 }
 
@@ -202,6 +212,10 @@ const DRY_FIRE_COOLDOWN_MS = 260;
 const AIR_CROSSHAIR_SPREAD_PX = 20;
 const ADS_LERP_RATE = 30; // ~95 ms pürüzsüz silah bazlı FOV geçişi
 const WORLD_GRENADE_POOL_SIZE = 12;
+const HEAL_USE_DURATION_SEC = HEAL_INJECTOR_CONFIG.useDurationMs / 1000;
+const HEAL_REDUCED_ANIM_DURATION_SEC = 0.3;
+const HEAL_CORNER_TOTAL_SEC = 0.42;
+const HEAL_CORNER_RISE_SEC = 0.08;
 
 /**
  * Saf Three.js 3D Pixel-Art FPS Oyun Motoru (React Three Fiber YOK).
@@ -252,6 +266,10 @@ export class GameEngine {
   private poligonWeaponId: WeaponId;
   private poligonActiveSlot: EquipmentSlot = 'primary';
   private poligonGrenadeStock: number = GRENADE_CONFIG.maxCarry;
+  private poligonHealCharges: number = HEAL_INJECTOR_CONFIG.maxCarry;
+  private poligonIsHealing = false;
+  private poligonHealElapsedSec = 0;
+  private poligonHealResetRemSec = 0;
   private poligonAmmo: number;
   private poligonReserveAmmo: number;
   private poligonPistolAmmo: number = PISTOL_CONFIG.magazineSize;
@@ -273,8 +291,19 @@ export class GameEngine {
   private mpLocalActiveSlot: EquipmentSlot = 'primary';
   private mpSlotGraceUntilMs = 0;
   private mpGrenadeThrowLockUntilMs = 0;
+  private mpLocalHealActive = false;
+  private mpLocalHealElapsedSec = 0;
+  private mpHealGraceUntilMs = 0;
+  private mpHealStartSoundAtMs = 0;
   private nextDryFireAtMs = 0;
   private semiAutoShotConsumed = false;
+
+  // Can yenileme iğnesi görsel onayı (yeşil köşe parıltısı + toast)
+  private healCornerActive = false;
+  private healCornerElapsedSec = 0;
+  private healCornerOpacity = 0;
+  private healToastSeq = 0;
+  private healToastAmount = 0;
 
   // Ortak ekipman & animasyon zamanlayıcıları
   private previousSlot: EquipmentSlot = 'pistol';
@@ -317,6 +346,7 @@ export class GameEngine {
   private touchStrafe = 0;
   private touchCrouch = false;
   private touchJump = false;
+  private crouchToggled = false;
   private readonly keys = new Set<string>();
   private yaw: number;
   private pitch = 0;
@@ -508,6 +538,7 @@ export class GameEngine {
 
   public setTouchMode(enabled: boolean): void {
     this.touchMode = enabled;
+    this.crouchToggled = false;
     if (!enabled) {
       this.touchForward = 0;
       this.touchStrafe = 0;
@@ -572,6 +603,7 @@ export class GameEngine {
     this.inputBlocked = blocked;
     if (blocked) {
       this.keys.clear();
+      this.crouchToggled = false;
       this.firingHeld = false;
       this.adsHeld = false;
       this.touchAdsHeld = false;
@@ -665,7 +697,7 @@ export class GameEngine {
    */
   public switchSlot(slot: EquipmentSlot): void {
     if (this.inputBlocked || this.isSpectator || this.deathFallActive) return;
-    if (this.grenadeThrowAnimRemSec > 0) return;
+    if (this.grenadeThrowAnimRemSec > 0 || this.isLocalHealing()) return;
 
     if (this.mode === 'poligon') {
       if (slot === 'grenade' && this.poligonGrenadeStock <= 0) {
@@ -733,6 +765,127 @@ export class GameEngine {
     return typeof localNet.grenades === 'number' ? localNet.grenades : 0;
   }
 
+  private isLocalHealing(): boolean {
+    if (this.mode === 'poligon') {
+      return this.poligonIsHealing;
+    }
+    if (this.mpLocalHealActive) return true;
+    const localNet = this.getLocalNetPlayer();
+    return Boolean(localNet?.isHealing);
+  }
+
+  private cancelLocalMpHeal(): void {
+    this.mpLocalHealActive = false;
+    this.mpLocalHealElapsedSec = 0;
+    this.mpHealGraceUntilMs = 0;
+    this.viewmodel.setHealState(false, 0);
+    this.pushHudTelemetry();
+  }
+
+  private triggerHealCompleteFeedback(amount: number): void {
+    this.audio.playHealComplete();
+    this.healCornerActive = true;
+    this.healCornerElapsedSec = 0;
+    this.healCornerOpacity = 0;
+    if (amount > 0) {
+      this.healToastSeq += 1;
+      this.healToastAmount = Math.round(amount);
+    }
+  }
+
+  /**
+   * v0.7 Her doğuşta tek seferlik Can Yenileme İğnesi (E / tablet İğne, +30 HP, 600 ms).
+   * Poligon'da can 100 olsa da animasyon + ses + 2.0 sn yenileme tam test edilir.
+   * Çok oyunculuda yalnızca healCharges > 0 && hp < 100 && !isHealing iken tetiklenir.
+   */
+  public triggerHeal(): void {
+    if (this.inputBlocked || this.isSpectator || this.deathFallActive) return;
+    if (this.grenadeThrowAnimRemSec > 0) return;
+
+    if (this.mode === 'poligon') {
+      if (this.poligonHealCharges <= 0 || this.poligonIsHealing) return;
+      this.poligonHealCharges = 0;
+      this.poligonIsHealing = true;
+      this.poligonHealElapsedSec = 0;
+      this.poligonHealResetRemSec = 0;
+      this.poligonIsReloading = false;
+      this.poligonReloadRemSec = 0;
+      this.adsHeld = false;
+      this.touchAdsHeld = false;
+      this.firingHeld = false;
+      this.touchFiring = false;
+      this.audio.cancelReload();
+      this.audio.unlock();
+      this.audio.playHealInjectStart();
+      this.viewmodel.setReloadState(false, 0);
+      this.viewmodel.setHealState(true, 0);
+      this.pushHudTelemetry();
+      return;
+    }
+
+    const localNet = this.getLocalNetPlayer();
+    if (!localNet || !localNet.isAlive || localNet.awaitingDeploy) return;
+    if (this.mpLocalHealActive || localNet.isHealing) return;
+    const charges = typeof localNet.healCharges === 'number' ? localNet.healCharges : 0;
+    if (charges <= 0 || localNet.hp >= PLAYER_PHYSICS.maxHp) return;
+
+    this.mpLocalHealActive = true;
+    this.mpLocalHealElapsedSec = 0;
+    this.mpHealGraceUntilMs = performance.now() + 300;
+    this.mpHealStartSoundAtMs = performance.now();
+    this.adsHeld = false;
+    this.touchAdsHeld = false;
+    this.firingHeld = false;
+    this.touchFiring = false;
+    this.audio.cancelReload();
+    this.audio.unlock();
+    this.audio.playHealInjectStart();
+    this.viewmodel.setReloadState(false, 0);
+    this.viewmodel.setHealState(true, 0);
+    this.callbacks.onSendHeal?.((ok) => {
+      if (!ok && !this.disposed) {
+        this.cancelLocalMpHeal();
+      }
+    });
+    this.pushHudTelemetry();
+  }
+
+  /** Sunucudan gelen Can Yenileme İğnesi başlangıç/tamamlanma olayı */
+  public handleHealEvent(event: MatchHealEvent): void {
+    if (this.disposed) return;
+    const isSelf = event.playerId === this.localPlayerId && !this.isSpectator;
+    if (!isSelf) return;
+
+    if (event.phase === 'start') {
+      if (!this.mpLocalHealActive) {
+        this.mpLocalHealActive = true;
+        this.mpLocalHealElapsedSec = 0;
+        this.adsHeld = false;
+        this.touchAdsHeld = false;
+        this.audio.cancelReload();
+        this.viewmodel.setReloadState(false, 0);
+        this.viewmodel.setHealState(true, 0);
+      }
+      if (performance.now() - this.mpHealStartSoundAtMs > 300) {
+        this.mpHealStartSoundAtMs = performance.now();
+        this.audio.playHealInjectStart();
+      }
+      this.pushHudTelemetry();
+      return;
+    }
+
+    if (event.phase === 'complete') {
+      this.mpLocalHealActive = false;
+      this.mpLocalHealElapsedSec = 0;
+      this.mpHealGraceUntilMs = 0;
+      this.viewmodel.setHealState(false, 0);
+      this.triggerHealCompleteFeedback(
+        event.healAmount ?? HEAL_INJECTOR_CONFIG.healAmount
+      );
+      this.pushHudTelemetry();
+    }
+  }
+
   private startLocalDeathFall(attackerX?: number, attackerZ?: number): void {
     if (this.deathFallActive || this.deathFallCompleted) return;
     const renderPos = this.prediction.getRenderPosition();
@@ -764,9 +917,14 @@ export class GameEngine {
     this.touchFiring = false;
     this.adsHeld = false;
     this.touchAdsHeld = false;
+    this.crouchToggled = false;
     this.semiAutoShotConsumed = false;
+    this.mpLocalHealActive = false;
+    this.mpLocalHealElapsedSec = 0;
+    this.mpHealGraceUntilMs = 0;
     this.audio.cancelReload();
     this.viewmodel.setReloadState(false, 0);
+    this.viewmodel.setHealState(false, 0);
     this.viewmodel.setDeathFallDrop(0, 0, true);
     this.viewmodel.setVisible(true);
     this.pushHudTelemetry();
@@ -806,6 +964,11 @@ export class GameEngine {
     if (!localNet) {
       this.isSpectator = true;
       this.localTeam = null;
+      this.crouchToggled = false;
+      this.mpLocalHealActive = false;
+      this.mpLocalHealElapsedSec = 0;
+      this.mpHealGraceUntilMs = 0;
+      this.viewmodel.setHealState(false, 0);
       this.resetLocalDeathFall();
       this.viewmodel.setVisible(false);
     } else {
@@ -834,10 +997,15 @@ export class GameEngine {
         this.mpLocalActiveSlot = 'primary';
         this.mpSlotGraceUntilMs = 0;
         this.mpGrenadeThrowLockUntilMs = 0;
+        this.mpLocalHealActive = false;
+        this.mpLocalHealElapsedSec = 0;
+        this.mpHealGraceUntilMs = 0;
+        this.crouchToggled = false;
         this.grenadeThrowAnimRemSec = 0;
         this.adsHeld = false;
         this.touchAdsHeld = false;
         this.semiAutoShotConsumed = false;
+        this.viewmodel.setHealState(false, 0);
         this.prediction.reset({
           x: localNet.x,
           y: localNet.y,
@@ -872,6 +1040,11 @@ export class GameEngine {
       } else {
         if (!wasInitialized || !prevAlive) {
           this.resetLocalDeathFall();
+          this.crouchToggled = false;
+          this.mpLocalHealActive = false;
+          this.mpLocalHealElapsedSec = 0;
+          this.mpHealGraceUntilMs = 0;
+          this.viewmodel.setHealState(false, 0);
           this.yaw = localNet.yaw;
           this.pitch = 0;
           this.smoothEyeHeight = getPlayerEyeHeight(localNet.isCrouching);
@@ -1273,6 +1446,7 @@ export class GameEngine {
     }
     if (!locked) {
       this.keys.clear();
+      this.crouchToggled = false;
       this.firingHeld = false;
       this.adsHeld = false;
       this.semiAutoShotConsumed = false;
@@ -1282,6 +1456,7 @@ export class GameEngine {
 
   private readonly onWindowBlur = (): void => {
     this.keys.clear();
+    this.crouchToggled = false;
     this.firingHeld = false;
     this.adsHeld = false;
     this.touchAdsHeld = false;
@@ -1361,6 +1536,10 @@ export class GameEngine {
         this.switchSlot(next);
         return;
       }
+      if (e.code === 'KeyE' && !e.repeat) {
+        this.triggerHeal();
+        return;
+      }
     }
 
     if (!this.isControlActive()) return;
@@ -1370,6 +1549,25 @@ export class GameEngine {
     }
 
     this.keys.add(e.code);
+
+    // v0.7 #2: C tuşu aç/kapa (toggle) eğilme; Ctrl basılı tutma yedeği readMoveInput içinde korunur
+    if (e.code === 'KeyC' && !e.repeat && !this.isSpectator && !this.deathFallActive) {
+      if (this.mode === 'poligon') {
+        this.crouchToggled = !this.crouchToggled;
+        return;
+      }
+      const localNet = this.getLocalNetPlayer();
+      if (localNet && localNet.isAlive && !localNet.awaitingDeploy) {
+        this.crouchToggled = !this.crouchToggled;
+      }
+      return;
+    }
+
+    // v0.7 #6: E tuşu Can Yenileme İğnesi (+30 HP, her doğuşta 1 kez)
+    if (e.code === 'KeyE' && !e.repeat && !this.isSpectator && !this.deathFallActive) {
+      this.triggerHeal();
+      return;
+    }
 
     if (this.mode === 'multiplayer' && !this.isSpectator && !this.deathFallActive && !e.repeat) {
       const localNet = this.getLocalNetPlayer();
@@ -1484,7 +1682,7 @@ export class GameEngine {
   }
 
   public triggerReload(): void {
-    if (this.grenadeThrowAnimRemSec > 0 || this.deathFallActive) return;
+    if (this.grenadeThrowAnimRemSec > 0 || this.deathFallActive || this.isLocalHealing()) return;
 
     if (this.mode === 'poligon') {
       if (this.poligonActiveSlot !== 'primary' && this.poligonActiveSlot !== 'pistol') return;
@@ -1541,7 +1739,7 @@ export class GameEngine {
 
   /** Aktif ekipman slotuna göre ateş (ana silah / yarı otomatik M1911) / bıçak / bomba */
   private tryPrimaryAction(nowPerfMs: number, isHoldRepeat = false): void {
-    if (this.grenadeThrowAnimRemSec > 0 || this.deathFallActive) return;
+    if (this.grenadeThrowAnimRemSec > 0 || this.deathFallActive || this.isLocalHealing()) return;
 
     if (this.mode === 'poligon') {
       if (this.poligonActiveSlot === 'knife') {
@@ -2221,10 +2419,8 @@ export class GameEngine {
       (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
       (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
     const walk = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    const crouch =
-      this.keys.has('ControlLeft') ||
-      this.keys.has('ControlRight') ||
-      this.keys.has('KeyC');
+    const ctrlHeld = this.keys.has('ControlLeft') || this.keys.has('ControlRight');
+    const crouch = resolveDesktopCrouchInput(this.crouchToggled, ctrlHeld);
     const jump = this.keys.has('Space');
 
     return { forward, strafe, walk, sprint: false, crouch, jump };
@@ -2349,7 +2545,30 @@ export class GameEngine {
     let activeZoomFactor = 1.0;
     let forceHudPush = false;
 
+    const healAnimDurationSec = this.reducedMotion
+      ? HEAL_REDUCED_ANIM_DURATION_SEC
+      : HEAL_USE_DURATION_SEC;
+
     if (this.mode === 'poligon') {
+      if (this.poligonIsHealing) {
+        this.poligonHealElapsedSec += dt;
+        forceHudPush = true;
+        if (this.poligonHealElapsedSec >= HEAL_USE_DURATION_SEC) {
+          this.poligonIsHealing = false;
+          this.poligonHealElapsedSec = 0;
+          this.poligonHealResetRemSec = HEAL_INJECTOR_CONFIG.poligonResetDelayMs / 1000;
+          this.viewmodel.setHealState(false, 0);
+          this.triggerHealCompleteFeedback(HEAL_INJECTOR_CONFIG.healAmount);
+        }
+      } else if (this.poligonHealResetRemSec > 0) {
+        this.poligonHealResetRemSec -= dt;
+        if (this.poligonHealResetRemSec <= 0) {
+          this.poligonHealResetRemSec = 0;
+          this.poligonHealCharges = HEAL_INJECTOR_CONFIG.maxCarry;
+          forceHudPush = true;
+        }
+      }
+
       if (this.poligonIsReloading) {
         this.poligonReloadRemSec -= dt;
         if (this.poligonReloadRemSec <= 0) {
@@ -2383,6 +2602,7 @@ export class GameEngine {
         activeSlot: this.poligonActiveSlot,
         isReloading: this.poligonIsReloading,
         isThrowingGrenade: this.grenadeThrowAnimRemSec > 0,
+        isHealing: this.poligonIsHealing,
       });
       activeZoomFactor = getFirearmAdsZoomFactor(
         this.poligonWeaponId,
@@ -2447,6 +2667,10 @@ export class GameEngine {
         : 0;
       this.viewmodel.setVisible(true);
       this.viewmodel.setReloadState(this.poligonIsReloading, reloadProgress);
+      this.viewmodel.setHealState(
+        this.poligonIsHealing,
+        this.poligonIsHealing ? this.poligonHealElapsedSec / healAnimDurationSec : 0
+      );
       this.viewmodel.update(
         dt,
         horizSpeed,
@@ -2522,6 +2746,24 @@ export class GameEngine {
         !localNet.awaitingDeploy &&
         !this.isSpectator
       ) {
+        const serverHealing = Boolean(localNet.isHealing);
+        if (this.mpLocalHealActive) {
+          this.mpLocalHealElapsedSec += dt;
+          forceHudPush = true;
+          if (nowMs >= this.mpHealGraceUntilMs && !serverHealing) {
+            this.mpLocalHealActive = false;
+            this.mpLocalHealElapsedSec = 0;
+          }
+        } else if (serverHealing) {
+          this.mpLocalHealActive = true;
+          this.mpLocalHealElapsedSec = Math.max(
+            0,
+            HEAL_USE_DURATION_SEC - (localNet.healRemainingMs ?? 0) / 1000
+          );
+          forceHudPush = true;
+        }
+        const effectiveHealing = this.mpLocalHealActive || serverHealing;
+
         const effectiveSlot = this.getEffectiveMpActiveSlot(localNet);
         adsEligible = canUseAds({
           held: this.touchMode ? this.touchAdsHeld : this.adsHeld,
@@ -2532,6 +2774,7 @@ export class GameEngine {
           activeSlot: effectiveSlot,
           isReloading: localNet.isReloading,
           isThrowingGrenade: this.grenadeThrowAnimRemSec > 0,
+          isHealing: effectiveHealing,
         });
         activeZoomFactor = getFirearmAdsZoomFactor(localNet.weaponId, effectiveSlot);
 
@@ -2578,7 +2821,11 @@ export class GameEngine {
         const reloadProgress = localNet.isReloading
           ? 1 - localNet.reloadRemainingMs / this.lastReloadTotalMs
           : 0;
+        const healAnimP = effectiveHealing
+          ? this.mpLocalHealElapsedSec / healAnimDurationSec
+          : 0;
         this.viewmodel.setReloadState(localNet.isReloading, reloadProgress);
+        this.viewmodel.setHealState(effectiveHealing, healAnimP);
         this.viewmodel.update(
           dt,
           horizSpeed,
@@ -2708,6 +2955,28 @@ export class GameEngine {
           this.damageCornerPeak = 0;
         }
       }
+    }
+
+    // v0.7 Yeşil iyileşme köşe parıltısı (0.42 sn: 80 ms yükseliş + 340 ms yumuşak sönüm)
+    if (this.healCornerActive) {
+      this.healCornerElapsedSec += dt;
+      const peakOp = this.reducedMotion ? 0.45 : 0.85;
+      if (this.healCornerElapsedSec <= HEAL_CORNER_RISE_SEC) {
+        this.healCornerOpacity =
+          peakOp * (this.healCornerElapsedSec / HEAL_CORNER_RISE_SEC);
+      } else {
+        const decayT = Math.min(
+          1,
+          (this.healCornerElapsedSec - HEAL_CORNER_RISE_SEC) /
+            (HEAL_CORNER_TOTAL_SEC - HEAL_CORNER_RISE_SEC)
+        );
+        this.healCornerOpacity = peakOp * Math.pow(1 - decayT, 1.8);
+        if (decayT >= 1 || this.healCornerOpacity < 0.004) {
+          this.healCornerOpacity = 0;
+          this.healCornerActive = false;
+        }
+      }
+      forceHudPush = true;
     }
 
     if (this.screenShakeRemSec > 0) {
@@ -2926,6 +3195,14 @@ export class GameEngine {
         pendingWeaponId: this.poligonWeaponId,
         activeSlot: this.poligonActiveSlot,
         grenades: this.poligonGrenadeStock,
+        healCharges: this.poligonHealCharges,
+        isHealing: this.poligonIsHealing,
+        healProgress: this.poligonIsHealing
+          ? Math.max(0, Math.min(1, this.poligonHealElapsedSec / HEAL_USE_DURATION_SEC))
+          : 0,
+        healCornerOpacity: this.healCornerOpacity,
+        healToastSeq: this.healToastSeq,
+        healToastAmount: this.healToastAmount,
         adsBlend: this.adsBlend,
         activeAdsZoomFactor: getFirearmAdsZoomFactor(
           this.poligonWeaponId,
@@ -2973,6 +3250,24 @@ export class GameEngine {
     const activeWeaponId = localNet?.weaponId ?? this.mpLocalWeaponId;
     const effectiveSlot = localNet ? this.getEffectiveMpActiveSlot(localNet) : 'primary';
     const effectiveGrenades = localNet ? this.getEffectiveMpGrenades(localNet) : 0;
+    const isMpHealing = Boolean(
+      localNet?.isAlive && (this.mpLocalHealActive || localNet.isHealing)
+    );
+    const effectiveHealCharges =
+      isMpHealing && performance.now() < this.mpHealGraceUntilMs
+        ? 0
+        : (localNet?.healCharges ?? 0);
+    const mpHealProgress = isMpHealing
+      ? Math.max(
+          0,
+          Math.min(
+            1,
+            this.mpLocalHealActive
+              ? this.mpLocalHealElapsedSec / HEAL_USE_DURATION_SEC
+              : 1 - (localNet?.healRemainingMs ?? 0) / HEAL_INJECTOR_CONFIG.useDurationMs
+          )
+        )
+      : 0;
     const cfg = WEAPONS[activeWeaponId];
     const predState = this.prediction.getState();
     const speed = Math.hypot(predState.vx, predState.vz);
@@ -2997,6 +3292,12 @@ export class GameEngine {
       pendingWeaponId: localNet?.pendingWeaponId ?? activeWeaponId,
       activeSlot: effectiveSlot,
       grenades: effectiveGrenades,
+      healCharges: effectiveHealCharges,
+      isHealing: isMpHealing,
+      healProgress: mpHealProgress,
+      healCornerOpacity: this.healCornerOpacity,
+      healToastSeq: this.healToastSeq,
+      healToastAmount: this.healToastAmount,
       adsBlend: this.adsBlend,
       activeAdsZoomFactor: getFirearmAdsZoomFactor(activeWeaponId, effectiveSlot),
       meleeSwingActive: this.meleeSwingHudRemSec > 0,

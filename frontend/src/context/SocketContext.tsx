@@ -21,6 +21,7 @@ import type {
   MatchDamageTakenEvent,
   MatchEndedEvent,
   MatchGrenadeExplodeEvent,
+  MatchHealEvent,
   MatchHitConfirmEvent,
   MatchKillFeedEvent,
   MatchMeleeEvent,
@@ -47,6 +48,7 @@ export interface MatchEventSubscribers {
   onShot?: (event: MatchShotEvent) => void;
   onMelee?: (event: MatchMeleeEvent) => void;
   onGrenadeExplode?: (event: MatchGrenadeExplodeEvent) => void;
+  onHeal?: (event: MatchHealEvent) => void;
   onHitConfirm?: (event: MatchHitConfirmEvent) => void;
   onDamageTaken?: (event: MatchDamageTakenEvent) => void;
   onKillFeed?: (event: MatchKillFeedEvent) => void;
@@ -57,6 +59,7 @@ export interface MatchEventSubscribers {
 interface SocketContextValue {
   connectionStatus: ConnectionStatus;
   pingMs: number | null;
+  onlineCount: number | null;
   playerId: string | null;
   rooms: RoomSummary[];
   roomsLoaded: boolean;
@@ -97,6 +100,7 @@ interface SocketContextValue {
   sendSwitchSlot: (slot: EquipmentSlot) => void;
   sendMelee: (packet: PlayerShootPacket) => void;
   sendThrowGrenade: (packet: PlayerShootPacket) => void;
+  sendHeal: (onResult?: (res: AckResponse<{ ok: true }>) => void) => void;
 }
 
 function getBackendUrl(): string {
@@ -122,6 +126,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connecting');
   const [pingMs, setPingMs] = useState<number | null>(null);
+  const [onlineCount, setOnlineCount] = useState<number | null>(null);
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
   const [roomsLoaded, setRoomsLoaded] = useState(false);
@@ -177,6 +182,9 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       socket.emit('net:ping', { sentAt: sentAtWall }, (res) => {
         const rtt = Math.max(1, Math.round(performance.now() - sentAtPerf));
         setPingMs(rtt);
+        if (typeof res?.onlineCount === 'number') {
+          setOnlineCount(res.onlineCount);
+        }
         if (typeof res?.serverTimeMs === 'number') {
           const estimatedNow = Date.now();
           const sampleOffset = res.serverTimeMs + rtt / 2 - estimatedNow;
@@ -212,10 +220,18 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
     socket.on('disconnect', () => {
       setConnectionStatus('disconnected');
+      setOnlineCount(null);
     });
 
     socket.on('connect_error', () => {
       setConnectionStatus('disconnected');
+      setOnlineCount(null);
+    });
+
+    socket.on('presence:updated', (payload) => {
+      if (typeof payload?.onlineCount === 'number') {
+        setOnlineCount(payload.onlineCount);
+      }
     });
 
     socket.on('rooms:update', (nextRooms) => {
@@ -256,6 +272,12 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     socket.on('match:grenade_explode', (event) => {
       for (const sub of subscribersRef.current) {
         sub.onGrenadeExplode?.(event);
+      }
+    });
+
+    socket.on('match:heal', (event) => {
+      for (const sub of subscribersRef.current) {
+        sub.onHeal?.(event);
       }
     });
 
@@ -555,12 +577,33 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const sendHeal = useCallback(
+    (onResult?: (res: AckResponse<{ ok: true }>) => void) => {
+      const socket = socketRef.current;
+      if (!socket || !socket.connected) {
+        onResult?.({
+          ok: false,
+          error: {
+            code: 'INVALID_STATE',
+            message: 'Sunucuya bağlı değilsin.',
+          },
+        });
+        return;
+      }
+      socket.emit('player:heal', (res) => {
+        onResult?.(res);
+      });
+    },
+    []
+  );
+
   const clearKickedReason = useCallback(() => setKickedReason(null), []);
 
   const value = useMemo<SocketContextValue>(
     () => ({
       connectionStatus,
       pingMs,
+      onlineCount,
       playerId,
       rooms,
       roomsLoaded,
@@ -593,10 +636,12 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       sendSwitchSlot,
       sendMelee,
       sendThrowGrenade,
+      sendHeal,
     }),
     [
       connectionStatus,
       pingMs,
+      onlineCount,
       playerId,
       rooms,
       roomsLoaded,
@@ -628,6 +673,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       sendSwitchSlot,
       sendMelee,
       sendThrowGrenade,
+      sendHeal,
     ]
   );
 

@@ -7,6 +7,7 @@ import {
   EQUIPMENT_SLOTS,
   FIREARM_IDS,
   GRENADE_CONFIG,
+  HEAL_INJECTOR_CONFIG,
   KNIFE_CONFIG,
   MAP_MATERIAL_IDS,
   PISTOL_CONFIG,
@@ -14,6 +15,7 @@ import {
   PLAYER_PHYSICS,
   POLIGON_SPAWN,
   POLIGON_TARGETS,
+  RATE_LIMITS,
   SERVER_TICK_DT,
   SPAWN_POINTS,
   WEAPONS,
@@ -70,9 +72,9 @@ function makeStandingState(
   };
 }
 
-describe('AVM Harita Geometrisi, v0.6 Sabitleri ve Bütünlüğü', () => {
-  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.6 sabitleri içerir', () => {
-    expect(APP_VERSION).toBe('v0.6');
+describe('AVM Harita Geometrisi, v0.7 Sabitleri ve Bütünlüğü', () => {
+  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.7 sabitleri içerir', () => {
+    expect(APP_VERSION).toBe('v0.7');
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(EQUIPMENT_SLOTS).toEqual(['primary', 'pistol', 'knife', 'grenade']);
     expect(FIREARM_IDS).toEqual(['shotgun', 'rifle', 'smg', 'pistol']);
@@ -108,6 +110,19 @@ describe('AVM Harita Geometrisi, v0.6 Sabitleri ve Bütünlüğü', () => {
     expect(GRENADE_CONFIG.blastRadiusMeters).toBe(5.0);
     expect(GRENADE_CONFIG.fuseSeconds).toBe(2.0);
 
+    expect(HEAL_INJECTOR_CONFIG).toEqual({
+      id: 'heal_injector',
+      name: 'Can İğnesi',
+      shortName: 'İğne',
+      maxCarry: 1,
+      refillOnRespawn: true,
+      healAmount: 30,
+      useDurationMs: 600,
+      poligonResetDelayMs: 2000,
+    });
+    expect(RATE_LIMITS.healMaxPerSecond).toBe(4);
+    expect(RATE_LIMITS.healBurst).toBe(3);
+
     expect(PLAYER_PHYSICS.walkSpeed).toBe(5.5);
     expect(PLAYER_PHYSICS.slowWalkSpeedMultiplier).toBe(0.7);
     expect(PLAYER_PHYSICS.slowWalkSpeed).toBe(3.85);
@@ -119,18 +134,29 @@ describe('AVM Harita Geometrisi, v0.6 Sabitleri ve Bütünlüğü', () => {
     expect(WEAPONS.shotgun.damagePerPellet).toBe(10);
     expect(WEAPONS.shotgun.pellets).toBe(8);
     expect(WEAPONS.shotgun.fireRatePerSec).toBe(1.4);
+    expect(WEAPONS.shotgun.magazineSize).toBe(6);
+    expect(WEAPONS.shotgun.reserveAmmo).toBe(30);
+    expect(WEAPONS.shotgun.reloadSeconds).toBe(1.6);
+    expect(WEAPONS.shotgun.baseSpreadRad).toBe(0.058);
+    expect(WEAPONS.shotgun.falloffStartMeters).toBe(10);
+    expect(WEAPONS.shotgun.falloffEndMeters).toBe(23);
+    expect(WEAPONS.shotgun.minDamageRatio).toBe(0.35);
     expect(WEAPONS.shotgun.zoneDamage).toBeUndefined();
 
     expect(WEAPONS.rifle.adsZoomFactor).toBe(1.25);
-    expect(WEAPONS.rifle.damagePerPellet).toBe(13);
+    expect(WEAPONS.rifle.damagePerPellet).toBe(14);
     expect(WEAPONS.rifle.fireRatePerSec).toBe(9.5);
-    expect(WEAPONS.rifle.zoneDamage).toEqual({ head: 18, upper: 13, lower: 10 });
+    expect(WEAPONS.rifle.magazineSize).toBe(30);
+    expect(WEAPONS.rifle.reserveAmmo).toBe(120);
+    expect(WEAPONS.rifle.zoneDamage).toEqual({ head: 19, upper: 14, lower: 11 });
 
     expect(WEAPONS.smg.adsZoomFactor).toBe(1.2);
-    expect(WEAPONS.smg.damagePerPellet).toBe(10);
+    expect(WEAPONS.smg.damagePerPellet).toBe(12);
     expect(WEAPONS.smg.fireRatePerSec).toBe(11.4);
     expect(WEAPONS.smg.fireRatePerSec).toBeCloseTo(WEAPONS.rifle.fireRatePerSec * 1.2, 6);
-    expect(WEAPONS.smg.zoneDamage).toEqual({ head: 15, upper: 10, lower: 8 });
+    expect(WEAPONS.smg.magazineSize).toBe(32);
+    expect(WEAPONS.smg.reserveAmmo).toBe(160);
+    expect(WEAPONS.smg.zoneDamage).toEqual({ head: 16, upper: 12, lower: 11 });
 
     expect(PISTOL_CONFIG).toEqual({
       id: 'pistol',
@@ -138,7 +164,7 @@ describe('AVM Harita Geometrisi, v0.6 Sabitleri ve Bütünlüğü', () => {
       name: 'Tisaş M1911',
       shortName: 'M1911',
       damagePerPellet: 12,
-      zoneDamage: { head: 18, upper: 12, lower: 8 },
+      zoneDamage: { head: 16, upper: 12, lower: 10 },
       pellets: 1,
       fireRatePerSec: 4.5,
       semiAuto: true,
@@ -926,18 +952,18 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
       4
     );
 
-    // v0.6 bölgesel hasar ve mesafe düşüşü:
-    // Tisaş M1911: kafa 18, üst 12, alt 8; falloff 18m..42m (min 0.72)
+    // v0.7 bölgesel hasar ve mesafe düşüşü:
+    // Tisaş M1911: kafa 16, üst 12, alt 10; falloff 18m..42m (min 0.72)
     expect(calculateWeaponDamage(PISTOL_CONFIG, 5)).toBe(12);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 18, 'head')).toBe(18);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 18, 'head')).toBe(16);
     expect(calculateWeaponDamage(PISTOL_CONFIG, 18, 'upper')).toBe(12);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 18, 'lower')).toBe(8);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 30, 'head')).toBe(15);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 18, 'lower')).toBe(10);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 30, 'head')).toBe(14);
     expect(calculateWeaponDamage(PISTOL_CONFIG, 30, 'upper')).toBe(10);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 30, 'lower')).toBe(7);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'head')).toBe(13);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 30, 'lower')).toBe(9);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'head')).toBe(12);
     expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'upper')).toBe(9);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'lower')).toBe(6);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'lower')).toBe(7);
     expect(calculateWeaponDamage(PISTOL_CONFIG, 65, 'upper')).toBe(9);
   });
 
@@ -971,41 +997,43 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(classifyPlayerHitZone(1.72 + 0.9, 1.72, true)).toBe('head');
   });
 
-  it('v0.6 calculateWeaponDamage 4 silah için bölgesel taban hasarlarını ve mesafe falloff formülünü doğrular', () => {
-    // Sarsılmaz MPT-76: head 18, upper 13, lower 10; falloff 30m..55m (min 0.85)
-    expect(calculateWeaponDamage(WEAPONS.rifle, 10, 'head')).toBe(18);
-    expect(calculateWeaponDamage(WEAPONS.rifle, 10, 'upper')).toBe(13);
-    expect(calculateWeaponDamage(WEAPONS.rifle, 10, 'lower')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.rifle, 10)).toBe(13);
-    expect(calculateWeaponDamage(WEAPONS.rifle, 55, 'head')).toBe(15);
-    expect(calculateWeaponDamage(WEAPONS.rifle, 55, 'upper')).toBe(11);
+  it('v0.7 calculateWeaponDamage 4 silah için bölgesel taban hasarlarını ve mesafe falloff formülünü doğrular', () => {
+    // Sarsılmaz MPT-76: head 19, upper 14, lower 11; falloff 30m..55m (min 0.85)
+    expect(calculateWeaponDamage(WEAPONS.rifle, 10, 'head')).toBe(19);
+    expect(calculateWeaponDamage(WEAPONS.rifle, 10, 'upper')).toBe(14);
+    expect(calculateWeaponDamage(WEAPONS.rifle, 10, 'lower')).toBe(11);
+    expect(calculateWeaponDamage(WEAPONS.rifle, 10)).toBe(14);
+    expect(calculateWeaponDamage(WEAPONS.rifle, 55, 'head')).toBe(16);
+    expect(calculateWeaponDamage(WEAPONS.rifle, 55, 'upper')).toBe(12);
     expect(calculateWeaponDamage(WEAPONS.rifle, 55, 'lower')).toBe(9);
 
-    // M11 UZI: head 15, upper 10, lower 8; falloff 16m..34m (min 0.75)
-    expect(calculateWeaponDamage(WEAPONS.smg, 10, 'head')).toBe(15);
-    expect(calculateWeaponDamage(WEAPONS.smg, 10, 'upper')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.smg, 10, 'lower')).toBe(8);
-    expect(calculateWeaponDamage(WEAPONS.smg, 10)).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.smg, 34, 'head')).toBe(11);
-    expect(calculateWeaponDamage(WEAPONS.smg, 34, 'upper')).toBe(8);
-    expect(calculateWeaponDamage(WEAPONS.smg, 34, 'lower')).toBe(6);
+    // M11 UZI: head 16, upper 12, lower 11; falloff 16m..34m (min 0.75)
+    expect(calculateWeaponDamage(WEAPONS.smg, 10, 'head')).toBe(16);
+    expect(calculateWeaponDamage(WEAPONS.smg, 10, 'upper')).toBe(12);
+    expect(calculateWeaponDamage(WEAPONS.smg, 10, 'lower')).toBe(11);
+    expect(calculateWeaponDamage(WEAPONS.smg, 10)).toBe(12);
+    expect(calculateWeaponDamage(WEAPONS.smg, 34, 'head')).toBe(12);
+    expect(calculateWeaponDamage(WEAPONS.smg, 34, 'upper')).toBe(9);
+    expect(calculateWeaponDamage(WEAPONS.smg, 34, 'lower')).toBe(8);
 
-    // Tisaş M1911: head 18, upper 12, lower 8; falloff 18m..42m (min 0.72)
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 10, 'head')).toBe(18);
+    // Tisaş M1911: head 16, upper 12, lower 10; falloff 18m..42m (min 0.72)
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 10, 'head')).toBe(16);
     expect(calculateWeaponDamage(PISTOL_CONFIG, 10, 'upper')).toBe(12);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 10, 'lower')).toBe(8);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'head')).toBe(13);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 10, 'lower')).toBe(10);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'head')).toBe(12);
     expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'upper')).toBe(9);
-    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'lower')).toBe(6);
+    expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'lower')).toBe(7);
 
-    // Beretta Superpoze: zoneDamage tanımsız -> tüm bölgelerde sabit 10 (yakın) / 3 (uzak)
+    // Beretta Superpoze: zoneDamage tanımsız -> 0-10m: 10, 14m: 8, 18m: 6, 23m+: 4
     expect(calculateWeaponDamage(WEAPONS.shotgun, 5, 'head')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 5, 'upper')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 5, 'lower')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 5)).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 18, 'head')).toBe(3);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 18, 'upper')).toBe(3);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 18, 'lower')).toBe(3);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 10, 'upper')).toBe(10);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 10, 'lower')).toBe(10);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 10)).toBe(10);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 14)).toBe(8);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 18, 'head')).toBe(6);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 23, 'head')).toBe(4);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 23, 'upper')).toBe(4);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 23, 'lower')).toBe(4);
   });
 
   it('duvar arkasına saklanan oyuncuyu harita raycast engeller', () => {

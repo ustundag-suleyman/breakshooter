@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AFK_HOST_TIMEOUT_SECONDS,
   GRENADE_CONFIG,
+  HEAL_INJECTOR_CONFIG,
   PISTOL_CONFIG,
   PLAYER_PHYSICS,
   WEAPONS,
@@ -43,6 +44,7 @@ interface GameViewProps {
 
 const MAX_FLOATING_DAMAGES = 6;
 const FLOATING_DAMAGE_TTL_MS = 680;
+const HEAL_TOAST_TTL_MS = 760;
 
 function createInitialHud(mode: GameMode, weaponId: WeaponId): HudTelemetry {
   const cfg = WEAPONS[weaponId];
@@ -64,6 +66,12 @@ function createInitialHud(mode: GameMode, weaponId: WeaponId): HudTelemetry {
     pendingWeaponId: weaponId,
     activeSlot: 'primary',
     grenades: GRENADE_CONFIG.maxCarry,
+    healCharges: HEAL_INJECTOR_CONFIG.maxCarry,
+    isHealing: false,
+    healProgress: 0,
+    healCornerOpacity: 0,
+    healToastSeq: 0,
+    healToastAmount: 0,
     adsBlend: 0,
     activeAdsZoomFactor: getFirearmAdsZoomFactor(weaponId, 'primary'),
     meleeSwingActive: false,
@@ -123,6 +131,7 @@ export function GameView({
     sendSwitchSlot,
     sendMelee,
     sendThrowGrenade,
+    sendHeal,
   } = useSocket();
   const { pushToast } = useToast();
   const deviceMode = useDeviceInputMode();
@@ -135,10 +144,12 @@ export function GameView({
   const programmaticUnlockRef = useRef(false);
 
   const activeTimersRef = useRef<Set<number>>(new Set());
+  const lastHealToastSeqRef = useRef(0);
 
   const [hud, setHud] = useState<HudTelemetry>(() =>
     createInitialHud(mode, initialWeaponId)
   );
+  const [healToast, setHealToast] = useState<{ id: number; amount: number } | null>(null);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [escOpen, setEscOpen] = useState(false);
   const [tabHeld, setTabHeld] = useState(false);
@@ -284,6 +295,17 @@ export function GameView({
       callbacks: {
         onHudUpdate: (nextHud) => {
           setHud(nextHud);
+          if (
+            nextHud.healToastSeq > lastHealToastSeqRef.current &&
+            nextHud.healToastAmount > 0
+          ) {
+            const seq = nextHud.healToastSeq;
+            lastHealToastSeqRef.current = seq;
+            setHealToast({ id: seq, amount: nextHud.healToastAmount });
+            scheduleTimeout(() => {
+              setHealToast((cur) => (cur?.id === seq ? null : cur));
+            }, HEAL_TOAST_TTL_MS);
+          }
         },
         onFloatingDamage: (dmgEvent) => {
           setFloatingDamages((prev) => [...prev, dmgEvent].slice(-MAX_FLOATING_DAMAGES));
@@ -308,6 +330,14 @@ export function GameView({
         onSendSwitchSlot: mode === 'multiplayer' ? sendSwitchSlot : undefined,
         onSendMelee: mode === 'multiplayer' ? sendMelee : undefined,
         onSendThrowGrenade: mode === 'multiplayer' ? sendThrowGrenade : undefined,
+        onSendHeal:
+          mode === 'multiplayer'
+            ? (onResult) => {
+                sendHeal((res) => {
+                  onResult?.(res.ok);
+                });
+              }
+            : undefined,
         getServerClockOffsetMs,
       },
     });
@@ -376,6 +406,9 @@ export function GameView({
       },
       onGrenadeExplode: (event) => {
         engineRef.current?.handleGrenadeExplode(event);
+      },
+      onHeal: (event) => {
+        engineRef.current?.handleHealEvent(event);
       },
       onHitConfirm: (event) => {
         engineRef.current?.handleHitConfirm(event);
@@ -574,6 +607,10 @@ export function GameView({
     engineRef.current?.triggerReload();
   }, []);
 
+  const handleTouchHeal = useCallback(() => {
+    engineRef.current?.triggerHeal();
+  }, []);
+
   const handleSpectatePrev = useCallback(() => {
     engineRef.current?.cycleSpectate(-1);
   }, []);
@@ -610,6 +647,7 @@ export function GameView({
         showPerformanceHud={settings.showPerformanceHud}
         killFeed={killFeed}
         floatingDamages={floatingDamages}
+        healToast={healToast}
         localPlayerId={localPlayerId}
         overtimeBannerVisible={overtimeBanner}
         isFullscreen={isFullscreen}
@@ -629,10 +667,15 @@ export function GameView({
       {isTablet && (
         <TabletTouchControls
           visible={showTabletTouchControls}
+          mode={mode}
           isSpectator={hud.mode === 'multiplayer' && hud.isSpectator}
           isCrouching={tabletCrouching}
           activeSlot={hud.activeSlot}
           grenades={hud.grenades}
+          hp={hud.hp}
+          maxHp={hud.maxHp}
+          healCharges={hud.healCharges}
+          isHealing={hud.isHealing}
           canReload={tabletCanReload}
           isReloading={hud.isReloading}
           onMoveChange={handleTouchMove}
@@ -642,6 +685,7 @@ export function GameView({
           onJumpChange={handleTouchJump}
           onToggleCrouch={handleTouchToggleCrouch}
           onReload={handleTouchReload}
+          onHeal={handleTouchHeal}
           onSelectSlot={handleSelectSlot}
           onSpectatePrev={handleSpectatePrev}
           onSpectateNext={handleSpectateNext}
@@ -672,10 +716,10 @@ export function GameView({
             <div className="pointer-lock-title">Nişan almak için ekrana tıkla</div>
             <div className="pointer-lock-sub">
               {mode === 'poligon'
-                ? 'WASD yürü · Shift yavaş yürü (-%30) · Sağ tık yakınlaştır · Scroll ekipman · 1-3 silah · 4 M1911 · 5 bıçak · 6 bomba · ESC menü'
+                ? 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · E can iğnesi (+30 HP) · Sağ tık yakınlaştır · Scroll ekipman · 1-3 silah · 4 M1911 · 5 bıçak · 6 bomba · ESC menü'
                 : hud.isSpectator
                   ? 'Sol/Sağ tık oyuncu değiştir · Tab skor · F tam ekran · ESC menü'
-                  : 'WASD yürü · Shift yavaş yürü (-%30) · Sol tık ateş · Sağ tık yakınlaştır · Scroll / 1-4 ekipman · R şarjör · Tab skor · ESC menü'}
+                  : 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · E can iğnesi (+30 HP) · Sağ tık yakınlaştır · Scroll ekipman · R şarjör · Tab skor · ESC menü'}
             </div>
           </div>
         </div>

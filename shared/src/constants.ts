@@ -5,6 +5,7 @@ import type {
   FirearmConfig,
   FirearmId,
   GrenadeConfig,
+  HealInjectorConfig,
   KnifeConfig,
   LobbyRole,
   MapMaterialId,
@@ -17,7 +18,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v0.6' as const;
+export const APP_VERSION = 'v0.7' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -116,16 +117,16 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     damagePerPellet: 10,
     pellets: 8,
     fireRatePerSec: 1.4,
-    magazineSize: 4,
-    reserveAmmo: 24,
+    magazineSize: 6,
+    reserveAmmo: 30,
     reloadSeconds: 1.6,
     moveSpeedMultiplier: 1.0,
     adsZoomFactor: 1.1,
-    baseSpreadRad: 0.065,
+    baseSpreadRad: 0.058,
     airSpreadMultiplier: 1.45,
-    falloffStartMeters: 7,
-    falloffEndMeters: 18,
-    minDamageRatio: 0.3,
+    falloffStartMeters: 10,
+    falloffEndMeters: 23,
+    minDamageRatio: 0.35,
     maxRangeMeters: 65,
   },
   rifle: {
@@ -133,16 +134,16 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     typeLabel: 'Tam Otomatik Tüfek',
     name: 'Sarsılmaz MPT-76',
     shortName: 'Sarsılmaz MPT-76',
-    damagePerPellet: 13,
+    damagePerPellet: 14,
     zoneDamage: {
-      head: 18,
-      upper: 13,
-      lower: 10,
+      head: 19,
+      upper: 14,
+      lower: 11,
     },
     pellets: 1,
     fireRatePerSec: 9.5,
     magazineSize: 30,
-    reserveAmmo: 90,
+    reserveAmmo: 120,
     reloadSeconds: 1.8,
     moveSpeedMultiplier: 1.0,
     adsZoomFactor: 1.25,
@@ -158,16 +159,16 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     typeLabel: 'Hafif Makineli Tüfek',
     name: 'M11 UZI',
     shortName: 'M11 UZI',
-    damagePerPellet: 10,
+    damagePerPellet: 12,
     zoneDamage: {
-      head: 15,
-      upper: 10,
-      lower: 8,
+      head: 16,
+      upper: 12,
+      lower: 11,
     },
     pellets: 1,
     fireRatePerSec: 11.4,
     magazineSize: 32,
-    reserveAmmo: 96,
+    reserveAmmo: 160,
     reloadSeconds: 1.4,
     moveSpeedMultiplier: 1.1,
     adsZoomFactor: 1.2,
@@ -193,9 +194,9 @@ export const PISTOL_CONFIG: Readonly<PistolConfig> = {
   shortName: 'M1911',
   damagePerPellet: 12,
   zoneDamage: {
-    head: 18,
+    head: 16,
     upper: 12,
-    lower: 8,
+    lower: 10,
   },
   pellets: 1,
   fireRatePerSec: 4.5,
@@ -258,6 +259,17 @@ export const GRENADE_CONFIG: Readonly<GrenadeConfig> = {
   groundFriction: 0.72,
   radiusMeters: 0.12,
   throwAnimMs: 250,
+} as const;
+
+export const HEAL_INJECTOR_CONFIG: Readonly<HealInjectorConfig> = {
+  id: 'heal_injector',
+  name: 'Can İğnesi',
+  shortName: 'İğne',
+  maxCarry: 1,
+  refillOnRespawn: true,
+  healAmount: 30,
+  useDurationMs: 600,
+  poligonResetDelayMs: 2000,
 } as const;
 
 export const COMBAT_SOURCES: Readonly<Record<CombatSourceId, CombatSourceMeta>> = {
@@ -384,6 +396,8 @@ export const RATE_LIMITS = {
   meleeBurst: 4,
   grenadeMaxPerSecond: 4,
   grenadeBurst: 3,
+  healMaxPerSecond: 4,
+  healBurst: 3,
   slotSwitchMaxPerSecond: 15,
   slotSwitchBurst: 10,
   chatMinIntervalMs: 650,

@@ -140,6 +140,18 @@ export function createBreakshooterServer(
 
   const rateLimiter = new ClientRateLimiter();
 
+  const getOnlineCount = (excludeSocketId?: string): number => {
+    const sockets = io.sockets.sockets;
+    if (excludeSocketId && sockets.has(excludeSocketId)) {
+      return Math.max(0, sockets.size - 1);
+    }
+    return sockets.size;
+  };
+
+  const broadcastPresence = (excludeSocketId?: string): void => {
+    io.emit('presence:updated', { onlineCount: getOnlineCount(excludeSocketId) });
+  };
+
   const roomManager = new RoomManager({
     enableGameLoop: options.enableGameLoop ?? true,
     afkHostTimeoutMs: options.afkHostTimeoutMs,
@@ -176,6 +188,9 @@ export function createBreakshooterServer(
       },
       onMatchGrenadeExplode: (roomCode, event) => {
         io.to(socketRoomKey(roomCode)).emit('match:grenade_explode', event);
+      },
+      onMatchHeal: (roomCode, event) => {
+        io.to(socketRoomKey(roomCode)).emit('match:heal', event);
       },
       onMatchHitConfirm: (shooterId, event) => {
         io.to(shooterId).emit('match:hit_confirm', event);
@@ -247,6 +262,7 @@ export function createBreakshooterServer(
       socket.join(LOBBY_BROADCAST_ROOM);
 
       socket.emit('rooms:update', roomManager.listRooms());
+      broadcastPresence();
 
       socket.on('room:list', (ack) => {
         if (typeof ack === 'function') {
@@ -378,6 +394,7 @@ export function createBreakshooterServer(
         socket.data.roomCode = null;
         socket.join(LOBBY_BROADCAST_ROOM);
         socket.emit('rooms:update', roomManager.listRooms());
+      broadcastPresence();
         ack?.({ ok: true, data: { ok: true } });
       });
 
@@ -547,6 +564,22 @@ export function createBreakshooterServer(
         roomManager.handlePlayerThrowGrenade(socket.id, payload);
       });
 
+      socket.on('player:heal', (ack) => {
+        const respond = typeof ack === 'function' ? ack : undefined;
+        if (!rateLimiter.allowHeal(socket.id)) {
+          respond?.({
+            ok: false,
+            error: {
+              code: 'RATE_LIMITED',
+              message: 'Çok fazla istek gönderdin.',
+            },
+          });
+          return;
+        }
+        const result = roomManager.handlePlayerHeal(socket.id);
+        respond?.(result);
+      });
+
       socket.on('player:select_weapon', (payload, ack) => {
         if (!rateLimiter.allowAction(socket.id)) {
           ack?.({
@@ -589,6 +622,7 @@ export function createBreakshooterServer(
           ack({
             sentAt: typeof payload?.sentAt === 'number' ? payload.sentAt : Date.now(),
             serverTimeMs: Date.now(),
+            onlineCount: getOnlineCount(),
           });
         }
       });
@@ -605,6 +639,7 @@ export function createBreakshooterServer(
       socket.on('disconnect', () => {
         roomManager.leaveRoom(socket.id);
         rateLimiter.removeClient(socket.id);
+        broadcastPresence(socket.id);
       });
     }
   );

@@ -189,7 +189,7 @@ export function EscSettingsModal({
       {mode === 'poligon' && poligonWeaponId && onSelectPoligonWeapon && (
         <div className="settings-row">
           <span className="field-label">
-            Poligon Silahı (1-3 ana silah · 4 M1911 · 5 bıçak · 6 bomba · Scroll)
+            Poligon Silahı (1-3 ana silah · 4 M1911 · 5 bıçak · 6 bomba · E iğne · Scroll)
           </span>
           <WeaponCardGrid
             selectedWeaponId={poligonWeaponId}

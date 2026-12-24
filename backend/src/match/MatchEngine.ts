@@ -3,6 +3,7 @@ import {
   AVM_MAP_COLLIDERS,
   DEPLOY_TIMEOUT_SECONDS,
   GRENADE_CONFIG,
+  HEAL_INJECTOR_CONFIG,
   KNIFE_CONFIG,
   MATCH_END_CONFIG,
   MAX_LAG_COMPENSATION_MS,
@@ -42,6 +43,7 @@ import {
   type MatchEndedEvent,
   type MatchFormat,
   type MatchGrenadeExplodeEvent,
+  type MatchHealEvent,
   type MatchHitConfirmEvent,
   type MatchKillFeedEvent,
   type MatchMeleeEvent,
@@ -74,6 +76,7 @@ export interface MatchEngineHooks {
   onShot?: (event: MatchShotEvent) => void;
   onMelee?: (event: MatchMeleeEvent) => void;
   onGrenadeExplode?: (event: MatchGrenadeExplodeEvent) => void;
+  onHeal?: (event: MatchHealEvent) => void;
   onHitConfirm?: (shooterId: string, event: MatchHitConfirmEvent) => void;
   onDamageTaken?: (victimId: string, event: MatchDamageTakenEvent) => void;
   onKillFeed?: (event: MatchKillFeedEvent) => void;
@@ -114,6 +117,9 @@ interface InternalPlayer {
   pendingWeaponId: WeaponId;
   activeSlot: EquipmentSlot;
   grenades: number;
+  healCharges: number;
+  isHealing: boolean;
+  healRemainingMs: number;
   ammo: number;
   reserveAmmo: number;
   pistolAmmo: number;
@@ -248,6 +254,9 @@ export class MatchEngine {
         pendingWeaponId: init.weaponId,
         activeSlot: 'primary',
         grenades: GRENADE_CONFIG.maxCarry,
+        healCharges: HEAL_INJECTOR_CONFIG.maxCarry,
+        isHealing: false,
+        healRemainingMs: 0,
         ammo: weapon.magazineSize,
         reserveAmmo: weapon.reserveAmmo,
         pistolAmmo: PISTOL_CONFIG.magazineSize,
@@ -408,7 +417,8 @@ export class MatchEngine {
 
   public switchSlot(
     playerId: string,
-    slot: EquipmentSlot
+    slot: EquipmentSlot,
+    nowMs = this.currentTimeMs
   ): AckResponse<{ slot: EquipmentSlot }> {
     if (this.status === 'finished') {
       return {
@@ -429,6 +439,16 @@ export class MatchEngine {
       return {
         ok: false,
         error: { code: 'INVALID_STATE', message: 'Ölüyken ekipman değiştirilemez.' },
+      };
+    }
+
+    if (player.isHealing || nowMs < player.actionLockUntilMs) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_STATE',
+          message: 'İşlem tamamlanmadan ekipman değiştirilemez.',
+        },
       };
     }
 
@@ -496,12 +516,14 @@ export class MatchEngine {
       };
     }
 
-    if (nowMs < player.actionLockUntilMs) {
+    if (player.isHealing || nowMs < player.actionLockUntilMs) {
       return {
         ok: false,
         error: {
           code: 'INVALID_STATE',
-          message: 'Fırlatma işlemi tamamlanmadan şarjör doldurulamaz.',
+          message: player.isHealing
+            ? 'Can iğnesi uygulanırken şarjör doldurulamaz.'
+            : 'Fırlatma işlemi tamamlanmadan şarjör doldurulamaz.',
         },
       };
     }
@@ -552,7 +574,7 @@ export class MatchEngine {
       return false;
     }
 
-    if (nowMs < shooter.actionLockUntilMs) {
+    if (shooter.isHealing || nowMs < shooter.actionLockUntilMs) {
       return false;
     }
 
@@ -783,7 +805,11 @@ export class MatchEngine {
       return false;
     }
 
-    if (nowMs < attacker.actionLockUntilMs || nowMs < attacker.nextMeleeAllowedAtMs) {
+    if (
+      attacker.isHealing ||
+      nowMs < attacker.actionLockUntilMs ||
+      nowMs < attacker.nextMeleeAllowedAtMs
+    ) {
       return false;
     }
 
@@ -916,7 +942,7 @@ export class MatchEngine {
       return false;
     }
 
-    if (nowMs < thrower.actionLockUntilMs) {
+    if (thrower.isHealing || nowMs < thrower.actionLockUntilMs) {
       return false;
     }
 
@@ -965,6 +991,78 @@ export class MatchEngine {
   }
 
   /**
+   * Can yenileme iğnesi (E): her doğuşta tek seferlik, hasarlıyken +30 HP (max 100), 600 ms aksiyon kilidi.
+   */
+  public handleHeal(
+    playerId: string,
+    nowMs = this.currentTimeMs
+  ): AckResponse<{ ok: true }> {
+    if (this.status !== 'playing' && this.status !== 'overtime') {
+      return {
+        ok: false,
+        error: { code: 'INVALID_STATE', message: 'Maç sona erdi.' },
+      };
+    }
+
+    const player = this.players.get(playerId);
+    if (!player) {
+      return {
+        ok: false,
+        error: { code: 'PLAYER_NOT_FOUND', message: 'Oyuncu maçta bulunamadı.' },
+      };
+    }
+
+    if (!player.isAlive || player.awaitingDeploy) {
+      return {
+        ok: false,
+        error: { code: 'INVALID_STATE', message: 'Ölüyken can iğnesi kullanılamaz.' },
+      };
+    }
+
+    if (player.isHealing || nowMs < player.actionLockUntilMs) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_STATE',
+          message: 'Başka bir işlem devam ederken can iğnesi kullanılamaz.',
+        },
+      };
+    }
+
+    if (player.healCharges <= 0) {
+      return {
+        ok: false,
+        error: { code: 'INVALID_STATE', message: 'Can iğnesi hakkın kalmadı.' },
+      };
+    }
+
+    if (player.hp >= PLAYER_PHYSICS.maxHp) {
+      return {
+        ok: false,
+        error: { code: 'INVALID_STATE', message: 'Canın zaten dolu.' },
+      };
+    }
+
+    player.healCharges -= 1;
+    player.isHealing = true;
+    player.healRemainingMs = HEAL_INJECTOR_CONFIG.useDurationMs;
+    player.actionLockUntilMs = nowMs + HEAL_INJECTOR_CONFIG.useDurationMs;
+    if (player.isReloading) {
+      player.isReloading = false;
+      player.reloadRemainingMs = 0;
+    }
+    player.isAds = false;
+
+    this.hooks.onHeal?.({
+      playerId: player.id,
+      team: player.team,
+      phase: 'start',
+    });
+
+    return { ok: true, data: { ok: true } };
+  }
+
+  /**
    * 60 Hz sabit adımlı sunucu otoriteli simülasyon.
    */
   public step(dt: number, nowMs = this.currentTimeMs + Math.round(dt * 1000)): void {
@@ -999,6 +1097,29 @@ export class MatchEngine {
         );
         if (player.spawnProtectionRemainingMs <= 0) {
           player.spawnProtected = false;
+        }
+      }
+
+      // Can yenileme iğnesi geri sayımı (600 ms sonunda canlıysa +30 HP, max 100 HP)
+      if (player.isHealing) {
+        player.healRemainingMs = Math.max(0, player.healRemainingMs - dtMs);
+        if (player.healRemainingMs <= 0) {
+          player.isHealing = false;
+          player.healRemainingMs = 0;
+          player.actionLockUntilMs = 0;
+          const prevHp = player.hp;
+          player.hp = Math.min(
+            PLAYER_PHYSICS.maxHp,
+            player.hp + HEAL_INJECTOR_CONFIG.healAmount
+          );
+          const applied = player.hp - prevHp;
+          this.hooks.onHeal?.({
+            playerId: player.id,
+            team: player.team,
+            phase: 'complete',
+            healAmount: applied,
+            newHp: player.hp,
+          });
         }
       }
 
@@ -1261,6 +1382,7 @@ export class MatchEngine {
     return (
       player.isAlive &&
       !player.isReloading &&
+      !player.isHealing &&
       (player.activeSlot === 'primary' || player.activeSlot === 'pistol')
     );
   }
@@ -1517,6 +1639,8 @@ export class MatchEngine {
     victim.isAds = false;
     victim.isReloading = false;
     victim.reloadRemainingMs = 0;
+    victim.isHealing = false;
+    victim.healRemainingMs = 0;
     victim.actionLockUntilMs = 0;
     victim.vx = 0;
     victim.vy = 0;
@@ -1662,6 +1786,11 @@ export class MatchEngine {
     if (GRENADE_CONFIG.refillOnRespawn) {
       player.grenades = GRENADE_CONFIG.maxCarry;
     }
+    if (HEAL_INJECTOR_CONFIG.refillOnRespawn) {
+      player.healCharges = HEAL_INJECTOR_CONFIG.maxCarry;
+    }
+    player.isHealing = false;
+    player.healRemainingMs = 0;
     player.ammo = weaponCfg.magazineSize;
     player.reserveAmmo = weaponCfg.reserveAmmo;
     player.pistolAmmo = PISTOL_CONFIG.magazineSize;
@@ -1838,6 +1967,9 @@ export class MatchEngine {
       pendingWeaponId: p.pendingWeaponId,
       activeSlot: p.activeSlot,
       grenades: p.grenades,
+      healCharges: p.healCharges,
+      isHealing: p.isHealing,
+      healRemainingMs: Math.round(p.healRemainingMs),
       ammo: p.ammo,
       reserveAmmo: p.reserveAmmo,
       pistolAmmo: p.pistolAmmo,

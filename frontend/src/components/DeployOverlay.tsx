@@ -40,8 +40,8 @@ export function DeployOverlay({
 
         <div className="combat-overlay-foot">
           <span className="field-hint">
-            Doğuşta 3 saniye hasar koruması aktif olur · Her doğuşta 1 el bombası verilir ·
-            Canlıyken ana silah değiştirilmez.
+            Doğuşta 3 saniye hasar koruması aktif olur · Her doğuşta 1 el bombası ve 1 can iğnesi
+            ([E] +30 HP) verilir · Canlıyken ana silah değiştirilmez.
           </span>
           <button
             type="button"

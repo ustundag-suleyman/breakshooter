@@ -230,6 +230,16 @@ export function resolveQuickToggleSlot(
   return current === 'primary' ? 'pistol' : 'primary';
 }
 
+/**
+ * Masaüstü eğilme girdisini çözümler: C aç/kapa (toggle) veya Ctrl basılı tutma (hold).
+ */
+export function resolveDesktopCrouchInput(
+  crouchToggled: boolean,
+  ctrlHeld: boolean
+): boolean {
+  return crouchToggled || ctrlHeld;
+}
+
 export interface AdsEligibilityInput {
   held: boolean;
   controlActive: boolean;
@@ -239,11 +249,12 @@ export interface AdsEligibilityInput {
   activeSlot: EquipmentSlot;
   isReloading: boolean;
   isThrowingGrenade: boolean;
+  isHealing?: boolean;
 }
 
 /**
  * Sağ tık / tablet Nişan silah bazlı yakınlaştırma koşul doğrulaması.
- * v0.4: Hem ana silah (`primary`) hem tabanca (`pistol`) slotunda çalışır.
+ * Hem ana silah (`primary`) hem tabanca (`pistol`) slotunda çalışır; reload/bomba/can iğnesi sırasında kapalıdır.
  */
 export function canUseAds(state: AdsEligibilityInput): boolean {
   return (
@@ -254,12 +265,13 @@ export function canUseAds(state: AdsEligibilityInput): boolean {
     state.isAlive &&
     (state.activeSlot === 'primary' || state.activeSlot === 'pistol') &&
     !state.isReloading &&
-    !state.isThrowingGrenade
+    !state.isThrowingGrenade &&
+    !state.isHealing
   );
 }
 
 /**
- * Şarjör başlangıcında yüklenecek eksik fişek/mermi sayısını hesaplar (Beretta Superpoze 1..4).
+ * Şarjör başlangıcında yüklenecek eksik fişek/mermi sayısını hesaplar (Beretta Superpoze 1..6).
  */
 export function computeReloadShellCount(
   firearmId: FirearmId,
@@ -273,20 +285,20 @@ export function computeReloadShellCount(
 }
 
 /**
- * Hasar miktarına orantılı 4 köşe kırmızı vinyet tepe opaklığı (DESIGN_SYSTEM.md §3.3 C).
+ * v0.7 Hasar miktarına orantılı belirginleştirilmiş 4 köşe kırmızı vinyet tepe opaklığı (DESIGN_SYSTEM.md §4.2 C).
  */
 export function computeDamageCornerPeak(damage: number): number {
-  if (!Number.isFinite(damage) || damage <= 0) return 0.35;
-  return Math.max(0.35, Math.min(0.95, 0.32 + (damage / 55) * 0.63));
+  if (!Number.isFinite(damage) || damage <= 0) return 0.58;
+  return Math.max(0.58, Math.min(1.0, 0.52 + (damage / 45) * 0.48));
 }
 
 /**
- * Hasar miktarına göre 4 köşe vinyeti sönüm süresi (saniye).
+ * v0.7 Hasar miktarına göre 4 köşe vinyeti sönüm süresi (saniye).
  */
 export function computeDamageCornerDecaySec(damage: number): number {
-  if (damage >= 55) return 0.56;
-  if (damage >= 28) return 0.46;
-  return 0.36;
+  if (damage >= 50) return 0.68;
+  if (damage >= 24) return 0.56;
+  return 0.46;
 }
 
 export interface DeathFall1PPose {

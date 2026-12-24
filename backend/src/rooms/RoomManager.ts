@@ -30,6 +30,7 @@ import {
   type MatchEndedEvent,
   type MatchFormat,
   type MatchGrenadeExplodeEvent,
+  type MatchHealEvent,
   type MatchHitConfirmEvent,
   type MatchKillFeedEvent,
   type MatchMeleeEvent,
@@ -68,6 +69,7 @@ export interface RoomManagerHooks {
     roomCode: string,
     event: MatchGrenadeExplodeEvent
   ) => void;
+  onMatchHeal?: (roomCode: string, event: MatchHealEvent) => void;
   onMatchHitConfirm?: (shooterId: string, event: MatchHitConfirmEvent) => void;
   onMatchDamageTaken?: (victimId: string, event: MatchDamageTakenEvent) => void;
   onMatchKillFeed?: (roomCode: string, event: MatchKillFeedEvent) => void;
@@ -768,6 +770,14 @@ export class RoomManager {
             });
           }
         },
+        onHeal: (event) => {
+          this.hooks.onMatchHeal?.(roomCode, event);
+          if (room.engine) {
+            this.hooks.onMatchSnapshot?.(roomCode, room.engine.getSnapshot(), {
+              volatile: false,
+            });
+          }
+        },
         onHitConfirm: (shooterId, event) =>
           this.hooks.onMatchHitConfirm?.(shooterId, event),
         onDamageTaken: (victimId, event) =>
@@ -878,13 +888,21 @@ export class RoomManager {
     if (!room || !room.engine) {
       return fail('INVALID_STATE', 'Aktif bir maçta değilsin.');
     }
-    const result = room.engine.switchSlot(playerId, slot);
+    const result = room.engine.switchSlot(playerId, slot, Date.now());
     if (result.ok) {
       this.hooks.onMatchSnapshot?.(room.code, room.engine.getSnapshot(), {
         volatile: false,
       });
     }
     return result;
+  }
+
+  public handlePlayerHeal(playerId: string): AckResponse<{ ok: true }> {
+    const room = this.getRoomForPlayer(playerId);
+    if (!room || !room.engine) {
+      return fail('INVALID_STATE', 'Aktif bir maçta değilsin.');
+    }
+    return room.engine.handleHeal(playerId, Date.now());
   }
 
   public handlePlayerMelee(playerId: string, rawPacket: unknown): void {

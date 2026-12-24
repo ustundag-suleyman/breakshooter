@@ -96,8 +96,17 @@
   --status-info-border: rgba(103, 206, 255, 0.42);
 
   --hud-hp-critical: #FF5A52;
-  --hud-damage-corner: rgba(218, 70, 62, 0.78);
-  --hud-damage-corner-mid: rgba(184, 34, 28, 0.34);
+  /* v0.7 Belirginleştirilmiş 4 Köşe Hasar Vinyeti */
+  --hud-damage-corner: rgba(232, 42, 36, 0.94);
+  --hud-damage-corner-mid: rgba(196, 26, 22, 0.56);
+  --hud-damage-edge-glow: rgba(218, 36, 30, 0.44);
+  /* v0.7 Can Yenileme İğnesi (E, +30 HP) Zümrüt HUD Tokenları */
+  --hud-heal-emerald: #4ADE80;
+  --hud-heal-bright: #86EFAC;
+  --hud-heal-dark: #162E20;
+  --hud-heal-glow: rgba(74, 222, 128, 0.42);
+  --hud-heal-corner: rgba(74, 222, 128, 0.54);
+  --hud-heal-corner-mid: rgba(34, 197, 94, 0.24);
   --hud-damage-float: #FFF3D6;
   --hud-damage-kill: #FF6B63;
   --hud-ads-focus: rgba(18, 14, 14, 0.16);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   GRENADE_CONFIG,
+  WEAPONS,
   type EquipmentSlot,
   type FirearmId,
   type WeaponId,
@@ -35,6 +36,14 @@ export interface ShotgunShellBuildResult {
   group: THREE.Group;
   structuralPartCount: number;
   ownedTexture: THREE.Texture | null;
+}
+
+export interface HealInjectorBuildResult {
+  group: THREE.Group;
+  plungerPart: THREE.Group;
+  serumPart: THREE.Mesh;
+  serumMaterial: THREE.MeshLambertMaterial;
+  structuralPartCount: number;
 }
 
 const VIEWMODEL_SCALE = 0.26;
@@ -306,6 +315,65 @@ export function buildGrenadeMesh(withLiveLed = false): GrenadeBuildResult {
 }
 
 /**
+ * v0.7 1P Pixel-Art Can Yenileme İğnesi 3D Modeli (DESIGN_SYSTEM.md §6.6, 10 yapısal kutu):
+ * Eksen: +Y piston başlığı -> -Y gümüş iğne ucu.
+ */
+export function buildHealInjectorMesh(): HealInjectorBuildResult {
+  const group = new THREE.Group();
+  group.name = 'equipment_heal_injector';
+
+  const needleTip = makeBox(0.007, 0.044, 0.007, 0xe2e8f0, 0, -0.098, 0);
+  const needleCollar = makeBox(0.022, 0.018, 0.022, 0x4a5260, 0, -0.068, 0);
+  const lowerCap = makeBox(0.036, 0.016, 0.036, 0x2b303a, 0, -0.052, 0);
+
+  const medStripeWhite = makeBox(0.038, 0.014, 0.038, 0xfaf7f5, 0, -0.038, 0);
+  const medStripeRed = makeBox(0.04, 0.008, 0.014, 0xda463e, 0, 0, 0.014);
+  medStripeWhite.add(medStripeRed);
+
+  const chassisFront = makeBox(0.04, 0.092, 0.012, 0x2b303a, 0, 0.012, 0.014);
+  const chassisBack = makeBox(0.04, 0.092, 0.012, 0x2b303a, 0, 0.012, -0.014);
+
+  const serumMaterial = new THREE.MeshLambertMaterial({
+    color: 0x4ade80,
+    emissive: 0x22c55e,
+    emissiveIntensity: 0.45,
+  });
+  const serumPart = new THREE.Mesh(
+    new THREE.BoxGeometry(0.028, 0.084, 0.028),
+    serumMaterial
+  );
+  serumPart.position.set(0, 0.012, 0);
+
+  const fingerFlange = makeBox(0.064, 0.012, 0.034, 0x4a5260, 0, 0.062, 0);
+
+  const plungerPart = new THREE.Group();
+  plungerPart.name = 'heal_injector_plunger';
+  const plungerRod = makeBox(0.014, 0.072, 0.014, 0x94a3b8, 0, 0.096, 0);
+  const plungerCap = makeBox(0.042, 0.014, 0.042, 0xda463e, 0, 0.132, 0);
+  plungerPart.add(plungerRod, plungerCap);
+
+  group.add(
+    needleTip,
+    needleCollar,
+    lowerCap,
+    medStripeWhite,
+    chassisFront,
+    chassisBack,
+    serumPart,
+    fingerFlange,
+    plungerPart
+  );
+
+  return {
+    group,
+    plungerPart,
+    serumPart,
+    serumMaterial,
+    structuralPartCount: 10,
+  };
+}
+
+/**
  * 4 ateşli silah için DESIGN_SYSTEM.md §6 ölçülerine göre 1P/3P 3D pixel-art blok modelleri
  * (namlu yönü -Z, 60+ FPS korunur):
  * - Beretta Superpoze (14 kutu)
@@ -551,6 +619,7 @@ export class ViewmodelController {
   private readonly knifeModel: KnifeBuildResult;
   private readonly grenadeModel: GrenadeBuildResult;
   private readonly shotgunShell: ShotgunShellBuildResult;
+  private readonly healInjector: HealInjectorBuildResult;
 
   private readonly magBaseY: Record<FirearmId, number>;
   private readonly magBaseZ: Record<FirearmId, number>;
@@ -590,10 +659,12 @@ export class ViewmodelController {
 
   private reloadActive = false;
   private reloadProgress = 0;
-  private reloadShellCount = 4;
+  private reloadShellCount: number = WEAPONS.shotgun.magazineSize;
 
   private meleeAnimRemSec = 0;
   private grenadeThrowAnimRemSec = 0;
+  private healAnimActive = false;
+  private healAnimProgress = 0;
 
   constructor(sharedShellTexture?: THREE.Texture) {
     this.root.name = 'viewmodel_root';
@@ -607,6 +678,9 @@ export class ViewmodelController {
     this.grenadeModel = buildGrenadeMesh(false);
     this.shotgunShell = buildShotgunShellMesh(sharedShellTexture);
     this.shotgunShell.group.visible = false;
+    this.healInjector = buildHealInjectorMesh();
+    this.healInjector.group.scale.setScalar(VIEWMODEL_SCALE);
+    this.healInjector.group.visible = false;
 
     if (this.models.shotgun.barrelPivot) {
       this.models.shotgun.barrelPivot.add(this.shotgunShell.group);
@@ -658,6 +732,8 @@ export class ViewmodelController {
     this.grenadeModel.group.visible = false;
     this.root.add(this.grenadeModel.group);
 
+    this.root.add(this.healInjector.group);
+
     this.applyTransform(0, 0, false, false);
   }
 
@@ -701,6 +777,9 @@ export class ViewmodelController {
     }
     this.knifeModel.group.visible = this.deathDropVisible && displaySlot === 'knife';
     this.grenadeModel.group.visible = this.deathDropVisible && displaySlot === 'grenade';
+    if (!this.deathDropVisible) {
+      this.healInjector.group.visible = false;
+    }
   }
 
   public triggerDraw(): void {
@@ -820,6 +899,14 @@ export class ViewmodelController {
     return this.shotgunShell.group.visible;
   }
 
+  public isHealInjectorVisible(): boolean {
+    return this.healInjector.group.visible;
+  }
+
+  public getReloadShellCount(): number {
+    return this.reloadShellCount;
+  }
+
   public getDrawProgress(): number {
     return this.drawTotalSec > 0 ? clamp01(this.drawElapsedSec / this.drawTotalSec) : 1;
   }
@@ -829,7 +916,23 @@ export class ViewmodelController {
   }
 
   public setReloadShellCount(count: number): void {
-    this.reloadShellCount = Math.max(1, Math.min(4, Math.round(count)));
+    this.reloadShellCount = Math.max(
+      1,
+      Math.min(WEAPONS.shotgun.magazineSize, Math.round(count))
+    );
+  }
+
+  public setHealState(isHealing: boolean, progress01: number): void {
+    this.healAnimActive = isHealing;
+    this.healAnimProgress = clamp01(progress01);
+    if (!isHealing) {
+      this.healInjector.group.visible = false;
+      this.healInjector.plungerPart.position.y = 0;
+      this.healInjector.serumPart.scale.y = 1;
+      this.healInjector.serumPart.position.y = 0.012;
+      this.healInjector.serumMaterial.color.setHex(0x4ade80);
+      this.healInjector.serumMaterial.emissiveIntensity = 0.45;
+    }
   }
 
   public setReloadState(isReloading: boolean, progress01: number): void {
@@ -946,6 +1049,103 @@ export class ViewmodelController {
     };
   }
 
+  private getHealWeaponOffsets(): { y: number; pitch: number } {
+    if (!this.healAnimActive) {
+      return { y: 0, pitch: 0 };
+    }
+    const p = this.healAnimProgress;
+    let factor = 1;
+    if (p < 0.22) {
+      factor = smoothstep01(p / 0.22);
+    } else if (p > 0.78) {
+      factor = 1 - smoothstep01((p - 0.78) / 0.22);
+    }
+    return {
+      y: -0.28 * VIEWMODEL_SCALE * factor,
+      pitch: -0.55 * factor,
+    };
+  }
+
+  private applyHealInjectorTransform(): void {
+    if (!this.healAnimActive || !this.deathDropVisible || this.healAnimProgress >= 0.995) {
+      this.healInjector.group.visible = false;
+      return;
+    }
+
+    const p = this.healAnimProgress;
+    const S = VIEWMODEL_SCALE;
+    const motionAmp = this.reducedMotion ? 0.5 : 1.0;
+
+    let x = 0.11;
+    let y = -0.15;
+    let z = -0.31;
+    let rotX = -0.15;
+    let rotZ = 0.2;
+    let plungerOffsetY = 0;
+    let serumScaleY = 1;
+    let serumGlow = 0.45;
+    let serumColorHex = 0x4ade80;
+
+    if (p < 0.22) {
+      // Faz 1 (0.00–0.22): Sağ-alttan ön görüşe yükseliş
+      const t = smoothstep01(p / 0.22);
+      x = 0.2 + (0.11 - 0.2) * t;
+      y = -0.34 + (-0.15 - -0.34) * t;
+      z = -0.34 + (-0.31 - -0.34) * t;
+      rotX = -0.15 * t;
+      rotZ = 0.2 * t;
+    } else if (p < 0.44) {
+      // Faz 2 (0.22–0.44): İçeri/sola açılanıp kısa batırma hamlesi
+      const t = smoothstep01((p - 0.22) / 0.22);
+      x = 0.11 + (0.03 - 0.11) * t * motionAmp;
+      y = -0.15 + (-0.19 - -0.15) * t * motionAmp;
+      z = -0.31 + (-0.27 - -0.31) * t * motionAmp;
+      rotX = -0.15 + (-0.36 - -0.15) * t * motionAmp;
+      rotZ = 0.2 + (0.58 - 0.2) * t * motionAmp;
+    } else if (p < 0.78) {
+      // Faz 3 (0.44–0.78): Piston basma + serum boşalma/parlama
+      const t = smoothstep01((p - 0.44) / 0.34);
+      const jitterY = this.reducedMotion
+        ? 0
+        : -0.006 * Math.sin(t * Math.PI);
+      x = 0.11 + (0.03 - 0.11) * motionAmp;
+      y = -0.15 + (-0.19 - -0.15) * motionAmp + jitterY;
+      z = -0.31 + (-0.27 - -0.31) * motionAmp;
+      rotX = -0.15 + (-0.36 - -0.15) * motionAmp;
+      rotZ = 0.2 + (0.58 - 0.2) * motionAmp;
+      plungerOffsetY = -0.068 * t;
+      serumScaleY = 1 - 0.85 * t;
+      serumGlow = 0.45 + 0.5 * Math.sin(t * Math.PI);
+      serumColorHex = t > 0.25 ? 0x86efac : 0x4ade80;
+    } else {
+      // Faz 4 (0.78–1.00): İğne görüşten aşağı-sağa çekilir
+      const t = smoothstep01((p - 0.78) / 0.22);
+      const startX = 0.11 + (0.03 - 0.11) * motionAmp;
+      const startY = -0.15 + (-0.19 - -0.15) * motionAmp;
+      const startZ = -0.31 + (-0.27 - -0.31) * motionAmp;
+      const startRotX = -0.15 + (-0.36 - -0.15) * motionAmp;
+      const startRotZ = 0.2 + (0.58 - 0.2) * motionAmp;
+      x = startX + (0.22 - startX) * t;
+      y = startY + (-0.38 - startY) * t;
+      z = startZ + (-0.35 - startZ) * t;
+      rotX = startRotX * (1 - t);
+      rotZ = startRotZ * (1 - t);
+      plungerOffsetY = -0.068;
+      serumScaleY = 0.15;
+      serumGlow = 0.35 * (1 - t);
+      serumColorHex = 0x86efac;
+    }
+
+    this.healInjector.group.visible = true;
+    this.healInjector.group.position.set(x * S, y * S + this.deathDropY, z * S);
+    this.healInjector.group.rotation.set(rotX + this.deathDropPitch, 0.12, rotZ);
+    this.healInjector.plungerPart.position.y = plungerOffsetY;
+    this.healInjector.serumPart.scale.y = serumScaleY;
+    this.healInjector.serumPart.position.y = 0.012 - 0.042 * (1 - serumScaleY);
+    this.healInjector.serumMaterial.color.setHex(serumColorHex);
+    this.healInjector.serumMaterial.emissiveIntensity = serumGlow;
+  }
+
   private applyTransform(
     moveSpeed: number,
     groundFactor: number,
@@ -957,7 +1157,14 @@ export class ViewmodelController {
 
     const motionScale = this.reducedMotion ? 0.3 : 1.0;
     const speedFactor = groundFactor * Math.min(1, moveSpeed / 5.5);
-    const draw = this.getDrawOffsets();
+    const baseDraw = this.getDrawOffsets();
+    const healDrop = this.getHealWeaponOffsets();
+    const draw = {
+      y: baseDraw.y + healDrop.y,
+      pitch: baseDraw.pitch + healDrop.pitch,
+    };
+
+    this.applyHealInjectorTransform();
 
     if (displaySlot === 'knife') {
       this.applyKnifeTransform(speedFactor, isCrouching, isSlowWalking, motionScale, draw);

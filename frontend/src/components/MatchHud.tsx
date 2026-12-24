@@ -1,4 +1,5 @@
 import {
+  HEAL_INJECTOR_CONFIG,
   PISTOL_CONFIG,
   PLAYER_PHYSICS,
   WEAPONS,
@@ -20,6 +21,7 @@ import {
   ExitFullscreenIcon,
   FullscreenIcon,
   MenuIcon,
+  PixelSyringeGlyph,
   ScoreboardIcon,
   ShieldIcon,
 } from './Icons.tsx';
@@ -31,6 +33,7 @@ interface MatchHudProps {
   showPerformanceHud: boolean;
   killFeed: readonly MatchKillFeedEvent[];
   floatingDamages: readonly FloatingDamageEvent[];
+  healToast: { id: number; amount: number } | null;
   localPlayerId: string;
   overtimeBannerVisible: boolean;
   isFullscreen: boolean;
@@ -309,6 +312,7 @@ export function MatchHud({
   showPerformanceHud,
   killFeed,
   floatingDamages,
+  healToast,
   localPlayerId,
   overtimeBannerVisible,
   isFullscreen,
@@ -379,11 +383,27 @@ export function MatchHud({
     hud.adsBlend *
     Math.max(0.25, Math.min(1, (Math.max(1, hud.activeAdsZoomFactor) - 1) / 0.25));
 
+  const healSlotStateClass = hud.isHealing
+    ? 'is-healing'
+    : hud.healCharges > 0
+      ? hud.hp < hud.maxHp
+        ? hud.hp <= 50
+          ? 'is-ready-needed is-urgent'
+          : 'is-ready-needed'
+        : 'is-ready-full'
+      : 'is-depleted';
+
+  const healSlotAria = hud.isHealing
+    ? 'Can İğnesi uygulanıyor'
+    : hud.healCharges > 0
+      ? `Can İğnesi hazır, ${hud.healCharges} adet, +${HEAL_INJECTOR_CONFIG.healAmount} HP, E tuşu`
+      : 'Can İğnesi tükendi, sonraki doğuşta yenilenir';
+
   return (
     <div
       className={`hud-layer${isTablet ? ' is-tablet' : ''}${isPhone ? ' is-phone' : ''}`}
     >
-      {/* 4 Köşe Yumuşak Kırmızı Hasar Vinyeti (merkez nişangah %100 şeffaf) */}
+      {/* v0.7: Belirginleştirilmiş 4 Köşe Kırmızı Hasar Vinyeti (merkez nişangah %100 şeffaf) */}
       {hud.damageCornerOpacity > 0.005 && (
         <div
           className="damage-corner-vignette"
@@ -395,6 +415,15 @@ export function MatchHud({
       {/* <= 30 HP Kritik Can Düşük Ritimli Köşe Nefesi */}
       {showCriticalCornerBreath && (
         <div className="damage-corner-critical" aria-hidden="true" />
+      )}
+
+      {/* v0.7: Can Yenileme İğnesi Yeşil Köşe Parıltısı (0.42 sn, merkez nişangah %100 şeffaf) */}
+      {hud.healCornerOpacity > 0.005 && (
+        <div
+          className="heal-corner-vignette"
+          style={{ opacity: hud.healCornerOpacity }}
+          aria-hidden="true"
+        />
       )}
 
       {/* v0.4: 1P Ölüm Yere Düşme Koyu Kırmızı Vinyet (0 -> 0.55) */}
@@ -789,17 +818,53 @@ export function MatchHud({
         </div>
       )}
 
-      {/* Sol Alt: YALNIZCA Kutusuz Pixel-Art Can (v0.5: Alt orta stamina barı kaldırıldı) */}
+      {/* Sol Alt: Kutusuz Pixel-Art Can + Pixel-Art Can Yenileme İğnesi Slotu ([E] +30 HP) */}
       {showCombatPanels && (
-        <div className="hud-pixel-hp" aria-label={`Can ${hud.hp}`}>
-          <div className="hud-pixel-hp-row">
-            <PixelHeartGlyph critical={hud.hp <= 30} />
-            <span
-              className={`hud-pixel-hp-num tabular-nums${hud.hp <= 30 ? ' critical' : ''}`}
-            >
-              {hud.hp}
+        <div className="hud-vitals-cluster">
+          {healToast && (
+            <span key={healToast.id} className="hud-heal-toast tabular-nums" role="status">
+              +{healToast.amount} HP
             </span>
-            <span className="hud-pixel-hp-unit">HP</span>
+          )}
+
+          <div className="hud-pixel-hp" aria-label={`Can ${hud.hp}`}>
+            <div className="hud-pixel-hp-row">
+              <PixelHeartGlyph critical={hud.hp <= 30} />
+              <span
+                className={`hud-pixel-hp-num tabular-nums${hud.hp <= 30 ? ' critical' : ''}`}
+              >
+                {hud.hp}
+              </span>
+              <span className="hud-pixel-hp-unit">HP</span>
+            </div>
+          </div>
+
+          <div
+            className={`hud-heal-slot ${healSlotStateClass}`}
+            aria-label={healSlotAria}
+            title="Can İğnesi ([E] · +30 HP · Her doğuşta 1 kez)"
+          >
+            {!isTablet && <span className="hud-heal-key">[E]</span>}
+            <PixelSyringeGlyph
+              size={isPhone ? 16 : 24}
+              depleted={hud.healCharges === 0 && !hud.isHealing}
+              healing={hud.isHealing}
+              className="hud-heal-icon"
+            />
+            <span className="hud-heal-meta">
+              <span className="hud-heal-qty tabular-nums">×{hud.healCharges}</span>
+              <span className="hud-heal-amount tabular-nums">
+                +{HEAL_INJECTOR_CONFIG.healAmount}
+              </span>
+            </span>
+            {hud.isHealing && (
+              <span className="hud-heal-progress-bar" aria-hidden="true">
+                <span
+                  className="hud-heal-progress-fill"
+                  style={{ width: `${Math.round(hud.healProgress * 100)}%` }}
+                />
+              </span>
+            )}
           </div>
         </div>
       )}

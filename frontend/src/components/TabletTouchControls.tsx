@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { PISTOL_CONFIG, type EquipmentSlot } from '@breakshooter/shared';
+import type { GameMode } from '../game/GameEngine.ts';
+import { PixelSyringeGlyph } from './Icons.tsx';
 
 interface TabletTouchControlsProps {
   visible: boolean;
+  mode: GameMode;
   isSpectator: boolean;
   isCrouching: boolean;
   activeSlot: EquipmentSlot;
   grenades: number;
+  hp: number;
+  maxHp: number;
+  healCharges: number;
+  isHealing: boolean;
   canReload: boolean;
   isReloading: boolean;
   onMoveChange: (forward: number, strafe: number, sprint: boolean) => void;
@@ -16,6 +23,7 @@ interface TabletTouchControlsProps {
   onJumpChange: (jumping: boolean) => void;
   onToggleCrouch: () => void;
   onReload: () => void;
+  onHeal: () => void;
   onSelectSlot: (slot: EquipmentSlot) => void;
   onSpectatePrev: () => void;
   onSpectateNext: () => void;
@@ -50,10 +58,15 @@ function safeReleasePointerCapture(el: Element, pointerId: number): void {
  */
 export function TabletTouchControls({
   visible,
+  mode,
   isSpectator,
   isCrouching,
   activeSlot,
   grenades,
+  hp,
+  maxHp,
+  healCharges,
+  isHealing,
   canReload,
   isReloading,
   onMoveChange,
@@ -63,6 +76,7 @@ export function TabletTouchControls({
   onJumpChange,
   onToggleCrouch,
   onReload,
+  onHeal,
   onSelectSlot,
   onSpectatePrev,
   onSpectateNext,
@@ -325,6 +339,13 @@ export function TabletTouchControls({
   const fireLabel =
     activeSlot === 'knife' ? 'VUR' : activeSlot === 'grenade' ? 'AT' : 'ATEŞ';
   const reloadEnabled = isFirearmSlot && canReload && !isReloading;
+  const canHeal = healCharges > 0 && !isHealing && (mode === 'poligon' || hp < maxHp);
+  const healBtnClass = [
+    'touch-btn',
+    'touch-btn-sm',
+    'touch-btn-heal',
+    isHealing ? 'active' : canHeal ? 'ready' : 'dimmed',
+  ].join(' ');
 
   return (
     <div className="touch-controls-layer" aria-label="Tablet dokunmatik oyun kontrolleri">
@@ -403,6 +424,24 @@ export function TabletTouchControls({
         </div>
 
         <div className="touch-action-row">
+          <button
+            type="button"
+            className={healBtnClass}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (canHeal) onHeal();
+            }}
+            aria-label="Can İğnesi (+30 HP)"
+          >
+            <PixelSyringeGlyph
+              size={18}
+              depleted={healCharges === 0 && !isHealing}
+              healing={isHealing}
+            />
+            <span className="touch-btn-label tabular-nums">×{healCharges}</span>
+          </button>
+
           <button
             type="button"
             className={`touch-btn touch-btn-sm${isCrouching ? ' active' : ''}`}

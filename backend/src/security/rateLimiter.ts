@@ -520,6 +520,7 @@ export class ClientRateLimiter {
   private readonly shootBuckets = new Map<string, TokenBucketState>();
   private readonly meleeBuckets = new Map<string, TokenBucketState>();
   private readonly grenadeBuckets = new Map<string, TokenBucketState>();
+  private readonly healBuckets = new Map<string, TokenBucketState>();
   private readonly slotSwitchBuckets = new Map<string, TokenBucketState>();
   private readonly chatWindows = new Map<string, SlidingWindowState>();
   private readonly actionWindows = new Map<string, SlidingWindowState>();
@@ -588,6 +589,16 @@ export class ClientRateLimiter {
       clientId,
       RATE_LIMITS.grenadeMaxPerSecond,
       RATE_LIMITS.grenadeBurst,
+      nowMs
+    );
+  }
+
+  public allowHeal(clientId: string, nowMs = Date.now()): boolean {
+    return this.allowTokenBucket(
+      this.healBuckets,
+      clientId,
+      RATE_LIMITS.healMaxPerSecond,
+      RATE_LIMITS.healBurst,
       nowMs
     );
   }
@@ -730,6 +741,7 @@ export class ClientRateLimiter {
     this.shootBuckets.delete(clientId);
     this.meleeBuckets.delete(clientId);
     this.grenadeBuckets.delete(clientId);
+    this.healBuckets.delete(clientId);
     this.slotSwitchBuckets.delete(clientId);
     this.chatWindows.delete(clientId);
     this.actionWindows.delete(clientId);

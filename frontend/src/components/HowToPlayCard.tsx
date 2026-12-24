@@ -43,11 +43,12 @@ export function HowToPlayCard() {
           <div className="how-to-play-item">
             <div className="how-to-play-item-head">
               <span className="how-to-play-label">Eğil</span>
+              <span className="how-to-play-note">C aç/kapa · Ctrl basılı tut</span>
             </div>
             <span className="control-keys">
-              <kbd>Ctrl</kbd>
-              <span className="control-sep">/</span>
               <kbd>C</kbd>
+              <span className="control-sep">/</span>
+              <kbd>Ctrl</kbd>
             </span>
           </div>
 
@@ -88,6 +89,16 @@ export function HowToPlayCard() {
             </div>
             <span className="control-keys">
               <kbd>R</kbd>
+            </span>
+          </div>
+
+          <div className="how-to-play-item how-to-play-item-full how-to-play-item-heal">
+            <div className="how-to-play-item-head">
+              <span className="how-to-play-label">Can İğnesi</span>
+              <span className="how-to-play-note">+30 HP · Her doğuşta 1 kez</span>
+            </div>
+            <span className="control-keys">
+              <kbd>E</kbd>
             </span>
           </div>
         </div>

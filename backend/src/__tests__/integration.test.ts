@@ -3,14 +3,17 @@ import { io as createClient, type Socket } from 'socket.io-client';
 import {
   AFK_HOST_TIMEOUT_SECONDS,
   APP_VERSION,
+  HEAL_INJECTOR_CONFIG,
   PISTOL_CONFIG,
   RATE_LIMITS,
+  SERVER_TICK_DT,
   WEAPONS,
   type AckResponse,
   type ClientToServerEvents,
   type EquipmentSlot,
   type MatchEndedEvent,
   type MatchGrenadeExplodeEvent,
+  type MatchHealEvent,
   type MatchMeleeEvent,
   type MatchShotEvent,
   type MatchSnapshot,
@@ -63,7 +66,7 @@ function waitForEvent<K extends keyof ServerToClientEvents>(
   });
 }
 
-describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.6)', () => {
+describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
   let server: BreakshooterServerInstance | null = null;
   const sockets: TestSocket[] = [];
   const originalNodeEnv = process.env.NODE_ENV;
@@ -122,18 +125,23 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.6)', () => {
     };
     expect(healthJson.service).toBe('breakshooter');
     expect(healthJson.version).toBe(APP_VERSION);
-    expect(healthJson.version).toBe('v0.6');
+    expect(healthJson.version).toBe('v0.7');
     expect(healthJson.status).toBe('ok');
 
     const host = await connectClient(baseUrl);
     const guest = await connectClient(baseUrl);
     sockets.push(host, guest);
 
-    const pingRes = await new Promise<{ sentAt: number; serverTimeMs: number }>((resolve) => {
+    const pingRes = await new Promise<{
+      sentAt: number;
+      serverTimeMs: number;
+      onlineCount?: number;
+    }>((resolve) => {
       host.emit('net:ping', { sentAt: 12345 }, resolve);
     });
     expect(pingRes.sentAt).toBe(12345);
     expect(pingRes.serverTimeMs).toBeGreaterThan(0);
+    expect(pingRes.onlineCount).toBe(2);
 
     const created = await new Promise<
       AckResponse<{ room: RoomState; playerId: string }>
@@ -260,13 +268,16 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.6)', () => {
     )) as MatchSnapshot;
     const hostNet = updatedSnap.players.find((p) => p.id === host.id)!;
     expect(hostNet.isAlive).toBe(true);
-    expect(hostNet.ammo).toBe(3);
+    expect(hostNet.ammo).toBe(5);
     expect(hostNet.reserveAmmo).toBe(WEAPONS.shotgun.reserveAmmo);
     expect(hostNet.pistolAmmo).toBe(PISTOL_CONFIG.magazineSize);
     expect(hostNet.pistolReserveAmmo).toBe(PISTOL_CONFIG.reserveAmmo);
     expect(hostNet.isAds).toBe(false);
     expect(hostNet.activeSlot).toBe('primary');
     expect(hostNet.grenades).toBe(1);
+    expect(hostNet.healCharges).toBe(1);
+    expect(hostNet.isHealing).toBe(false);
+    expect(hostNet.healRemainingMs).toBe(0);
     expect(hostNet.damageDealt).toBe(0);
     expect(hostNet.stamina).toBeLessThanOrEqual(100);
     expect(hostNet.sprintExhausted).toBe(false);
@@ -1019,7 +1030,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.6)', () => {
     await waitForEvent(
       host,
       'match:snapshot',
-      (snap) => snap.players.some((p) => p.id === host.id && p.ammo === 3)
+      (snap) => snap.players.some((p) => p.id === host.id && p.ammo === 5)
     );
 
     const reloadAck = await new Promise<AckResponse<{ ok: true }>>((resolve) => {
@@ -1356,5 +1367,270 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.6)', () => {
     expect(Math.abs(hostStrict.z - hostSlowAds.z)).toBeCloseTo(5.5 * 0.1, 2);
     expect(hostStrict.stamina).toBe(100);
     expect(hostStrict.sprintExhausted).toBe(false);
+  });
+
+  it('v0.7 Socket.IO: presence:updated ve net:ping onlineCount istemci bağlandıkça/ayrıldıkça 1 -> 2 -> 3 -> 2 -> 1 tam doğru güncellenir', async () => {
+    server = createBreakshooterServer({ enableGameLoop: false });
+    const port = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const pingOnline = (sock: TestSocket): Promise<number | undefined> =>
+      new Promise((resolve) => {
+        sock.emit('net:ping', { sentAt: Date.now() }, (res) => resolve(res.onlineCount));
+      });
+
+    // 1. istemci bağlanınca presence:updated(1) gelir
+    const c1: TestSocket = createClient(baseUrl, {
+      transports: ['websocket'],
+      forceNew: true,
+    });
+    sockets.push(c1);
+    const p1Promise = waitForEvent(c1, 'presence:updated', (p) => p.onlineCount === 1);
+    await new Promise<void>((resolve, reject) => {
+      c1.once('connect', () => resolve());
+      c1.once('connect_error', reject);
+    });
+    expect((await p1Promise).onlineCount).toBe(1);
+    expect(await pingOnline(c1)).toBe(1);
+
+    // 2. istemci bağlanınca c1 ve c2 için onlineCount === 2
+    const c1Sees2 = waitForEvent(c1, 'presence:updated', (p) => p.onlineCount === 2);
+    const c2 = await connectClient(baseUrl);
+    sockets.push(c2);
+    expect((await c1Sees2).onlineCount).toBe(2);
+    expect(await pingOnline(c1)).toBe(2);
+    expect(await pingOnline(c2)).toBe(2);
+
+    // 3. istemci bağlanınca onlineCount === 3
+    const c1Sees3 = waitForEvent(c1, 'presence:updated', (p) => p.onlineCount === 3);
+    const c2Sees3 = waitForEvent(c2, 'presence:updated', (p) => p.onlineCount === 3);
+    const c3 = await connectClient(baseUrl);
+    sockets.push(c3);
+    expect((await c1Sees3).onlineCount).toBe(3);
+    expect((await c2Sees3).onlineCount).toBe(3);
+    expect(await pingOnline(c3)).toBe(3);
+
+    // 3. istemci ayrılınca kalanlar 2 alır
+    const c1Down2 = waitForEvent(c1, 'presence:updated', (p) => p.onlineCount === 2);
+    const c2Down2 = waitForEvent(c2, 'presence:updated', (p) => p.onlineCount === 2);
+    c3.disconnect();
+    expect((await c1Down2).onlineCount).toBe(2);
+    expect((await c2Down2).onlineCount).toBe(2);
+    expect(await pingOnline(c1)).toBe(2);
+
+    // 2. istemci ayrılınca c1 1 alır
+    const c1Down1 = waitForEvent(c1, 'presence:updated', (p) => p.onlineCount === 1);
+    c2.disconnect();
+    expect((await c1Down1).onlineCount).toBe(1);
+    expect(await pingOnline(c1)).toBe(1);
+  });
+
+  it('v0.7 Socket.IO: player:heal tam yaşam döngüsü (100 HP reddi, match:heal start/complete, 600 ms aksiyon kilidi, +30 HP ve allowHeal rate-limit)', async () => {
+    server = createBreakshooterServer({ enableGameLoop: false });
+    const port = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const host = await connectClient(baseUrl);
+    const guest = await connectClient(baseUrl);
+    sockets.push(host, guest);
+
+    const created = await new Promise<
+      AckResponse<{ room: RoomState; playerId: string }>
+    >((resolve) => {
+      host.emit(
+        'room:create',
+        {
+          nickname: 'IgneHost',
+          roomName: 'v0.7 Heal Test',
+          format: '1v1',
+          endCondition: 'kills_10',
+          weaponId: 'rifle',
+        },
+        resolve
+      );
+    });
+    if (!created.ok) throw new Error('create failed');
+    const code = created.data.room.code;
+
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      guest.emit('room:join', { nickname: 'AticiGuest', code, weaponId: 'rifle' }, resolve);
+    });
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      host.emit('match:start', resolve);
+    });
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      host.emit('player:deploy', {}, resolve);
+    });
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      guest.emit('player:deploy', {}, resolve);
+    });
+
+    const engine = server.roomManager.getMatchEngine(code)!;
+    expect(engine.getPlayerState(host.id!)!.healCharges).toBe(1);
+
+    // 100 HP iken player:heal INVALID_STATE döner ve hak harcamaz
+    const fullHpAck = await new Promise<AckResponse<{ ok: true }>>((resolve) => {
+      host.emit('player:heal', resolve);
+    });
+    expect(fullHpAck.ok).toBe(false);
+    if (!fullHpAck.ok) expect(fullHpAck.error.code).toBe('INVALID_STATE');
+    expect(engine.getPlayerState(host.id!)!.healCharges).toBe(1);
+
+    // İki oyuncuyu AVM haritasındaki açık x = 6.0 koridoruna yürüt (spawn koruma 3.0 sn de biter)
+    let simNow = Date.now();
+    let hostSeq = 0;
+    let guestSeq = 0;
+    const driveBoth = (
+      ticks: number,
+      hostMove: { forward: number; strafe: number },
+      guestMove: { forward: number; strafe: number }
+    ) => {
+      for (let i = 0; i < ticks; i += 1) {
+        engine.enqueueInput(host.id!, {
+          seq: ++hostSeq,
+          dt: SERVER_TICK_DT,
+          forward: hostMove.forward,
+          strafe: hostMove.strafe,
+          sprint: false,
+          crouch: false,
+          jump: false,
+          yaw: Math.PI,
+          pitch: 0,
+        });
+        engine.enqueueInput(guest.id!, {
+          seq: ++guestSeq,
+          dt: SERVER_TICK_DT,
+          forward: guestMove.forward,
+          strafe: guestMove.strafe,
+          sprint: false,
+          crouch: false,
+          jump: false,
+          yaw: 0,
+          pitch: 0,
+        });
+        simNow += Math.round(SERVER_TICK_DT * 1000);
+        engine.step(SERVER_TICK_DT, simNow);
+      }
+    };
+
+    // red_1 (-9.2, -21.2) -> x=0 -> z=-17.5 -> x=6.0; blue_1 (-9.2, +21.2) -> x=0 -> z=+17.5 -> x=6.0
+    driveBoth(100, { forward: 0, strafe: -1 }, { forward: 0, strafe: 1 });
+    driveBoth(42, { forward: 1, strafe: 0 }, { forward: 1, strafe: 0 });
+    driveBoth(66, { forward: 0, strafe: -1 }, { forward: 0, strafe: 1 });
+
+    const hostPos = engine.getPlayerState(host.id!)!;
+    const guestPos = engine.getPlayerState(guest.id!)!;
+    expect(hostPos.spawnProtected).toBe(false);
+    expect(guestPos.spawnProtected).toBe(false);
+
+    const aimYawToHost = Math.atan2(-(hostPos.x - guestPos.x), -(hostPos.z - guestPos.z));
+
+    // guest, host'u üst gövdeden vurur (2 x 14 = 28 -> 72 HP; 3 atış = 42 -> 58 HP; uzak mesafe falloff ile de <= 65 HP)
+    for (let s = 1; s <= 3; s += 1) {
+      simNow += 150;
+      engine.step(SERVER_TICK_DT, simNow);
+      engine.handleShoot(
+        guest.id!,
+        { seq: s, clientTimeMs: simNow, yaw: aimYawToHost, pitch: -0.01 },
+        simNow
+      );
+    }
+    const damagedHp = engine.getPlayerState(host.id!)!.hp;
+    expect(damagedHp).toBeLessThan(70);
+
+    // host Socket.IO üzerinden player:heal gönderir -> match:heal(start) + immediate snapshot yayınlanır
+    const startHealEventPromise = waitForEvent(
+      guest,
+      'match:heal',
+      (ev) => ev.playerId === host.id && ev.phase === 'start'
+    );
+    const startSnapPromise = waitForEvent(
+      host,
+      'match:snapshot',
+      (snap) => snap.players.some((p) => p.id === host.id && p.isHealing && p.healCharges === 0)
+    );
+
+    const healAck = await new Promise<AckResponse<{ ok: true }>>((resolve) => {
+      host.emit('player:heal', resolve);
+    });
+    expect(healAck.ok).toBe(true);
+
+    const startHealEv = (await startHealEventPromise) as MatchHealEvent;
+    expect(startHealEv).toEqual({
+      playerId: host.id,
+      team: 'red',
+      phase: 'start',
+    });
+
+    const startSnap = (await startSnapPromise) as MatchSnapshot;
+    const hostHealingSnap = startSnap.players.find((p) => p.id === host.id)!;
+    expect(hostHealingSnap.healCharges).toBe(0);
+    expect(hostHealingSnap.isHealing).toBe(true);
+    expect(hostHealingSnap.healRemainingMs).toBe(HEAL_INJECTOR_CONFIG.useDurationMs);
+
+    // 600 ms boyunca slot değiştirme ve reload reddedilir
+    const lockedSwitch = await new Promise<AckResponse<{ slot: EquipmentSlot }>>((resolve) => {
+      host.emit('player:switch_slot', { slot: 'knife' }, resolve);
+    });
+    expect(lockedSwitch.ok).toBe(false);
+    if (!lockedSwitch.ok) expect(lockedSwitch.error.code).toBe('INVALID_STATE');
+
+    const lockedReload = await new Promise<AckResponse<{ ok: true }>>((resolve) => {
+      host.emit('player:reload', resolve);
+    });
+    expect(lockedReload.ok).toBe(false);
+    if (!lockedReload.ok) expect(lockedReload.error.code).toBe('INVALID_STATE');
+
+    // 600 ms ilerlet -> match:heal(complete) + immediate snapshot yayınlanır, +30 HP eklenir
+    const completeHealPromise = waitForEvent(
+      guest,
+      'match:heal',
+      (ev) => ev.playerId === host.id && ev.phase === 'complete'
+    );
+    const completeSnapPromise = waitForEvent(
+      host,
+      'match:snapshot',
+      (snap) =>
+        snap.players.some(
+          (p) =>
+            p.id === host.id &&
+            !p.isHealing &&
+            p.hp === Math.min(100, damagedHp + HEAL_INJECTOR_CONFIG.healAmount)
+        )
+    );
+
+    for (let i = 0; i < 37; i += 1) {
+      simNow += Math.round(SERVER_TICK_DT * 1000);
+      engine.step(SERVER_TICK_DT, simNow);
+    }
+
+    const expectedHp = Math.min(100, damagedHp + HEAL_INJECTOR_CONFIG.healAmount);
+    const completeEv = (await completeHealPromise) as MatchHealEvent;
+    expect(completeEv).toEqual({
+      playerId: host.id,
+      team: 'red',
+      phase: 'complete',
+      healAmount: expectedHp - damagedHp,
+      newHp: expectedHp,
+    });
+
+    const completeSnap = (await completeSnapPromise) as MatchSnapshot;
+    const hostAfterHeal = completeSnap.players.find((p) => p.id === host.id)!;
+    expect(hostAfterHeal.isHealing).toBe(false);
+    expect(hostAfterHeal.healRemainingMs).toBe(0);
+    expect(hostAfterHeal.healCharges).toBe(0);
+    expect(hostAfterHeal.hp).toBe(expectedHp);
+
+    // Rate-limit: guest art arda healBurst + 1 kez player:heal gönderirse sonuncusu RATE_LIMITED döner
+    const burstResults: Array<AckResponse<{ ok: true }>> = [];
+    for (let i = 0; i <= RATE_LIMITS.healBurst; i += 1) {
+      const res = await new Promise<AckResponse<{ ok: true }>>((resolve) => {
+        guest.emit('player:heal', resolve);
+      });
+      burstResults.push(res);
+    }
+    const lastRes = burstResults[burstResults.length - 1];
+    expect(lastRes.ok).toBe(false);
+    if (!lastRes.ok) expect(lastRes.error.code).toBe('RATE_LIMITED');
   });
 });
