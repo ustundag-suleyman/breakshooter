@@ -73,9 +73,9 @@ function makeStandingState(
   };
 }
 
-describe('AVM Harita Geometrisi, v0.7.2 Sabitleri ve Bütünlüğü', () => {
-  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.7.2 sabitleri içerir', () => {
-    expect(APP_VERSION).toBe('v0.7.2');
+describe('AVM Harita Geometrisi, v0.7.3 Sabitleri ve Bütünlüğü', () => {
+  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.7.3 sabitleri içerir', () => {
+    expect(APP_VERSION).toBe('v0.7.3');
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(EQUIPMENT_SLOTS).toEqual(['primary', 'pistol', 'knife', 'grenade']);
     expect(FIREARM_IDS).toEqual(['shotgun', 'rifle', 'smg', 'pistol']);
@@ -134,7 +134,7 @@ describe('AVM Harita Geometrisi, v0.7.2 Sabitleri ve Bütünlüğü', () => {
     expect(WEAPONS.shotgun.adsZoomFactor).toBe(1.1);
     expect(WEAPONS.shotgun.damagePerPellet).toBe(10);
     expect(WEAPONS.shotgun.pellets).toBe(8);
-    expect(WEAPONS.shotgun.fireRatePerSec).toBe(1.4);
+    expect(WEAPONS.shotgun.fireRatePerSec).toBe(1.75);
     expect(WEAPONS.shotgun.magazineSize).toBe(6);
     expect(WEAPONS.shotgun.reserveAmmo).toBe(30);
     expect(WEAPONS.shotgun.reloadSeconds).toBe(1.6);
@@ -150,7 +150,7 @@ describe('AVM Harita Geometrisi, v0.7.2 Sabitleri ve Bütünlüğü', () => {
     expect(WEAPONS.rifle.fireRatePerSec).toBe(9.0);
     expect(WEAPONS.rifle.magazineSize).toBe(25);
     expect(WEAPONS.rifle.reserveAmmo).toBe(125);
-    expect(WEAPONS.rifle.moveSpreadRad).toBe(0.009);
+    expect(WEAPONS.rifle.moveSpreadRad).toBe(0.0117);
     expect(WEAPONS.rifle.zoneDamage).toEqual({ head: 19, upper: 14, lower: 11 });
 
     expect(WEAPONS.smg.adsZoomFactor).toBe(1.2);
@@ -159,7 +159,7 @@ describe('AVM Harita Geometrisi, v0.7.2 Sabitleri ve Bütünlüğü', () => {
     expect(WEAPONS.smg.magazineSize).toBe(32);
     expect(WEAPONS.smg.reserveAmmo).toBe(160);
     expect(WEAPONS.smg.moveSpreadRad).toBeUndefined();
-    expect(WEAPONS.smg.zoneDamage).toEqual({ head: 16, upper: 12, lower: 11 });
+    expect(WEAPONS.smg.zoneDamage).toEqual({ head: 16, upper: 12, lower: 10 });
 
     expect(PISTOL_CONFIG).toEqual({
       id: 'pistol',
@@ -198,7 +198,9 @@ describe('AVM Harita Geometrisi, v0.7.2 Sabitleri ve Bütünlüğü', () => {
     expect(getCombatSourceMeta('pistol').shortName).toBe('M1911');
     expect(COMBAT_SOURCES.knife.name).toBe('Taktik Bıçak');
     expect(getCombatSourceMeta('grenade').name).toBe('El Bombası');
-    expect(getCombatSourceMeta('shotgun').name).toBe('Beretta Superpoze');
+    expect(getCombatSourceMeta('shotgun').name).toBe('Beretta DT11');
+    expect(COMBAT_SOURCES.smg.name).toBe('KWC M11 Uzi');
+    expect(getCombatSourceMeta('smg').shortName).toBe('KWC M11 Uzi');
     expect(AVM_MAP_COLLIDERS).toHaveLength(58);
 
     const ids = new Set<string>();
@@ -925,7 +927,7 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(angleOf(rifleAir)).toBeCloseTo(0.032, 4);
     expect(angleOf(rifleAirCrouch)).toBeCloseTo(0.032, 4);
 
-    // M11 UZI: yerde 0.014 rad, havada 0.014 * 2.8 = 0.0392 rad
+    // KWC M11 Uzi: yerde 0.014 rad, havada 0.014 * 2.8 = 0.0392 rad
     const [smgGround] = generatePelletDirections(baseDir, WEAPONS.smg, false, true, maxRng);
     const [smgAir] = generatePelletDirections(baseDir, WEAPONS.smg, true, false, maxRng);
     expect(angleOf(smgGround)).toBeCloseTo(WEAPONS.smg.baseSpreadRad, 4);
@@ -934,7 +936,7 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
       4
     );
 
-    // Beretta Superpoze: 8 saçma, havada 1.45x daha geniş halka
+    // Beretta DT11: 8 saçma, havada 1.45x daha geniş halka
     const shotgunGround = generatePelletDirections(baseDir, WEAPONS.shotgun, false, true, maxRng);
     const shotgunAir = generatePelletDirections(baseDir, WEAPONS.shotgun, true, false, maxRng);
     expect(shotgunGround).toHaveLength(8);
@@ -971,7 +973,7 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(calculateWeaponDamage(PISTOL_CONFIG, 65, 'upper')).toBe(9);
   });
 
-  it('v0.7.2 computeEffectiveSpreadRad ve generatePelletDirections MPT-76 yürüyüş dağılımı sıralamasını ve diğer silahların etkilenmemesini doğrular', () => {
+  it('v0.7.3 computeEffectiveSpreadRad ve generatePelletDirections MPT-76 yürüyüş dağılımı sıralamasını ve diğer silahların etkilenmemesini doğrular', () => {
     const baseDir = getAimDirection(0, 0);
     const maxRng = () => 1;
     const angleOf = (dir: { x: number; y: number; z: number }) =>
@@ -1016,10 +1018,10 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(rifleCrouchStill).toBeCloseTo(0.0045, 6);
     expect(rifleStandStill).toBeCloseTo(0.006, 6);
     expect(rifleDeadzone).toBeCloseTo(0.006, 6);
-    expect(rifleCrouchMove).toBeCloseTo(0.0045 + 0.009 * (3.0 / 5.5) * 0.75, 6);
-    expect(rifleSlowWalk).toBeCloseTo(0.0123, 6);
-    expect(rifleFullWalk).toBeCloseTo(0.015, 6);
-    expect(rifleOverCap).toBeCloseTo(0.015, 6);
+    expect(rifleCrouchMove).toBeCloseTo(0.0045 + 0.0117 * (3.0 / 5.5) * 0.75, 6);
+    expect(rifleSlowWalk).toBeCloseTo(0.01419, 6);
+    expect(rifleFullWalk).toBeCloseTo(0.0177, 6);
+    expect(rifleOverCap).toBeCloseTo(0.0177, 6);
     expect(rifleAirborne).toBeCloseTo(0.032, 6);
     expect(rifleAirCrouch).toBeCloseTo(0.032, 6);
 
@@ -1070,8 +1072,8 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     );
     expect(angleOf(pDefault)).toBeCloseTo(0.006, 4);
     expect(angleOf(pCrouchMove)).toBeCloseTo(rifleCrouchMove, 4);
-    expect(angleOf(pSlowWalk)).toBeCloseTo(0.0123, 4);
-    expect(angleOf(pFullWalk)).toBeCloseTo(0.015, 4);
+    expect(angleOf(pSlowWalk)).toBeCloseTo(0.01419, 4);
+    expect(angleOf(pFullWalk)).toBeCloseTo(0.0177, 4);
     expect(angleOf(pAir)).toBeCloseTo(0.032, 4);
 
     // Diğer silahlar (shotgun, smg, pistol) yatay hızdan etkilenmez
@@ -1146,10 +1148,10 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(calculateWeaponDamage(WEAPONS.rifle, 55, 'upper')).toBe(12);
     expect(calculateWeaponDamage(WEAPONS.rifle, 55, 'lower')).toBe(9);
 
-    // M11 UZI: head 16, upper 12, lower 11; falloff 16m..34m (min 0.75)
+    // KWC M11 Uzi: head 16, upper 12, lower 10; falloff 16m..34m (min 0.75)
     expect(calculateWeaponDamage(WEAPONS.smg, 10, 'head')).toBe(16);
     expect(calculateWeaponDamage(WEAPONS.smg, 10, 'upper')).toBe(12);
-    expect(calculateWeaponDamage(WEAPONS.smg, 10, 'lower')).toBe(11);
+    expect(calculateWeaponDamage(WEAPONS.smg, 10, 'lower')).toBe(10);
     expect(calculateWeaponDamage(WEAPONS.smg, 10)).toBe(12);
     expect(calculateWeaponDamage(WEAPONS.smg, 34, 'head')).toBe(12);
     expect(calculateWeaponDamage(WEAPONS.smg, 34, 'upper')).toBe(9);
@@ -1163,7 +1165,7 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'upper')).toBe(9);
     expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'lower')).toBe(7);
 
-    // Beretta Superpoze: zoneDamage tanımsız -> 0-10m: 10, 14m: 8, 18m: 6, 23m+: 4
+    // Beretta DT11: zoneDamage tanımsız -> 0-10m: 10, 14m: 8, 18m: 6, 23m+: 4
     expect(calculateWeaponDamage(WEAPONS.shotgun, 5, 'head')).toBe(10);
     expect(calculateWeaponDamage(WEAPONS.shotgun, 10, 'upper')).toBe(10);
     expect(calculateWeaponDamage(WEAPONS.shotgun, 10, 'lower')).toBe(10);
@@ -1235,7 +1237,7 @@ describe('El Bombası Fiziği (stepGrenadePhysics) ve Hasar Düşüşü (calcula
     expect(calculateGrenadeDamage(12)).toBe(0);
   });
 
-  it('v0.7.2 düz atış 24.5 m/s ve 4.1 m/s yükselişle ilk düşüşte ~17.0 m (+%24) gider ve düz/+15° atışta 6.0 m tavana çarpmaz', () => {
+  it('v0.7.3 düz atış 24.5 m/s ve 4.1 m/s yükselişle ilk düşüşte ~17.0 m (+%24) gider ve düz/+15° atışta 6.0 m tavana çarpmaz', () => {
     const floorAndCeiling: AABB[] = [
       {
         minX: -100,

@@ -58,14 +58,14 @@ function stepSeconds(engine: MatchEngine, seconds: number, startMs: number): num
   return now;
 }
 
-describe('v0.7.2 Silah Dengesi (Bölgesel Hasar, 6/30 Superpoze, 25/125 MPT-76 @ 9.0/sn, 32/160 UZI, M1911 7/21), Sonlu Yedek Mermi ve Hız', () => {
-  it('4 ateşli silahın v0.7.2 adları, bölgesel hasarları, şarjör/yedek mermileri, hareket dağılımı ve menzil düşümü şartnameyle birebirdir', () => {
-    // Pompalı Tüfek — Beretta Superpoze: 8x10 (maks 80), 6/30, 1.4/sn, 1.6sn reload, baseSpreadRad 0.058, falloff 10m..23m -> min 0.35 (4), zoneDamage yok
+describe('v0.7.3 Silah Dengesi (Bölgesel Hasar, 6/30 Superpoze, 25/125 MPT-76 @ 9.0/sn, 32/160 UZI, M1911 7/21), Sonlu Yedek Mermi ve Hız', () => {
+  it('4 ateşli silahın v0.7.3 adları, bölgesel hasarları, şarjör/yedek mermileri, hareket dağılımı ve menzil düşümü şartnameyle birebirdir', () => {
+    // Pompalı Tüfek — Beretta DT11: 8x10 (maks 80), 6/30, 1.75/sn, 1.6sn reload, baseSpreadRad 0.058, falloff 10m..23m -> min 0.35 (4), zoneDamage yok
     expect(WEAPONS.shotgun.typeLabel).toBe('Pompalı Tüfek');
-    expect(WEAPONS.shotgun.name).toBe('Beretta Superpoze');
-    expect(WEAPONS.shotgun.shortName).toBe('Beretta Superpoze');
+    expect(WEAPONS.shotgun.name).toBe('Beretta DT11');
+    expect(WEAPONS.shotgun.shortName).toBe('Beretta DT11');
     expect(WEAPONS.shotgun.pellets).toBe(8);
-    expect(WEAPONS.shotgun.fireRatePerSec).toBe(1.4);
+    expect(WEAPONS.shotgun.fireRatePerSec).toBe(1.75);
     expect(WEAPONS.shotgun.reloadSeconds).toBe(1.6);
     expect(WEAPONS.shotgun.magazineSize).toBe(6);
     expect(WEAPONS.shotgun.reserveAmmo).toBe(30);
@@ -83,7 +83,7 @@ describe('v0.7.2 Silah Dengesi (Bölgesel Hasar, 6/30 Superpoze, 25/125 MPT-76 @
     expect(calculateWeaponDamage(WEAPONS.shotgun, 23, 'head')).toBe(4);
     expect(calculateWeaponDamage(WEAPONS.shotgun, 30)).toBe(4);
 
-    // Tam Otomatik Tüfek — Sarsılmaz MPT-76: kafa 19 / üst 14 / alt 11, 9.0/sn, 25/125, moveSpreadRad 0.009, falloff 30m..55m -> min 0.85
+    // Tam Otomatik Tüfek — Sarsılmaz MPT-76: kafa 19 / üst 14 / alt 11, 9.0/sn, 25/125, moveSpreadRad 0.0117, falloff 30m..55m -> min 0.85
     expect(WEAPONS.rifle.typeLabel).toBe('Tam Otomatik Tüfek');
     expect(WEAPONS.rifle.name).toBe('Sarsılmaz MPT-76');
     expect(WEAPONS.rifle.shortName).toBe('Sarsılmaz MPT-76');
@@ -92,7 +92,7 @@ describe('v0.7.2 Silah Dengesi (Bölgesel Hasar, 6/30 Superpoze, 25/125 MPT-76 @
     expect(WEAPONS.rifle.zoneDamage).toEqual({ head: 19, upper: 14, lower: 11 });
     expect(WEAPONS.rifle.magazineSize).toBe(25);
     expect(WEAPONS.rifle.reserveAmmo).toBe(125);
-    expect(WEAPONS.rifle.moveSpreadRad).toBe(0.009);
+    expect(WEAPONS.rifle.moveSpreadRad).toBe(0.0117);
     expect(WEAPONS.rifle.airSpreadMultiplier).toBe(4.5);
     expect(calculateWeaponDamage(WEAPONS.rifle, 10, 'head')).toBe(19);
     expect(calculateWeaponDamage(WEAPONS.rifle, 10, 'upper')).toBe(14);
@@ -100,13 +100,13 @@ describe('v0.7.2 Silah Dengesi (Bölgesel Hasar, 6/30 Superpoze, 25/125 MPT-76 @
     expect(calculateWeaponDamage(WEAPONS.rifle, 30)).toBe(14);
     expect(calculateWeaponDamage(WEAPONS.rifle, 55, 'upper')).toBe(12);
 
-    // Hafif Makineli Tüfek — M11 UZI: kafa 16 / üst 12 / alt 11, 11.4/sn, 32/160, +%10 hız, falloff 16m..34m -> min 0.75
+    // Hafif Makineli Tüfek — KWC M11 Uzi: kafa 16 / üst 12 / alt 10, 11.4/sn, 32/160, +%10 hız, falloff 16m..34m -> min 0.75
     expect(WEAPONS.smg.typeLabel).toBe('Hafif Makineli Tüfek');
-    expect(WEAPONS.smg.name).toBe('M11 UZI');
-    expect(WEAPONS.smg.shortName).toBe('M11 UZI');
+    expect(WEAPONS.smg.name).toBe('KWC M11 Uzi');
+    expect(WEAPONS.smg.shortName).toBe('KWC M11 Uzi');
     expect(WEAPONS.smg.damagePerPellet).toBe(12);
     expect(WEAPONS.smg.fireRatePerSec).toBe(11.4);
-    expect(WEAPONS.smg.zoneDamage).toEqual({ head: 16, upper: 12, lower: 11 });
+    expect(WEAPONS.smg.zoneDamage).toEqual({ head: 16, upper: 12, lower: 10 });
     expect(WEAPONS.smg.magazineSize).toBe(32);
     expect(WEAPONS.smg.reserveAmmo).toBe(160);
     expect(WEAPONS.smg.moveSpeedMultiplier).toBe(1.1);
@@ -114,7 +114,7 @@ describe('v0.7.2 Silah Dengesi (Bölgesel Hasar, 6/30 Superpoze, 25/125 MPT-76 @
     expect(WEAPONS.smg.airSpreadMultiplier).toBe(2.8);
     expect(calculateWeaponDamage(WEAPONS.smg, 10, 'head')).toBe(16);
     expect(calculateWeaponDamage(WEAPONS.smg, 10, 'upper')).toBe(12);
-    expect(calculateWeaponDamage(WEAPONS.smg, 10, 'lower')).toBe(11);
+    expect(calculateWeaponDamage(WEAPONS.smg, 10, 'lower')).toBe(10);
     expect(calculateWeaponDamage(WEAPONS.smg, 34, 'upper')).toBe(9);
 
     // Tabanca — Tisaş M1911: kafa 16 / üst 12 / alt 10, 7/21
@@ -125,7 +125,7 @@ describe('v0.7.2 Silah Dengesi (Bölgesel Hasar, 6/30 Superpoze, 25/125 MPT-76 @
     expect(PISTOL_CONFIG.moveSpreadRad).toBeUndefined();
   });
 
-  it('Beretta Superpoze yakın mesafede 8x10=80 hasar vurur (2 atışta öldürür), 22m mesafede hasarı düşer', () => {
+  it('Beretta DT11 yakın mesafede 8x10=80 hasar vurur (2 atışta öldürür), 22m mesafede hasarı düşer', () => {
     let now = 10_000;
     const closeEngine = new MatchEngine({
       format: '1v1',
@@ -215,7 +215,7 @@ describe('v0.7.2 Silah Dengesi (Bölgesel Hasar, 6/30 Superpoze, 25/125 MPT-76 @
     engine.deploy('b1');
     now = stepSeconds(engine, 3.2, now);
 
-    // Başlangıç: Beretta Superpoze 6/30
+    // Başlangıç: Beretta DT11 6/30
     expect(engine.getPlayerState('r1')!.ammo).toBe(6);
     expect(engine.getPlayerState('r1')!.reserveAmmo).toBe(30);
 
@@ -322,7 +322,7 @@ describe('v0.7.2 Silah Dengesi (Bölgesel Hasar, 6/30 Superpoze, 25/125 MPT-76 @
     expect(respawned.reserveAmmo).toBe(WEAPONS.shotgun.reserveAmmo);
   });
 
-  it('M11 UZI +%10 hareket hızı bonusu uygular', () => {
+  it('KWC M11 Uzi +%10 hareket hızı bonusu uygular', () => {
     let now = 1_000;
     const engine = new MatchEngine({
       format: '1v1',
@@ -1715,7 +1715,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
   });
 });
 
-describe('v0.4/v0.7.2 Tisaş M1911 Tabanca (7/21), Makro Koruması ve Sunucu Otoriteli ADS (-%20 Hız)', () => {
+describe('v0.4/v0.7.3 Tisaş M1911 Tabanca (7/21), Makro Koruması ve Sunucu Otoriteli ADS (-%20 Hız)', () => {
   it('Tisaş M1911: 7/21 cephane, kafa 16 hasar, 4.5/sn ateş hızı, 1.35 sn kısmi/tam reload, slot değişiminde iptal, kill/olaylar ve yeniden doğuşta 7/21 yenilenme', () => {
     let now = 10_000;
     const shots: MatchShotEvent[] = [];
@@ -2172,8 +2172,8 @@ describe('v0.7 Bölgesel Vuruş Hasarları (Kafa / Üst / Alt), UZI 11.4/sn, Pom
     }
   });
 
-  it('MPT-76, M11 UZI (11.4/sn) ve Tisaş M1911 ayakta ve eğilirken kafa/üst/alt hasarlarını ve tüm olay alanlarını doğru üretir', () => {
-    // 1. M11 UZI: head 16, upper 12, lower 11 + 11.4/sn (~87.7 ms) ateş hızı kontrolü
+  it('MPT-76, KWC M11 Uzi (11.4/sn) ve Tisaş M1911 ayakta ve eğilirken kafa/üst/alt hasarlarını ve tüm olay alanlarını doğru üretir', () => {
+    // 1. KWC M11 Uzi: head 16, upper 12, lower 10 + 11.4/sn (~87.7 ms) ateş hızı kontrolü
     let now = 10_000;
     const smgShots: MatchShotEvent[] = [];
     const smgHits: MatchHitConfirmEvent[] = [];
@@ -2241,23 +2241,23 @@ describe('v0.7 Bölgesel Vuruş Hasarları (Kafa / Üst / Alt), UZI 11.4/sn, Pom
     });
     expect(smgDamages[1].hitZone).toBe('upper');
 
-    // Alt gövde (pitch -0.13 -> y ~ 0.36) -> 11 hasar
+    // Alt gövde (pitch -0.13 -> y ~ 0.36) -> 10 hasar
     now += 90;
     smgEngine.step(SERVER_TICK_DT, now);
     expect(
       smgEngine.handleShoot('r1', { seq: 4, clientTimeMs: now, yaw: Math.PI, pitch: -0.13 }, now)
     ).toBe(true);
-    expect(smgEngine.getPlayerState('b1')!.hp).toBe(61);
+    expect(smgEngine.getPlayerState('b1')!.hp).toBe(62);
     expect(smgShots[2].hits[0].hitZone).toBe('lower');
     expect(smgHits[2]).toMatchObject({
-      damage: 11,
+      damage: 10,
       source: 'smg',
       hitZone: 'lower',
       isHeadshot: false,
     });
     expect(smgDamages[2].hitZone).toBe('lower');
 
-    // Gövde vuruşuyla öldür -> isHeadshot === false! (61 HP -> 6 x 12 = 72)
+    // Gövde vuruşuyla öldür -> isHeadshot === false! (62 HP -> 6 x 12 = 72)
     let seq = 10;
     for (let i = 0; i < 6; i += 1) {
       now += 90;
@@ -2379,7 +2379,7 @@ describe('v0.7 Bölgesel Vuruş Hasarları (Kafa / Üst / Alt), UZI 11.4/sn, Pom
     expect(crouchKills[0]?.isHeadshot).toBe(true);
   });
 
-  it('Beretta Superpoze kafa hizasına ateş edilse bile bölgesel ayrım yapmaz (hitZone tanımsız, isHeadshot === false, 10x8 sabit)', () => {
+  it('Beretta DT11 kafa hizasına ateş edilse bile bölgesel ayrım yapmaz (hitZone tanımsız, isHeadshot === false, 10x8 sabit)', () => {
     let now = 30_000;
     const shots: MatchShotEvent[] = [];
     const hitConfirms: MatchHitConfirmEvent[] = [];
@@ -2839,7 +2839,7 @@ describe('v0.7 Can Yenileme İğnesi (Her Doğuşta Tek Seferlik, +30 HP, 600 ms
   });
 });
 
-describe('v0.7.2 MPT-76 Denge (25/125, 9.0/sn) ve Sunucu Tarafı Hareketli Ateş Dağılımı', () => {
+describe('v0.7.3 MPT-76 Denge (25/125, 9.0/sn) ve Sunucu Tarafı Hareketli Ateş Dağılımı', () => {
   it('Sarsılmaz MPT-76 25/125 cephane ile başlar, 9.0/sn atış hızı sınırını (~111 ms) uygular ve kısmi/tam reload ile 125 yedekten çeker', () => {
     let now = 50_000;
     const engine = new MatchEngine({
@@ -2985,7 +2985,7 @@ describe('v0.7.2 MPT-76 Denge (25/125, 9.0/sn) ve Sunucu Tarafı Hareketli Ateş
       3
     );
 
-    // 4. MPT-76 Shift yavaş yürürken (3.85 m/s) -> 0.0123 rad
+    // 4. MPT-76 Shift yavaş yürürken (3.85 m/s) -> 0.01419 rad
     now += 150;
     stepInput('r1', { forward: 0, strafe: -1, walk: true, crouch: false, jump: false, yaw: 0 });
     expect(
@@ -2995,9 +2995,9 @@ describe('v0.7.2 MPT-76 Denge (25/125, 9.0/sn) ve Sunucu Tarafı Hareketli Ateş
       engine.handleShoot('r1', { seq: ++seq, clientTimeMs: now, yaw: 0, pitch: 0 }, now)
     ).toBe(true);
     const slowWalkAngle = shotAngleRad(shots[shots.length - 1], 0, 0);
-    expect(slowWalkAngle).toBeCloseTo(0.0123, 3);
+    expect(slowWalkAngle).toBeCloseTo(0.01419, 3);
 
-    // 5. MPT-76 tam hız yürürken (5.5 m/s) -> 0.015 rad
+    // 5. MPT-76 tam hız yürürken (5.5 m/s) -> 0.0177 rad
     now += 150;
     stepInput('r1', { forward: 0, strafe: 1, walk: false, crouch: false, jump: false, yaw: 0 });
     expect(
@@ -3007,7 +3007,7 @@ describe('v0.7.2 MPT-76 Denge (25/125, 9.0/sn) ve Sunucu Tarafı Hareketli Ateş
       engine.handleShoot('r1', { seq: ++seq, clientTimeMs: now, yaw: 0, pitch: 0 }, now)
     ).toBe(true);
     const fullWalkAngle = shotAngleRad(shots[shots.length - 1], 0, 0);
-    expect(fullWalkAngle).toBeCloseTo(0.015, 3);
+    expect(fullWalkAngle).toBeCloseTo(0.0177, 3);
 
     // 6. MPT-76 havada -> 0.032 rad
     now += 150;
@@ -3025,7 +3025,7 @@ describe('v0.7.2 MPT-76 Denge (25/125, 9.0/sn) ve Sunucu Tarafı Hareketli Ateş
     expect(slowWalkAngle).toBeLessThan(fullWalkAngle);
     expect(fullWalkAngle).toBeLessThan(airborneAngle);
 
-    // 7. M11 UZI ve Tisaş M1911 tam hız yürürken hareketten etkilenmez
+    // 7. KWC M11 Uzi ve Tisaş M1911 tam hız yürürken hareketten etkilenmez
     now = stepSeconds(engine, 1.0, now); // r1 yere insin
     expect(engine.getPlayerState('r1')!.isGrounded).toBe(true);
     expect(engine.switchSlot('r1', 'pistol').ok).toBe(true);

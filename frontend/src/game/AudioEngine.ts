@@ -208,7 +208,7 @@ export class AudioEngine {
       return;
     }
 
-    // M11 UZI
+    // KWC M11 Uzi
     this.scheduleTone(ctx, now, 0.048, 'square', 360, 125, 0.24 * g);
     this.scheduleTone(ctx, now, 0.016, 'triangle', 2600, 1700, 0.22 * g);
     this.scheduleNoiseBurst(ctx, now, 0.046, 'highpass', 2200, 1600, 0.32 * g, 0.9);
@@ -245,7 +245,7 @@ export class AudioEngine {
 
   /**
    * v0.7 Silaha ve eksik fişek sayısına faz-kilitli metalik şarjör doldurma zaman çizelgesi
-   * (DESIGN_SYSTEM.md §7 — Beretta Superpoze 1..6 fişek).
+   * (DESIGN_SYSTEM.md §7 — Beretta DT11 1..6 fişek).
    */
   public playReload(
     weaponId: FirearmId,
@@ -272,7 +272,7 @@ export class AudioEngine {
     }
 
     if (weaponId === 'shotgun') {
-      // Beretta Superpoze (1.6s): 0.06s kırma -> N adet (1..6) kırmızı 12 cal fişek -> 1.42s tok kapanış
+      // Beretta DT11 (1.6s): 0.06s kırma -> N adet (1..6) kırmızı 12 cal fişek -> 1.42s tok kapanış
       const count = Math.max(
         1,
         Math.min(WEAPONS.shotgun.magazineSize, Math.round(shellCount))
@@ -336,7 +336,7 @@ export class AudioEngine {
       return;
     }
 
-    // M11 UZI (1.4s): 0.10s kabza kilidi -> 0.20s hızlı çıkarma -> 0.90s dikey oturtma -> 1.04s/1.16s üst sürgü
+      // KWC M11 Uzi (1.4s): 0.10s kabza kilidi -> 0.20s hızlı çıkarma -> 0.90s dikey oturtma -> 1.04s/1.16s üst sürgü
     this.scheduleTone(ctx, now + 0.10, 0.020, 'square', 1650, 1120, 0.16, true);
     this.scheduleNoiseBurst(ctx, now + 0.20, 0.075, 'bandpass', 2400, 1300, 0.15, 2.0, true);
     // 0.90s: Hızlı dikey oturtma

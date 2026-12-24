@@ -14,6 +14,7 @@ import {
   type PlayerMatchStat,
   type TeamId,
   type WeaponId,
+  type CombatSourceId,
 } from '@breakshooter/shared';
 
 export const BASE_CAMERA_FOV_DEG = 75;
@@ -45,7 +46,7 @@ export const FOOTSTEP_MIN_SPEED = 0.8;
 
 export type WalkCameraBobStance = 'walk' | 'slowWalk' | 'crouch';
 
-/** v0.7.2: MPT-76 hareket artısı; diğer silahlar için eski yayılımı korur. */
+/** v0.7.3: MPT-76 hareket artısı; diğer silahlar için eski yayılımı korur. */
 export function computeCrosshairMoveSpreadPx(
   weaponId: WeaponId,
   activeSlot: EquipmentSlot,
@@ -56,9 +57,19 @@ export function computeCrosshairMoveSpreadPx(
     const moveRatio = !Number.isFinite(speed) || speed < 0.15
       ? 0
       : Math.min(1, speed / PLAYER_PHYSICS.walkSpeed);
-    return isCrouching ? -2 + 10.8 * moveRatio * 0.75 : 10.8 * moveRatio;
+    return isCrouching ? -2 + 14.04 * moveRatio * 0.75 : 14.04 * moveRatio;
   }
   return isCrouching ? -2 : Math.min(6, speed * 0.7);
+}
+
+/** Final visible crosshair gap. MPT-76 gets a calibrated scale to reach the 23px full-speed target. */
+export function computeCrosshairGapPx(baseGap: number, spreadPx: number, isMpt76 = false): number {
+  return Math.max(4, baseGap + spreadPx * (isMpt76 ? 1.03 : 0.85));
+}
+
+/** User-facing weapon label, including the v0.7.3 DT11 rename. */
+export function getWeaponDisplayName(weaponId: CombatSourceId): string {
+  return weaponId === 'shotgun' ? 'Beretta DT11' : WEAPONS[weaponId as WeaponId].name;
 }
 
 export interface WalkCameraBobAmplitude {
@@ -306,7 +317,7 @@ export function canUseAds(state: AdsEligibilityInput): boolean {
 }
 
 /**
- * Şarjör başlangıcında yüklenecek eksik fişek/mermi sayısını hesaplar (Beretta Superpoze 1..6).
+ * Şarjör başlangıcında yüklenecek eksik fişek/mermi sayısını hesaplar (Beretta DT11 1..6).
  */
 export function computeReloadShellCount(
   firearmId: FirearmId,

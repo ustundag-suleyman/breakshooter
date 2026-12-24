@@ -1,6 +1,6 @@
 {
   "name": "breakshooter",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "private": true,
   "description": "breakshooter - Tarayici tabanli 3D pixel-art gercek zamanli cok oyunculu FPS oyunu",
   "workspaces": [

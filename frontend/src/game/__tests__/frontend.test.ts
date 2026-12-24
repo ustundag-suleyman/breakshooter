@@ -1,3 +1,4 @@
+import { WeaponPixelSprite } from '../../components/WeaponPixelSprite.tsx';
 import * as THREE from 'three';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -54,6 +55,8 @@ import {
   computeDamageCornerDecaySec,
   computeDamageCornerPeak,
   computeCrosshairMoveSpreadPx,
+  computeCrosshairGapPx,
+  getWeaponDisplayName,
   computeKdRatio,
   computeReloadShellCount,
   cycleEquipmentSlot,
@@ -517,7 +520,7 @@ describe('v0.4 1P/3P Pixel-Art Tisaş M1911, Silahlar, TurboDuty Kinematiği ve 
     vm.update(0.016, 0, true, false, false, 0, 0);
     vm.setReloadState(false, 0);
 
-    // v0.7 Beretta Superpoze 6 fişek kırmızı 12 cal yükleme
+    // v0.7 Beretta DT11 6 fişek kırmızı 12 cal yükleme
     vm.setActiveSlot('primary');
     vm.setWeapon('shotgun');
     vm.setReloadShellCount(6);
@@ -1096,7 +1099,7 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
 
 describe('v0.7.1 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, doğuşta bomba, Shift -%30 & korunan kurallar)', () => {
   it('v0.7.2 sürümünü, yeni silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
-    expect(APP_VERSION).toBe('v0.7.2');
+    expect(APP_VERSION).toBe('v0.7.3');
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(MATCH_FORMATS).toContain('4v4');
     expect(FORMAT_TEAM_CAPACITY['4v4']).toBe(4);
@@ -1134,7 +1137,7 @@ describe('v0.7.1 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, do
     expect(WEAPONS.smg.reserveAmmo).toBe(160);
     expect(calculateWeaponDamage(WEAPONS.smg, 5, 'head')).toBe(16);
     expect(calculateWeaponDamage(WEAPONS.smg, 5, 'upper')).toBe(12);
-    expect(calculateWeaponDamage(WEAPONS.smg, 5, 'lower')).toBe(11);
+    expect(calculateWeaponDamage(WEAPONS.smg, 5, 'lower')).toBe(10);
 
     // v0.7.2 silah dengesi: Tisaş M1911 16/12/10 & 7/21
     expect(PISTOL_CONFIG.typeLabel).toBe('Tabanca');
@@ -1151,7 +1154,7 @@ describe('v0.7.1 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, do
     expect(PISTOL_CONFIG.reloadSeconds).toBe(1.35);
     expect(PISTOL_CONFIG.adsZoomFactor).toBe(1.15);
 
-    // v0.7 Beretta Superpoze: 8×10 bölgesiz, 6/30, falloff 10–23 m, min 0.35, spread 0.058
+    // v0.7 Beretta DT11: 8×10 bölgesiz, 6/30, falloff 10–23 m, min 0.35, spread 0.058
     expect(WEAPONS.shotgun.zoneDamage).toBeUndefined();
     expect(WEAPONS.shotgun.pellets).toBe(8);
     expect(WEAPONS.shotgun.damagePerPellet).toBe(10);
@@ -1214,13 +1217,26 @@ describe('v0.7.1 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, do
   });
 });
 
+describe('v0.7.3 kill feed sprite ölçüsü', () => {
+  it('weapon sprite SVG renders at 24×9 with the 8:3 source ratio', () => {
+    const markup = renderToStaticMarkup(createElement(WeaponPixelSprite, { weaponId: 'smg', width: 24, height: 9 }));
+    expect(markup).toContain('width="24"');
+    expect(markup).toContain('height="9"');
+    expect(markup).toContain('viewBox="0 0 64 24"');
+    expect(markup).toContain('preserveAspectRatio="none"');
+  });
+});
+
 describe('v0.7.2 MPT-76 hareket artısı ve Poligon mermi dağılımı', () => {
   it('MPT-76 artısını hız ve duruşa göre genişletir, diğer silahların yayılımını korur', () => {
     expect(computeCrosshairMoveSpreadPx('rifle', 'primary', false, 0)).toBe(0);
-    expect(computeCrosshairMoveSpreadPx('rifle', 'primary', false, 3.85)).toBeCloseTo(7.56, 2);
-    expect(computeCrosshairMoveSpreadPx('rifle', 'primary', false, 5.5)).toBeCloseTo(10.8, 2);
+    expect(computeCrosshairMoveSpreadPx('rifle', 'primary', false, 3.85)).toBeCloseTo(9.828, 2);
+    const fullSpeedSpread = computeCrosshairMoveSpreadPx('rifle', 'primary', false, 5.5);
+    expect(fullSpeedSpread).toBeCloseTo(14.04, 2);
+    expect(computeCrosshairGapPx(8.5, fullSpeedSpread, true)).toBeCloseTo(22.96, 1);
+    expect(getWeaponDisplayName('shotgun')).toBe('Beretta DT11');
     expect(computeCrosshairMoveSpreadPx('rifle', 'primary', true, 0)).toBe(-2);
-    expect(computeCrosshairMoveSpreadPx('rifle', 'primary', true, 3)).toBeCloseTo(2.418, 2);
+    expect(computeCrosshairMoveSpreadPx('rifle', 'primary', true, 3)).toBeCloseTo(3.744, 2);
     expect(computeCrosshairMoveSpreadPx('smg', 'primary', false, 5.5)).toBeCloseTo(3.85, 5);
     expect(computeCrosshairMoveSpreadPx('rifle', 'pistol', false, 5.5)).toBeCloseTo(3.85, 5);
   });

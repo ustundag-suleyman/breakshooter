@@ -24,6 +24,7 @@ export function WeaponPixelSprite({
         width={width}
         height={height}
         viewBox="0 0 64 24"
+        preserveAspectRatio="none"
         shapeRendering="crispEdges"
         className={className}
         aria-hidden="true"
@@ -80,6 +81,7 @@ export function WeaponPixelSprite({
         width={width}
         height={height}
         viewBox="0 0 64 24"
+        preserveAspectRatio="none"
         shapeRendering="crispEdges"
         className={className}
         aria-hidden="true"
@@ -107,6 +109,7 @@ export function WeaponPixelSprite({
         width={width}
         height={height}
         viewBox="0 0 64 24"
+        preserveAspectRatio="none"
         shapeRendering="crispEdges"
         className={className}
         aria-hidden="true"
@@ -134,12 +137,13 @@ export function WeaponPixelSprite({
   }
 
   if (weaponId === 'shotgun') {
-    // Pompalı Tüfek — Beretta Superpoze
+    // Pompalı Tüfek — Beretta DT11
     return (
       <svg
         width={width}
         height={height}
         viewBox="0 0 64 24"
+        preserveAspectRatio="none"
         shapeRendering="crispEdges"
         className={className}
         aria-hidden="true"
@@ -180,6 +184,7 @@ export function WeaponPixelSprite({
         width={width}
         height={height}
         viewBox="0 0 64 24"
+        preserveAspectRatio="none"
         shapeRendering="crispEdges"
         className={className}
         aria-hidden="true"
@@ -220,12 +225,13 @@ export function WeaponPixelSprite({
     );
   }
 
-  // Hafif Makineli Tüfek — M11 UZI
+  // Hafif Makineli Tüfek — KWC M11 Uzi
   return (
     <svg
       width={width}
       height={height}
       viewBox="0 0 64 24"
+      preserveAspectRatio="none"
       shapeRendering="crispEdges"
       className={className}
       aria-hidden="true"

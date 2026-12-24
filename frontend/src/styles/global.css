@@ -2274,13 +2274,22 @@ kbd {
   border-color: rgba(250, 247, 245, 0.55);
 }
 
-.kill-feed-weapon {
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: var(--radius-xs);
-  background: rgba(250, 247, 245, 0.09);
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
+.kill-feed-weapon-icon {
+  display: inline-flex;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 9px;
+  overflow: hidden;
+}
+
+.kill-feed-weapon-icon svg {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  image-rendering: pixelated;
+  shape-rendering: crispEdges;
 }
 
 .kill-feed-hs-badge {
@@ -2469,7 +2478,7 @@ kbd {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -2510,7 +2519,7 @@ kbd {
 
 .hud-heal-key {
   font-family: var(--font-pixel);
-  font-size: 13px;
+  font-size: 36px;
   font-weight: 700;
   color: var(--text-primary);
   line-height: 1;
@@ -2519,6 +2528,8 @@ kbd {
 
 .hud-heal-icon {
   flex-shrink: 0;
+  width: 56px;
+  height: 56px;
   filter: drop-shadow(1px 1px 0 rgba(14, 10, 10, 0.95)) drop-shadow(0 0 3px rgba(74, 222, 128, 0.18));
 }
 
@@ -3820,6 +3831,12 @@ kbd {
 }
 
 @media (max-width: 600px) {
+  .kill-feed-weapon-icon {
+    flex-basis: 21px;
+    width: 21px;
+    height: 8px;
+  }
+
   /* Header: compact + wrap safety so brand, connection badge, online badge & mute never overflow */
   .top-header {
     height: auto;
@@ -4123,13 +4140,7 @@ kbd {
     font-size: 11px;
   }
 
-  .hud-heal-slot {
-    gap: 4px;
-  }
-
-  .hud-heal-key {
-    font-size: 11px;
-  }
+  .hud-heal-slot { gap: 8px; }
 
   .hud-heal-toast {
     font-size: 13px;
@@ -4276,6 +4287,18 @@ kbd {
     max-height: calc(100vh - 24px);
     overflow-y: auto;
   }
+}
+
+@media (min-width: 601px) and (max-width: 1100px) {
+  .hud-heal-icon { width: 48px; height: 48px; }
+  .hud-heal-key { font-size: 30px; }
+  .hud-heal-slot { gap: 5px; }
+}
+
+@media (max-width: 600px) {
+  .hud-heal-icon { width: 40px; height: 40px; }
+  .hud-heal-key { font-size: 26px; }
+  .hud-heal-slot { gap: 4px; }
 }
 
 @media (max-height: 500px) {

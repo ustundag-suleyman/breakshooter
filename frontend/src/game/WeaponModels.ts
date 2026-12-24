@@ -376,9 +376,9 @@ export function buildHealInjectorMesh(): HealInjectorBuildResult {
 /**
  * 4 ateşli silah için DESIGN_SYSTEM.md §6 ölçülerine göre 1P/3P 3D pixel-art blok modelleri
  * (namlu yönü -Z, 60+ FPS korunur):
- * - Beretta Superpoze (14 kutu)
+ * - Beretta DT11 (14 kutu)
  * - Sarsılmaz MPT-76 (14 kutu)
- * - M11 UZI (13 kutu)
+ * - KWC M11 Uzi (13 kutu)
  * - Tisaş M1911 (11 yapısal parça + hareketli sürgü & çıkarılabilir 7'lik şarjör)
  */
 export function buildWeaponMesh(weaponId: FirearmId): WeaponBuildResult {

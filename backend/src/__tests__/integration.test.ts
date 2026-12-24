@@ -125,7 +125,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     };
     expect(healthJson.service).toBe('breakshooter');
     expect(healthJson.version).toBe(APP_VERSION);
-    expect(healthJson.version).toBe('v0.7.2');
+    expect(healthJson.version).toBe('v0.7.3');
     expect(healthJson.status).toBe('ok');
 
     const host = await connectClient(baseUrl);

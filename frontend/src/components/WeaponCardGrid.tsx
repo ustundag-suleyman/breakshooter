@@ -1,3 +1,4 @@
+import { getWeaponDisplayName } from '../game/equipment.ts';
 import { WEAPON_LIST, type WeaponConfig, type WeaponId } from '@breakshooter/shared';
 import { WeaponPixelSprite } from './WeaponPixelSprite.tsx';
 
@@ -88,7 +89,7 @@ export function WeaponCardGrid({
                   <WeaponPixelSprite weaponId={weapon.id} width={84} height={32} />
                 </div>
               )}
-              <div className="weapon-card-name">{weapon.name}</div>
+              <div className="weapon-card-name">{getWeaponDisplayName(weapon.id)}</div>
               {!compact && <div className="weapon-card-role">{meta.role}</div>}
               {compact ? (
                 <div className="weapon-card-stats tabular-nums">

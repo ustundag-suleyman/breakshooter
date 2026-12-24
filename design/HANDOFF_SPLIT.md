@@ -1,44 +1,45 @@
-# breakshooter — Geliştirici Teslimat ve Sorumluluk Ayrımı (`v0.7.2`)
+# breakshooter — Geliştirici Teslimat ve Sorumluluk Ayrımı (`v0.7.3`)
 
-Bu belge `docs/V0_7_2_SPEC.md`, `design/DESIGN_SYSTEM.md` ve `design/SCREENS_AND_FLOWS.md` spesifikasyonlarının **`shared/`**, **`backend/`** ve **`frontend/`** katmanlarına net bölünmesini, `v0.7.2` ortak veri/fizik sözleşmelerini, arkaplansız çapraz şırınga HUD gereksinimlerini ve kabul ölçütlerini tanımlar. `v0.7.2` yayın akışı kullanıcı onayı doğrultusunda **Tasarımcı + Backend (paralel) → Frontend + canlı tarayıcı doğrulaması → QA turu bu sürüm için kullanıcı talimatıyla pas geçilir → Release/DevOps canlı yayın (`main`, `v0.7.2`, Render Frankfurt + Vercel)** olarak yürütülür.
+Bu belge, v0.7.3 tasarım değişikliklerinin `shared/`, `backend/` ve `frontend/` alanlarına ayrımını ve kabul ölçütlerini tanımlar. Bu teslimat tasarım kapsamındadır; kod, commit ve yayın adımları bu belgenin dışında kalır.
 
 ---
 
-## 1. Paket ve Sorumluluk Matrisi (`v0.7.2`)
+## 1. Paket ve Sorumluluk Matrisi (`v0.7.3`)
 
-| Paket | Sorumlu | `v0.7.2` Teslimat Sınırı |
+| Paket | Sorumlu | `v0.7.3` Teslimat Sınırı |
 | :--- | :--- | :--- |
-| **`shared/` (`@breakshooter/shared`)** | **Backend** (uygular & test eder) · **Frontend** (tüketir) | `APP_VERSION = 'v0.7.2'`, `package.json` `0.7.2`; `FirearmConfig` içine opsiyonel `moveSpreadRad?: number`; `WEAPONS.rifle` güncellemesi (`magazineSize: 25`, `reserveAmmo: 125`, `fireRatePerSec: 9.0`, `moveSpreadRad: 0.009`; `zoneDamage {19,14,11}` ve `damagePerPellet: 14` korunur); `PISTOL_CONFIG` güncellemesi (`magazineSize: 7`, **`reserveAmmo: 21`**); `GRENADE_CONFIG` güncellemesi (**`throwSpeed: 24.5`**, **`throwUpwardBoost: 4.1`**; diğer bomba sabitleri korunur); `shared/src/physics.ts` içine yeni dışa aktarılan **`computeEffectiveSpreadRad(weapon, isCrouching, isGrounded, horizontalSpeed)`** ve **`generatePelletDirections(..., horizontalSpeed = 0)`** 6. opsiyonel parametresi. Tüm `v0.7` sabit ve protokolleri (`HEAL_INJECTOR_CONFIG`, `presence:updated`, `player:heal`, `match:heal`, Beretta `6/30` & `10–23 m`, M11 UZI `32/160` & `16/12/11`, `Shift` yavaş yürüme, `3 sn` koruma) korunur. |
-| **`backend/` (`@breakshooter/backend`)** | **Backend** | `package.json` `0.7.2` (kök `package.json` dahil); `MatchEngine.ts` atış doğrulamasında sunucu tarafındaki yatay hızı (`Math.hypot(shooter.vx, shooter.vz)`) `generatePelletDirections` 6. parametresi olarak geçirir (yalnız `WEAPONS.rifle` `moveSpreadRad: 0.009` kullanır; havada mevcut `0.032 rad` korunur); yeni MPT-76 (`25/125`, `9.0/sn`, yürüyüş dağılımı), M1911 (`7/21`) ve el bombası (`24.5 / 4.1`, `~17.0 m`) sabitlerini kapsayan Vitest birim/entegrasyon testleri. |
-| **`frontend/` (`@breakshooter/frontend`)** | **Frontend** | `package.json` `0.7.2`, `[v0.7.2]` rozeti; **`Icons.tsx`** içinde `24×24` doğrudan 45° diyagonal `shapeRendering="crispEdges"` **`PixelSyringeGlyph`** (CSS `rotate()` yok; hem sol alt HUD hem tablet sağ alt `İğne` tuşu kullanır); **`MatchHud.tsx` & `global.css`** içinde dikey `.hud-vitals-cluster` (`flex-direction: column; align-items: flex-start`), üstte arkaplansız/çerçevesiz/kutusuz çapraz şırınga + sade `E` harfi (`[E]` parantezi, kutu, `×1`/`+30` yok), `4` görsel durum, `isHealing` minimal `3 px` yeşil ilerleme çizgisi, şırınga üstünden (`bottom: calc(100% + 8px)`) çakışmasız yükselen `+30 HP` toast'ı, tablette `.hud-pixel-hp-num: 36px` (`28 px` joystick boşluğu) ve telefonda `flex-direction: column` (eski `column-reverse` kaldırılır); **`GameEngine.ts`** içinde yalnız MPT-76 için yürürken `+%50` hedef artısı genişliği (`moveSpread = 10.8 * moveRatio` / eğilmede `-2 + 10.8 * moveRatio * 0.75`, tam yürüyüş `~17.7 px`) ve Poligon atışında `Math.hypot(this.poligonState.vx, this.poligonState.vz)` aktarımı; `WeaponCardGrid` & Poligon ESC kartlarında güncel `25 / 125` (`19/14/11 · 25/125`) ve `7 / 21` tutarlılığı (kartlarda `/sn` HİÇ yok, UZI `Yakın-Orta · Çok Seri`, `WaitingLobbyView` kısa metin korunur); `frontend.test.ts` ve canlı tarayıcı doğrulaması (`1280×800`, `1024×768`, `390×844`). |
+| **`shared/` (`@breakshooter/shared`)** | **Backend** (uygular & test eder) · **Frontend** (tüketir) | Tasarım sözleşmesi için MPT-76 `moveSpreadRad: 0.0117` (`0.009 × 1.3`), hesaplanan diğer silah değerleri korunur; Beretta DT11 `fireRatePerSec: 1.75` (`1.4 × 1.25`, 6/30) ve KWC M11 Uzi görünen adı güncellenir. |
+| **`backend/` (`@breakshooter/backend`)** | **Backend** | Yetkili atış doğrulamasında MPT-76 hareket spread payı ×1.3 (`moveSpreadRad: 0.0117`) ve Beretta DT11 atış hızı `1.75/sn` tutarlılığı; gerekli test kapsamı geliştirici uygulama işidir. |
+| **`frontend/` (`@breakshooter/frontend`)** | **Frontend** | Aktif kullanıcı görünen etiketlerini `[v0.7.3]`, `Beretta DT11`, `KWC M11 Uzi` yap; WeaponCardGrid'de kart kuralları korunur. `PixelSyringeGlyph` 24×24 viewBox ile korunup HUD'da iki kat ölçeklenir: masaüstü `56×56` + `36px E`, tablet `48×48` + `30px E`, telefon `40×40` + `26px E`; arkaplansız ve HP kümesinin üstünde. Kill Feed'de silah adının yerine `.kill-feed-weapon-icon` pixel-art sprite'ı kullan (`24×9px`, telefonda `21×8px` (8:3 sprite oranı, letterbox yok), tam ad `aria-label`); mevcut `KAFA` rozeti sprite'ın yanında kalır. MPT-76 tam hız hedef artısı `~23.0px` (`8.5 + (10.8 × 1.3) × 1.03 = 22.96px`), 1280×800 / 1024×768 / 390×844 ekranlarda çakışma ve taşma kontrol edilir. |
 
 ---
 
-## 2. `v0.7.2` Özellik Bazlı Net İş Ayrımı Tablosu
+## 2. `v0.7.3` Özellik Bazlı Net İş Ayrımı Tablosu
 
 | # | Özellik | `shared/` & `backend/` Sorumluluğu | `frontend/` Sorumluluğu |
 | :---: | :--- | :--- | :--- |
-| **1** | **Şırınga HUD Tam Yenilemesi (Arkaplansız 45° Çapraz + Sade `E`, HP Üstünde)** | — (Mevcut `HEAL_INJECTOR_CONFIG`, `player:heal`, `match:heal` ve `PlayerNetState.healCharges/isHealing/healRemainingMs` değişmeden korunur). | `Icons.tsx`: `24×24` doğrudan 45° diyagonal `shapeRendering="crispEdges"` `PixelSyringeGlyph` (iğne ucu sağ üste bakar; 14 integer `<path>`, 1 px `#120E0E` kontur, `depleted`/`healing` renkleri). `MatchHud.tsx` & `global.css`: `.hud-vitals-cluster` dikey (`flex-direction: column; align-items: flex-start`), üstte arkaplansız/çerçevesiz/kutusuz `.hud-heal-slot` (yalnızca şırınga + sade `E`; `[E]`, `×1`, `+30` yok), altında `♥ 100 HP`. 4 durum (`is-ready-needed` + `<=50 HP` `drop-shadow` nefesi, `is-ready-full` `opacity: 0.78`, `is-healing` parlak yeşil + altında minimal `3 px` ilerleme çizgisi, `is-depleted` soluk gri `opacity: 0.35`). `.hud-heal-toast` `bottom: calc(100% + 8px)` (şırınganın üstünden çakışmasız yükselir). Tablet (`1024×768`: `24×24` + `15px E` + `36px HP` → `28 px` joystick boşluğu; sağ alt `54×54` dokunmatik `İğne` korunur) ve Telefon (`390×844`: `flex-direction: column`, `20×20` + `13px E` + `30px HP` → `82 px` yatay, `14 px` banner boşluğu, `0 px` taşma). |
-| **2** | **Sarsılmaz MPT-76 Denge (`25/125`, `9.0/sn`), Yürüyüş Artısı (`+%50`) & Paralel Mermi Dağılımı** | `shared/src/types.ts`: `FirearmConfig.moveSpreadRad?: number`. `shared/src/constants.ts`: `WEAPONS.rifle` → `magazineSize: 25`, `reserveAmmo: 125`, `fireRatePerSec: 9.0`, `moveSpreadRad: 0.009`. `shared/src/physics.ts`: `computeEffectiveSpreadRad` + `generatePelletDirections(..., horizontalSpeed = 0)`. `backend/src/match/MatchEngine.ts`: `Math.hypot(shooter.vx, shooter.vz)` aktarımı + Vitest testleri. | `GameEngine.ts`: yalnız `activeSlot === 'primary' && weaponId === 'rifle'` için `moveRatio = speed < 0.15 ? 0 : Math.min(1, speed / PLAYER_PHYSICS.walkSpeed)`, ayakta `moveSpread = 10.8 * moveRatio` (`gap`: sabit `8.5 px`, Shift `~14.9 px`, tam hız `~17.7 px`), eğilerek `moveSpread = -2 + 10.8 * moveRatio * 0.75` (`6.8 px` / `~10.6 px`); diğer silahlar mevcut formülü korur. Poligon atışında `Math.hypot(this.poligonState.vx, this.poligonState.vz)` `generatePelletDirections`'a geçer. `WeaponCardGrid` & Poligon ESC: `Şarjör: 25 / 125` (`19/14/11 · 25/125`, kartlarda `/sn` yok). |
-| **3** | **Tisaş M1911 Yedek Cephane Artışı (`7 / 21`)** | `shared/src/constants.ts`: `PISTOL_CONFIG.reserveAmmo = 21` (`magazineSize: 7`, 3 tam yedek şarjör). Birim & doğuş testleri güncellenir. | HUD sayaç (`7 / 21`), Poligon silah sıfırlama ve doğuş cephanesi otomatik `PISTOL_CONFIG`'den beslenir; `frontend.test.ts` ve varsa metin kontrolleri güncellenir. |
-| **4** | **El Bombası Fırlatma Menzil Artışı (`~17.0 m`)** | `shared/src/constants.ts`: `GRENADE_CONFIG.throwSpeed = 24.5`, `throwUpwardBoost = 4.1` (düz atış ilk temas `~13.75 m → ~17.0 m`, `6.0 m` tavan altına tam sığar). Fizik/yörünge testleri güncellenir. | İstemci bomba fırlatma önizleme/Poligon simülasyonu ortak `GRENADE_CONFIG`'i tüketir; yaşam içi yenilenme çubuğu yoktur ve her doğuşta `1` bomba korunur. |
-| **5** | **Korunan `v0.7` Temelleri** | Canlı çevrimiçi sayaç (`presence:updated`, `net:ping` `onlineCount`), `C` eğilme sunucu `canStandUp`, Beretta `8×10 · 6/30 · 10–23 m`, M11 UZI `16/12/11 · 32/160`, `Shift` yavaş yürüme (`3.85 m/s`), `3 sn` doğuş koruması ve tüm güvenlik kuralları korunur. | Ana sayfa `.badge-online`, `C` toggle + `Ctrl` hold, belirgin 4 köşe hasar vinyeti (`48% 48%`), yan yana ayrı Kırmızı/Mavi 7 sütunlu `MatchEndOverlay` (`960px`), Beretta `1–6` fişek reload, 1P `buildHealInjectorMesh()` (`0.60 sn`) & sesler, keskin pixel-art skor tabelası ve kart sadeleştirmesi (`/sn` yok) korunur. |
+| **1** | **Şırınga HUD 2× Ölçeği** | Can/iyileşme protokolü değişmez. | `.hud-vitals-cluster` dikey; ikon + sade E arkaplansız, çerçevesiz; masaüstü `56×56` + `36px E`, tablet `48×48` + `30px E`, telefon `40×40` + `26px E`. Sağ alt `54×54` tablet dokunmatik İğne butonu değişmez. Telefon ikonu/E yaklaşık `70px`, HP bloğu `112px` genişlikle 390px görünümde taşmaz. |
+| **2** | **Kill Feed Silah İkonu** | — | `.kill-feed-weapon-icon`: kaynak silahın küçük pixel-art glyph'i `24×9px` (telefon `21×8px`; 8:3 sprite oranı korunur), ad metni kaldırılır, tam silah adı `aria-label` olarak korunur. Headshot `KAFA` rozeti ikonun bitişiğinde kalır. |
+| **3** | **Sarsılmaz MPT-76 Spread ve Hareket Artısı** | `moveSpreadRad: 0.009 → 0.0117`; UI gap formülü `8.5 + spreadPx × 1.03` (spreadPx `10.8 × 1.3`); Backend atış doğrulaması bu artan spread değerini kullanır. | Sabit hedef artısı `8.5px`, tam hız `~23.0px` (`8.5 + (10.8 × 1.3) × 1.03 = 22.96px`); yalnız MPT-76 etkilenir. |
+| **4** | **Beretta DT11 Atış Hızı** | `fireRatePerSec: 1.4 → 1.75` (`+%25`), şarjör `6/30` korunur. | Silah adı `Beretta DT11`; kartlarda `/sn` yazılmaz. |
+| **5** | **Tisaş M1911 Yedek Cephane (`7 / 21`)** | Ortak `PISTOL_CONFIG.reserveAmmo = 21` ve bunun mevcut testleri korunur. | HUD, Poligon ve doğuş akışlarında `7/21` gösterilir. |
+| **6** | **Korunan `v0.7` Temelleri** | Canlı çevrimiçi sayaç (`presence:updated`, `net:ping` `onlineCount`), C toggle + Ctrl hold, tüm güvenlik kuralları korunur. | Bekleme akışları, ekipman kartı sadeleştirmesi, skor tabelaları, touch katmanı ve mevcut animasyonlar korunur. |
 
 ---
 
-## 3. Ortak `shared/` Veri ve Fizik Sözleşmesi (`v0.7.2`)
+## 3. Ortak `shared/` Veri ve Fizik Sözleşmesi (`v0.7.3`)
 
 ### 3.1 Sabitler (`shared/src/constants.ts`)
 
 ```ts
-export const APP_VERSION = 'v0.7.2' as const;
+export const APP_VERSION = 'v0.7.3' as const;
 
-// WEAPONS & PISTOL_CONFIG & GRENADE_CONFIG v0.7.2 güncel değerleri:
+// WEAPONS & PISTOL_CONFIG & GRENADE_CONFIG v0.7.3 güncel değerleri:
 // WEAPONS.shotgun: damagePerPellet: 10, pellets: 8, magazineSize: 6,  reserveAmmo: 30,
 //                  falloffStartMeters: 10, falloffEndMeters: 23, minDamageRatio: 0.35,
-//                  baseSpreadRad: 0.058, fireRatePerSec: 1.4, zoneDamage: undefined
+//                  baseSpreadRad: 0.058, fireRatePerSec: 1.75, zoneDamage: undefined
 // WEAPONS.rifle:   damagePerPellet: 14, pellets: 1, magazineSize: 25, reserveAmmo: 125,
-//                  fireRatePerSec: 9.0,  baseSpreadRad: 0.006, moveSpreadRad: 0.009,
+//                  fireRatePerSec: 9.0,  baseSpreadRad: 0.006, moveSpreadRad: 0.0117,
 //                  zoneDamage: { head: 19, upper: 14, lower: 11 }
 // WEAPONS.smg:     damagePerPellet: 12, pellets: 1, magazineSize: 32, reserveAmmo: 160,
 //                  fireRatePerSec: 11.4, zoneDamage: { head: 16, upper: 12, lower: 11 }
@@ -59,7 +60,7 @@ export const APP_VERSION = 'v0.7.2' as const;
 // shared/src/types.ts — FirearmConfig ek alanı:
 export interface FirearmConfig {
   // ...mevcut alanlar
-  moveSpreadRad?: number; // v0.7.2: yalnızca WEAPONS.rifle için 0.009
+  moveSpreadRad?: number; // v0.7.3: yalnızca WEAPONS.rifle için 0.0117
 }
 
 // shared/src/physics.ts
@@ -94,7 +95,7 @@ export function generatePelletDirections(
 - **`frontend/src/game/GameEngine.ts` (MPT-76 `moveSpread` hesabı)**:
   - `activeSlot === 'primary' && weaponId === 'rifle'`:
     - `const moveRatio = speed < 0.15 ? 0 : Math.min(1, speed / PLAYER_PHYSICS.walkSpeed);`
-    - `const moveSpread = isCrouching ? -2 + 10.8 * moveRatio * 0.75 : 10.8 * moveRatio;`
+    - `const moveSpread = isCrouching ? -2 + 10.8 * 1.3 * moveRatio * 0.75 : 10.8 * 1.3 * moveRatio;`
   - Diğer tüm silahlar (`shotgun`, `smg`, `pistol`): mevcut `isCrouching ? -2 : Math.min(6, speed * 0.7)` korunur.
   - Poligon ateşinde `generatePelletDirections(..., Math.hypot(this.poligonState.vx, this.poligonState.vz))` çağrılır.
 - **`frontend/src/components/Icons.tsx` (`PixelSyringeGlyph`)**:
@@ -105,18 +106,19 @@ export function generatePelletDirections(
 
 ---
 
-## 4. `v0.7.2` Kabul ve Doğrulama Kontrol Listesi
+## 4. `v0.7.3` Kabul ve Doğrulama Kontrol Listesi
 
 ### Backend & Shared (`npm run typecheck`, `npm test`, `npm run build`)
-- `APP_VERSION === 'v0.7.2'` ve tüm paketler (`root`, `shared`, `backend`, `frontend`) `0.7.2`.
-- **Sarsılmaz MPT-76**: `magazineSize === 25`, `reserveAmmo === 125`, `fireRatePerSec === 9.0`, `moveSpreadRad === 0.009`; `computeEffectiveSpreadRad` ayakta sabit `0.006`, eğilip sabit `0.0045`, eğilip yürürken `~0.0082`, Shift yavaş yürürken `~0.0123`, tam hız yürürken `0.015`, havada `0.032` döndürür; diğer silahlarda yatay hız dağılımı değiştirmez. `MatchEngine.ts` atışta `Math.hypot(shooter.vx, shooter.vz)` geçirir.
+- Aktif görünür uygulama sürümü v0.7.3 olarak etiketlenir; bu tasarım teslimi paket dosyalarını değiştirmez.
+- **Sarsılmaz MPT-76**: `magazineSize === 25`, `reserveAmmo === 125`, `fireRatePerSec === 9.0`, `moveSpreadRad === 0.0117`; hareket spread payı `×1.3`, tam hız hedef boşluğu `~23.0 px`; `gap=8.5 + (10.8 × 1.3) × 1.03=22.96 px`.
+- **Beretta DT11**: `fireRatePerSec === 1.75` (`1.4/sn` tabanından `+%25`), `6/30`; kartlarda `/sn` yazılmaz.
 - **Tisaş M1911**: `magazineSize === 7`, `reserveAmmo === 21` (doğuşta `7/21`).
 - **El Bombası**: `throwSpeed === 24.5`, `throwUpwardBoost === 4.1`; düz atış ilk düşüş `~17.0 m`, düz ve `+15°` atışta `6.0 m` tavan altına sığar.
 
 ### Frontend & Canlı Tarayıcı Doğrulaması (`1280×800`, `1024×768`, `390×844`)
 - Kökten `npm run typecheck`, `npm test` ve `npm run build` sıfır hatayla geçer.
-- **Arkaplansız 45° Çapraz Şırınga HUD**: Sol alt `.hud-vitals-cluster` dikey düzende üstte arkaplansız/çerçevesiz/kutusuz 45° çapraz pixel-art şırınga + hemen sağında sade `E` harfi (`[E]`, `×1`, `+30` ve kutu yok), altta `♥ 100 HP` görünür. 4 görsel durum (hazır + hasarlı / `<= 50 HP` yeşil `drop-shadow` nefesi, hazır + 100 HP sakin, uygulanıyor `600 ms` + altında minimal `3 px` yeşil çizgi, tükendi soluk gri `~0.35`) ve şırınganın üstünden çakışmasız yükselen `+30 HP` toast'ı doğrulanır.
-- **MPT-76 Yürüyüş Artısı & Poligon Dağılımı**: Poligon ve canlı maçta MPT-76 ile sabit dururken artı boşluğu `8.5 px`, Shift yürüyüşte `~14.9 px`, tam hız yürüyüşte `~17.7 px` (`+%50`), eğilip yürürken `~10.6 px` olur; diğer silahların hedef artısı değişmez. Poligon atışında MPT-76 yürürken dağılım artışı gözlenir.
+- **Arkaplansız Şırınga HUD**: Sol alt şırınga + sade E HP üstünde ve 2× ölçüde görünür; tablet sağ alt `54×54` İğne tuşu kalır; 4 durum ve `+30 HP` toast'ı çakışmaz.
+- **Kill Feed silah ikonları**: Silah adı yerine `24×9px` pixel-art icon, telefonda `21×8px` (kaynak 8:3 oranı); tam ad `aria-label`, `KAFA` rozeti sprite yanında.
+- **MPT-76 Yürüyüş Artısı & Poligon Dağılımı**: Sabit `8.5px`, tam hız `~23.0px`; spread hareket payı `×1.3`, eğilme ve Shift yavaş yürüme mevcut hız oranına göre kademeli ölçeklenir; diğer silahların hedef artısı değişmez.
 - **Kartlar, Cephane & Bomba**: Silah kartlarında `Şarjör: 25 / 125` (kompakt `19/14/11 · 25/125`, kartlarda `/sn` yok), HUD'da MPT-76 `25 / 125` ve M1911 `7 / 21`, Poligon/maçta el bombası belirgin biçimde daha uzağa (`~17.0 m`) ulaşır.
 - **Responsive (`1280×800`, `1024×768`, `390×844`)**: Tablette sol alt dikey küme joystick'in `28 px` altında çakışmadan durur ve sağ alt `54×54` dokunmatik `İğne` tuşu korunur; telefonda `flex-direction: column` ile şırınga HP üstünde kalır (`82 px` sağ boşluk, `14 px` alt banner boşluğu, `0 px` taşma, `0` konsol/sayfa hatası).
-- **Release/DevOps (Kullanıcı Onaylı QA Muafiyeti)**: Frontend + canlı tarayıcı doğrulaması bitince QA turu pas geçilerek doğrudan commit, `v0.7.2` etiketi, GitHub `main` push ve Render Frankfurt + Vercel production dağıtım & sağlık kontrolü yapılır.

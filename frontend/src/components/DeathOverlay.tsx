@@ -1,3 +1,4 @@
+import { getWeaponDisplayName } from '../game/equipment.ts';
 import {
   getCombatSourceMeta,
   type PlayerDeathInfo,
@@ -35,7 +36,7 @@ export function DeathOverlay({
               </strong>{' '}
               seni{' '}
               <span className="weapon-type-pill">{killerSource.typeLabel}</span>{' '}
-              <strong>{killerSource.name}</strong> ile vurdu.
+              <strong>{getWeaponDisplayName(lastDeath.weaponId)}</strong> ile vurdu.
               {lastDeath.isHeadshot && (
                 <>
                   {' '}

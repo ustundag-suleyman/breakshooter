@@ -10,6 +10,7 @@ import {
   type MatchKillFeedEvent,
   type WeaponId,
 } from '@breakshooter/shared';
+import { computeCrosshairGapPx, getWeaponDisplayName } from '../game/equipment.ts';
 import type { FloatingDamageEvent, HudTelemetry } from '../game/GameEngine.ts';
 import {
   formatClock,
@@ -174,7 +175,7 @@ function DynamicCrosshair({
   }
 
   if (weaponId === 'shotgun') {
-    // v0.5 Beretta Superpoze (1.10x ADS): r 19.0 -> 16.2, yarım kiriş 6.5, stroke 2.4, nokta r 1.6
+    // v0.5 Beretta DT11 (1.10x ADS): r 19.0 -> 16.2, yarım kiriş 6.5, stroke 2.4, nokta r 1.6
     const baseR = 19.0 - 2.8 * adsBlend;
     const r = Math.max(13.5, baseR + spreadPx * (0.85 - 0.17 * adsBlend));
     return (
@@ -211,8 +212,9 @@ function DynamicCrosshair({
   const isSmg = weaponId === 'smg';
   // v0.5 MPT-76 (1.25x): gap 8.5->5.5 / len 11.0->9.0; UZI (1.20x): gap 11.0->7.5 / len 9.0->7.5
   const baseGap = isSmg ? 11.0 - 3.5 * adsBlend : 8.5 - 3.0 * adsBlend;
-  const spreadScale = isSmg ? 0.95 - 0.31 * adsBlend : 0.85 - 0.30 * adsBlend;
-  const gap = Math.max(isSmg ? 5.5 : 4.0, baseGap + spreadPx * spreadScale);
+  const gap = isSmg
+    ? Math.max(5.5, baseGap + spreadPx * (0.95 - 0.31 * adsBlend))
+    : weaponId === 'rifle' ? computeCrosshairGapPx(baseGap, spreadPx, true) : Math.max(4, baseGap + spreadPx * (0.85 - 0.30 * adsBlend));
   const len = isSmg ? 9.0 - 1.5 * adsBlend : 11.0 - 2.0 * adsBlend;
 
   return (
@@ -503,14 +505,14 @@ export function MatchHud({
                   className={`hud-poligon-weapon-pill${
                     hud.activeSlot === 'primary' && hud.weaponId === w.id ? ' active' : ''
                   }`}
-                  title={`${w.typeLabel} — ${w.name}`}
+                  title={`${w.typeLabel} — ${getWeaponDisplayName(w.id)}`}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
                     onSelectPoligonWeapon?.(w.id);
                   }}
                 >
-                  <span className="hud-poligon-weapon-key">[{idx + 1}]</span> {w.name}
+                  <span className="hud-poligon-weapon-key">[{idx + 1}]</span> {getWeaponDisplayName(w.id)}
                 </button>
               ))}
               <button
@@ -687,10 +689,11 @@ export function MatchHud({
                     {item.killerName}
                   </span>
                   <span
-                    className="kill-feed-weapon"
+                    className="kill-feed-weapon-icon"
                     title={`${srcMeta.typeLabel} — ${srcMeta.name}`}
+                    aria-label={srcMeta.name}
                   >
-                    {srcMeta.shortName}
+                    <WeaponPixelSprite weaponId={item.weaponId} width={24} height={9} />
                   </span>
                   {item.isHeadshot && (
                     <span className="kill-feed-hs-badge" title="Kafa Vuruşu">
@@ -833,7 +836,7 @@ export function MatchHud({
             title="Can İğnesi · E · Her doğuşta 1 kez"
           >
             <PixelSyringeGlyph
-              size={24}
+              size={56}
               depleted={hud.healCharges === 0 && !hud.isHealing}
               healing={hud.isHealing}
               className="hud-heal-icon"

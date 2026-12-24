@@ -18,7 +18,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v0.7.2' as const;
+export const APP_VERSION = 'v0.7.3' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -112,11 +112,11 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
   shotgun: {
     id: 'shotgun',
     typeLabel: 'Pompalı Tüfek',
-    name: 'Beretta Superpoze',
-    shortName: 'Beretta Superpoze',
+    name: 'Beretta DT11',
+    shortName: 'Beretta DT11',
     damagePerPellet: 10,
     pellets: 8,
-    fireRatePerSec: 1.4,
+    fireRatePerSec: 1.75,
     magazineSize: 6,
     reserveAmmo: 30,
     reloadSeconds: 1.6,
@@ -148,7 +148,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     moveSpeedMultiplier: 1.0,
     adsZoomFactor: 1.25,
     baseSpreadRad: 0.006,
-    moveSpreadRad: 0.009,
+    moveSpreadRad: 0.0117,
     airSpreadMultiplier: 4.5,
     falloffStartMeters: 30,
     falloffEndMeters: 55,
@@ -158,13 +158,13 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
   smg: {
     id: 'smg',
     typeLabel: 'Hafif Makineli Tüfek',
-    name: 'M11 UZI',
-    shortName: 'M11 UZI',
+    name: 'KWC M11 Uzi',
+    shortName: 'KWC M11 Uzi',
     damagePerPellet: 12,
     zoneDamage: {
       head: 16,
       upper: 12,
-      lower: 11,
+      lower: 10,
     },
     pellets: 1,
     fireRatePerSec: 11.4,
