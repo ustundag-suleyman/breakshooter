@@ -5,6 +5,7 @@ import {
   PISTOL_CONFIG,
   PLAYER_PHYSICS,
   WEAPONS,
+  getCombatSourceMeta,
   getFirearmAdsZoomFactor,
   getFirearmConfig,
   type EquipmentSlot,
@@ -46,7 +47,7 @@ export const FOOTSTEP_MIN_SPEED = 0.8;
 
 export type WalkCameraBobStance = 'walk' | 'slowWalk' | 'crouch';
 
-/** v0.7.3: MPT-76 hareket artısı; diğer silahlar için eski yayılımı korur. */
+/** v0.7.4: MPT-76 hareket artısı (tam hızda +25.12 -> ~29.9 px); diğer silahlar korunur. */
 export function computeCrosshairMoveSpreadPx(
   weaponId: WeaponId,
   activeSlot: EquipmentSlot,
@@ -57,19 +58,23 @@ export function computeCrosshairMoveSpreadPx(
     const moveRatio = !Number.isFinite(speed) || speed < 0.15
       ? 0
       : Math.min(1, speed / PLAYER_PHYSICS.walkSpeed);
-    return isCrouching ? -2 + 14.04 * moveRatio * 0.75 : 14.04 * moveRatio;
+    return isCrouching ? -2 + 25.12 * moveRatio * 0.75 : 25.12 * moveRatio;
   }
   return isCrouching ? -2 : Math.min(6, speed * 0.7);
 }
 
-/** Final visible crosshair gap. MPT-76 gets a calibrated scale to reach the 23px full-speed target. */
-export function computeCrosshairGapPx(baseGap: number, spreadPx: number, isMpt76 = false): number {
-  return Math.max(4, baseGap + spreadPx * (isMpt76 ? 1.03 : 0.85));
+/** v0.7.4: Tek formül görünür nişangah boşluğu (hipfire: baseGap + spreadPx * 0.85, ADS uyumlu). */
+export function computeCrosshairGapPx(
+  baseGap: number,
+  spreadPx: number,
+  adsBlend = 0
+): number {
+  return Math.max(4, baseGap + spreadPx * (0.85 - 0.30 * adsBlend));
 }
 
-/** User-facing weapon label, including the v0.7.3 DT11 rename. */
+/** Paylaşımlı kaynaktan kullanıcıya görünen tam silah/ekipman adını döndürür. */
 export function getWeaponDisplayName(weaponId: CombatSourceId): string {
-  return weaponId === 'shotgun' ? 'Beretta DT11' : WEAPONS[weaponId as WeaponId].name;
+  return getCombatSourceMeta(weaponId).name;
 }
 
 export interface WalkCameraBobAmplitude {

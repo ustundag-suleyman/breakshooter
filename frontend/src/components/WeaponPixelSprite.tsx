@@ -225,7 +225,7 @@ export function WeaponPixelSprite({
     );
   }
 
-  // Hafif Makineli Tüfek — KWC M11 Uzi
+  // Hafif Makineli Tüfek — Kwc M11 Uzi
   return (
     <svg
       width={width}

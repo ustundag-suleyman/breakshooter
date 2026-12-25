@@ -239,6 +239,50 @@ export function UsersIcon({ size = 14, ...rest }: IconProps) {
 }
 
 /**
+ * DESIGN_SYSTEM.md §4.2 B — 8×8 keskin pixel-art küçük yeşil + ikonu (v0.7.4).
+ */
+export function PixelPlusGlyph({
+  size = 16,
+  depleted = false,
+  healing = false,
+  className,
+}: {
+  size?: number;
+  depleted?: boolean;
+  healing?: boolean;
+  className?: string;
+}) {
+  const plusHi = depleted ? '#5E6878' : healing ? '#DCFCE7' : '#86EFAC';
+  const plusMain = depleted ? '#4A5260' : healing ? '#86EFAC' : '#4ADE80';
+  const plusShade = depleted ? '#39404B' : healing ? '#4ADE80' : '#22C55E';
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 8 8"
+      shapeRendering="crispEdges"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M3 0h2v1h-2zM2 1h1v2h-1zM5 1h1v2h-1zM1 2h1v1h-1zM6 2h1v1h-1zM0 3h1v2h-1zM7 3h1v2h-1zM1 5h1v1h-1zM6 5h1v1h-1zM2 5h1v2h-1zM5 5h1v2h-1zM3 7h2v1h-2z"
+        fill="#120E0E"
+      />
+      <path d="M3 1h1v2h-1zM1 3h2v1h-2zM5 3h1v1h-1z" fill={plusHi} />
+      <path
+        d="M4 1h1v1h-1zM3 3h2v2h-2zM6 3h1v1h-1zM1 4h1v1h-1zM3 5h1v2h-1z"
+        fill={plusMain}
+      />
+      <path
+        d="M4 2h1v1h-1zM2 4h1v1h-1zM5 4h2v1h-2zM4 5h1v2h-1z"
+        fill={plusShade}
+      />
+    </svg>
+  );
+}
+
+/**
  * DESIGN_SYSTEM.md §4.2 B — 24×24 keskin pixel-art Can İğnesi (şırınga) SVG ikonu.
  */
 export function PixelSyringeGlyph({

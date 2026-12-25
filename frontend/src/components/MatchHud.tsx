@@ -22,6 +22,7 @@ import {
   ExitFullscreenIcon,
   FullscreenIcon,
   MenuIcon,
+  PixelPlusGlyph,
   PixelSyringeGlyph,
   ScoreboardIcon,
   ShieldIcon,
@@ -66,7 +67,7 @@ function DynamicCrosshair({
   meleeSwingActive: boolean;
   dimmed: boolean;
 }) {
-  const size = 120;
+  const size = 160;
   const c = size / 2;
   const opacity = dimmed ? 0.35 : 1;
 
@@ -210,11 +211,11 @@ function DynamicCrosshair({
   }
 
   const isSmg = weaponId === 'smg';
-  // v0.5 MPT-76 (1.25x): gap 8.5->5.5 / len 11.0->9.0; UZI (1.20x): gap 11.0->7.5 / len 9.0->7.5
+  // v0.7.4 MPT-76 (1.25x): gap 8.5->5.5 / len 11.0->9.0; Kwc M11 Uzi (1.20x): gap 11.0->7.5 / len 9.0->7.5
   const baseGap = isSmg ? 11.0 - 3.5 * adsBlend : 8.5 - 3.0 * adsBlend;
   const gap = isSmg
     ? Math.max(5.5, baseGap + spreadPx * (0.95 - 0.31 * adsBlend))
-    : weaponId === 'rifle' ? computeCrosshairGapPx(baseGap, spreadPx, true) : Math.max(4, baseGap + spreadPx * (0.85 - 0.30 * adsBlend));
+    : computeCrosshairGapPx(baseGap, spreadPx, adsBlend);
   const len = isSmg ? 9.0 - 1.5 * adsBlend : 11.0 - 2.0 * adsBlend;
 
   return (
@@ -693,7 +694,7 @@ export function MatchHud({
                     title={`${srcMeta.typeLabel} — ${srcMeta.name}`}
                     aria-label={srcMeta.name}
                   >
-                    <WeaponPixelSprite weaponId={item.weaponId} width={24} height={9} />
+                    <WeaponPixelSprite weaponId={item.weaponId} width={40} height={15} />
                   </span>
                   {item.isHeadshot && (
                     <span className="kill-feed-hs-badge" title="Kafa Vuruşu">
@@ -835,12 +836,20 @@ export function MatchHud({
             aria-label={healSlotAria}
             title="Can İğnesi · E · Her doğuşta 1 kez"
           >
-            <PixelSyringeGlyph
-              size={56}
-              depleted={hud.healCharges === 0 && !hud.isHealing}
-              healing={hud.isHealing}
-              className="hud-heal-icon"
-            />
+            <span className="hud-heal-syringe-wrap">
+              <PixelPlusGlyph
+                size={16}
+                depleted={hud.healCharges === 0 && !hud.isHealing}
+                healing={hud.isHealing}
+                className="hud-heal-plus"
+              />
+              <PixelSyringeGlyph
+                size={56}
+                depleted={hud.healCharges === 0 && !hud.isHealing}
+                healing={hud.isHealing}
+                className="hud-heal-icon"
+              />
+            </span>
             <span className="hud-heal-key">E</span>
             {hud.isHealing && (
               <span className="hud-heal-progress-bar" aria-hidden="true">

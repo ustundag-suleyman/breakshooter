@@ -18,7 +18,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v0.7.3' as const;
+export const APP_VERSION = 'v0.7.4' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -148,7 +148,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     moveSpeedMultiplier: 1.0,
     adsZoomFactor: 1.25,
     baseSpreadRad: 0.006,
-    moveSpreadRad: 0.0117,
+    moveSpreadRad: 0.01521,
     airSpreadMultiplier: 4.5,
     falloffStartMeters: 30,
     falloffEndMeters: 55,
@@ -158,8 +158,8 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
   smg: {
     id: 'smg',
     typeLabel: 'Hafif Makineli Tüfek',
-    name: 'KWC M11 Uzi',
-    shortName: 'KWC M11 Uzi',
+    name: 'Kwc M11 Uzi',
+    shortName: 'Kwc M11 Uzi',
     damagePerPellet: 12,
     zoneDamage: {
       head: 16,

@@ -378,7 +378,7 @@ export function buildHealInjectorMesh(): HealInjectorBuildResult {
  * (namlu yönü -Z, 60+ FPS korunur):
  * - Beretta DT11 (14 kutu)
  * - Sarsılmaz MPT-76 (14 kutu)
- * - KWC M11 Uzi (13 kutu)
+ * - Kwc M11 Uzi (13 kutu)
  * - Tisaş M1911 (11 yapısal parça + hareketli sürgü & çıkarılabilir 7'lik şarjör)
  */
 export function buildWeaponMesh(weaponId: FirearmId): WeaponBuildResult {

@@ -1,4 +1,7 @@
 import { WeaponPixelSprite } from '../../components/WeaponPixelSprite.tsx';
+import { PixelPlusGlyph } from '../../components/Icons.tsx';
+import { WeaponCardGrid } from '../../components/WeaponCardGrid.tsx';
+import { DeathOverlay } from '../../components/DeathOverlay.tsx';
 import * as THREE from 'three';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -7,6 +10,7 @@ import {
   ADS_ZOOM_FACTOR,
   APP_VERSION,
   AVM_MAP_COLLIDERS,
+  COMBAT_SOURCE_IDS,
   EQUIPMENT_SLOTS,
   FORMAT_TEAM_CAPACITY,
   GRENADE_CONFIG,
@@ -1097,9 +1101,9 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v0.7.1 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, doğuşta bomba, Shift -%30 & korunan kurallar)', () => {
-  it('v0.7.2 sürümünü, yeni silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
-    expect(APP_VERSION).toBe('v0.7.3');
+describe('v0.7.4 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, doğuşta bomba, Shift -%30 & korunan kurallar)', () => {
+  it('v0.7.4 sürümünü, yeni silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
+    expect(APP_VERSION).toBe('v0.7.4');
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(MATCH_FORMATS).toContain('4v4');
     expect(FORMAT_TEAM_CAPACITY['4v4']).toBe(4);
@@ -1121,16 +1125,19 @@ describe('v0.7.1 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, do
     expect(classifyPlayerHitZone(0.7, 0, true)).toBe('upper');
     expect(classifyPlayerHitZone(1.05, 0, true)).toBe('head');
 
-    // v0.7.2 silah dengesi: MPT-76 19/14/11 & 25/125, 9.0/sn
+    // v0.7.4 silah dengesi: MPT-76 19/14/11 & 25/125, 9.0/sn, moveSpreadRad 0.01521
     expect(WEAPONS.rifle.fireRatePerSec).toBe(9.0);
     expect(WEAPONS.rifle.damagePerPellet).toBe(14);
     expect(WEAPONS.rifle.magazineSize).toBe(25);
     expect(WEAPONS.rifle.reserveAmmo).toBe(125);
+    expect(WEAPONS.rifle.moveSpreadRad).toBe(0.01521);
     expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'head')).toBe(19);
     expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'upper')).toBe(14);
     expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'lower')).toBe(11);
 
-    // v0.7 silah dengesi: M11 UZI 16/12/11 & 32/160 (11.4/sn)
+    // v0.7.4 silah dengesi: Kwc M11 Uzi 16/12/10 & 32/160 (11.4/sn)
+    expect(WEAPONS.smg.name).toBe('Kwc M11 Uzi');
+    expect(WEAPONS.smg.shortName).toBe('Kwc M11 Uzi');
     expect(WEAPONS.smg.fireRatePerSec).toBe(11.4);
     expect(WEAPONS.smg.damagePerPellet).toBe(12);
     expect(WEAPONS.smg.magazineSize).toBe(32);
@@ -1217,28 +1224,262 @@ describe('v0.7.1 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, do
   });
 });
 
-describe('v0.7.3 kill feed sprite ölçüsü', () => {
-  it('weapon sprite SVG renders at 24×9 with the 8:3 source ratio', () => {
-    const markup = renderToStaticMarkup(createElement(WeaponPixelSprite, { weaponId: 'smg', width: 24, height: 9 }));
-    expect(markup).toContain('width="24"');
-    expect(markup).toContain('height="9"');
-    expect(markup).toContain('viewBox="0 0 64 24"');
-    expect(markup).toContain('preserveAspectRatio="none"');
+function makeTestHud(overrides: Partial<HudTelemetry> = {}): HudTelemetry {
+  return {
+    mode: 'poligon', fps: 60, hp: 42, maxHp: 100, isAlive: true,
+    awaitingDeploy: false, deployRemainingMs: 0, respawnRemainingMs: 0,
+    isCrouching: false, isGrounded: true, isSlowWalking: false,
+    isSpectator: false, spectatingName: null, weaponId: 'rifle', pendingWeaponId: 'rifle',
+    activeSlot: 'primary', grenades: 1, healCharges: 1, isHealing: false, healProgress: 0,
+    healCornerOpacity: 0, healToastSeq: 0, healToastAmount: 30, adsBlend: 0,
+    activeAdsZoomFactor: 1, meleeSwingActive: false, ammo: 25, maxAmmo: 25,
+    reserveAmmo: 125, pistolAmmo: 7, pistolMaxAmmo: 7, pistolReserveAmmo: 21,
+    isReloading: false, reloadProgress: 0, spawnProtected: false,
+    spawnProtectionRemainingMs: 0, crosshairSpreadPx: 0, hitmarkerKind: 'none',
+    hitmarkerIsHeadshot: false, hitmarkerSeq: 0, damageIndicatorAngleRad: null,
+    damageIndicatorOpacity: 0, damageCornerOpacity: 0, deathFallActive: false,
+    deathFallProgress: 0, deathFallVignetteOpacity: 0, lastDeath: null,
+    poligonKills: 0, poligonLastDamageText: null, poligonLastDamageIsHeadshot: false,
+    scoreRed: 0, scoreBlue: 0, remainingSeconds: null, elapsedSeconds: 0,
+    isOvertime: false, targetKills: null,
+    ...overrides,
+  };
+}
+
+describe('v0.7.4 kill feed sprite ölçüsü ve Kwc M11 Uzi ad tutarlılığı', () => {
+  it('tüm 6 silah/ekipman sprite SVG’sini 40×15 (8:3) ve preserveAspectRatio="none" ile üretir', () => {
+    for (const sourceId of COMBAT_SOURCE_IDS) {
+      const markup = renderToStaticMarkup(
+        createElement(WeaponPixelSprite, { weaponId: sourceId, width: 40, height: 15 })
+      );
+      expect(markup).toContain('width="40"');
+      expect(markup).toContain('height="15"');
+      expect(markup).toContain('viewBox="0 0 64 24"');
+      expect(markup).toContain('preserveAspectRatio="none"');
+      expect(markup).toContain('shape-rendering="crispEdges"');
+    }
+  });
+
+  it('Kill Feed, WeaponCardGrid, DeathOverlay ve Poligon pill’lerinde Kwc M11 Uzi adını tutarlı gösterir', () => {
+    expect(getWeaponDisplayName('shotgun')).toBe('Beretta DT11');
+    expect(getWeaponDisplayName('rifle')).toBe('Sarsılmaz MPT-76');
+    expect(getWeaponDisplayName('smg')).toBe('Kwc M11 Uzi');
+    expect(getWeaponDisplayName('pistol')).toBe('Tisaş M1911');
+    expect(getWeaponDisplayName('knife')).toBe('Taktik Bıçak');
+    expect(getWeaponDisplayName('grenade')).toBe('El Bombası');
+
+    const killFeedMarkup = renderToStaticMarkup(
+      createElement(MatchHud, {
+        hud: makeTestHud({ mode: 'multiplayer' }),
+        pingMs: 18,
+        showPerformanceHud: false,
+        killFeed: [
+          {
+            id: 'kf-1',
+            killerId: 'p1',
+            killerName: 'Kaptan',
+            killerTeam: 'red',
+            victimId: 'p2',
+            victimName: 'Mert',
+            victimTeam: 'blue',
+            weaponId: 'smg',
+            isHeadshot: true,
+            timestamp: 1000,
+          },
+          {
+            id: 'kf-2',
+            killerId: 'p2',
+            killerName: 'Mert',
+            killerTeam: 'blue',
+            victimId: 'p1',
+            victimName: 'Kaptan',
+            victimTeam: 'red',
+            weaponId: 'shotgun',
+            isHeadshot: false,
+            timestamp: 1001,
+          },
+        ],
+        floatingDamages: [],
+        healToast: null,
+        localPlayerId: 'p1',
+        overtimeBannerVisible: false,
+        isFullscreen: false,
+        isTablet: false,
+        isPhone: false,
+        scoreboardOpen: false,
+        onToggleFullscreen: () => undefined,
+        onOpenMenu: () => undefined,
+        onToggleScoreboard: () => undefined,
+      })
+    );
+
+    expect(killFeedMarkup).toContain('aria-label="Kwc M11 Uzi"');
+    expect(killFeedMarkup).toContain('title="Hafif Makineli Tüfek — Kwc M11 Uzi"');
+    expect(killFeedMarkup).toContain('aria-label="Beretta DT11"');
+    expect(killFeedMarkup).toContain('title="Pompalı Tüfek — Beretta DT11"');
+    expect(killFeedMarkup).toContain('width="40"');
+    expect(killFeedMarkup).toContain('height="15"');
+    expect(killFeedMarkup).toContain('kill-feed-hs-badge');
+    const legacyUpperPrefix = ['K', 'W', 'C'].join('');
+    expect(killFeedMarkup).not.toContain(legacyUpperPrefix);
+
+    const cardGridMarkup = renderToStaticMarkup(
+      createElement(WeaponCardGrid, {
+        selectedWeaponId: 'smg',
+        onSelect: () => undefined,
+      })
+    );
+    expect(cardGridMarkup).toContain('Kwc M11 Uzi');
+    expect(cardGridMarkup).toContain('Beretta DT11');
+    expect(cardGridMarkup).toContain('Sarsılmaz MPT-76');
+    expect(cardGridMarkup).not.toContain(legacyUpperPrefix);
+
+    const deathUziMarkup = renderToStaticMarkup(
+      createElement(DeathOverlay, {
+        respawnRemainingMs: 4200,
+        lastDeath: {
+          killerId: 'p2',
+          killerName: 'Mert',
+          killerTeam: 'blue',
+          weaponId: 'smg',
+          isHeadshot: true,
+        },
+        selectedWeaponId: 'smg',
+        onSelectWeapon: () => undefined,
+      })
+    );
+    expect(deathUziMarkup).toContain('Kwc M11 Uzi');
+    expect(deathUziMarkup).not.toContain(legacyUpperPrefix);
+
+    const deathPistolMarkup = renderToStaticMarkup(
+      createElement(DeathOverlay, {
+        respawnRemainingMs: 4200,
+        lastDeath: {
+          killerId: 'p2',
+          killerName: 'Mert',
+          killerTeam: 'blue',
+          weaponId: 'pistol',
+          isHeadshot: false,
+        },
+        selectedWeaponId: 'rifle',
+        onSelectWeapon: () => undefined,
+      })
+    );
+    expect(deathPistolMarkup).toContain('Tisaş M1911');
   });
 });
 
-describe('v0.7.2 MPT-76 hareket artısı ve Poligon mermi dağılımı', () => {
-  it('MPT-76 artısını hız ve duruşa göre genişletir, diğer silahların yayılımını korur', () => {
+describe('v0.7.4 MPT-76 hareket artısı (+%30), 160×160 nişangah tuvali ve Poligon mermi dağılımı', () => {
+  it('MPT-76 artısını tek formülle hız, eğilme, Shift ve ADS durumlarına göre hesaplar; diğer silahları korur', () => {
+    // Sabit ayakta -> 8.5 px
     expect(computeCrosshairMoveSpreadPx('rifle', 'primary', false, 0)).toBe(0);
-    expect(computeCrosshairMoveSpreadPx('rifle', 'primary', false, 3.85)).toBeCloseTo(9.828, 2);
-    const fullSpeedSpread = computeCrosshairMoveSpreadPx('rifle', 'primary', false, 5.5);
-    expect(fullSpeedSpread).toBeCloseTo(14.04, 2);
-    expect(computeCrosshairGapPx(8.5, fullSpeedSpread, true)).toBeCloseTo(22.96, 1);
-    expect(getWeaponDisplayName('shotgun')).toBe('Beretta DT11');
-    expect(computeCrosshairMoveSpreadPx('rifle', 'primary', true, 0)).toBe(-2);
-    expect(computeCrosshairMoveSpreadPx('rifle', 'primary', true, 3)).toBeCloseTo(3.744, 2);
+    expect(computeCrosshairGapPx(8.5, 0, 0)).toBeCloseTo(8.5, 3);
+
+    // Sabit eğilme -> 6.8 px
+    const crouchStill = computeCrosshairMoveSpreadPx('rifle', 'primary', true, 0);
+    expect(crouchStill).toBe(-2);
+    expect(computeCrosshairGapPx(8.5, crouchStill, 0)).toBeCloseTo(6.8, 3);
+
+    // Eğilip yürüme (3.0 m/s) -> ~15.53 px
+    const crouchWalk = computeCrosshairMoveSpreadPx('rifle', 'primary', true, PLAYER_PHYSICS.crouchSpeed);
+    expect(crouchWalk).toBeCloseTo(-2 + 25.12 * (3.0 / 5.5) * 0.75, 4);
+    expect(computeCrosshairGapPx(8.5, crouchWalk, 0)).toBeCloseTo(15.535, 2);
+
+    // Shift yavaş yürüme (3.85 m/s) -> ~23.45 px
+    const slowWalk = computeCrosshairMoveSpreadPx('rifle', 'primary', false, PLAYER_PHYSICS.slowWalkSpeed);
+    expect(slowWalk).toBeCloseTo(17.584, 3);
+    expect(computeCrosshairGapPx(8.5, slowWalk, 0)).toBeCloseTo(23.446, 2);
+
+    // Tam hız (5.5 m/s) -> moveSpread 25.12, hipfire gap 29.852 px (kabul 29-31 px)
+    const fullSpeedSpread = computeCrosshairMoveSpreadPx('rifle', 'primary', false, PLAYER_PHYSICS.walkSpeed);
+    expect(fullSpeedSpread).toBeCloseTo(25.12, 4);
+    const fullSpeedGap = computeCrosshairGapPx(8.5, fullSpeedSpread, 0);
+    expect(fullSpeedGap).toBeCloseTo(29.852, 2);
+    expect(fullSpeedGap).toBeGreaterThanOrEqual(29);
+    expect(fullSpeedGap).toBeLessThanOrEqual(31);
+
+    // ADS açıkken (adsBlend = 1, baseGap = 5.5)
+    expect(computeCrosshairGapPx(5.5, 0, 1)).toBeCloseTo(5.5, 3);
+    expect(computeCrosshairGapPx(5.5, fullSpeedSpread, 1)).toBeCloseTo(5.5 + 25.12 * 0.55, 3);
+
+    // Diğer silahlar ve tabanca slotu değişmez
     expect(computeCrosshairMoveSpreadPx('smg', 'primary', false, 5.5)).toBeCloseTo(3.85, 5);
+    expect(computeCrosshairMoveSpreadPx('shotgun', 'primary', false, 5.5)).toBeCloseTo(3.85, 5);
     expect(computeCrosshairMoveSpreadPx('rifle', 'pistol', false, 5.5)).toBeCloseTo(3.85, 5);
+  });
+
+  it('DynamicCrosshair 160×160 (c=80) tuvalinde MPT-76 tam hız boşluğunu kırpılmasız çizer', () => {
+    const fullSpeedSpread = computeCrosshairMoveSpreadPx('rifle', 'primary', false, PLAYER_PHYSICS.walkSpeed);
+    const markup = renderToStaticMarkup(
+      createElement(MatchHud, {
+        hud: makeTestHud({
+          weaponId: 'rifle',
+          activeSlot: 'primary',
+          crosshairSpreadPx: fullSpeedSpread,
+          adsBlend: 0,
+        }),
+        pingMs: null,
+        showPerformanceHud: false,
+        killFeed: [],
+        floatingDamages: [],
+        healToast: null,
+        localPlayerId: 'local',
+        overtimeBannerVisible: false,
+        isFullscreen: false,
+        isTablet: false,
+        isPhone: false,
+        scoreboardOpen: false,
+        onToggleFullscreen: () => undefined,
+        onOpenMenu: () => undefined,
+        onToggleScoreboard: () => undefined,
+      })
+    );
+
+    const svgMatch = markup.match(/<svg[^>]*data-crosshair-weapon="rifle"[^>]*>[\s\S]*?<\/svg>/);
+    expect(svgMatch).not.toBeNull();
+    const crosshairSvg = svgMatch![0];
+    expect(crosshairSvg).toContain('width="160"');
+    expect(crosshairSvg).toContain('height="160"');
+    expect(crosshairSvg).toContain('viewBox="0 0 160 160"');
+    expect(crosshairSvg).toContain('cx="80"');
+    expect(crosshairSvg).toContain('cy="80"');
+
+    const lineMatch = crosshairSvg.match(/<line x1="80" y1="([^"]+)" x2="80" y2="([^"]+)"/);
+    expect(lineMatch).not.toBeNull();
+    const topY1 = Number(lineMatch![1]);
+    const topY2 = Number(lineMatch![2]);
+    const renderedGap = 80 - topY2;
+    expect(renderedGap).toBeCloseTo(29.852, 2);
+    expect(topY1).toBeGreaterThan(0);
+
+    // Tam hız + zıplama + geri tepme (~52 px spread) durumunda bile 160×160 tuvalde kırpılma olmaz
+    const maxMarkup = renderToStaticMarkup(
+      createElement(MatchHud, {
+        hud: makeTestHud({
+          weaponId: 'rifle',
+          activeSlot: 'primary',
+          crosshairSpreadPx: 52,
+          adsBlend: 0,
+        }),
+        pingMs: null,
+        showPerformanceHud: false,
+        killFeed: [],
+        floatingDamages: [],
+        healToast: null,
+        localPlayerId: 'local',
+        overtimeBannerVisible: false,
+        isFullscreen: false,
+        isTablet: false,
+        isPhone: false,
+        scoreboardOpen: false,
+        onToggleFullscreen: () => undefined,
+        onOpenMenu: () => undefined,
+        onToggleScoreboard: () => undefined,
+      })
+    );
+    const maxLineMatch = maxMarkup.match(/data-crosshair-weapon="rifle"[\s\S]*?<line x1="80" y1="([^"]+)" x2="80" y2="([^"]+)"/);
+    expect(maxLineMatch).not.toBeNull();
+    expect(Number(maxLineMatch![1])).toBeGreaterThan(0);
   });
 
   it('Poligon hareket hızını shared saçılma hesabına verir', () => {
@@ -1265,43 +1506,78 @@ describe('v0.7.2 MPT-76 hareket artısı ve Poligon mermi dağılımı', () => {
   });
 });
 
-describe('v0.7.2 arkaplansız şırınga HUD yapısı', () => {
-  it('şırıngayı E ile sağlık satırının üstünde gösterir ve kutu/ek etiket üretmez', () => {
-    const hud = {
-      mode: 'poligon', fps: 60, hp: 42, maxHp: 100, isAlive: true,
-      awaitingDeploy: false, deployRemainingMs: 0, respawnRemainingMs: 0,
-      isCrouching: false, isGrounded: true, isSlowWalking: false,
-      isSpectator: false, spectatingName: null, weaponId: 'rifle', pendingWeaponId: 'rifle',
-      activeSlot: 'primary', grenades: 1, healCharges: 1, isHealing: true, healProgress: 0.5,
-      healCornerOpacity: 0, healToastSeq: 0, healToastAmount: 30, adsBlend: 0,
-      activeAdsZoomFactor: 1, meleeSwingActive: false, ammo: 25, maxAmmo: 25,
-      reserveAmmo: 125, pistolAmmo: 7, pistolMaxAmmo: 7, pistolReserveAmmo: 21,
-      isReloading: false, reloadProgress: 0, spawnProtected: false,
-      spawnProtectionRemainingMs: 0, crosshairSpreadPx: 0, hitmarkerKind: 'none',
-      hitmarkerIsHeadshot: false, hitmarkerSeq: 0, damageIndicatorAngleRad: null,
-      damageIndicatorOpacity: 0, damageCornerOpacity: 0, deathFallActive: false,
-      deathFallProgress: 0, deathFallVignetteOpacity: 0, lastDeath: null,
-      poligonKills: 0, poligonLastDamageText: null, poligonLastDamageIsHeadshot: false,
-      scoreRed: 0, scoreBlue: 0, remainingSeconds: null, elapsedSeconds: 0,
-      isOvertime: false, targetKills: null,
-    } as HudTelemetry;
+describe('v0.7.4 arkaplansız yeşil + ve çapraz şırınga HUD yapısı', () => {
+  it('PixelPlusGlyph ready, healing ve depleted durumlarında doğru 8×8 crispEdges renklerini üretir', () => {
+    const readySvg = renderToStaticMarkup(createElement(PixelPlusGlyph, { size: 16 }));
+    expect(readySvg).toContain('width="16"');
+    expect(readySvg).toContain('height="16"');
+    expect(readySvg).toContain('viewBox="0 0 8 8"');
+    expect(readySvg).toContain('shape-rendering="crispEdges"');
+    expect(readySvg).toContain('fill="#120E0E"');
+    expect(readySvg).toContain('fill="#4ADE80"');
+    expect(readySvg).toContain('fill="#86EFAC"');
+    expect(readySvg).toContain('fill="#22C55E"');
+
+    const healingSvg = renderToStaticMarkup(createElement(PixelPlusGlyph, { size: 16, healing: true }));
+    expect(healingSvg).toContain('fill="#DCFCE7"');
+    expect(healingSvg).toContain('fill="#86EFAC"');
+    expect(healingSvg).toContain('fill="#4ADE80"');
+
+    const depletedSvg = renderToStaticMarkup(createElement(PixelPlusGlyph, { size: 16, depleted: true }));
+    expect(depletedSvg).toContain('fill="#4A5260"');
+    expect(depletedSvg).toContain('fill="#5E6878"');
+    expect(depletedSvg).toContain('fill="#39404B"');
+  });
+
+  it('.hud-heal-syringe-wrap içinde yeşil + şırınganın üstünde, E sağda ve sağlık satırının üstünde yer alır', () => {
     const markup = renderToStaticMarkup(createElement(MatchHud, {
-      hud, pingMs: null, showPerformanceHud: false, killFeed: [], floatingDamages: [],
-      healToast: null, localPlayerId: 'local', overtimeBannerVisible: false,
+      hud: makeTestHud({ hp: 42, healCharges: 1, isHealing: true, healProgress: 0.5 }),
+      pingMs: null, showPerformanceHud: false, killFeed: [], floatingDamages: [],
+      healToast: { id: 1, amount: 30 }, localPlayerId: 'local', overtimeBannerVisible: false,
       isFullscreen: false, isTablet: false, isPhone: false, scoreboardOpen: false,
       onToggleFullscreen: () => undefined, onOpenMenu: () => undefined,
       onToggleScoreboard: () => undefined,
     }));
 
-    expect(markup.indexOf('hud-heal-slot')).toBeLessThan(markup.indexOf('hud-pixel-hp'));
+    const toastIdx = markup.indexOf('hud-heal-toast');
+    const slotIdx = markup.indexOf('hud-heal-slot');
+    const wrapIdx = markup.indexOf('hud-heal-syringe-wrap');
+    const plusIdx = markup.indexOf('hud-heal-plus');
+    const iconIdx = markup.indexOf('hud-heal-icon');
+    const keyIdx = markup.indexOf('>E</span>');
+    const hpIdx = markup.indexOf('hud-pixel-hp');
+
+    expect(toastIdx).toBeGreaterThan(-1);
+    expect(toastIdx).toBeLessThan(slotIdx);
+    expect(slotIdx).toBeLessThan(wrapIdx);
+    expect(wrapIdx).toBeLessThan(plusIdx);
+    expect(plusIdx).toBeLessThan(iconIdx);
+    expect(iconIdx).toBeLessThan(keyIdx);
+    expect(keyIdx).toBeLessThan(hpIdx);
+
+    expect(markup).toContain('+30 HP');
     expect(markup).toContain('Can İğnesi uygulanıyor');
-    expect(markup).toContain('>E</span>');
+    expect(markup).toContain('viewBox="0 0 8 8"');
     expect(markup).toContain('viewBox="0 0 24 24"');
     expect(markup).toContain('hud-heal-progress-bar');
+    expect(markup).toContain('Kwc M11 Uzi');
+    expect(markup).not.toContain(['K', 'W', 'C'].join(''));
     expect(markup).not.toContain('[E]');
     expect(markup).not.toContain('hud-heal-qty');
     expect(markup).not.toContain('hud-heal-amount');
     expect(markup).not.toContain('hud-heal-meta');
+
+    // Tükendi (depleted) durumunda #4A5260 ve is-depleted sınıfı uygulanır
+    const depletedMarkup = renderToStaticMarkup(createElement(MatchHud, {
+      hud: makeTestHud({ hp: 70, healCharges: 0, isHealing: false }),
+      pingMs: null, showPerformanceHud: false, killFeed: [], floatingDamages: [],
+      healToast: null, localPlayerId: 'local', overtimeBannerVisible: false,
+      isFullscreen: false, isTablet: false, isPhone: false, scoreboardOpen: false,
+      onToggleFullscreen: () => undefined, onOpenMenu: () => undefined,
+      onToggleScoreboard: () => undefined,
+    }));
+    expect(depletedMarkup).toContain('hud-heal-slot is-depleted');
+    expect(depletedMarkup).toContain('fill="#4A5260"');
   });
 });
 

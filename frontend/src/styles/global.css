@@ -2276,18 +2276,18 @@ kbd {
 
 .kill-feed-weapon-icon {
   display: inline-flex;
-  flex: 0 0 24px;
+  flex: 0 0 40px;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 9px;
+  width: 40px;
+  height: 15px;
   overflow: hidden;
 }
 
 .kill-feed-weapon-icon svg {
   display: block;
-  max-width: 100%;
-  max-height: 100%;
+  width: 100%;
+  height: 100%;
   image-rendering: pixelated;
   shape-rendering: crispEdges;
 }
@@ -2477,75 +2477,164 @@ kbd {
 .hud-heal-slot {
   position: relative;
   display: inline-flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 6px;
   padding: 0;
-  border: 0;
+  border: none;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+  overflow: visible;
 }
 
+.hud-heal-syringe-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+}
+
+.hud-heal-plus {
+  display: block;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+  filter: drop-shadow(1px 1px 0 rgba(14, 10, 10, 0.95));
+}
+
+.hud-heal-icon {
+  display: block;
+  flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+  filter: drop-shadow(2px 2px 0 rgba(14, 10, 10, 0.94));
+}
+
+.hud-heal-key {
+  padding: 0;
+  margin-bottom: 10px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  font-family: var(--font-pixel);
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-primary);
+  text-shadow: var(--hud-shadow-pixel);
+}
+
+/* (a) Hazır + Hasarlı */
 .hud-heal-slot.is-ready-needed {
   opacity: 1;
 }
 
-.hud-heal-slot.is-ready-needed.is-urgent {
-  animation: bs-heal-urgent-pulse 1.4s ease-in-out infinite;
+.hud-heal-slot.is-ready-needed .hud-heal-plus {
+  filter:
+    drop-shadow(1px 1px 0 rgba(14, 10, 10, 0.95))
+    drop-shadow(0 0 4px rgba(74, 222, 128, 0.48));
 }
 
-@keyframes bs-heal-urgent-pulse {
+.hud-heal-slot.is-ready-needed .hud-heal-icon {
+  filter:
+    drop-shadow(2px 2px 0 rgba(14, 10, 10, 0.94))
+    drop-shadow(0 0 5px rgba(74, 222, 128, 0.48));
+}
+
+.hud-heal-slot.is-ready-needed .hud-heal-key {
+  color: #FAF7F5;
+  text-shadow:
+    0 0 6px rgba(74, 222, 128, 0.45),
+    var(--hud-shadow-pixel);
+}
+
+.hud-heal-slot.is-ready-needed.is-urgent .hud-heal-plus,
+.hud-heal-slot.is-ready-needed.is-urgent .hud-heal-icon {
+  animation: bs-heal-urgent-glow 1.4s ease-in-out infinite;
+}
+
+@keyframes bs-heal-urgent-glow {
   0%, 100% {
-    filter: drop-shadow(0 0 1px rgba(74, 222, 128, 0.2));
+    filter:
+      drop-shadow(2px 2px 0 rgba(14, 10, 10, 0.94))
+      drop-shadow(0 0 4px rgba(74, 222, 128, 0.42));
   }
   50% {
-    filter: drop-shadow(0 0 5px rgba(74, 222, 128, 0.65));
+    filter:
+      drop-shadow(2px 2px 0 rgba(14, 10, 10, 0.94))
+      drop-shadow(0 0 11px rgba(74, 222, 128, 0.88));
   }
 }
 
+/* (b) Hazır + 100 HP */
 .hud-heal-slot.is-ready-full {
-  opacity: 0.90;
+  opacity: 0.78;
 }
 
+.hud-heal-slot.is-ready-full .hud-heal-key {
+  color: var(--text-secondary);
+}
+
+/* (c) Uygulanıyor (600 ms) */
 .hud-heal-slot.is-healing {
-  filter: drop-shadow(0 0 5px rgba(74, 222, 128, 0.65));
   opacity: 1;
 }
 
+.hud-heal-slot.is-healing .hud-heal-plus {
+  filter:
+    drop-shadow(1px 1px 0 rgba(14, 10, 10, 0.95))
+    drop-shadow(0 0 8px rgba(74, 222, 128, 0.86));
+}
+
+.hud-heal-slot.is-healing .hud-heal-icon {
+  filter:
+    drop-shadow(2px 2px 0 rgba(14, 10, 10, 0.94))
+    drop-shadow(0 0 10px rgba(74, 222, 128, 0.86));
+}
+
+.hud-heal-slot.is-healing .hud-heal-key {
+  color: var(--hud-heal-bright);
+  text-shadow:
+    0 0 8px rgba(74, 222, 128, 0.72),
+    var(--hud-shadow-pixel);
+}
+
+/* (d) Tükendi */
 .hud-heal-slot.is-depleted {
   opacity: 0.35;
-  filter: grayscale(0.8);
 }
 
-.hud-heal-key {
-  font-family: var(--font-pixel);
-  font-size: 36px;
-  font-weight: 700;
-  color: var(--text-primary);
-  line-height: 1;
-  text-shadow: 0 1px 0 rgba(14, 10, 10, 0.95), 0 0 5px rgba(74, 222, 128, 0.42);
+.hud-heal-slot.is-depleted .hud-heal-plus,
+.hud-heal-slot.is-depleted .hud-heal-icon {
+  filter:
+    grayscale(0.85)
+    drop-shadow(1px 1px 0 rgba(14, 10, 10, 0.85));
 }
 
-.hud-heal-icon {
-  flex-shrink: 0;
-  width: 56px;
-  height: 56px;
-  filter: drop-shadow(1px 1px 0 rgba(14, 10, 10, 0.95)) drop-shadow(0 0 3px rgba(74, 222, 128, 0.18));
+.hud-heal-slot.is-depleted .hud-heal-key {
+  color: var(--text-muted);
 }
 
 .hud-heal-progress-bar {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -4px;
+  bottom: -5px;
   height: 3px;
-  background: rgba(18, 14, 14, 0.55);
+  background: rgba(14, 10, 10, 0.72);
+  box-shadow: 0 1px 0 rgba(14, 10, 10, 0.85);
 }
 
 .hud-heal-progress-fill {
   display: block;
   height: 100%;
   background: var(--hud-heal-emerald);
+  box-shadow: 0 0 6px rgba(74, 222, 128, 0.75);
 }
 
 .hud-pixel-hp-row {
@@ -2755,6 +2844,29 @@ kbd {
   gap: 5px;
 }
 
+.hud-layer.is-tablet .hud-pixel-hp-num {
+  font-size: 36px;
+}
+
+.hud-layer.is-tablet .hud-heal-plus {
+  width: 14px;
+  height: 14px;
+}
+
+.hud-layer.is-tablet .hud-heal-icon {
+  width: 48px;
+  height: 48px;
+}
+
+.hud-layer.is-tablet .hud-heal-key {
+  font-size: 30px;
+  margin-bottom: 9px;
+}
+
+.hud-layer.is-tablet .hud-heal-slot {
+  gap: 5px;
+}
+
 .hud-layer.is-tablet .hud-pixel-weapon {
   right: 24px;
   bottom: 18px;
@@ -2804,7 +2916,7 @@ kbd {
 .touch-joystick {
   position: absolute;
   left: 28px;
-  bottom: 112px;
+  bottom: 144px;
   width: 132px;
   height: 132px;
   z-index: 2;
@@ -3832,9 +3944,9 @@ kbd {
 
 @media (max-width: 600px) {
   .kill-feed-weapon-icon {
-    flex-basis: 21px;
-    width: 21px;
-    height: 8px;
+    flex-basis: 32px;
+    width: 32px;
+    height: 12px;
   }
 
   /* Header: compact + wrap safety so brand, connection badge, online badge & mute never overflow */
@@ -4140,8 +4252,6 @@ kbd {
     font-size: 11px;
   }
 
-  .hud-heal-slot { gap: 8px; }
-
   .hud-heal-toast {
     font-size: 13px;
   }
@@ -4290,14 +4400,16 @@ kbd {
 }
 
 @media (min-width: 601px) and (max-width: 1100px) {
+  .hud-heal-plus { width: 14px; height: 14px; }
   .hud-heal-icon { width: 48px; height: 48px; }
-  .hud-heal-key { font-size: 30px; }
+  .hud-heal-key { font-size: 30px; margin-bottom: 9px; }
   .hud-heal-slot { gap: 5px; }
 }
 
 @media (max-width: 600px) {
+  .hud-heal-plus { width: 12px; height: 12px; }
   .hud-heal-icon { width: 40px; height: 40px; }
-  .hud-heal-key { font-size: 26px; }
+  .hud-heal-key { font-size: 26px; margin-bottom: 7px; }
   .hud-heal-slot { gap: 4px; }
 }
 
@@ -4338,8 +4450,12 @@ kbd {
     opacity: 0.24;
   }
 
-  .hud-heal-slot.is-ready-needed.is-urgent {
+  .hud-heal-slot.is-ready-needed.is-urgent .hud-heal-plus,
+  .hud-heal-slot.is-ready-needed.is-urgent .hud-heal-icon {
     animation: none !important;
+    filter:
+      drop-shadow(2px 2px 0 rgba(14, 10, 10, 0.94))
+      drop-shadow(0 0 6px rgba(74, 222, 128, 0.55));
   }
 
   .hud-heal-toast {
