@@ -1,132 +1,92 @@
-# breakshooter — Geliştirici Teslimat ve Sorumluluk Ayrımı (`v0.7.4`)
+# breakshooter — Geliştirici Teslimat ve Sorumluluk Ayrımı (`v0.8.0` · Faz 1)
 
-Bu belge, `v0.7.4` tasarım değişikliklerinin `shared/`, `backend/` ve `frontend/` alanlarına ayrımını ve kabul ölçütlerini tanımlar. Bu teslimat tasarım kapsamındadır; kod, commit ve yayın adımları bu belgenin dışında kalır.
+Bu belge, `v0.8.0` (**Faz 1: Gerçekçi Modern FPS Menü, Lobi ve Silah Kartları Yenilemesi**) tasarım değişikliklerinin `shared/`, `backend/` ve `frontend/` alanlarına ayrımını, oyun içi izolasyon kurallarını ve QA kabul ölçütlerini tanımlar. Bu teslimat tasarım kapsamındadır; kod, commit ve yayın adımları bu belgenin dışında kalır.
 
 ---
 
-## 1. Paket ve Sorumluluk Matrisi (`v0.7.4`)
+## 1. Paket ve Sorumluluk Matrisi (`v0.8.0` — Faz 1)
 
-| Paket | Sorumlu | `v0.7.4` Teslimat Sınırı |
+| Paket | Sorumlu | `v0.8.0` (Faz 1) Teslimat Sınırı |
 | :--- | :--- | :--- |
-| **`shared/` (`@breakshooter/shared`)** | **Backend** (uygular & test eder) · **Frontend** (tüketir) | `APP_VERSION = 'v0.7.4'`; `WEAPONS.rifle.moveSpreadRad: 0.01521` rad (efektif dağılım: eğilip yürüme `~0.0107 rad` / `~21.4 cm`, `Shift` yavaş yürüme `~0.0166 rad` / `~33.3 cm`, tam hız `0.02121 rad` / `~42.4 cm`; sabit ayakta `0.006`, sabit eğilme `0.0045`, havada `0.032` ve diğer silahlar değişmez); `WEAPONS.smg` görünen adı **`Kwc M11 Uzi`** (`zoneDamage: { head: 16, upper: 12, lower: 10 }`); Beretta DT11 `1.75/sn`, `6/30` ve M1911 `7/21` korunur. |
-| **`backend/` (`@breakshooter/backend`)** | **Backend** | Yetkili atış doğrulamasında `WEAPONS.rifle.moveSpreadRad: 0.01521` (`computeEffectiveSpreadRad`) ve `Kwc M11 Uzi` ad tutarlılığı; ilgili birim/entegrasyon testlerinin güncellenmesi geliştirici sorumluluğundadır. |
-| **`frontend/` (`@breakshooter/frontend`)** | **Frontend** | Aktif tüm kullanıcı görünen metinlerini `[v0.7.4]` ve **`Kwc M11 Uzi`** olarak güncelle (eski büyük harfli kısaltma kullanılmaz). `DynamicCrosshair` SVG tuvalini **`160×160` (`c = 80`)** yap; MPT-76 için tek formül (`baseGap = 8.5 px`, ADS `5.5 px`, `moveSpread = 25.12 * moveRatio`, eğilerek `-2 + 25.12 * moveRatio * 0.75`, `gap = Math.max(4, baseGap + spreadPx * 0.85)`) ile tam hızda **`~29.9 px` (`29.85 px`, kabul aralığı `29–31 px`)** uygula. Sol alt `.hud-heal-slot` içinde `.hud-heal-syringe-wrap` dikey sarmalayıcısı ile `56×56 / 48×48 / 40×40` çapraz şırınganın **`2 px` üstüne** arkaplansız küçük yeşil pixel-art **`+` (`PixelPlusGlyph`, `8×8`, `16×16 / 14×14 / 12×12`, `crispEdges`)** ekle; `E` (`36 / 30 / 26 px`) şırıngaya dikey ortalanır, `+30 HP` toast `bottom: calc(100% + 8px)` ile `+` ikonunun `8 px` üstünden yükselir; tablette `.hud-pixel-hp-num` `36px` ve `.touch-joystick` `bottom: 144px` ile **`20 px` temiz dikey açıklık (`0 px` kesişme)** sağla. Kill Feed `.kill-feed-weapon-icon` ölçüsünü tam `8:3` oranıyla **masaüstü & tablet `40×15 px`**, **telefon `32×12 px`** yap (`preserveAspectRatio="none"`, `image-rendering: pixelated`, `shape-rendering="crispEdges"`, `aria-label` tam silah adı, `KAFA` rozeti hemen sağında). |
+| **`shared/` (`@breakshooter/shared`)** | **Backend** (sürüm & test) · **Frontend** (tüketir) | `APP_VERSION = 'v0.8.0'`. Tüm `v0.7.4` silah, hasar ve fizik sabitleri (`Beretta DT11` `8×10` / `1.75/sn` / `6/30`; `Sarsılmaz MPT-76` `19/14/11` / `25/125` / `9.0/sn` / `moveSpreadRad: 0.01521`; `Kwc M11 Uzi` `16/12/10` / `32/160`; `Tisaş M1911` `16/12/10` / `7/21`; `El Bombası` `24.5 m/s` / `~17.0 m`; `Can İğnesi` `+30 HP` / `600 ms`) **değişmeden korunur**. |
+| **`backend/` (`@breakshooter/backend`)** | **Backend** | Paket sürümü `0.8.0` uyumu; 60 Hz simülasyon, oda/lobi/şifre/sohbet, canlı çevrimiçi sayaç ve güvenlik kuralları **değişmeden korunur** (Faz 1 tamamen istemci menü/lobi yenilemesidir). |
+| **`frontend/` (`@breakshooter/frontend`)** | **Frontend** | 1) Kendi Three.js AVM sahnesinden (`buildAvmMapScene` + `TextureAtlas`) `1920×1080` **`frontend/public/avm-hero-bg.webp`** (`<= 180 KB`, canlı WebGL yok) yakala.<br>2) `index.html` `<meta name="theme-color" content="#0D0F13" />`; `tokens.css` içine yeni `--carbon-*` bloğunu ekle (**mevcut `:root` `--bg-*`, `--pixel-*`, `--hud-*` değerlerine dokunma**).<br>3) `HomePage`, `WaitingLobbyView` ve `RoomPage` (maç dışı durum) köklerine `.carbon-shell` (`--home` / `--lobby` / `--room`) ve `.carbon-scene-bg` katmanını uygula.<br>4) Sabit `HowToPlayCard`'ı Ana Sayfa sağ sütunundan kaldırıp üst çubuktaki `"Nasıl Oynanır"` (`.btn-how-to-play`) butonundan açılan **`HowToPlayModal`** karbon penceresine taşı; tüm 9 kontrol + 6 kısayolu koru.<br>5) `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal` ve `RoomPage` yükleme/hata kartını aynı karbon stile taşı (`EscSettingsModal` oyun içi olduğu için **değişmez**).<br>6) `WaitingLobbyView` karbon takım sütunları, oyuncu kartları, sohbet ve alt komut çubuğunu uygula.<br>7) `WeaponCardGrid`'i koyu karbon cephanelik tasarımına (`#0B0E14` üst bant, `#141820` gövde, `54px` vitrin + **`104×39 px`** `8:3` sprite, `#DA463E` seçili aksan + `✓ SEÇİLİ`, `/sn` yok) geçir; `DeployOverlay`, `DeathOverlay` ve Poligon `EscSettingsModal` (`compact`) içinde kontrastlı ve taşmasız çalıştığını doğrula.<br>8) **KRİTİK İZOLASYON**: `.game-stage` altındaki oyun içi HUD, `TabletTouchControls`, `DeployOverlay`/`DeathOverlay` dış kabuğu, `EscSettingsModal`, `ScoreboardOverlay`, `MatchEndOverlay` ve Poligon üst barına **dokunma**. |
 
 ---
 
-## 2. `v0.7.4` Özellik Bazlı Net İş Ayrımı Tablosu
+## 2. `v0.8.0` Özellik Bazlı Net İş Ayrımı Tablosu
 
 | # | Özellik | `shared/` & `backend/` Sorumluluğu | `frontend/` Sorumluluğu |
 | :---: | :--- | :--- | :--- |
-| **1** | **Sarsılmaz MPT-76 Hareket Artısı (+%30) & Mermi Dağılımı (+%30)** | `WEAPONS.rifle.moveSpreadRad: 0.01521` rad (eğilip yürüme `~0.0107`, `Shift` `~0.0166`, tam hız `0.02121 rad`); sabit ayakta `0.006`, sabit eğilme `0.0045`, havada `0.032` ve diğer silahlar değişmez. Backend atış doğrulaması yeni değeri kullanır. | `DynamicCrosshair` SVG **`160×160` (`c = 80`)**; tek formül `moveSpread = 25.12 * moveRatio` (eğilerek `-2 + 25.12 * moveRatio * 0.75`), `gap = Math.max(4, baseGap + spreadPx * 0.85)` → sabit eğilme `6.8 px`, sabit ayakta `8.5 px`, eğilip yürüme `~15.5 px`, `Shift` `~23.5 px`, tam hız **`~29.9 px` (`29.85 px`, kabul `29–31 px`)**; yalnız MPT-76 etkilenir. |
-| **2** | **Çapraz Şırınga Üstüne Küçük Yeşil `+` İkonu** | Can/iyileşme protokolü değişmez. | `.hud-heal-syringe-wrap` (`flex-direction: column; align-items: center; gap: 2px;`) içinde üstte `PixelPlusGlyph` (`8×8`, `crispEdges`, `#4ADE80 / #86EFAC / #22C55E`, `depleted: #4A5260`; `16×16 / 14×14 / 12×12`), `0 px` çakışmayla altta `PixelSyringeGlyph` (`56×56 / 48×48 / 40×40`), sağda `E` (`36 / 30 / 26 px`, `margin-bottom: 10 / 9 / 7 px`). `+30 HP` toast `bottom: calc(100% + 8px)` (`+` üstü `8 px`). Tablette `.hud-pixel-hp-num: 36px` + `.touch-joystick: bottom: 144px` (`20 px` açıklık, `0 px` çakışma); telefonda `~112×86 px`, `82 px` sağ / `14 px` alt boşluk (`0 px` taşma). |
-| **3** | **`Kwc M11 Uzi` Yazım Güncellemesi** | `WEAPONS.smg.name` ve `shortName` → **`Kwc M11 Uzi`** (`zoneDamage: { head: 16, upper: 12, lower: 10 }`). | Tüm UI kartları, Poligon barı, Kill Feed `aria-label` ve yardım metinlerinde **`Kwc M11 Uzi`** (eski büyük harfli kısaltma kullanılmaz). |
-| **4** | **Kill Feed Silah İkonunu Büyütme** | — | `.kill-feed-weapon-icon`: **masaüstü & tablet `40×15 px`**, **telefon (`<= 600px`) `32×12 px`** (`64×24` kaynak `8:3` oran, `preserveAspectRatio="none"`, `image-rendering: pixelated`, `shape-rendering="crispEdges"`, letterbox/gerilme yok); satır yüksekliği ve hizası korunur, tam silah adı `aria-label`, `KAFA` rozeti hemen sağında kalır. |
-| **5** | **Korunan `v0.7.x` Temelleri** | Beretta DT11 `1.75/sn` & `6/30`, Tisaş M1911 `7/21`, El Bombası `24.5 m/s` / `4.1 m/s` (`~17.0 m`), canlı çevrimiçi sayaç, `C` toggle + `Ctrl` hold ve güvenlik kuralları korunur. | Silah kartlarında `/sn` olmaması, `Maç içinde yalnızca ölüm ekranında değiştirilebilir`, keskin pixel-art skor tabelaları, yan yana takım tablolu Maç Sonu, belirgin 4 köşe hasar vinyeti ve sağ alt `54×54` tablet `İğne` tuşu korunur. |
+| **1** | **Gerçek 3D AVM Statik Arka Plan (`avm-hero-bg.webp`)** | `AVM_MAP_COLLIDERS` değişmez. | `buildAvmMapScene` + `TextureAtlas` ile tek seferlik `1920×1080` WebP (`<= 180 KB`) yakala: `position (-5.8, 3.15, -13.2)`, `lookAt (3.4, 1.35, 3.2)`, `fov: 62`, `Fog(0x0d1018, 12, 42)`, 3-nokta + 2 vurgu ışığı, `ACESFilmicToneMapping (0.92)`. Menü/lobide canlı WebGL yok; `.carbon-scene-bg` + HomePage/Lobi karbon vinyet perdeleri + responsive `object-position` (`56% 48%` / `55% 46%` / `54% 40%`). |
+| **2** | **Koyu Modern Karbon Tema & Faz 1 İzolasyonu** | `APP_VERSION = 'v0.8.0'`. | `<meta name="theme-color" content="#0D0F13" />`. `tokens.css`'e `--carbon-*` ekle; mevcut `:root` oyun içi tokenlarını (`--bg-*`, `--pixel-*`, `--hud-*`) **değiştirme**. Tüm yeni menü/lobi kurallarını `.carbon-shell` altında izole et; `.game-stage` sıfır etki. |
+| **3** | **Ana Sayfa, `"Nasıl Oynanır"` Karbon Modalı & Menü Modalları / `RoomPage`** | Oda/Hızlı Maç/canlı çevrimiçi sayaç olayları değişmez. | Nefes alan 2 sütunlu karbon Ana Sayfa (`align-items: start`); üst çubukta `breakshooter v0.8.0`, `Bağlı · X ms`, `{onlineCount} çevrimiçi`, **`"Nasıl Oynanır"`** butonu (`.btn-how-to-play`), ses ikonu. Sabit `HowToPlayCard` yerine karbon `HowToPlayModal` (9 kontrol + 6 kısayol tam). `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal` ve `RoomPage` yükleme/hata kartı karbon stilde birleşir. |
+| **4** | **Bekleme Lobisi (`WaitingLobbyView`)** | Lobi rol/kick/sohbet/başlatma olayları değişmez. | `.carbon-shell--lobby` sakin koyu 3D AVM perdesi, `3px` kırmızı/gri/mavi üst aksanlı buzlu takım sütunları, keskin karbon oyuncu kartları, sağda derin karbon Lobi Sohbeti, altta Format/Bitiş + güçlü `#DA463E` `Maçı Başlat` komut çubuğu. |
+| **5** | **Cephanelik Silah Kartları (`WeaponCardGrid`)** | `WEAPON_LIST` verileri (`Beretta DT11 6/30`, `Sarsılmaz MPT-76 25/125`, `Kwc M11 Uzi 16/12/10 · 32/160`) korunur. | Koyu karbon `#141820` gövde, `#0B0E14` üst bant, `54px` karanlık önizleme vitrini + **`104×39 px` (`8:3`)** `WeaponPixelSprite`, seçili `#DA463E` çerçeve + sol `3px` bant aksanı + `✓ SEÇİLİ` rozeti; `/sn` yok; `Maç içinde yalnızca ölüm ekranında değiştirilebilir` korunur; `DeployOverlay`, `DeathOverlay` (`showHotkeys`) ve Poligon `EscSettingsModal` (`compact`) içinde yüksek kontrastlı ve bozulmasız. |
+| **6** | **Korunan `v0.7.4` Oyun İçi Temelleri (Faz 2'ye Bırakıldı)** | Silah dengesi, MPT-76 `moveSpreadRad: 0.01521`, bölgesel hasar, `C` toggle, El Bombası `~17.0 m`, Can İğnesi `+30 HP` aynen korunur. | Oyun içi `MatchHud` (yeşil `+` + çapraz şırınga + `E`, `160×160` nişangah, `40×15`/`32×12` Kill Feed, 4 slot, 4 köşe hasar vinyeti, pixel-art skor tabelası), `TabletTouchControls` (`18×18` şırınga tuşu, `20 px` joystick açıklığı), `DeployOverlay`/`DeathOverlay` dış kabuğu, `EscSettingsModal`, `ScoreboardOverlay`, `MatchEndOverlay` ve Poligon üst barı **değiştirilmez**. |
 
 ---
 
-## 3. Ortak `shared/` Veri ve Fizik Sözleşmesi (`v0.7.4`)
+## 3. Teknik Uygulama ve İzolasyon Sözleşmesi (`v0.8.0`)
 
-### 3.1 Sabitler (`shared/src/constants.ts`)
-
-```ts
-export const APP_VERSION = 'v0.7.4' as const;
-
-// WEAPONS & PISTOL_CONFIG & GRENADE_CONFIG v0.7.4 güncel değerleri:
-// WEAPONS.shotgun: name: 'Beretta DT11', shortName: 'Beretta DT11',
-//                  damagePerPellet: 10, pellets: 8, magazineSize: 6,  reserveAmmo: 30,
-//                  falloffStartMeters: 10, falloffEndMeters: 23, minDamageRatio: 0.35,
-//                  baseSpreadRad: 0.058, fireRatePerSec: 1.75, zoneDamage: undefined
-// WEAPONS.rifle:   name: 'Sarsılmaz MPT-76', shortName: 'Sarsılmaz MPT-76',
-//                  damagePerPellet: 14, pellets: 1, magazineSize: 25, reserveAmmo: 125,
-//                  fireRatePerSec: 9.0,  baseSpreadRad: 0.006, moveSpreadRad: 0.01521,
-//                  zoneDamage: { head: 19, upper: 14, lower: 11 }
-// WEAPONS.smg:     name: 'Kwc M11 Uzi', shortName: 'Kwc M11 Uzi',
-//                  damagePerPellet: 12, pellets: 1, magazineSize: 32, reserveAmmo: 160,
-//                  fireRatePerSec: 11.4, zoneDamage: { head: 16, upper: 12, lower: 10 }
-// PISTOL_CONFIG:   name: 'Tisaş M1911', shortName: 'M1911',
-//                  damagePerPellet: 12, pellets: 1, magazineSize: 7,  reserveAmmo: 21,
-//                  fireRatePerSec: 4.5,  zoneDamage: { head: 16, upper: 12, lower: 10 }
-// GRENADE_CONFIG:  maxCarry: 1, refillOnRespawn: true, poligonRegenSeconds: 0,
-//                  throwSpeed: 24.5, throwUpwardBoost: 4.1, gravity: 18.0, fuseSeconds: 2.0,
-//                  maxDamage: 30, minDamage: 8, fullDamageRadiusMeters: 1.5, blastRadiusMeters: 5.0
-// HEAL_INJECTOR_CONFIG: id: 'heal_injector', maxCarry: 1, refillOnRespawn: true,
-//                       healAmount: 30, useDurationMs: 600, poligonResetDelayMs: 2000
-// PLAYER_PHYSICS:  walkSpeed: 5.5, slowWalkSpeedMultiplier: 0.7, slowWalkSpeed: 3.85,
-//                  crouchSpeed: 3.0, adsMoveSpeedMultiplier: 0.8, spawnProtectionSeconds: 3.0
-```
-
-### 3.2 Hareket Mermi Dağılımı Sözleşmesi (`shared/src/types.ts` & `shared/src/physics.ts`)
+### 3.1 `shared/` Sürüm ve Korunan Sabitler (`shared/src/constants.ts`)
 
 ```ts
-// shared/src/types.ts — FirearmConfig ek alanı:
-export interface FirearmConfig {
-  // ...mevcut alanlar
-  moveSpreadRad?: number; // v0.7.4: yalnızca WEAPONS.rifle için 0.01521
-}
+export const APP_VERSION = 'v0.8.0' as const;
 
-// shared/src/physics.ts
-export function computeEffectiveSpreadRad(
-  weapon: FirearmConfig,
-  isCrouching: boolean,
-  isGrounded = true,
-  horizontalSpeed = 0
-): number {
-  if (!isGrounded) {
-    return Math.max(weapon.baseSpreadRad * weapon.airSpreadMultiplier, 0.032);
-  }
-  const base = isCrouching ? weapon.baseSpreadRad * 0.75 : weapon.baseSpreadRad;
-  const speedRatio =
-    horizontalSpeed < 0.15 ? 0 : Math.min(1, horizontalSpeed / PLAYER_PHYSICS.walkSpeed);
-  const crouchMoveFactor = isCrouching ? 0.75 : 1.0;
-  return base + (weapon.moveSpreadRad ?? 0) * speedRatio * crouchMoveFactor;
-}
-
-export function generatePelletDirections(
-  baseDir: Vec3,
-  weapon: FirearmConfig,
-  isCrouching: boolean,
-  isGrounded = true,
-  rng: () => number = Math.random,
-  horizontalSpeed = 0
-): Vec3[]
+// Aşağıdaki tüm v0.7.4 oynanış ve silah sabitleri v0.8.0'da DEĞİŞTİRİLMEDEN korunur:
+// - WEAPONS.shotgun: 'Beretta DT11', 8×10, 6/30, 1.75/sn, falloff 10–23m (min 0.35), baseSpreadRad 0.058
+// - WEAPONS.rifle:   'Sarsılmaz MPT-76', 19/14/11, 25/125, 9.0/sn, baseSpreadRad 0.006, moveSpreadRad 0.01521
+// - WEAPONS.smg:     'Kwc M11 Uzi', 16/12/10, 32/160, 11.4/sn
+// - PISTOL_CONFIG:   'Tisaş M1911' (shortName 'M1911'), 16/12/10, 7/21, 4.5/sn
+// - GRENADE_CONFIG:  maxCarry 1, throwSpeed 24.5, throwUpwardBoost 4.1 (~17.0m), maxDamage 30
+// - HEAL_INJECTOR_CONFIG: maxCarry 1, healAmount 30, useDurationMs 600, poligonResetDelayMs 2000
 ```
 
-### 3.3 İstemci MPT-76 Hedef Artısı, Yeşil `+` & Şırınga HUD ve Kill Feed Sözleşmesi (`frontend/`)
+### 3.2 Statik 3D AVM Hero Görseli Üretim Sözleşmesi (`frontend/public/avm-hero-bg.webp`)
 
-- **`frontend/src/game/equipment.ts` & `GameEngine.ts` (MPT-76 Tek Formül)**:
-  - `activeSlot === 'primary' && weaponId === 'rifle'`:
-    - `const moveRatio = speed < 0.15 ? 0 : Math.min(1, speed / PLAYER_PHYSICS.walkSpeed);`
-    - `const moveSpread = isCrouching ? -2 + 25.12 * moveRatio * 0.75 : 25.12 * moveRatio;`
-  - Görünür boşluk (ek özel katsayı olmadan tek formül):
-    - `computeCrosshairGapPx(baseGap, spreadPx, adsBlend = 0)` → `Math.max(4, baseGap + spreadPx * (0.85 - 0.30 * adsBlend))` (hipfire `adsBlend = 0` iken birebir `Math.max(4, baseGap + spreadPx * 0.85)`).
-  - Diğer tüm silahlar (`shotgun`, `smg`, `pistol`): mevcut `isCrouching ? -2 : Math.min(6, speed * 0.7)` korunur.
-  - Poligon ateşinde `generatePelletDirections(..., Math.hypot(this.poligonState.vx, this.poligonState.vz))` çağrılır.
-- **`frontend/src/components/MatchHud.tsx` (`DynamicCrosshair`)**:
-  - SVG tuval boyutu `size = 160` (`viewBox="0 0 160 160"`, merkez `c = 80`) — tam hız hareket + zıplama + geri tepmede kırpılma olmaz.
-- **`frontend/src/components/Icons.tsx` (`PixelPlusGlyph` & `PixelSyringeGlyph`)**:
-  - **`PixelPlusGlyph` (YENİ `v0.7.4`)**: `viewBox="0 0 8 8"`, `shapeRendering="crispEdges"`, `DESIGN_SYSTEM.md §4.2 B` tablosundaki 4 katmanlı integer `<path>` koordinatları (`#4ADE80` ana, `#86EFAC` parlama/healing, `#22C55E` gölge, `#120E0E` kontur, `depleted: #4A5260`).
-  - `PixelSyringeGlyph`: `viewBox="0 0 24 24"`, `shapeRendering="crispEdges"`, doğrudan 45° diyagonal 14 integer `<path>` katmanı korunur; CSS `rotate()` kullanılmaz.
-- **`frontend/src/components/MatchHud.tsx` & `frontend/src/styles/global.css`**:
-  - `.hud-vitals-cluster` dikey düzendedir (`flex-direction: column; align-items: flex-start`): DOM sırası önce `.hud-heal-toast` (varsa, `bottom: calc(100% + 8px)`), sonra `.hud-heal-slot` (`.hud-heal-syringe-wrap` içinde üstte `PixelPlusGlyph` + `2px` gap + altta `PixelSyringeGlyph`; sağda şırıngaya dikey ortalı sade `<span>E</span>`; yalnız `isHealing`'de `.hud-heal-progress-bar`), en altta `.hud-pixel-hp` (`♥ 100 HP`).
-  - Tablet çakışmasızlığı için `.hud-layer.is-tablet .hud-pixel-hp-num { font-size: 36px; }` ve `.touch-joystick { bottom: 144px; }` uygulanır (`20 px` temiz dikey açıklık).
-  - Kill Feed satırlarında `<WeaponPixelSprite weaponId={item.weaponId} width={40} height={15} />` ve `.kill-feed-weapon-icon` (`40×15 px`, `@media (max-width: 600px)` `32×12 px`, `svg { width: 100%; height: 100%; }`) uygulanır.
+- **Kaynak**: Doğrudan projenin kendi `buildAvmMapScene(atlas, AVM_MAP_COLLIDERS)` + `TextureAtlas` çıktısı kullanılır (`THREE.NearestFilter`, mipmap kapalı).
+- **Kamera & Atmosfer**: `PerspectiveCamera(62, 16 / 9, 0.1, 90)`, `position.set(-5.8, 3.15, -13.2)`, `lookAt(3.4, 1.35, 3.2)`, `scene.background = 0x0b0e14`, `scene.fog = new THREE.Fog(0x0d1018, 12, 42)`, `ACESFilmicToneMapping` (`exposure: 0.92`) ve `DESIGN_SYSTEM.md §2.3 A` içindeki 5 ışıklı taktik aydınlatma.
+- **Paketleme**: `1920×1080` WebP (`q = 82–86`, `<= 180 KB`), `frontend/public/avm-hero-bg.webp` olarak statik servis edilir; ana sayfa/lobi açılışında Three.js/WebGL başlatılmaz.
+
+### 3.3 İstemci Dosya ve CSS İzolasyon Haritası (`frontend/`)
+
+- **`frontend/index.html`**: `<meta name="theme-color" content="#0D0F13" />`.
+- **`frontend/src/styles/tokens.css`**: Mevcut `:root` blokları aynen kalır; sonuna `DESIGN_SYSTEM.md §2.4` `--carbon-*` bloğu eklenir.
+- **`frontend/src/styles/global.css`**:
+  - `html, body, #root` temel arka planı `var(--carbon-bg-base)` (`#0D0F13`) yapılır (`.game-stage` kendi `var(--bg-canvas-void)` tam ekran sabit kabuğuna sahiptir).
+  - Tüm yeni karbon tema kuralları `.carbon-shell` (`.carbon-shell--home`, `.carbon-shell--lobby`, `.carbon-shell--room`) ve `.carbon-scene-bg` / `.carbon-scene-img` / `.carbon-scene-scrim` altında kapsamlanır.
+  - `.carbon-shell .modal-backdrop` & `.carbon-shell .modal-card` (veya `Modal` `variant="carbon"`) karbon modal stilini uygular; `.game-stage .modal-card` (`EscSettingsModal`) ve `.combat-overlay-card` (`DeployOverlay` / `DeathOverlay`) eski `:root` stilleriyle **değişmeden** kalır.
+  - `.weapon-card` ailesi `DESIGN_SYSTEM.md §4.1` cephanelik CSS'ine geçer; normal kartlarda `WeaponPixelSprite width={104} height={39}` (`54px` vitrin), `compact` kartlarda vitrin gizli ve tek satır istatistik korunur.
+- **`frontend/src/components/Icons.tsx`**: `HelpCircleIcon` (`14×14`, `?` çemberi) eklenir.
+- **`frontend/src/components/HowToPlayCard.tsx` / `HowToPlayModal.tsx`**: Sabit kart ana sayfadan kaldırılır; `<Modal variant="carbon" size="wide" title="Nasıl Oynanır" ...>` içinde 9 kontrol + 6 kısayol eksiksiz sunulur (`Esc`, backdrop, `×`, `Anladım` ile kapanır; odak tetikleyiciye döner).
+- **`frontend/src/pages/HomePage.tsx`**, **`WaitingLobbyView.tsx`**, **`RoomPage.tsx`**: Kök kapsayıcılar `.app-shell carbon-shell carbon-shell--home | --lobby | --room` olur; içlerine ortak `<div className="carbon-scene-bg" aria-hidden="true">` (`/avm-hero-bg.webp` + `.carbon-scene-scrim`) eklenir.
 
 ---
 
-## 4. `v0.7.4` Kabul ve Doğrulama Kontrol Listesi
+## 4. `v0.8.0` (Faz 1) Somut Kabul ve QA Doğrulama Kontrol Listesi
 
-### Backend & Shared (`npm run typecheck`, `npm test`, `npm run build`)
-- Aktif uygulama sürümü `APP_VERSION === 'v0.7.4'` olarak etiketlenir; bu tasarım teslimi paket/kod dosyalarını değiştirmez.
-- **Sarsılmaz MPT-76**: `magazineSize === 25`, `reserveAmmo === 125`, `fireRatePerSec === 9.0`, **`moveSpreadRad === 0.01521`**; `computeEffectiveSpreadRad` sabit eğilme `0.0045`, sabit ayakta `0.006`, eğilip yürüme `~0.0107` (`~21.4 cm`), `Shift` yavaş yürüme `~0.0166` (`~33.3 cm`), tam hız `0.02121 rad` (`~42.4 cm`), havada `0.032`; diğer silahlar değişmez.
-- **Kwc M11 Uzi**: `WEAPONS.smg.name === 'Kwc M11 Uzi'`, `shortName === 'Kwc M11 Uzi'`, `zoneDamage: { head: 16, upper: 12, lower: 10 }`, `32 / 160`.
-- **Beretta DT11 / M1911 / El Bombası**: `Beretta DT11` `1.75/sn` & `6/30`; `Tisaş M1911` `7/21`; `El Bombası` `24.5 m/s` / `4.1 m/s` (`~17.0 m` ilk düşüş).
-
-### Frontend & Canlı Tarayıcı Doğrulaması (`1280×800`, `1024×768`, `390×844`)
+### A. Derleme, Tip, Test & Sürüm Tutarlılığı (`npm run typecheck`, `npm test`, `npm run build`)
 - Kökten `npm run typecheck`, `npm test` ve `npm run build` sıfır hatayla geçer.
-- **MPT-76 Yürüyüş Artısı & `160×160` Nişangah Tuvali**: Sabit eğilme `6.8 px`, sabit ayakta `8.5 px`, eğilip yürüme `~15.5 px`, `Shift` yavaş yürüme `~23.5 px`, tam hız **`~29.9 px` (`29.85 px`, kabul aralığı `29–31 px`)**; tam hız + zıplama + ateş geri tepmesinde `160×160` SVG tuvalinde kırpılma olmaz; diğer silahların hedef artısı değişmez.
-- **Arkaplansız Yeşil `+` + Çapraz Şırınga HUD**: Sol alt `.hud-heal-syringe-wrap` içinde küçük yeşil `+` (`16×16 / 14×14 / 12×12`) şırınganın (`56×56 / 48×48 / 40×40`) `2 px` üstünde (`0 px` çakışma), arkaplansız/kutusuz görünür; 4 durum (hasarlı, 100 HP, healing, depleted `#4A5260`) doğru renklenir; `+30 HP` toast'ı `+` ikonunun `8 px` üstünden yükselir.
-- **`Kwc M11 Uzi` Yazımı**: Ana ekran, lobi, `DeployOverlay`, `DeathOverlay`, Poligon üst barı, ESC menüsü ve Kill Feed `aria-label` metinlerinin tamamında **`Kwc M11 Uzi`** görünür; eski büyük harfli kısaltma kalmaz.
-- **Kill Feed Büyütülmüş Silah İkonları**: Silah adı yerine masaüstü & tablette **`40×15 px`**, telefonda **`32×12 px`** (`8:3` oran, `preserveAspectRatio="none"`, `image-rendering: pixelated`, `shape-rendering="crispEdges"`, letterbox/gerilme yok) görünür; satır yüksekliği ve hizası bozulmaz; tam silah adı `aria-label`, `KAFA` rozeti hemen sağında kalır.
-- **Responsive (`1280×800`, `1024×768`, `390×844`)**: Tablette `.hud-vitals-cluster` (`bottom: 20..124px`) ile `.touch-joystick` (`bottom: 144..276px`) arasında **`20 px` temiz dikey açıklık (`0 px` çakışma)** ve sağ alt `54×54` dokunmatik `İğne` tuşu korunur; telefonda `.hud-vitals-cluster` (`~112×86px`, `bottom: 72..158px`) sağ alt şeritten `82 px`, alt banner'dan `14 px` ayrı durur (`0 px` taşma, `0` konsol/sayfa hatası).
+- `APP_VERSION === 'v0.8.0'`; paket sürümleri `0.8.0`; `index.html` içinde `<meta name="theme-color" content="#0D0F13" />` bulunur.
+- Tüm aktif arayüzde ve dosyalarda **`Kwc M11 Uzi`** yazımı tutarlıdır; eski büyük harfli kısaltma kalmaz.
+
+### B. Gerçek 3D AVM Statik Arka Plan & Performans (`v0.8.0` #1)
+- `frontend/public/avm-hero-bg.webp` mevcuttur, çözünürlüğü **`1920×1080`**, dosya boyutu **`<= 180 KB`** sınırındadır ve gerçek AVM haritasının atrium fıskiyesi, mağaza cepheleri ve taktik koridor derinliğini duvar/kolon kırpılması olmadan gösterir.
+- Ana Sayfa (`/`), Bekleme Lobisi (`/room/:code` waiting) ve Oda Geçiş ekranında **hiçbir `<canvas>` / canlı WebGL bağlamı oluşturulmaz**; arka plan statik görsel + CSS vinyet katmanı ile anında boyanır.
+
+### C. Koyu Modern Karbon Tema, Kontrast & Akışlar (`v0.8.0` #2, #3, #4)
+- **Ana Sayfa (`/`)**: Sıcak kahve-gri `#484141` zemin yerine derin karbon `#0D0F13` + 3D AVM arka plan görünür; sağ alt alanda sahnenin nefes aldığı doğrulanır; sabit `HowToPlayCard` sayfada inline **bulunmaz**.
+- **Üst Çubuk & `HowToPlayModal`**: `.top-header-right` içinde `Bağlı · X ms`, `{onlineCount} çevrimiçi`, **`"Nasıl Oynanır"`** butonu ve ses ikonu bulunur. `"Nasıl Oynanır"` tıklandığında karbon `HowToPlayModal` açılır; 9 kontrol (`W/A/S/D`, `Shift -%30`, `Space`, `C aç/kapa · Ctrl basılı tut`, `Sol Tık · Her doğuşta 1 el bombası`, `Sağ Tık 1.10x–1.25x · -%20`, `Scroll`, `R`, `Can İğnesi [E] +30 HP · Her doğuşta 1 kez`) ve 6 kısayol (`1–4`, `Q`, `Tab`, `F`, `M`, `Esc`) eksiksiz görünür; `×`, `Anladım`, backdrop veya `Esc` ile temiz kapanır.
+- **Menü Modalları & `RoomPage`**: `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal` ve `RoomPage` yükleme/hata kartı aynı koyu karbon stilde (`#141820` + `2px #DA463E` üst çizgi, keskin köşeler) açılır.
+- **Bekleme Lobisi (`WaitingLobbyView`)**: 3D AVM sakin koyu perde arkasında Kırmızı (`#DA463E`) / İzleyici / Mavi (`#3B82F6`) takım sütunları, oyuncu kartları, sağdaki karbon sohbet ve alt komut çubuğu (`Format`, `Bitiş`, `#DA463E` `Maçı Başlat`) net okunurlukla (WCAG AA/AAA) çalışır.
+- **Cephanelik Silah Kartları (`WeaponCardGrid`)**: Koyu karbon gövde, `#0B0E14` üst bant, `54px` vitrinde **`104×39 px` (`8:3`)** keskin piksel sprite, seçili `#DA463E` çerçeve + `✓ SEÇİLİ` rozeti; `Beretta DT11 (8×10 · 6/30)`, `Sarsılmaz MPT-76 (19/14/11 · 25/125)`, `Kwc M11 Uzi (Yakın-Orta · Çok Seri · 16/12/10 · 32/160)`; kartlarda `/sn` metni **yoktur**; `Maç içinde yalnızca ölüm ekranında değiştirilebilir` korunur.
+
+### D. Kritik Oyun İçi İzolasyon & Sıfır Regresyon Kapısı (QA PASS Zorunluluğu)
+- Canlı maç ve Poligon içinde (`.game-stage`):
+  - `MatchHud` (sol alt arkaplansız yeşil `+` + `56/48/40` çapraz şırınga + `E`, `160×160` nişangah, MPT-76 tam hız `~29.9 px` [`29–31 px`], Kill Feed `40×15`/`32×12` silah ikonları, 4 slot, 4 köşe hasar vinyeti, keskin pixel-art üst skor tabelası) **değişmemiştir**.
+  - `TabletTouchControls` (`18×18` şırınga tuşu, `20 px` joystick açıklığı), `ScoreboardOverlay`, `MatchEndOverlay` (yan yana Kırmızı/Mavi tablolar) ve Poligon üst barı **değişmemiştir**.
+  - `DeployOverlay` & `DeathOverlay` dış `.combat-overlay-card` kabuğu (`#332D2D`) ile `EscSettingsModal` dış `.modal-card` kabuğu (`#3E3737`) **değişmemiştir**; içlerindeki `WeaponCardGrid` (`showHotkeys` ve Poligon `compact`) taşma veya kontrast kaybı olmadan çalışır.
+
+### E. Canlı Tarayıcı Responsive Doğrulaması (`1280×800`, `1024×768`, `390×844`)
+- Ana Sayfa, `HowToPlayModal`, `CreateLobbyModal`, Bekleme Lobisi, `RoomPage` ve oyun içi overlay'lerin tamamında `1280×800`, `1024×768` ve `390×844` görünümlerinde **`0 px` yatay taşma** ve **`0` konsol/sayfa hatası** doğrulanır.

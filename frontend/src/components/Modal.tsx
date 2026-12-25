@@ -6,6 +6,7 @@ interface ModalProps {
   title: string;
   onClose?: () => void;
   size?: 'default' | 'compact' | 'wide';
+  variant?: 'default' | 'carbon';
   shake?: boolean;
   headerRight?: ReactNode;
   footer?: ReactNode;
@@ -17,6 +18,7 @@ export function Modal({
   title,
   onClose,
   size = 'default',
+  variant = 'default',
   shake = false,
   headerRight,
   footer,
@@ -36,20 +38,23 @@ export function Modal({
 
   if (!open) return null;
 
+  const isCarbon = variant === 'carbon';
+
   return (
     <div
-      className="modal-backdrop"
+      className={`modal-backdrop${isCarbon ? ' carbon-modal-backdrop' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={title}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && onClose) {
+          e.preventDefault();
           onClose();
         }
       }}
     >
       <div
-        className={`modal-card${size !== 'default' ? ` ${size}` : ''}${shake ? ' shake' : ''}`}
+        className={`modal-card${isCarbon ? ' carbon-modal' : ''}${size !== 'default' ? ` ${size}` : ''}${shake ? ' shake' : ''}`}
       >
         <div className="modal-head">
           <h2 className="modal-title">{title}</h2>

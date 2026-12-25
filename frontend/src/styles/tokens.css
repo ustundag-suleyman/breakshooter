@@ -160,4 +160,64 @@
   --duration-fast: 110ms;
   --duration-normal: 180ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* === v0.8.0 Faz 1: Koyu Modern Karbon Menü & Lobi Tokenları (.carbon-shell) === */
+  --carbon-bg-base: #0D0F13;
+  --carbon-bg-deep: #090B0F;
+  --carbon-weapon-band: #0B0E14;
+  --carbon-weapon-body: #141820;
+  --carbon-weapon-hover: #1A202B;
+  --carbon-surface: rgba(17, 20, 27, 0.84);
+  --carbon-surface-lobby: rgba(17, 20, 27, 0.88);
+  --carbon-surface-solid: rgba(18, 22, 30, 0.96);
+  --carbon-elevated: #1B202B;
+  --carbon-elevated-hover: #232937;
+  --carbon-interactive: #222834;
+  --carbon-interactive-active: #2B3242;
+  --carbon-header-bg: rgba(11, 13, 18, 0.86);
+  --carbon-footer-bg: rgba(11, 13, 18, 0.92);
+  --carbon-backdrop: rgba(7, 9, 13, 0.78);
+
+  --carbon-border-subtle: rgba(226, 232, 240, 0.08);
+  --carbon-border-default: rgba(226, 232, 240, 0.14);
+  --carbon-border-strong: rgba(226, 232, 240, 0.28);
+  --carbon-border-accent: rgba(218, 70, 62, 0.64);
+
+  --carbon-text-primary: #F3F5F8;
+  --carbon-text-secondary: #C1C8D4;
+  --carbon-text-muted: #919BAA;
+
+  --carbon-accent: #DA463E;
+  --carbon-accent-hover: #C83B33;
+  --carbon-accent-active: #B52F28;
+  --carbon-accent-text: #FF9A94;
+  --carbon-accent-tint: rgba(218, 70, 62, 0.18);
+  --carbon-accent-glow: rgba(218, 70, 62, 0.36);
+
+  --carbon-team-red: #DA463E;
+  --carbon-team-red-text: #FF9A94;
+  --carbon-team-red-tint: rgba(218, 70, 62, 0.16);
+  --carbon-team-red-border: rgba(218, 70, 62, 0.50);
+
+  --carbon-team-blue: #3B82F6;
+  --carbon-team-blue-text: #93C5FD;
+  --carbon-team-blue-tint: rgba(59, 130, 246, 0.16);
+  --carbon-team-blue-border: rgba(59, 130, 246, 0.50);
+
+  --carbon-radius-xs: 2px;
+  --carbon-radius-sm: 4px;
+  --carbon-radius-md: 6px;
+  --carbon-radius-lg: 8px;
+
+  --carbon-blur-panel: blur(12px);
+  --carbon-blur-header: blur(14px);
+  --carbon-shadow-panel:
+    0 12px 32px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --carbon-shadow-modal:
+    0 24px 64px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --carbon-shadow-cta:
+    0 0 22px rgba(218, 70, 62, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }

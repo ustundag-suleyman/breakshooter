@@ -73,9 +73,9 @@ function makeStandingState(
   };
 }
 
-describe('AVM Harita Geometrisi, v0.7.4 Sabitleri ve Bütünlüğü', () => {
-  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.7.4 sabitleri içerir', () => {
-    expect(APP_VERSION).toBe('v0.7.4');
+describe('AVM Harita Geometrisi, v0.8.0 Sabitleri ve Bütünlüğü', () => {
+  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.8.0 sabitleri içerir', () => {
+    expect(APP_VERSION).toBe('v0.8.0');
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(EQUIPMENT_SLOTS).toEqual(['primary', 'pistol', 'knife', 'grenade']);
     expect(FIREARM_IDS).toEqual(['shotgun', 'rifle', 'smg', 'pistol']);
@@ -973,7 +973,7 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(calculateWeaponDamage(PISTOL_CONFIG, 65, 'upper')).toBe(9);
   });
 
-  it('v0.7.4 computeEffectiveSpreadRad ve generatePelletDirections MPT-76 yürüyüş dağılımı sıralamasını ve diğer silahların etkilenmemesini doğrular', () => {
+  it('v0.8.0 computeEffectiveSpreadRad ve generatePelletDirections MPT-76 yürüyüş dağılımı sıralamasını ve diğer silahların etkilenmemesini doğrular', () => {
     const baseDir = getAimDirection(0, 0);
     const maxRng = () => 1;
     const angleOf = (dir: { x: number; y: number; z: number }) =>
@@ -1237,7 +1237,7 @@ describe('El Bombası Fiziği (stepGrenadePhysics) ve Hasar Düşüşü (calcula
     expect(calculateGrenadeDamage(12)).toBe(0);
   });
 
-  it('v0.7.4 düz atış 24.5 m/s ve 4.1 m/s yükselişle ilk düşüşte ~17.0 m (+%24) gider ve düz/+15° atışta 6.0 m tavana çarpmaz', () => {
+  it('v0.8.0 düz atış 24.5 m/s ve 4.1 m/s yükselişle ilk düşüşte ~17.0 m (+%24) gider ve düz/+15° atışta 6.0 m tavana çarpmaz', () => {
     const floorAndCeiling: AABB[] = [
       {
         minX: -100,

@@ -18,6 +18,7 @@ import { useSocket } from '../context/SocketContext.tsx';
 import { useToast } from '../context/ToastContext.tsx';
 import { buildInviteUrl, copyToClipboard } from '../utils/format.ts';
 import { BrandMark } from './BrandMark.tsx';
+import { CarbonSceneBg } from './CarbonSceneBg.tsx';
 import {
   AlertIcon,
   ArrowLeftIcon,
@@ -305,7 +306,8 @@ export function WaitingLobbyView({
   const endCfg = MATCH_END_CONFIG[room.endCondition];
 
   return (
-    <div className="app-shell">
+    <div className="app-shell carbon-shell carbon-shell--lobby">
+      <CarbonSceneBg />
       <header className="lobby-header">
         <div className="lobby-header-left">
           <button type="button" className="btn btn-ghost btn-sm" onClick={onLeave}>
@@ -370,7 +372,7 @@ export function WaitingLobbyView({
         <div className="lobby-main-col">
           <section className="teams-grid" aria-label="Takımlar ve izleyiciler">
             {/* Kırmızı Takım */}
-            <div className="team-col">
+            <div className="team-col team-red">
               <div className="team-col-bar red" />
               <div className="team-col-head">
                 <h2 className="team-col-title red">
@@ -410,7 +412,7 @@ export function WaitingLobbyView({
             </div>
 
             {/* İzleyici */}
-            <div className="team-col">
+            <div className="team-col team-spectator">
               <div className="team-col-bar spectator" />
               <div className="team-col-head">
                 <h2 className="team-col-title spectator">
@@ -441,7 +443,7 @@ export function WaitingLobbyView({
             </div>
 
             {/* Mavi Takım */}
-            <div className="team-col">
+            <div className="team-col team-blue">
               <div className="team-col-bar blue" />
               <div className="team-col-head">
                 <h2 className="team-col-title blue">

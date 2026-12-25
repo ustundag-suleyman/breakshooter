@@ -86,7 +86,7 @@ export function WeaponCardGrid({
             <div className="weapon-card-body">
               {!compact && (
                 <div className="weapon-card-preview">
-                  <WeaponPixelSprite weaponId={weapon.id} width={84} height={32} />
+                  <WeaponPixelSprite weaponId={weapon.id} width={104} height={39} />
                 </div>
               )}
               <div className="weapon-card-name">{getWeaponDisplayName(weapon.id)}</div>

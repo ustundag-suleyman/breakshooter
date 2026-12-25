@@ -10,7 +10,7 @@ body,
   margin: 0;
   padding: 0;
   min-height: 100%;
-  background-color: var(--bg-primary);
+  background-color: var(--carbon-bg-base);
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 14px;
@@ -20,10 +20,7 @@ body,
 }
 
 body {
-  background:
-    radial-gradient(circle at 12% 0%, rgba(218, 70, 62, 0.08), transparent 40%),
-    radial-gradient(circle at 88% 100%, rgba(103, 206, 255, 0.06), transparent 42%),
-    var(--bg-primary);
+  background: var(--carbon-bg-base);
 }
 
 button,
@@ -962,22 +959,11 @@ button:disabled {
   margin-top: 4px;
 }
 
-/* === How To Play Card (Breakball Style) === */
-.how-to-play-header {
-  padding: 12px var(--space-5);
-}
-
+/* === How To Play Modal Content === */
 .how-to-play-subtitle {
   font-size: 12px;
   color: var(--text-muted);
   font-weight: 500;
-}
-
-.how-to-play-body {
-  padding: var(--space-4) var(--space-5);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
 
 .how-to-play-grid {
@@ -1345,9 +1331,9 @@ kbd {
   position: relative;
   text-align: left;
   padding: 0;
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-  border: 1.5px solid var(--border-default);
+  border-radius: var(--carbon-radius-md);
+  background: var(--carbon-weapon-body);
+  border: 1.5px solid var(--carbon-border-default);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1359,23 +1345,26 @@ kbd {
 }
 
 .weapon-card:hover:not(:disabled) {
-  border-color: var(--border-strong);
+  border-color: var(--carbon-border-strong);
+  transform: translateY(-1px);
 }
 
 .weapon-card:hover:not(:disabled) .weapon-card-body {
-  background: var(--bg-interactive);
+  background: var(--carbon-weapon-hover);
 }
 
 .weapon-card.selected {
-  border-color: var(--accent-primary);
-  box-shadow: 0 0 0 1px rgba(218, 70, 62, 0.35);
+  border-color: var(--carbon-accent);
+  box-shadow:
+    0 0 0 1px rgba(218, 70, 62, 0.45),
+    0 8px 22px rgba(218, 70, 62, 0.18);
 }
 
 .weapon-card-band {
   width: 100%;
-  padding: 6px 12px;
-  background: var(--bg-weapon-band);
-  border-bottom: 1px solid rgba(250, 247, 245, 0.10);
+  padding: 7px 11px;
+  background: var(--carbon-weapon-band);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.10);
   border-left: 3px solid transparent;
   display: flex;
   align-items: center;
@@ -1384,11 +1373,14 @@ kbd {
 }
 
 .weapon-card.selected .weapon-card-band {
-  border-left-color: var(--accent-primary);
+  border-left-color: var(--carbon-accent);
+  background-color: var(--carbon-weapon-band);
+  background-image: linear-gradient(90deg, rgba(218, 70, 62, 0.22) 0%, var(--carbon-weapon-band) 68%);
 }
 
 .weapon-card.compact .weapon-card-band {
-  padding: 5px 10px;
+  padding: 5px 8px;
+  gap: 5px;
 }
 
 .weapon-card-type {
@@ -1396,20 +1388,21 @@ kbd {
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--text-secondary);
+  color: var(--carbon-text-secondary);
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .weapon-card.selected .weapon-card-type {
-  color: var(--accent-text);
+  color: var(--carbon-accent-text);
 }
 
 .weapon-card-band-right {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
@@ -1418,50 +1411,87 @@ kbd {
   font-size: 10.5px;
   font-weight: 700;
   padding: 1px 5px;
-  border-radius: var(--radius-xs);
-  background: rgba(250, 247, 245, 0.07);
-  color: var(--text-secondary);
-  border: 1px solid var(--border-subtle);
+  border-radius: var(--carbon-radius-xs);
+  background: rgba(243, 245, 248, 0.08);
+  color: var(--carbon-text-secondary);
+  border: 1px solid var(--carbon-border-subtle);
 }
 
 .weapon-card-selected-pill {
-  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: var(--carbon-radius-xs);
+  background: rgba(218, 70, 62, 0.24);
+  border: 1px solid rgba(255, 154, 148, 0.55);
+  color: #FFD4D1;
+  font-size: 10px;
   font-weight: 700;
-  color: var(--accent-text);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.weapon-card.compact .weapon-card-selected-pill {
+  padding: 1px 4px;
+  font-size: 9.5px;
 }
 
 .weapon-card-body {
-  padding: 11px 13px 12px;
+  padding: 10px 12px 12px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   flex: 1;
-  background: var(--bg-elevated);
+  background: var(--carbon-weapon-body);
   transition: background-color var(--duration-fast);
 }
 
 .weapon-card.compact .weapon-card-body {
-  padding: 9px 11px 10px;
+  padding: 9px 10px 10px;
   gap: 4px;
 }
 
 .weapon-card.selected .weapon-card-body {
-  background: linear-gradient(180deg, rgba(218, 70, 62, 0.18), var(--bg-elevated));
+  background-color: var(--carbon-weapon-body);
+  background-image: linear-gradient(180deg, rgba(218, 70, 62, 0.14) 0%, var(--carbon-weapon-body) 58%);
 }
 
 .weapon-card-preview {
+  width: 100%;
+  height: 54px;
+  padding: 6px 10px;
+  border-radius: var(--carbon-radius-sm);
+  background: radial-gradient(
+    ellipse 75% 70% at 50% 50%,
+    rgba(226, 232, 240, 0.08) 0%,
+    rgba(9, 11, 15, 0.88) 100%
+  );
+  border: 1px solid var(--carbon-border-subtle);
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
   margin-bottom: 2px;
-  filter: drop-shadow(1px 1px 0 rgba(16, 12, 12, 0.85));
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.85));
+}
+
+.weapon-card.selected .weapon-card-preview {
+  background: radial-gradient(
+    ellipse 75% 75% at 50% 50%,
+    rgba(218, 70, 62, 0.24) 0%,
+    rgba(9, 11, 15, 0.90) 100%
+  );
+  border-color: rgba(218, 70, 62, 0.36);
+}
+
+.weapon-card-preview svg {
+  display: block;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+  shape-rendering: crispEdges;
 }
 
 .weapon-card-name {
   font-size: 15px;
   font-weight: 700;
-  color: var(--text-primary);
+  color: var(--carbon-text-primary);
   line-height: 1.22;
 }
 
@@ -1475,7 +1505,7 @@ kbd {
 
 .weapon-card-role {
   font-size: 12px;
-  color: var(--text-secondary);
+  color: var(--carbon-text-secondary);
 }
 
 .weapon-card-stats {
@@ -1484,7 +1514,7 @@ kbd {
   gap: 2px;
   font-family: var(--font-mono);
   font-size: 11.5px;
-  color: var(--text-muted);
+  color: var(--carbon-text-muted);
   line-height: 1.3;
 }
 
@@ -4080,14 +4110,6 @@ kbd {
     grid-column: 1 / -1;
   }
 
-  .how-to-play-header {
-    padding: 10px 14px;
-  }
-
-  .how-to-play-body {
-    padding: 12px 14px;
-  }
-
   .how-to-play-item {
     padding: 8px 10px;
     gap: 6px;
@@ -4429,6 +4451,901 @@ kbd {
 
   .hud-layer.is-phone .hud-pixel-ammo-mag {
     font-size: 24px;
+  }
+}
+
+/* ==========================================================================
+   v0.8.0 Faz 1: Koyu Modern Karbon Menü, Lobi & Modallar (.carbon-shell)
+   KRİTİK İZOLASYON: .game-stage altındaki oyun içi HUD, overlay ve EscSettingsModal
+   etkilenmez; tüm yeni tema kuralları .carbon-shell ve .carbon-modal kapsamındadır.
+   ========================================================================== */
+
+.carbon-shell {
+  position: relative;
+  min-height: 100vh;
+  background-color: var(--carbon-bg-base);
+  color: var(--carbon-text-primary);
+  isolation: isolate;
+}
+
+.carbon-shell > .top-header,
+.carbon-shell > .lobby-header {
+  z-index: 30;
+}
+
+.carbon-shell > main,
+.carbon-shell > .lobby-footer {
+  position: relative;
+  z-index: 1;
+}
+
+.carbon-scene-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 55% 45% at 62% 42%, rgba(56, 189, 248, 0.08), transparent 70%),
+    radial-gradient(ellipse 46% 38% at 14% 10%, rgba(218, 70, 62, 0.12), transparent 68%),
+    var(--carbon-bg-base);
+}
+
+.carbon-scene-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: 56% 48%;
+  filter: saturate(0.92) contrast(1.06);
+  transform: scale(1.01);
+}
+
+/* Ana Sayfa Perdesi: 3D AVM sahnesini orta-sağda nefes aldırırken tam AA/AAA kontrast sağlar */
+.carbon-shell--home .carbon-scene-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 46% 38% at 14% 8%, rgba(218, 70, 62, 0.14) 0%, transparent 70%),
+    linear-gradient(
+      90deg,
+      rgba(11, 13, 18, 0.84) 0%,
+      rgba(11, 13, 18, 0.56) 38%,
+      rgba(11, 13, 18, 0.40) 68%,
+      rgba(11, 13, 18, 0.68) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(11, 13, 18, 0.72) 0%,
+      rgba(11, 13, 18, 0.26) 28%,
+      rgba(11, 13, 18, 0.42) 72%,
+      rgba(11, 13, 18, 0.86) 100%
+    );
+}
+
+/* Lobi & Oda Geçiş Perdesi: takım listeleri ve sohbet için daha sakin koyu perde */
+.carbon-shell--lobby .carbon-scene-scrim,
+.carbon-shell--room .carbon-scene-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 45% 45% at 12% 30%, rgba(218, 70, 62, 0.07) 0%, transparent 65%),
+    radial-gradient(ellipse 45% 45% at 88% 30%, rgba(59, 130, 246, 0.07) 0%, transparent 65%),
+    radial-gradient(ellipse 60% 45% at 50% 35%, rgba(11, 13, 18, 0.14) 0%, rgba(11, 13, 18, 0.50) 100%),
+    linear-gradient(
+      180deg,
+      rgba(11, 13, 18, 0.82) 0%,
+      rgba(11, 13, 18, 0.66) 45%,
+      rgba(11, 13, 18, 0.88) 100%
+    );
+}
+
+/* Header & Footer */
+.carbon-shell .top-header,
+.carbon-shell .lobby-header {
+  background: var(--carbon-header-bg);
+  border-bottom: 1px solid var(--carbon-border-subtle);
+  backdrop-filter: var(--carbon-blur-header);
+}
+
+.carbon-shell .top-header-right {
+  gap: 10px;
+}
+
+.carbon-shell .header-vdivider {
+  background: var(--carbon-border-default);
+}
+
+.carbon-shell .brand-mark {
+  color: var(--carbon-text-primary);
+}
+
+.carbon-shell .brand-pixel-dot {
+  background: var(--carbon-accent);
+  box-shadow: 0 0 10px var(--carbon-accent-glow);
+}
+
+.carbon-shell .brand-version {
+  border-radius: var(--carbon-radius-xs);
+  background: var(--carbon-accent-tint);
+  color: var(--carbon-accent-text);
+  border: 1px solid var(--carbon-border-accent);
+}
+
+/* Badges & Header Buttons */
+.carbon-shell .badge {
+  border-radius: var(--carbon-radius-sm);
+}
+
+.carbon-shell .badge-muted {
+  background: var(--carbon-bg-deep);
+  color: var(--carbon-text-secondary);
+  border-color: var(--carbon-border-subtle);
+}
+
+.carbon-shell .badge-format {
+  background: var(--carbon-elevated);
+  color: var(--carbon-text-primary);
+  border-color: var(--carbon-border-default);
+}
+
+.carbon-shell .badge-accent {
+  background: var(--carbon-accent-tint);
+  color: var(--carbon-accent-text);
+  border-color: var(--carbon-border-accent);
+}
+
+.carbon-shell .badge-online {
+  background: var(--carbon-interactive);
+  color: var(--carbon-text-primary);
+  border: 1px solid var(--carbon-border-default);
+  border-radius: var(--carbon-radius-sm);
+}
+
+.carbon-shell .badge-online-icon {
+  color: var(--carbon-accent-text);
+  flex-shrink: 0;
+}
+
+.carbon-shell .btn-how-to-play {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--carbon-radius-sm);
+  background: var(--carbon-interactive);
+  color: var(--carbon-text-primary);
+  border: 1px solid var(--carbon-border-default);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast), border-color var(--duration-fast);
+}
+
+.carbon-shell .btn-how-to-play:hover:not(:disabled) {
+  background: var(--carbon-interactive-active);
+  border-color: var(--carbon-border-strong);
+}
+
+.carbon-shell .btn-how-to-play svg {
+  color: var(--carbon-accent-text);
+  flex-shrink: 0;
+}
+
+/* Carbon Buttons, Inputs, Controls (shared between .carbon-shell and standalone .carbon-modal) */
+.carbon-shell .btn,
+.carbon-modal .btn {
+  border-radius: var(--carbon-radius-md);
+}
+
+.carbon-shell .btn-sm,
+.carbon-modal .btn-sm {
+  border-radius: var(--carbon-radius-sm);
+}
+
+.carbon-shell .btn-primary,
+.carbon-modal .btn-primary {
+  background: var(--carbon-accent);
+  color: #FFFFFF;
+  box-shadow: var(--carbon-shadow-cta);
+}
+
+.carbon-shell .btn-primary:hover:not(:disabled),
+.carbon-modal .btn-primary:hover:not(:disabled) {
+  background: var(--carbon-accent-hover);
+  box-shadow: 0 0 26px rgba(218, 70, 62, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.20);
+}
+
+.carbon-shell .btn-primary:active:not(:disabled),
+.carbon-modal .btn-primary:active:not(:disabled) {
+  background: var(--carbon-accent-active);
+}
+
+.carbon-shell .btn-secondary,
+.carbon-modal .btn-secondary {
+  background: var(--carbon-interactive);
+  color: var(--carbon-text-primary);
+  border-color: var(--carbon-border-default);
+}
+
+.carbon-shell .btn-secondary:hover:not(:disabled),
+.carbon-modal .btn-secondary:hover:not(:disabled) {
+  background: var(--carbon-interactive-active);
+  border-color: var(--carbon-border-strong);
+}
+
+.carbon-shell .btn-ghost,
+.carbon-modal .btn-ghost {
+  color: var(--carbon-text-secondary);
+}
+
+.carbon-shell .btn-ghost:hover:not(:disabled),
+.carbon-modal .btn-ghost:hover:not(:disabled) {
+  background: var(--carbon-interactive);
+  color: var(--carbon-text-primary);
+}
+
+.carbon-shell .btn-team-red {
+  background: var(--carbon-team-red-tint);
+  color: var(--carbon-team-red-text);
+  border-color: var(--carbon-team-red-border);
+}
+
+.carbon-shell .btn-team-red:hover:not(:disabled) {
+  background: rgba(218, 70, 62, 0.28);
+}
+
+.carbon-shell .btn-team-blue {
+  background: var(--carbon-team-blue-tint);
+  color: var(--carbon-team-blue-text);
+  border-color: var(--carbon-team-blue-border);
+}
+
+.carbon-shell .btn-team-blue:hover:not(:disabled) {
+  background: rgba(59, 130, 246, 0.28);
+}
+
+.carbon-shell .btn-spectator {
+  background: rgba(145, 155, 170, 0.14);
+  color: var(--carbon-text-secondary);
+  border-color: var(--carbon-border-default);
+}
+
+.carbon-shell .btn-spectator:hover:not(:disabled) {
+  background: rgba(145, 155, 170, 0.24);
+}
+
+.carbon-shell .icon-btn,
+.carbon-modal .icon-btn {
+  border-radius: var(--carbon-radius-sm);
+  background: var(--carbon-interactive);
+  border: 1px solid var(--carbon-border-default);
+  color: var(--carbon-text-primary);
+}
+
+.carbon-shell .icon-btn:hover:not(:disabled),
+.carbon-modal .icon-btn:hover:not(:disabled) {
+  background: var(--carbon-interactive-active);
+  border-color: var(--carbon-border-strong);
+}
+
+.carbon-shell .mini-action-btn {
+  border-radius: var(--carbon-radius-xs);
+  background: var(--carbon-interactive);
+  border: 1px solid var(--carbon-border-default);
+  color: var(--carbon-text-primary);
+}
+
+.carbon-shell .mini-action-btn:hover:not(:disabled) {
+  background: var(--carbon-interactive-active);
+  border-color: var(--carbon-border-strong);
+}
+
+.carbon-shell .field-label,
+.carbon-modal .field-label {
+  color: var(--carbon-text-primary);
+}
+
+.carbon-shell .field-optional,
+.carbon-shell .field-hint,
+.carbon-shell .section-eyebrow,
+.carbon-modal .field-optional,
+.carbon-modal .field-hint,
+.carbon-modal .section-eyebrow {
+  color: var(--carbon-text-muted);
+}
+
+.carbon-shell .field-hint-success,
+.carbon-modal .field-hint-success {
+  color: var(--status-success);
+}
+
+.carbon-shell .input,
+.carbon-modal .input {
+  border-radius: var(--carbon-radius-md);
+  background: var(--carbon-bg-deep);
+  border: 1px solid var(--carbon-border-default);
+  color: var(--carbon-text-primary);
+}
+
+.carbon-shell .input::placeholder,
+.carbon-modal .input::placeholder {
+  color: var(--carbon-text-muted);
+}
+
+.carbon-shell .input:hover:not(:disabled),
+.carbon-modal .input:hover:not(:disabled) {
+  border-color: var(--carbon-border-strong);
+}
+
+.carbon-shell .input:focus,
+.carbon-modal .input:focus {
+  border-color: var(--carbon-accent);
+  box-shadow: 0 0 0 3px rgba(218, 70, 62, 0.24);
+}
+
+.carbon-shell .input-addon-btn,
+.carbon-modal .input-addon-btn {
+  border-radius: var(--carbon-radius-xs);
+  color: var(--carbon-text-secondary);
+}
+
+.carbon-shell .input-addon-btn:hover,
+.carbon-modal .input-addon-btn:hover {
+  background: var(--carbon-interactive);
+  color: var(--carbon-text-primary);
+}
+
+.carbon-shell .segmented,
+.carbon-modal .segmented {
+  border-radius: var(--carbon-radius-md);
+  background: var(--carbon-bg-deep);
+  border: 1px solid var(--carbon-border-default);
+}
+
+.carbon-shell .segmented-option,
+.carbon-modal .segmented-option {
+  border-radius: var(--carbon-radius-sm);
+  color: var(--carbon-text-secondary);
+}
+
+.carbon-shell .segmented-option:hover:not(:disabled):not(.active),
+.carbon-modal .segmented-option:hover:not(:disabled):not(.active) {
+  color: var(--carbon-text-primary);
+  background: rgba(243, 245, 248, 0.06);
+}
+
+.carbon-shell .segmented-option.active,
+.carbon-modal .segmented-option.active {
+  background: var(--carbon-accent);
+  color: #FFFFFF;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.carbon-shell kbd,
+.carbon-modal kbd {
+  border-radius: var(--carbon-radius-xs);
+  background: var(--carbon-interactive);
+  border: 1px solid var(--carbon-border-default);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+  color: var(--carbon-text-primary);
+}
+
+/* Carbon Panels & HomePage */
+.carbon-shell .panel {
+  background: var(--carbon-surface);
+  border: 1px solid var(--carbon-border-default);
+  border-radius: var(--carbon-radius-lg);
+  box-shadow: var(--carbon-shadow-panel);
+  backdrop-filter: var(--carbon-blur-panel);
+  position: relative;
+  overflow: hidden;
+}
+
+.carbon-shell .panel-header {
+  border-bottom: 1px solid var(--carbon-border-subtle);
+}
+
+.carbon-shell--home .home-main {
+  padding: 28px 24px 36px;
+  gap: 28px;
+  align-items: start;
+}
+
+.carbon-shell .identity-card {
+  border-top: 2px solid var(--carbon-accent);
+}
+
+.carbon-shell .identity-subtitle {
+  font-size: 13px;
+  color: var(--carbon-text-secondary);
+}
+
+.carbon-shell .quick-match-box {
+  border-radius: var(--carbon-radius-md);
+  background: var(--carbon-elevated);
+  border: 1px solid var(--carbon-border-accent);
+  border-left: 3px solid var(--carbon-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.carbon-shell .quick-match-hint {
+  color: var(--carbon-accent-text);
+}
+
+.carbon-shell .divider-label {
+  color: var(--carbon-text-muted);
+}
+
+.carbon-shell .divider-label::before,
+.carbon-shell .divider-label::after {
+  background: var(--carbon-border-subtle);
+}
+
+.carbon-shell .rooms-panel {
+  min-height: 280px;
+  max-height: clamp(320px, calc(100vh - 280px), 460px);
+}
+
+.carbon-shell .rooms-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--carbon-accent) 0%,
+    rgba(226, 232, 240, 0.22) 26%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.carbon-shell .filter-pill {
+  border-radius: var(--carbon-radius-sm);
+  background: var(--carbon-bg-deep);
+  border: 1px solid var(--carbon-border-default);
+  color: var(--carbon-text-secondary);
+}
+
+.carbon-shell .filter-pill:hover:not(.active) {
+  border-color: var(--carbon-border-strong);
+  color: var(--carbon-text-primary);
+}
+
+.carbon-shell .filter-pill.active {
+  background: var(--carbon-accent);
+  border-color: var(--carbon-accent);
+  color: #FFFFFF;
+}
+
+.carbon-shell .room-row {
+  border-radius: var(--carbon-radius-md);
+  background: var(--carbon-elevated);
+  border: 1px solid var(--carbon-border-subtle);
+}
+
+.carbon-shell .room-row:hover {
+  background: var(--carbon-elevated-hover);
+  border-color: var(--carbon-border-default);
+}
+
+.carbon-shell .room-row-name,
+.carbon-shell .room-capacity {
+  color: var(--carbon-text-primary);
+}
+
+.carbon-shell .room-row-sub {
+  color: var(--carbon-text-muted);
+}
+
+.carbon-shell .room-code-mini {
+  color: var(--carbon-text-secondary);
+}
+
+.carbon-shell .skeleton-row {
+  border-radius: var(--carbon-radius-md);
+  background: linear-gradient(
+    90deg,
+    var(--carbon-elevated) 25%,
+    var(--carbon-elevated-hover) 50%,
+    var(--carbon-elevated) 75%
+  );
+  background-size: 200% 100%;
+}
+
+.carbon-shell .empty-state-icon {
+  border-radius: var(--carbon-radius-md);
+  background: var(--carbon-bg-deep);
+  border: 1px solid var(--carbon-border-default);
+  color: var(--carbon-text-secondary);
+}
+
+.carbon-shell .empty-state p {
+  color: var(--carbon-text-secondary);
+}
+
+/* Carbon Modals (HowToPlayModal, CreateLobbyModal, PasswordPromptModal, QuickNicknameModal) */
+.carbon-modal-backdrop,
+.carbon-shell .modal-backdrop {
+  background: var(--carbon-backdrop);
+  backdrop-filter: blur(8px);
+}
+
+.modal-card.carbon-modal,
+.carbon-shell .modal-card {
+  background: var(--carbon-surface-solid);
+  border: 1px solid var(--carbon-border-default);
+  border-top: 2px solid var(--carbon-accent);
+  border-radius: var(--carbon-radius-lg);
+  box-shadow: var(--carbon-shadow-modal);
+  max-height: calc(100vh - 32px);
+  color: var(--carbon-text-primary);
+}
+
+.modal-card.carbon-modal.wide,
+.carbon-shell .modal-card.wide {
+  max-width: 640px;
+}
+
+.modal-card.carbon-modal .modal-head,
+.carbon-shell .modal-card .modal-head {
+  border-bottom: 1px solid var(--carbon-border-subtle);
+  background: rgba(11, 13, 18, 0.48);
+}
+
+.modal-card.carbon-modal .modal-body,
+.carbon-shell .modal-card .modal-body {
+  overflow-y: auto;
+}
+
+.modal-card.carbon-modal .modal-foot,
+.carbon-shell .modal-card .modal-foot {
+  background: rgba(11, 13, 18, 0.72);
+  border-top: 1px solid var(--carbon-border-subtle);
+}
+
+.password-room-summary {
+  padding: 10px 12px;
+  border-radius: var(--carbon-radius-md);
+  background: var(--carbon-bg-deep);
+  border: 1px solid var(--carbon-border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.quick-nick-intro {
+  font-size: 13.5px;
+  color: var(--carbon-text-secondary);
+}
+
+.carbon-modal .how-to-play-subtitle {
+  color: var(--carbon-text-muted);
+}
+
+.how-to-play-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.carbon-modal .how-to-play-item {
+  border-radius: var(--carbon-radius-md);
+  background: var(--carbon-elevated);
+  border: 1px solid var(--carbon-border-subtle);
+}
+
+.carbon-modal .how-to-play-item-heal {
+  border-left: 3px solid var(--hud-heal-emerald);
+}
+
+.carbon-modal .how-to-play-label {
+  color: var(--carbon-text-primary);
+}
+
+.carbon-modal .how-to-play-note {
+  color: var(--carbon-text-muted);
+}
+
+.carbon-modal .how-to-play-shortcuts {
+  border-top: 1px solid var(--carbon-border-subtle);
+  color: var(--carbon-text-secondary);
+}
+
+.carbon-modal .control-sep {
+  color: var(--carbon-text-muted);
+}
+
+/* RoomPage Loading / Error Card (.carbon-shell--room) */
+.room-status-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.room-status-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 28px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  background: var(--carbon-surface-solid);
+  border: 1px solid var(--carbon-border-default);
+  border-top: 2px solid var(--carbon-accent);
+  border-radius: var(--carbon-radius-lg);
+  box-shadow: var(--carbon-shadow-panel);
+  backdrop-filter: var(--carbon-blur-panel);
+}
+
+.room-status-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  color: var(--carbon-text-primary);
+}
+
+.room-status-desc {
+  margin: 0;
+  color: var(--carbon-text-secondary);
+  font-size: 13.5px;
+}
+
+/* WaitingLobbyView (.carbon-shell--lobby) */
+.carbon-shell--lobby .code-chip {
+  border-radius: var(--carbon-radius-sm);
+  background: var(--carbon-bg-deep);
+  border: 1px solid var(--carbon-border-default);
+  color: var(--carbon-text-primary);
+}
+
+.carbon-shell--lobby .code-chip:hover {
+  border-color: var(--carbon-border-strong);
+}
+
+.carbon-shell--lobby .team-col {
+  background: var(--carbon-surface-lobby);
+  border: 1px solid var(--carbon-border-default);
+  border-radius: var(--carbon-radius-lg);
+  backdrop-filter: var(--carbon-blur-panel);
+  box-shadow: var(--carbon-shadow-panel);
+}
+
+.carbon-shell--lobby .team-col-bar {
+  height: 3px;
+}
+
+.carbon-shell--lobby .team-col-bar.red {
+  background: var(--carbon-team-red);
+}
+
+.carbon-shell--lobby .team-col-bar.blue {
+  background: var(--carbon-team-blue);
+}
+
+.carbon-shell--lobby .team-col-bar.spectator {
+  background: #7C8698;
+}
+
+.carbon-shell--lobby .team-col-head {
+  border-bottom: 1px solid var(--carbon-border-subtle);
+}
+
+.carbon-shell--lobby .team-col.team-red .team-col-head {
+  background: linear-gradient(180deg, rgba(218, 70, 62, 0.12) 0%, transparent 100%);
+}
+
+.carbon-shell--lobby .team-col.team-blue .team-col-head {
+  background: linear-gradient(180deg, rgba(59, 130, 246, 0.12) 0%, transparent 100%);
+}
+
+.carbon-shell--lobby .team-col-title.red {
+  color: var(--carbon-team-red-text);
+}
+
+.carbon-shell--lobby .team-col-title.blue {
+  color: var(--carbon-team-blue-text);
+}
+
+.carbon-shell--lobby .team-col-title.spectator {
+  color: var(--carbon-text-secondary);
+}
+
+.carbon-shell--lobby .team-dot.red {
+  background: var(--carbon-team-red);
+}
+
+.carbon-shell--lobby .team-dot.blue {
+  background: var(--carbon-team-blue);
+}
+
+.carbon-shell--lobby .team-dot.spectator {
+  background: #7C8698;
+}
+
+.carbon-shell--lobby .team-col-foot {
+  border-top: 1px solid var(--carbon-border-subtle);
+}
+
+.carbon-shell--lobby .player-row {
+  border-radius: var(--carbon-radius-md);
+  background: var(--carbon-elevated);
+  border: 1px solid var(--carbon-border-subtle);
+}
+
+.carbon-shell--lobby .player-row.is-self {
+  border-color: var(--carbon-border-accent);
+  border-left: 3px solid var(--carbon-accent);
+  background: linear-gradient(90deg, rgba(218, 70, 62, 0.16), var(--carbon-elevated) 55%);
+}
+
+.carbon-shell--lobby .player-nick {
+  color: var(--carbon-text-primary);
+}
+
+.carbon-shell--lobby .self-tag {
+  color: var(--carbon-accent-text);
+}
+
+.carbon-shell--lobby .player-weapon-sub,
+.carbon-shell--lobby .player-ping-mini,
+.carbon-shell--lobby .lobby-setting-label,
+.carbon-shell--lobby .lobby-start-hint {
+  color: var(--carbon-text-muted);
+}
+
+.carbon-shell--lobby .empty-slot {
+  border-radius: var(--carbon-radius-md);
+  background: rgba(9, 11, 15, 0.36);
+  border: 1px dashed var(--carbon-border-default);
+  color: var(--carbon-text-muted);
+}
+
+.carbon-shell--lobby .weapon-strip-panel {
+  background: var(--carbon-surface-lobby);
+  border: 1px solid var(--carbon-border-default);
+  border-radius: var(--carbon-radius-lg);
+  backdrop-filter: var(--carbon-blur-panel);
+}
+
+.carbon-shell--lobby .lobby-chat {
+  background: var(--carbon-surface-lobby);
+  border: 1px solid var(--carbon-border-default);
+  border-radius: var(--carbon-radius-lg);
+  backdrop-filter: var(--carbon-blur-panel);
+  box-shadow: var(--carbon-shadow-panel);
+}
+
+.carbon-shell--lobby .chat-messages {
+  background: rgba(9, 11, 15, 0.72);
+}
+
+.carbon-shell--lobby .chat-msg {
+  color: var(--carbon-text-primary);
+}
+
+.carbon-shell--lobby .chat-msg-sender.role-red {
+  color: var(--carbon-team-red-text);
+}
+
+.carbon-shell--lobby .chat-msg-sender.role-blue {
+  color: var(--carbon-team-blue-text);
+}
+
+.carbon-shell--lobby .chat-msg-sender.role-spectator {
+  color: var(--carbon-text-secondary);
+}
+
+.carbon-shell--lobby .chat-input-area {
+  border-top: 1px solid var(--carbon-border-subtle);
+}
+
+.carbon-shell--lobby .lobby-footer {
+  background: var(--carbon-footer-bg);
+  border-top: 1px solid var(--carbon-border-default);
+  backdrop-filter: var(--carbon-blur-header);
+}
+
+@media (max-width: 1024px) {
+  .carbon-scene-img {
+    object-position: 55% 46%;
+  }
+
+  .carbon-shell .top-header {
+    padding: 0 20px;
+  }
+
+  .carbon-shell--home .home-main {
+    grid-template-columns: 356px minmax(0, 1fr);
+    gap: 20px;
+    padding: 20px 20px 28px;
+  }
+}
+
+@media (max-width: 960px) {
+  .carbon-shell--home .home-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .carbon-shell .rooms-panel {
+    max-height: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .carbon-scene-img {
+    object-position: 54% 40%;
+  }
+
+  .carbon-shell .top-header {
+    height: auto;
+    min-height: 52px;
+    padding: 8px 10px;
+    gap: 6px 8px;
+    flex-wrap: wrap;
+  }
+
+  .carbon-shell .top-header-right {
+    gap: 5px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 100%;
+  }
+
+  .carbon-shell .top-header-right .badge {
+    height: 24px;
+    padding: 0 7px;
+    font-size: 10.5px;
+  }
+
+  .carbon-shell .btn-how-to-play {
+    height: 30px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+
+  .carbon-shell .top-header-right .icon-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  .carbon-shell--home .home-main {
+    padding: 14px 12px 24px;
+    gap: 14px;
+  }
+
+  .modal-card.carbon-modal,
+  .carbon-shell .modal-card {
+    width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+  }
+
+  .modal-card.carbon-modal .modal-head,
+  .carbon-shell .modal-card .modal-head {
+    padding: 13px 14px;
+  }
+
+  .modal-card.carbon-modal .modal-body,
+  .carbon-shell .modal-card .modal-body {
+    padding: 14px;
+  }
+
+  .modal-card.carbon-modal .modal-foot,
+  .carbon-shell .modal-card .modal-foot {
+    padding: 11px 14px;
+  }
+
+  .carbon-modal .how-to-play-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

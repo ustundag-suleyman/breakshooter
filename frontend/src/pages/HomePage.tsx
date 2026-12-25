@@ -12,10 +12,12 @@ import {
   type WeaponId,
 } from '@breakshooter/shared';
 import { BrandMark } from '../components/BrandMark.tsx';
+import { CarbonSceneBg } from '../components/CarbonSceneBg.tsx';
 import { CreateLobbyModal } from '../components/CreateLobbyModal.tsx';
-import { HowToPlayCard } from '../components/HowToPlayCard.tsx';
+import { HowToPlayModal } from '../components/HowToPlayModal.tsx';
 import {
   AlertIcon,
+  HelpCircleIcon,
   LockIcon,
   PlusIcon,
   RefreshIcon,
@@ -76,12 +78,26 @@ export function HomePage({
   const [joiningCode, setJoiningCode] = useState<string | null>(null);
   const [filter, setFilter] = useState<RoomFilter>('all');
   const [createOpen, setCreateOpen] = useState(false);
+  const [howToPlayOpen, setHowToPlayOpen] = useState(false);
   const [passwordTarget, setPasswordTarget] = useState<{
     code: string;
     room: RoomSummary | null;
   } | null>(null);
 
   const nickInputRef = useRef<HTMLInputElement | null>(null);
+  const howToPlayBtnRef = useRef<HTMLButtonElement | null>(null);
+  const wasHowToPlayOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (wasHowToPlayOpenRef.current && !howToPlayOpen) {
+      howToPlayBtnRef.current?.focus();
+    }
+    wasHowToPlayOpenRef.current = howToPlayOpen;
+  }, [howToPlayOpen]);
+
+  const handleCloseHowToPlay = () => {
+    setHowToPlayOpen(false);
+  };
 
   useEffect(() => {
     document.title = 'breakshooter';
@@ -292,7 +308,8 @@ export function HomePage({
   };
 
   return (
-    <div className="app-shell">
+    <div className="app-shell carbon-shell carbon-shell--home">
+      <CarbonSceneBg />
       <header className="top-header">
         <BrandMark />
 
@@ -326,6 +343,18 @@ export function HomePage({
           )}
 
           <button
+            ref={howToPlayBtnRef}
+            type="button"
+            className="btn-how-to-play"
+            aria-haspopup="dialog"
+            aria-expanded={howToPlayOpen}
+            onClick={() => setHowToPlayOpen(true)}
+          >
+            <HelpCircleIcon size={14} />
+            <span>Nasıl Oynanır</span>
+          </button>
+
+          <button
             type="button"
             className="icon-btn"
             onClick={toggleMute}
@@ -342,7 +371,7 @@ export function HomePage({
         <section className="panel identity-card" aria-label="Oyuncu kimliği ve hızlı aksiyonlar">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <p className="section-eyebrow">Oyuncu Kimliği</p>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+            <div className="identity-subtitle">
               3D Pixel-Art AVM arenasına hesap açmadan saniyeler içinde gir.
             </div>
           </div>
@@ -514,7 +543,7 @@ export function HomePage({
           </form>
         </section>
 
-        {/* Sağ Sütun: Açık Odalar + Nasıl Oynanır */}
+        {/* Sağ Sütun: Açık Odalar (3D AVM sahnesi sağ altta nefes alır) */}
         <div className="home-right-col">
           <section className="panel rooms-panel" aria-label="Açık odalar listesi">
             <div className="panel-header" style={{ flexWrap: 'wrap' }}>
@@ -670,10 +699,10 @@ export function HomePage({
               )}
             </div>
           </section>
-
-          <HowToPlayCard />
         </div>
       </main>
+
+      <HowToPlayModal open={howToPlayOpen} onClose={handleCloseHowToPlay} />
 
       <CreateLobbyModal
         open={createOpen}

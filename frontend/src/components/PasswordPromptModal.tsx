@@ -68,6 +68,7 @@ export function PasswordPromptModal({
       open={open}
       title="Şifreli Odaya Giriş"
       size="compact"
+      variant="carbon"
       shake={shake}
       onClose={submitting ? undefined : onClose}
       footer={
@@ -92,18 +93,7 @@ export function PasswordPromptModal({
         </>
       }
     >
-      <div
-        style={{
-          padding: '10px 12px',
-          borderRadius: 'var(--radius-md)',
-          background: 'var(--bg-inset)',
-          border: '1px solid var(--border-subtle)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 10,
-        }}
-      >
+      <div className="password-room-summary">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           <LockIcon size={15} style={{ color: 'var(--status-warning)', flexShrink: 0 }} />
           <span

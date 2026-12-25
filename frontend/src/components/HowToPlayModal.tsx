@@ -1,12 +1,31 @@
-export function HowToPlayCard() {
-  return (
-    <section className="panel how-to-play-panel" aria-label="Nasıl oynanır ve oyun kontrolleri">
-      <div className="panel-header how-to-play-header">
-        <h2 className="panel-title">Nasıl Oynanır</h2>
-        <span className="how-to-play-subtitle">Kontroller ve kısayollar</span>
-      </div>
+import { Modal } from './Modal.tsx';
 
-      <div className="how-to-play-body">
+interface HowToPlayModalProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export function HowToPlayModal({ open, onClose }: HowToPlayModalProps) {
+  return (
+    <Modal
+      open={open}
+      title="Nasıl Oynanır"
+      size="wide"
+      variant="carbon"
+      onClose={onClose}
+      headerRight={<span className="how-to-play-subtitle">Kontroller ve kısayollar</span>}
+      footer={
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          onClick={onClose}
+          autoFocus
+        >
+          Anladım
+        </button>
+      }
+    >
+      <div className="how-to-play-modal-body" aria-label="Nasıl oynanır ve oyun kontrolleri">
         <div className="how-to-play-grid">
           <div className="how-to-play-item">
             <div className="how-to-play-item-head">
@@ -135,6 +154,6 @@ export function HowToPlayCard() {
           </span>
         </div>
       </div>
-    </section>
+    </Modal>
   );
 }

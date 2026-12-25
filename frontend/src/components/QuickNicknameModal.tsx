@@ -46,6 +46,7 @@ export function QuickNicknameModal({
       open={open}
       title={`Odaya Katıl (#${roomCode})`}
       size="compact"
+      variant="carbon"
       onClose={onCancel}
       footer={
         <>
@@ -59,7 +60,7 @@ export function QuickNicknameModal({
       }
     >
       {roomName && (
-        <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
+        <div className="quick-nick-intro">
           <strong>{roomName}</strong> odasına katılmak için bir kullanıcı adı belirle.
         </div>
       )}

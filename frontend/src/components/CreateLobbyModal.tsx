@@ -99,6 +99,7 @@ export function CreateLobbyModal({
     <Modal
       open={open}
       title="Lobi Oluştur"
+      variant="carbon"
       onClose={submitting ? undefined : onClose}
       footer={
         <>

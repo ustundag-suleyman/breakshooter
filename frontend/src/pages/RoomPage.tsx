@@ -6,6 +6,7 @@ import {
   type WeaponId,
 } from '@breakshooter/shared';
 import { BrandMark } from '../components/BrandMark.tsx';
+import { CarbonSceneBg } from '../components/CarbonSceneBg.tsx';
 import { GameView } from '../components/GameView.tsx';
 import { AlertIcon, ArrowLeftIcon } from '../components/Icons.tsx';
 import { PasswordPromptModal } from '../components/PasswordPromptModal.tsx';
@@ -223,7 +224,8 @@ export function RoomPage({
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell carbon-shell carbon-shell--room">
+      <CarbonSceneBg />
       <header className="top-header">
         <BrandMark onClick={onNavigateHome} />
         <button type="button" className="btn btn-ghost btn-sm" onClick={onNavigateHome}>
@@ -232,39 +234,15 @@ export function RoomPage({
         </button>
       </header>
 
-      <main
-        style={{
-          flex: 1,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: 24,
-        }}
-      >
-        <div
-          className="panel"
-          style={{
-            width: '100%',
-            maxWidth: 420,
-            padding: 28,
-            textAlign: 'center',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 14,
-          }}
-        >
+      <main className="room-status-main">
+        <div className="room-status-card">
           {flow.kind === 'error' ? (
             <>
               <div className="empty-state-icon" style={{ color: 'var(--status-danger)' }}>
                 <AlertIcon size={24} />
               </div>
-              <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: 20 }}>
-                Odaya Katılınamadı
-              </h2>
-              <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 14 }}>
-                {flow.message}
-              </p>
+              <h2 className="room-status-title">Odaya Katılınamadı</h2>
+              <p className="room-status-desc">{flow.message}</p>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -278,16 +256,16 @@ export function RoomPage({
             <>
               <span
                 className="spinner"
-                style={{ width: 28, height: 28, color: 'var(--accent-primary)' }}
+                style={{ width: 28, height: 28, color: 'var(--carbon-accent)' }}
               />
-              <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: 19 }}>
+              <h2 className="room-status-title">
                 {connectionStatus !== 'connected'
                   ? 'Sunucuya bağlanılıyor...'
                   : flow.kind === 'joining'
                     ? `Odaya katılınıyor (#${code})...`
                     : `Oda kontrol ediliyor (#${code})...`}
               </h2>
-              <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13.5 }}>
+              <p className="room-status-desc">
                 Bağlantı kurulduğunda doğrudan bekleme lobisine yönlendirileceksin.
               </p>
             </>

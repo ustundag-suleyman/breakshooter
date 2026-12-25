@@ -1,7 +1,14 @@
-import { WeaponPixelSprite } from '../../components/WeaponPixelSprite.tsx';
-import { PixelPlusGlyph } from '../../components/Icons.tsx';
-import { WeaponCardGrid } from '../../components/WeaponCardGrid.tsx';
+import { CarbonSceneBg } from '../../components/CarbonSceneBg.tsx';
+import { CreateLobbyModal } from '../../components/CreateLobbyModal.tsx';
 import { DeathOverlay } from '../../components/DeathOverlay.tsx';
+import { DeployOverlay } from '../../components/DeployOverlay.tsx';
+import { EscSettingsModal } from '../../components/EscSettingsModal.tsx';
+import { HowToPlayModal } from '../../components/HowToPlayModal.tsx';
+import { HelpCircleIcon, PixelPlusGlyph } from '../../components/Icons.tsx';
+import { PasswordPromptModal } from '../../components/PasswordPromptModal.tsx';
+import { QuickNicknameModal } from '../../components/QuickNicknameModal.tsx';
+import { WeaponCardGrid } from '../../components/WeaponCardGrid.tsx';
+import { WeaponPixelSprite } from '../../components/WeaponPixelSprite.tsx';
 import * as THREE from 'three';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -1101,9 +1108,9 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v0.7.4 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, doğuşta bomba, Shift -%30 & korunan kurallar)', () => {
-  it('v0.7.4 sürümünü, yeni silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
-    expect(APP_VERSION).toBe('v0.7.4');
+describe('v0.8.0 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, doğuşta bomba, Shift -%30 & korunan kurallar)', () => {
+  it('v0.8.0 sürümünü, korunan silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
+    expect(APP_VERSION).toBe('v0.8.0');
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(MATCH_FORMATS).toContain('4v4');
     expect(FORMAT_TEAM_CAPACITY['4v4']).toBe(4);
@@ -1578,6 +1585,226 @@ describe('v0.7.4 arkaplansız yeşil + ve çapraz şırınga HUD yapısı', () =
     }));
     expect(depletedMarkup).toContain('hud-heal-slot is-depleted');
     expect(depletedMarkup).toContain('fill="#4A5260"');
+  });
+});
+
+describe('v0.8.0 Faz 1: Koyu karbon menü, HowToPlayModal, cephanelik silah kartları ve oyun içi izolasyon', () => {
+  it('HowToPlayModal karbon modal içinde 9 kontrol ve 6 kısayolu eksiksiz sunar; kapalıyken boş döner', () => {
+    const closedMarkup = renderToStaticMarkup(
+      createElement(HowToPlayModal, { open: false, onClose: () => undefined })
+    );
+    expect(closedMarkup).toBe('');
+
+    const openMarkup = renderToStaticMarkup(
+      createElement(HowToPlayModal, { open: true, onClose: () => undefined })
+    );
+
+    expect(openMarkup).toContain('modal-backdrop carbon-modal-backdrop');
+    expect(openMarkup).toContain('modal-card carbon-modal wide');
+    expect(openMarkup).toContain('Nasıl Oynanır');
+    expect(openMarkup).toContain('Kontroller ve kısayollar');
+    expect(openMarkup).toContain('Anladım');
+
+    // 9 kontrol + notlar
+    const controlItems = openMarkup.match(/class="how-to-play-item(?:\s|")/g) ?? [];
+    expect(controlItems.length).toBe(9);
+    expect(openMarkup).toContain('Hareket');
+    expect(openMarkup).toContain('<kbd>W</kbd>');
+    expect(openMarkup).toContain('<kbd>A</kbd>');
+    expect(openMarkup).toContain('<kbd>S</kbd>');
+    expect(openMarkup).toContain('<kbd>D</kbd>');
+    expect(openMarkup).toContain('Normal yürüyüşten -%30 yavaş');
+    expect(openMarkup).toContain('<kbd>Shift</kbd>');
+    expect(openMarkup).toContain('Havada dağılım artar');
+    expect(openMarkup).toContain('<kbd>Space</kbd>');
+    expect(openMarkup).toContain('C aç/kapa · Ctrl basılı tut');
+    expect(openMarkup).toContain('<kbd>C</kbd>');
+    expect(openMarkup).toContain('<kbd>Ctrl</kbd>');
+    expect(openMarkup).toContain('Her doğuşta 1 el bombası');
+    expect(openMarkup).toContain('<kbd>Sol Tık</kbd>');
+    expect(openMarkup).toContain('1.10x–1.25x · -%20 hareket hızı');
+    expect(openMarkup).toContain('<kbd>Sağ Tık</kbd>');
+    expect(openMarkup).toContain('Silah / M1911 / Bıçak / Bomba');
+    expect(openMarkup).toContain('<kbd>Scroll</kbd>');
+    expect(openMarkup).toContain('Yedek mermi sınırlı');
+    expect(openMarkup).toContain('<kbd>R</kbd>');
+    expect(openMarkup).toContain('how-to-play-item-heal');
+    expect(openMarkup).toContain('Can İğnesi');
+    expect(openMarkup).toContain('+30 HP · Her doğuşta 1 kez');
+    expect(openMarkup).toContain('<kbd>E</kbd>');
+
+    // 6 kısayol
+    const shortcuts = openMarkup.match(/class="how-to-play-shortcut"/g) ?? [];
+    expect(shortcuts.length).toBe(6);
+    expect(openMarkup).toContain('<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd>');
+    expect(openMarkup).toContain('Slot');
+    expect(openMarkup).toContain('<kbd>Q</kbd><span>Hızlı Geçiş</span>');
+    expect(openMarkup).toContain('<kbd>Tab</kbd><span>Skor</span>');
+    expect(openMarkup).toContain('<kbd>F</kbd><span>Tam Ekran</span>');
+    expect(openMarkup).toContain('<kbd>M</kbd><span>Ses</span>');
+    expect(openMarkup).toContain('<kbd>Esc</kbd><span>Menü</span>');
+  });
+
+  it('CarbonSceneBg statik /avm-hero-bg.webp kullanır (sıfır canvas) ve HelpCircleIcon 14×14 çizilir', () => {
+    const bgMarkup = renderToStaticMarkup(createElement(CarbonSceneBg));
+    expect(bgMarkup).toContain('class="carbon-scene-bg"');
+    expect(bgMarkup).toContain('src="/avm-hero-bg.webp"');
+    expect(bgMarkup).toContain('class="carbon-scene-img"');
+    expect(bgMarkup).toContain('class="carbon-scene-scrim"');
+    expect(bgMarkup).not.toContain('<canvas');
+
+    const iconMarkup = renderToStaticMarkup(createElement(HelpCircleIcon, { size: 14 }));
+    expect(iconMarkup).toContain('width="14"');
+    expect(iconMarkup).toContain('height="14"');
+    expect(iconMarkup).toContain('viewBox="0 0 24 24"');
+  });
+
+  it('WeaponCardGrid koyu karbon cephanelikte 104×39 (8:3) sprite, ✓ SEÇİLİ, Kwc M11 Uzi gösterir ve /sn içermez', () => {
+    const normalMarkup = renderToStaticMarkup(
+      createElement(WeaponCardGrid, {
+        selectedWeaponId: 'smg',
+        onSelect: () => undefined,
+        showHotkeys: true,
+      })
+    );
+
+    const previewSvgs = normalMarkup.match(/width="104" height="39" viewBox="0 0 64 24"/g) ?? [];
+    expect(previewSvgs.length).toBe(3);
+    expect(normalMarkup).toContain('weapon-card-preview');
+    expect(normalMarkup).toContain('✓ SEÇİLİ');
+    expect(normalMarkup).toContain('[1]');
+    expect(normalMarkup).toContain('[2]');
+    expect(normalMarkup).toContain('[3]');
+    expect(normalMarkup).toContain('Beretta DT11');
+    expect(normalMarkup).toContain('Hasar: 8×10 (Saçma)');
+    expect(normalMarkup).toContain('Şarjör: 6 / 30');
+    expect(normalMarkup).toContain('Sarsılmaz MPT-76');
+    expect(normalMarkup).toContain('Kafa 19 · Üst 14 · Alt 11');
+    expect(normalMarkup).toContain('Şarjör: 25 / 125');
+    expect(normalMarkup).toContain('Kwc M11 Uzi');
+    expect(normalMarkup).toContain('Yakın-Orta · Çok Seri');
+    expect(normalMarkup).toContain('Kafa 16 · Üst 12 · Alt 10');
+    expect(normalMarkup).toContain('Şarjör: 32 / 160');
+    expect(normalMarkup).not.toContain('/sn');
+    expect(normalMarkup).not.toContain(['K', 'W', 'C'].join(''));
+
+    const compactMarkup = renderToStaticMarkup(
+      createElement(WeaponCardGrid, {
+        selectedWeaponId: 'rifle',
+        onSelect: () => undefined,
+        showHotkeys: true,
+        compact: true,
+      })
+    );
+    expect(compactMarkup).not.toContain('weapon-card-preview');
+    expect(compactMarkup).toContain('8×10 · 6/30');
+    expect(compactMarkup).toContain('19/14/11 · 25/125');
+    expect(compactMarkup).toContain('16/12/10 · 32/160');
+    expect(compactMarkup).not.toContain('/sn');
+    expect(compactMarkup).not.toContain(['K', 'W', 'C'].join(''));
+  });
+
+  it('menü modalları karbon stili alır; oyun içi EscSettingsModal, DeployOverlay, DeathOverlay ve MatchHud izole kalır', () => {
+    const createMarkup = renderToStaticMarkup(
+      createElement(CreateLobbyModal, {
+        open: true,
+        nickname: 'Kaptan',
+        onClose: () => undefined,
+        onSubmit: async () => ({ ok: true }),
+      })
+    );
+    expect(createMarkup).toContain('carbon-modal-backdrop');
+    expect(createMarkup).toContain('modal-card carbon-modal');
+
+    const pwMarkup = renderToStaticMarkup(
+      createElement(PasswordPromptModal, {
+        open: true,
+        room: null,
+        code: 'A7K9P2',
+        onClose: () => undefined,
+        onSubmit: async () => ({ ok: true }),
+      })
+    );
+    expect(pwMarkup).toContain('carbon-modal-backdrop');
+    expect(pwMarkup).toContain('modal-card carbon-modal compact');
+    expect(pwMarkup).toContain('password-room-summary');
+
+    const quickNickMarkup = renderToStaticMarkup(
+      createElement(QuickNicknameModal, {
+        open: true,
+        roomCode: 'A7K9P2',
+        roomName: 'AVM Kapışma',
+        initialValue: '',
+        onCancel: () => undefined,
+        onConfirm: () => undefined,
+      })
+    );
+    expect(quickNickMarkup).toContain('carbon-modal-backdrop');
+    expect(quickNickMarkup).toContain('modal-card carbon-modal compact');
+    expect(quickNickMarkup).toContain('quick-nick-intro');
+
+    // Kritik oyun içi izolasyon: EscSettingsModal karbon modal sınıfı ALMAZ
+    const escPoligonMarkup = renderToStaticMarkup(
+      createElement(EscSettingsModal, {
+        open: true,
+        mode: 'poligon',
+        settings: DEFAULT_GAME_SETTINGS,
+        poligonWeaponId: 'rifle',
+        onUpdateSettings: () => undefined,
+        onSelectPoligonWeapon: () => undefined,
+        onResume: () => undefined,
+        onExit: () => undefined,
+      })
+    );
+    expect(escPoligonMarkup).toContain('class="modal-backdrop"');
+    expect(escPoligonMarkup).toContain('class="modal-card wide"');
+    expect(escPoligonMarkup).not.toContain('carbon-modal');
+    expect(escPoligonMarkup).not.toContain('carbon-shell');
+    expect(escPoligonMarkup).toContain('v0.8.0');
+    expect(escPoligonMarkup).toContain('19/14/11 · 25/125');
+    expect(escPoligonMarkup).not.toContain('/sn');
+
+    // Kritik oyun içi izolasyon: DeployOverlay dış kabuğu korunur, içinde 104×39 WeaponCardGrid bulunur
+    const deployMarkup = renderToStaticMarkup(
+      createElement(DeployOverlay, {
+        selectedWeaponId: 'shotgun',
+        deployRemainingMs: 3200,
+        deploying: false,
+        onSelectWeapon: () => undefined,
+        onDeploy: () => undefined,
+      })
+    );
+    expect(deployMarkup).toContain('class="combat-overlay"');
+    expect(deployMarkup).toContain('class="combat-overlay-card"');
+    expect(deployMarkup).not.toContain('carbon-shell');
+    expect(deployMarkup).not.toContain('carbon-modal');
+    expect(deployMarkup).toContain('width="104" height="39"');
+    expect(deployMarkup).toContain('Doğuşta 3 saniye hasar koruması aktif olur');
+
+    // Kritik oyun içi izolasyon: MatchHud karbon kabuk içermez
+    const hudMarkup = renderToStaticMarkup(
+      createElement(MatchHud, {
+        hud: makeTestHud(),
+        pingMs: 20,
+        showPerformanceHud: true,
+        killFeed: [],
+        floatingDamages: [],
+        healToast: null,
+        localPlayerId: 'local',
+        overtimeBannerVisible: false,
+        isFullscreen: false,
+        isTablet: false,
+        isPhone: false,
+        scoreboardOpen: false,
+        onToggleFullscreen: () => undefined,
+        onOpenMenu: () => undefined,
+        onToggleScoreboard: () => undefined,
+      })
+    );
+    expect(hudMarkup).not.toContain('carbon-shell');
+    expect(hudMarkup).not.toContain('carbon-modal');
+    expect(hudMarkup).toContain('hud-heal-plus');
+    expect(hudMarkup).toContain('width="160" height="160"');
   });
 });
 
