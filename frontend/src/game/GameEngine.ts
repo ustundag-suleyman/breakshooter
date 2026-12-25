@@ -1313,7 +1313,7 @@ export class GameEngine {
       const attenuation = Math.max(0.1, 1 - dist / 46);
       this.audio.playShot(event.weaponId, attenuation * 0.78);
 
-      // v0.9.0 Taktik Mini Harita: düşman ateşli silahla ateş ettiğinde son konumunu 2.5 sn göster
+      // v0.9.1 Taktik Mini Harita: düşman ateşli silahla ateş ettiğinde son konumunu 2.5 sn göster
       if (!this.isSpectator && this.localTeam !== null) {
         let shooterTeam: TeamId | null = null;
         let shooterAlive = true;

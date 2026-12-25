@@ -557,7 +557,7 @@ export class AudioEngine {
   }
 
   /**
-   * v0.7.1 Sol/sağ ±%6 alternatifli sıcak AVM normal yürüyüş ayak sesi.
+   * v0.9.1 Sol/sağ ±%6 alternatifli sıcak AVM normal yürüyüş ayak sesi (+%25).
    * Yalnızca 'walk' duruşunda çalınır; Shift yavaş yürüme ('slowWalk') ve
    * C/Ctrl eğilme ('crouch') derinlikli koruma olarak tamamen sessizdir.
    */
@@ -577,7 +577,7 @@ export class AudioEngine {
       'triangle',
       150 * pitchFactor,
       72 * pitchFactor,
-      0.075
+      0.09375
     );
     this.scheduleNoiseBurst(
       ctx,
@@ -586,7 +586,7 @@ export class AudioEngine {
       'bandpass',
       480 * pitchFactor,
       420 * pitchFactor,
-      0.095,
+      0.11875,
       1.4
     );
   }

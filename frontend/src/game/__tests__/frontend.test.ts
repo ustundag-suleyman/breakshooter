@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { CarbonSceneBg } from '../../components/CarbonSceneBg.tsx';
 import { CreateLobbyModal } from '../../components/CreateLobbyModal.tsx';
 import { DeathOverlay } from '../../components/DeathOverlay.tsx';
@@ -1000,41 +1001,86 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     expect(shouldPlayFootstep('walk', true, Number.POSITIVE_INFINITY)).toBe(false);
   });
 
-  it('v0.7.1 AudioEngine.playFootstep yalnızca walk duruşunda ses düğümü üretir; slowWalk ve crouch 0 düğüm üretir, iniş darbesi korunur', () => {
-    const createOscillator = vi.fn(() => ({
-      type: 'sine' as OscillatorType,
+  it('v0.9.1 AudioEngine.playFootstep walk duruşunda +%25 (0.09375 / 0.11875) tepe kazancı üretir; slowWalk ve crouch 0 düğüm üretir, iniş darbesi korunur', () => {
+    type MockOscillator = {
+      type: OscillatorType;
       frequency: {
-        setValueAtTime: vi.fn(),
-        exponentialRampToValueAtTime: vi.fn(),
-      },
-      connect: vi.fn(),
-      start: vi.fn(),
-      stop: vi.fn(),
-    }));
+        setValueAtTime: ReturnType<typeof vi.fn>;
+        exponentialRampToValueAtTime: ReturnType<typeof vi.fn>;
+      };
+      connect: ReturnType<typeof vi.fn>;
+      start: ReturnType<typeof vi.fn>;
+      stop: ReturnType<typeof vi.fn>;
+    };
+    type MockFilter = {
+      type: BiquadFilterType;
+      frequency: {
+        setValueAtTime: ReturnType<typeof vi.fn>;
+        exponentialRampToValueAtTime: ReturnType<typeof vi.fn>;
+      };
+      Q: { value: number };
+      connect: ReturnType<typeof vi.fn>;
+    };
+    type MockGain = {
+      gain: {
+        value: number;
+        setValueAtTime: ReturnType<typeof vi.fn>;
+        exponentialRampToValueAtTime: ReturnType<typeof vi.fn>;
+        setTargetAtTime: ReturnType<typeof vi.fn>;
+      };
+      connect: ReturnType<typeof vi.fn>;
+    };
+
+    const oscillators: MockOscillator[] = [];
+    const filters: MockFilter[] = [];
+    const gains: MockGain[] = [];
+
+    const createOscillator = vi.fn(() => {
+      const node: MockOscillator = {
+        type: 'sine',
+        frequency: {
+          setValueAtTime: vi.fn(),
+          exponentialRampToValueAtTime: vi.fn(),
+        },
+        connect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+      };
+      oscillators.push(node);
+      return node;
+    });
     const createBufferSource = vi.fn(() => ({
       buffer: null as AudioBuffer | null,
       connect: vi.fn(),
       start: vi.fn(),
       stop: vi.fn(),
     }));
-    const createBiquadFilter = vi.fn(() => ({
-      type: 'lowpass' as BiquadFilterType,
-      frequency: {
-        setValueAtTime: vi.fn(),
-        exponentialRampToValueAtTime: vi.fn(),
-      },
-      Q: { value: 1 },
-      connect: vi.fn(),
-    }));
-    const createGain = vi.fn(() => ({
-      gain: {
-        value: 1,
-        setValueAtTime: vi.fn(),
-        exponentialRampToValueAtTime: vi.fn(),
-        setTargetAtTime: vi.fn(),
-      },
-      connect: vi.fn(),
-    }));
+    const createBiquadFilter = vi.fn(() => {
+      const node: MockFilter = {
+        type: 'lowpass',
+        frequency: {
+          setValueAtTime: vi.fn(),
+          exponentialRampToValueAtTime: vi.fn(),
+        },
+        Q: { value: 1 },
+        connect: vi.fn(),
+      };
+      filters.push(node);
+      return node;
+    });
+    const createGain = vi.fn(() => {
+      const node: MockGain = {
+        gain: {
+          value: 1,
+          setValueAtTime: vi.fn(),
+          exponentialRampToValueAtTime: vi.fn(),
+          setTargetAtTime: vi.fn(),
+        },
+        connect: vi.fn(),
+      };
+      gains.push(node);
+      return node;
+    });
     const createBuffer = vi.fn((_channels: number, length: number) => ({
       getChannelData: () => new Float32Array(length),
     }));
@@ -1051,6 +1097,16 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
       createBiquadFilter,
     }));
 
+    const clearRecordedNodes = () => {
+      oscillators.length = 0;
+      filters.length = 0;
+      gains.length = 0;
+      createOscillator.mockClear();
+      createBufferSource.mockClear();
+      createBiquadFilter.mockClear();
+      createGain.mockClear();
+    };
+
     vi.stubGlobal('window', { AudioContext: audioContextCtor });
     try {
       // İlk koruma: bağlam henüz açılmamışken slowWalk/crouch AudioContext bile oluşturmaz
@@ -1064,10 +1120,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
       audio.unlock();
       expect(audioContextCtor).toHaveBeenCalledTimes(1);
 
-      createOscillator.mockClear();
-      createBufferSource.mockClear();
-      createBiquadFilter.mockClear();
-      createGain.mockClear();
+      clearRecordedNodes();
 
       // Shift yavaş yürüme ve C/Ctrl eğilme -> 0 ses düğümü
       audio.playFootstep('slowWalk');
@@ -1077,34 +1130,66 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
       expect(createBiquadFilter).not.toHaveBeenCalled();
       expect(createGain).not.toHaveBeenCalled();
 
-      // Normal ayakta yürüme ('walk') -> 1 ton + 1 gürültü (toplam 2 kaynak + 1 filtre + 2 kazanç)
+      // Normal ayakta yürüme ('walk') -> 1. adım (pitchFactor = 0.94): triangle 0.09375 & bandpass 0.11875
       audio.playFootstep('walk');
       expect(createOscillator).toHaveBeenCalledTimes(1);
       expect(createBufferSource).toHaveBeenCalledTimes(1);
       expect(createBiquadFilter).toHaveBeenCalledTimes(1);
       expect(createGain).toHaveBeenCalledTimes(2);
 
-      // Varsayılan parametre de 'walk' olarak çalışır
-      createOscillator.mockClear();
-      createBufferSource.mockClear();
-      createBiquadFilter.mockClear();
-      createGain.mockClear();
+      expect(oscillators[0].type).toBe('triangle');
+      expect(oscillators[0].frequency.setValueAtTime).toHaveBeenCalledWith(150 * 0.94, 1.0);
+      expect(oscillators[0].frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(
+        72 * 0.94,
+        1.0 + 0.042
+      );
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.09375, 1.0);
+      expect(gains[0].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.075 * 1.25, 6);
+
+      expect(filters[0].type).toBe('bandpass');
+      expect(filters[0].Q.value).toBe(1.4);
+      expect(filters[0].frequency.setValueAtTime).toHaveBeenCalledWith(480 * 0.94, 1.0);
+      expect(filters[0].frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(
+        420 * 0.94,
+        1.0 + 0.044
+      );
+      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.11875, 1.0);
+      expect(gains[1].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.095 * 1.25, 6);
+
+      // Varsayılan parametre de 'walk' olarak çalışır ve 2. adımda ±%6 alternatif (pitchFactor = 1.06) uygular
+      clearRecordedNodes();
       audio.playFootstep();
       expect(createOscillator).toHaveBeenCalledTimes(1);
       expect(createBufferSource).toHaveBeenCalledTimes(1);
       expect(createBiquadFilter).toHaveBeenCalledTimes(1);
       expect(createGain).toHaveBeenCalledTimes(2);
+      expect(oscillators[0].type).toBe('triangle');
+      expect(oscillators[0].frequency.setValueAtTime).toHaveBeenCalledWith(150 * 1.06, 1.0);
+      expect(oscillators[0].frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(
+        72 * 1.06,
+        1.0 + 0.042
+      );
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.09375, 1.0);
+      expect(filters[0].type).toBe('bandpass');
+      expect(filters[0].Q.value).toBe(1.4);
+      expect(filters[0].frequency.setValueAtTime).toHaveBeenCalledWith(480 * 1.06, 1.0);
+      expect(filters[0].frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(
+        420 * 1.06,
+        1.0 + 0.044
+      );
+      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.11875, 1.0);
 
-      // Havadan yere iniş darbe sesi (playLandingImpact) aynen korunur
-      createOscillator.mockClear();
-      createBufferSource.mockClear();
-      createBiquadFilter.mockClear();
-      createGain.mockClear();
+      // Havadan yere iniş darbe sesi (playLandingImpact) kazançları ve düğümleriyle aynen korunur
+      clearRecordedNodes();
       audio.playLandingImpact(0.75);
       expect(createOscillator).toHaveBeenCalledTimes(1);
       expect(createBufferSource).toHaveBeenCalledTimes(1);
       expect(createBiquadFilter).toHaveBeenCalledTimes(1);
       expect(createGain).toHaveBeenCalledTimes(2);
+      expect(oscillators[0].type).toBe('sine');
+      expect(gains[0].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.14 * 0.75, 6);
+      expect(filters[0].type).toBe('lowpass');
+      expect(gains[1].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.12 * 0.75, 6);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -1124,9 +1209,13 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v0.9.0 Paylaşımlı sözleşme uyumu (Silah dengesi, RADAR_CONFIG, Can İğnesi, doğuşta bomba, Shift -%30 & korunan kurallar)', () => {
-  it('v0.9.0 sürümünü, RADAR_CONFIG sabitlerini, korunan silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
-    expect(APP_VERSION).toBe('v0.9.0');
+describe('v0.9.1 Paylaşımlı sözleşme uyumu (Silah dengesi, RADAR_CONFIG, Can İğnesi, doğuşta bomba, Shift -%30 & korunan kurallar)', () => {
+  it('v0.9.1 sürümünü, RADAR_CONFIG sabitlerini, korunan silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
+    const frontendPkg = JSON.parse(
+      readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
+    ) as { version: string };
+    expect(APP_VERSION).toBe('v0.9.1');
+    expect(frontendPkg.version).toBe('0.9.1');
     expect(RADAR_CONFIG).toEqual({
       rangeMeters: 20,
       enemyRevealDurationMs: 2500,
@@ -1274,18 +1363,32 @@ function makeTestHud(overrides: Partial<HudTelemetry> = {}): HudTelemetry {
   };
 }
 
-describe('v0.7.4 kill feed sprite ölçüsü ve Kwc M11 Uzi ad tutarlılığı', () => {
-  it('tüm 6 silah/ekipman sprite SVG’sini 40×15 (8:3) ve preserveAspectRatio="none" ile üretir', () => {
+describe('v0.9.1 kill feed sprite ölçüsü (48×18 / 36×14) ve Kwc M11 Uzi ad tutarlılığı', () => {
+  it('tüm 6 silah/ekipman sprite SVG’sini 48×18 (8:3) ve preserveAspectRatio="none" ile üretir; CSS 48×18 ve <=600px 36×14 kurallarını korur', () => {
     for (const sourceId of COMBAT_SOURCE_IDS) {
       const markup = renderToStaticMarkup(
-        createElement(WeaponPixelSprite, { weaponId: sourceId, width: 40, height: 15 })
+        createElement(WeaponPixelSprite, { weaponId: sourceId, width: 48, height: 18 })
       );
-      expect(markup).toContain('width="40"');
-      expect(markup).toContain('height="15"');
+      expect(markup).toContain('width="48"');
+      expect(markup).toContain('height="18"');
       expect(markup).toContain('viewBox="0 0 64 24"');
       expect(markup).toContain('preserveAspectRatio="none"');
       expect(markup).toContain('shape-rendering="crispEdges"');
     }
+
+    const globalCssRaw = readFileSync(new URL('../../styles/global.css', import.meta.url), 'utf8');
+    expect(globalCssRaw).toMatch(
+      /\.kill-feed-weapon-icon\s*\{[^}]*flex:\s*0\s+0\s+48px;[^}]*width:\s*48px;[^}]*height:\s*18px;/s
+    );
+    expect(globalCssRaw).toMatch(
+      /\.kill-feed-weapon-icon\s+svg\s*\{[^}]*image-rendering:\s*pixelated;[^}]*shape-rendering:\s*crispEdges;/s
+    );
+    expect(globalCssRaw).toMatch(
+      /@media\s*\(max-width:\s*600px\)\s*\{[^@]*\.kill-feed-weapon-icon\s*\{[^}]*flex-basis:\s*36px;[^}]*width:\s*36px;[^}]*height:\s*14px;/s
+    );
+    expect(globalCssRaw).toMatch(
+      /@media\s*\(max-width:\s*600px\)\s*\{[^@]*\.kill-feed\s*\{[^}]*max-width:\s*calc\(100vw\s*-\s*118px\);/s
+    );
   });
 
   it('Kill Feed, WeaponCardGrid, DeathOverlay ve Poligon pill’lerinde Kwc M11 Uzi adını tutarlı gösterir', () => {
@@ -1345,8 +1448,15 @@ describe('v0.7.4 kill feed sprite ölçüsü ve Kwc M11 Uzi ad tutarlılığı',
     expect(killFeedMarkup).toContain('title="Hafif Makineli Tüfek — Kwc M11 Uzi"');
     expect(killFeedMarkup).toContain('aria-label="Beretta DT11"');
     expect(killFeedMarkup).toContain('title="Pompalı Tüfek — Beretta DT11"');
-    expect(killFeedMarkup).toContain('width="40"');
-    expect(killFeedMarkup).toContain('height="15"');
+    const killFeedIconSvgs =
+      killFeedMarkup.match(/class="kill-feed-weapon-icon"[^>]*><svg[^>]*>/g) ?? [];
+    expect(killFeedIconSvgs).toHaveLength(2);
+    for (const iconSvg of killFeedIconSvgs) {
+      expect(iconSvg).toContain('width="48"');
+      expect(iconSvg).toContain('height="18"');
+      expect(iconSvg).not.toContain('width="40"');
+      expect(iconSvg).not.toContain('height="15"');
+    }
     expect(killFeedMarkup).toContain('kill-feed-hs-badge');
     const legacyUpperPrefix = ['K', 'W', 'C'].join('');
     expect(killFeedMarkup).not.toContain(legacyUpperPrefix);
@@ -1609,7 +1719,7 @@ describe('v0.7.4 arkaplansız yeşil + ve çapraz şırınga HUD yapısı', () =
   });
 });
 
-describe('v0.9.0 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, tek kaynaklı Esc kapanışı ve taktik mini harita', () => {
+describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, tek kaynaklı Esc kapanışı ve taktik mini harita', () => {
   it('HowToPlayModal karbon modal içinde 9 kontrol ve 6 kısayolu eksiksiz sunar; kapalıyken boş döner', () => {
     const closedMarkup = renderToStaticMarkup(
       createElement(HowToPlayModal, { open: false, onClose: () => undefined })
@@ -1764,7 +1874,7 @@ describe('v0.9.0 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     expect(quickNickMarkup).toContain('modal-card carbon-modal compact');
     expect(quickNickMarkup).toContain('quick-nick-intro');
 
-    // v0.9.0 Faz 2: EscSettingsModal koyu karbon modal + closeOnEscape={false} + v0.9.0
+    // v0.9.1 Faz 2: EscSettingsModal koyu karbon modal + closeOnEscape={false}
     const escEl = EscSettingsModal({
       open: true,
       mode: 'poligon',
@@ -1782,7 +1892,7 @@ describe('v0.9.0 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v0.9.0');
+    expect(escPoligonMarkup).toContain('v0.9.1');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/125');
     expect(escPoligonMarkup).not.toContain('/sn');
 
@@ -2036,7 +2146,7 @@ describe('v0.9.0 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
   });
 });
 
-describe('v0.9.0 MinimapRenderer: dönen radar matematiği, RADAR_CONFIG sönümleri ve Canvas 2D çizimi', () => {
+describe('v0.9.1 MinimapRenderer: dönen radar matematiği, RADAR_CONFIG sönümleri ve Canvas 2D çizimi', () => {
   it('Three.js yaw sözleşmesiyle oyuncu sağa/sola döndükçe dünya noktalarını ve Kuzey (K) işaretini terslik olmadan döndürür', () => {
     // yaw = 0 -> oyuncu Kuzeye (-Z) bakıyor, sağ taraf Doğu (+X)
     const northInFront = worldToRadarMeters(0, -10, 0, 0, 0);

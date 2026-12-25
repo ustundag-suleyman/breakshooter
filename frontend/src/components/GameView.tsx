@@ -530,7 +530,7 @@ export function GameView({
         return;
       }
 
-      // v0.9.0 Tek Kaynaklı Escape Kapanışı: EscSettingsModal closeOnEscape={false} ile çakışma olmaz
+      // v0.9.1 Tek Kaynaklı Escape Kapanışı: EscSettingsModal closeOnEscape={false} ile çakışma olmaz
       if (e.code === 'Escape' && !isMatchEnded) {
         const action = resolveGameEscapeAction({
           isMatchEnded,

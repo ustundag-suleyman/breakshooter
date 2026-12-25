@@ -197,7 +197,7 @@ export function computeGrenadePingVisual(
 }
 
 /**
- * Saf Canvas 2D oyuncu merkezli dönen kare taktik mini harita çizicisi (v0.9.0).
+ * Saf Canvas 2D oyuncu merkezli dönen kare taktik mini harita çizicisi (v0.9.1).
  * Sıfır per-frame React setState ve sıfır dinamik nesne tahsisi ile 60 FPS çalışır.
  */
 export class MinimapRenderer {

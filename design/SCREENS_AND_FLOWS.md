@@ -1,14 +1,14 @@
-# breakshooter — Ekranlar, HUD ve Kullanıcı Akışları (`v0.9.0`)
+# breakshooter — Ekranlar, HUD ve Kullanıcı Akışları (`v0.9.1`)
 
-Bu belge `breakshooter v0.9.0` (**Faz 2: Tüm Oyun İçi Katmanların Modern Karbon Temaya Taşınması, 3 Karakterli 3D AVM Arka Planı ve Sol Üst Kare Taktik Mini Harita**) kapsamındaki tüm ekranların yerleşimini, 3 savaşçılı gerçek 3D AVM statik arka planlı (`frontend/public/avm-hero-bg.webp`) koyu modern karbon temayı, karbon `EscSettingsModal` (tek kaynaklı `Esc` kapanışıyla), karbon `DeployOverlay` / `DeathOverlay` / `ScoreboardOverlay` / `MatchEndOverlay` ve küçük oyun içi kartları (`pointer-lock-card`, `hud-poligon-capsule`, `phone-info-banner`, `hud-spawn-shield`), yeni sol üst oyuncu merkezli dönen kare taktik mini haritayı (`MinimapRadar`) ve **korunan çekirdek HUD** bileşenlerini geliştiricilerin uygulayabileceği netlikte tanımlar.
+Bu belge `breakshooter v0.9.1` (**Küçük Cilalama Sürümü: Sağ Üst Kill Feed Silah Simgesi Büyütme `48×18` / `36×14 px` + Normal Yürüme Ayak Sesi `+%25`**) kapsamındaki tüm ekranların yerleşimini tanımlar. Tüm `v0.9.0` özellikleri (Faz 2 koyu modern karbon oyun içi katmanlar, tek kaynaklı `Esc` kapanışı, 3 karakterli gerçek 3D AVM statik arka planı `frontend/public/avm-hero-bg.webp`, sol üst oyuncu merkezli dönen kare taktik mini harita `MinimapRadar` ve çekirdek HUD bileşenleri) değişmeden korunur.
 
 ---
 
-## 1. Uçtan Uca Kullanıcı Akışı (`v0.9.0`)
+## 1. Uçtan Uca Kullanıcı Akışı (`v0.9.1`)
 
 ```mermaid
 flowchart TD
-    HOME[Ana Ekran / · breakshooter v0.9.0 + 3 Karakterli 3D AVM Karbon + Canlı Çevrimiçi Sayaç] -->|Nick yok/geçersiz| VAL[Inline Doğrulama + Odak]
+    HOME[Ana Ekran / · breakshooter v0.9.1 + 3 Karakterli 3D AVM Karbon + Canlı Çevrimiçi Sayaç] -->|Nick yok/geçersiz| VAL[Inline Doğrulama + Odak]
     VAL --> HOME
 
     HOME -->|Üst Çubuk: Nasıl Oynanır| HTP[Nasıl Oynanır Karbon Modalı · Tüm Kontroller & Kısayollar]
@@ -49,7 +49,7 @@ flowchart TD
     SPAWN --> MATCH
 
     MATCH -->|Tab Basılı Tut / Tablet Toggle| SCORE[Karbon Cam Skor Tablosu · Kırmızı/Mavi Aksanlar · 4v4]
-    MATCH -->|ESC / Sağ Üst Menü| ESCMENU[Karbon ESC Ayarlar Menüsü · v0.9.0 · Tek Kaynaklı Esc Kapanışı]
+    MATCH -->|ESC / Sağ Üst Menü| ESCMENU[Karbon ESC Ayarlar Menüsü · v0.9.1 · Tek Kaynaklı Esc Kapanışı]
     ESCMENU -->|Oyuna Dön / Tek Esc| MATCH
     ESCMENU -->|Host: Lobiye Dön| LOBBY
     ESCMENU -->|Host: Odadan Çık / Non-Host: Lobiye Dön| HOME
@@ -66,7 +66,7 @@ flowchart TD
 
 ---
 
-## 2. Ekran 1 — Ana Ekran (`/`) (3 Karakterli 3D AVM Sahneli Modern Karbon FPS · `v0.9.0`)
+## 2. Ekran 1 — Ana Ekran (`/`) (3 Karakterli 3D AVM Sahneli Modern Karbon FPS · `v0.9.1`)
 
 Ana ekran (`.app-shell.carbon-shell.carbon-shell--home`) arka planda oyunun gerçek 3D AVM haritası ve gerçek 3D `CharacterRig` karakterleriyle yakalanmış **3 savaşçılı** statik **`/avm-hero-bg.webp`** görselini (`DESIGN_SYSTEM.md §2.3 B`: 2 Kırmızı + 1 Mavi, 3 farklı silah, ayakta/eğilmiş taktik nişan, `char_1_red_rifle` ince namlu parıltısı, isim etiketi ve kalkan yok) ve koyu karbon vinyet katmanını taşır. Üst çubuktaki `"Nasıl Oynanır"` karbon modalı korunur; sağ ve alt-orta nefes alan vitrinde fıskiye ve 3 savaşçı net seçilir.
 
@@ -74,7 +74,7 @@ Ana ekran (`.app-shell.carbon-shell.carbon-shell--home`) arka planda oyunun ger�
 
 ```text
 ╔════════════════════════════════════════════════════════════════════════════════════════╗
-║ breakshooter▪ [v0.9.0]     [● Bağlı · 22 ms] [👥 12 çevrimiçi] [? Nasıl Oynanır] [🔊] ║
+║ breakshooter▪ [v0.9.1]     [● Bağlı · 22 ms] [👥 12 çevrimiçi] [? Nasıl Oynanır] [🔊] ║
 ╠════════════════════════════════════════════════════════════════════════════════════════╣
 ║  ▒▒▒ Arka Plan: 3 Karakterli 3D AVM Çatışma Görseli (/avm-hero-bg.webp) + Karbon Vinyet║
 ║                                                                                        ║
@@ -182,7 +182,7 @@ Aynı 3 karakterli `/avm-hero-bg.webp` sahnesi üzerinde takım listeleri ve soh
 
 ```text
 ╔════════════════════════════════════════════════════════════════════════════════════════╗
-║ [← Çık] breakshooter▪ [v0.9.0] | AVM Kapışma #1 🔒 [4v4][25 Öld]  [#A7K9P2][🔗 Davet][🔊]║
+║ [← Çık] breakshooter▪ [v0.9.1] | AVM Kapışma #1 🔒 [4v4][25 Öld]  [#A7K9P2][🔗 Davet][🔊]║
 ╠════════════════════════════════════════════════════════════════════════════════════════╣
 ║  ┏━━━━━━━━━━━━━━━━━┓ ┏━━━━━━━━━━━━━┓ ┏━━━━━━━━━━━━━━━━━┓  ┏━━━━━━━━━━━━━━━━━━━━━━━━━┓ ║
 ║  ┃▓▓ 3px #DA463E ▓▓┃ ┃▓ 3px gri ▓▓▓┃ ┃▓▓ 3px #3B82F6 ▓▓┃  ┃ SOHBET                  ┃ ║
@@ -259,7 +259,7 @@ Aynı 3 karakterli `/avm-hero-bg.webp` sahnesi üzerinde takım listeleri ve soh
 
 ---
 
-## 5. Ekran 5 — Canlı Maç Ekranı, Sol Üst Kare Taktik Mini Harita ve Korunan Çekirdek HUD (`v0.9.0`)
+## 5. Ekran 5 — Canlı Maç Ekranı, Sol Üst Kare Taktik Mini Harita ve Korunan Çekirdek HUD (`v0.9.1`)
 
 ### 5.1 Masaüstü HUD Yerleşim İskeleti (`1280×800`, `100vw × 100vh`)
 
@@ -269,10 +269,10 @@ Aynı 3 karakterli `/avm-hero-bg.webp` sahnesi üzerinde takım listeleri ve soh
 ║▓ ┌──────────────┐            ╔══════╦═══════════╦══════╗    [● 60 FPS | 24 ms]   ▓║
 ║  │ ┏━━━━K━━━━━┓ │            ║▌■ 14 ║   02:18   ║ 12 ■▐║    [⛶ Tam Ekran] [☰ Menü]║
 ║  │ ┃  •   (🔴)┃ │            ║▌     ║ Hedef: 25 ║     ▐║                          ║
-║  │ ┃    ╲▲╱   ┃ │            ╚══════╩═══════════╩══════╝  Kaptan [🔫40×15][KAFA]Mert║
-║  │ ┃  ▪       ┃ │             ^ 0px keskin pixel-art      Zeynep [💣40×15] → Ege   ║
-║  │ ┗━━━━━━━━━━┛ │               skor kapsülü (Korunur)     ^ 40×15 (8:3) ikon      ║
-║  │ ▌🛡️ Koruma2.4s│                      ╭─╮  (damage-arc)    (Korunur)             ║
+║  │ ┃    ╲▲╱   ┃ │            ╚══════╩═══════════╩══════╝  Kaptan [🔫48×18][KAFA]Mert║
+║  │ ┃  ▪       ┃ │             ^ 0px keskin pixel-art      Zeynep [💣48×18] → Ege   ║
+║  │ ┗━━━━━━━━━━┛ │               skor kapsülü (Korunur)     ^ 48×18 (8:3) ikon      ║
+║  │ ▌🛡️ Koruma2.4s│                      ╭─╮  (damage-arc)    (v0.9.1 büyütülmüş)    ║
 ║  └──────────────┘                     ╭──+──╮ ★ KAFA -19                           ║
 ║  ^ .hud-top-left:                     ╰─────╯ (160×160 nişangâh — Korunur)         ║
 ║    168×168 kare mini harita                                                        ║
@@ -302,8 +302,8 @@ Aynı 3 karakterli `/avm-hero-bg.webp` sahnesi üzerinde takım listeleri ve soh
    - **Gizlenme**: `DeployOverlay`, `DeathOverlay`, `0.75 sn` 1P ölüm düşüşü (`deathFallActive`), `ScoreboardOverlay`, `EscSettingsModal`, `MatchEndOverlay` açıkken veya `< 360 px` çok kısa pencerede gizlenir.
 3. **Sol Üst Çakışmasızlık (`.hud-top-left` + `.hud-spawn-shield`)**:
    - Mevcut `3.0 sn` Doğuş Koruması (`.hud-spawn-shield`) artık bağımsız köşe öğesi yerine `.hud-top-left` içinde mini haritanın hemen altında (`8 px` masaüstü, `6 px` tablet/telefon boşlukla) koyu karbon stilde konumlanır.
-4. **Korunan Çekirdek HUD Etkileşim & Durum Kuralları (`v0.9.0`)**:
-   - Aşağıdaki tüm çekirdek HUD davranışları ve ölçüleri bozulmadan korunur:
+4. **Çekirdek HUD Etkileşim & Durum Kuralları (`v0.9.1` — Kill Feed Silah Simgesi Büyütmesi + Korunan Öğeler)**:
+   - Sağ üst Kill Feed silah simgesi `v0.9.1`'de `48×18` / `36×14 px` ölçüsüne büyütülür; diğer tüm çekirdek HUD davranışları ve ölçüleri bozulmadan korunur:
 
 1. **Sol Alt Dikey Can & Arkaplansız Küçük Yeşil `+` + 45° Çapraz Şırınga HUD'u (`.hud-vitals-cluster`, `.hud-heal-syringe-wrap` & `.hud-heal-slot`, `v0.7.4` #2)**:
    - `.hud-vitals-cluster` dikey düzenlidir (`flex-direction: column; align-items: flex-start; gap: 6px;`): üstte **tamamen arkaplansız, çerçevesiz, kutusuz** `.hud-heal-syringe-wrap` içinde **küçük keskin yeşil pixel-art `+` ikonu** (`PixelPlusGlyph`, `8×8`, `16×16` masaüstü / `14×14` tablet / `12×12` telefon) + **`2 px` boşluk (`0 px` çakışma)** + 45° çapraz `PixelSyringeGlyph` (`56×56` masaüstü / `48×48` tablet / `40×40` telefon) ve hemen sağında şırınganın dikey ortasına hizalı sade **`E`** harfi (`36 / 30 / 26 px`; `[E]` köşeli parantez, kutu, `×1` veya `+30` yok); altında mevcut kutusuz **`♥ 100 HP`**.
@@ -316,7 +316,7 @@ Aynı 3 karakterli `/avm-hero-bg.webp` sahnesi üzerinde takım listeleri ve soh
    - `600 ms` boyunca oyuncu yürüyebilir, eğilebilir ve zıplayabilir; ancak ateş, bıçak, bomba, şarjör doldurma ve slot değişimi kilitlidir (devam eden reload/ADS iptal edilir).
    - `600 ms` tamamlandığında (oyuncu hâlâ canlıysa) `match:heal` (`phase: 'complete'`) gelir: can `+30 HP` (tavan `100 HP`) artar, `playHealComplete()` çalar, **`0.42 sn`** yumuşak yeşil köşe parıltısı (`.heal-corner-vignette`) ve `.hud-vitals-cluster` üst kenarından (`bottom: calc(100% + 8px)` — doğrudan yeşil `+` ikonunun **`8 px` üstünden**, sıfır çakışmayla) yükselen **`+30 HP`** bildirimi görünür. Enjeksiyon bitmeden ölünürse can eklenmez; sonraki doğuşta `healCharges` tekrar **`1`** olur.
    - **Ölçek & Taşmasızlık**: Masaüstü `16×16` `+` + `56×56` şırınga + `36 px E`, tablet `14×14` `+` + `48×48` şırınga + `30 px E`, telefon `12×12` `+` + `40×40` şırınga + `26 px E`. Telefonda toplam slot genişliği `~70 px`, HP bloğu `~112 px`, toplam yükseklik `~86 px` olduğundan sola yaslı blok `390 px` ekranı taşırmaz.
-2. **Sağ Üst Kill Feed Büyütülmüş Silah Simgeleri (`v0.7.4` #4)**: `.kill-feed-weapon-icon` her satırda silah adının yerini alır; `Beretta DT11`, `Sarsılmaz MPT-76`, `Kwc M11 Uzi`, `Tisaş M1911`, bıçak ve bomba için keskin pixel-art sprite kullanılır. **Masaüstü ve tablette `40×15 px`**, **telefonda (`<= 600px`) `32×12 px`** (`64×24` kaynak `8:3` sprite oranı birebir korunur; `preserveAspectRatio="none"`, `image-rendering: pixelated`, `shape-rendering="crispEdges"`, letterbox/gerilme yok). Satır yüksekliği ve hizası korunur; tam silah adı (`Kwc M11 Uzi` dahil) `aria-label` olarak bulunur ve varsa keskin `KAFA` rozeti ikonun hemen sağında kalır.
+2. **Sağ Üst Kill Feed Büyütülmüş Silah Simgeleri (`v0.9.1` #1)**: `.kill-feed-weapon-icon` her satırda silah adının yerini alır; tüm 6 kaynak (`Beretta DT11`, `Sarsılmaz MPT-76`, `Kwc M11 Uzi`, `Tisaş M1911`, `Taktik Bıçak`, `El Bombası`) için keskin pixel-art sprite (`WeaponPixelSprite`) kullanılır. **Masaüstü ve tablette `48×18 px`** (`flex: 0 0 48px`, `width: 48px`, `height: 18px`, tam `8:3` oran; `WeaponPixelSprite width={48} height={18}` — önceki `40×15 px`), **telefonda (`<= 600px`) `36×14 px`** (`flex-basis: 36px`, `width: 36px`, `height: 14px` — önceki `32×12 px`) ölçüsünde çizilir. `preserveAspectRatio="none"`, `image-rendering: pixelated`, `shape-rendering="crispEdges"`, `.kill-feed-row` dikey ortalanması, tam silah adı (`aria-label`, `Kwc M11 Uzi` dahil), keskin `KAFA` rozeti ve `390×844` telefonda sol üst `96×96` mini harita ile `0 px` çakışmasızlık (`max-width: calc(100vw - 118px)`) korunur.
 3. **Belirginleştirilmiş 4 Köşe Hasar Vinyeti (korunur)**:
    - Hasar alındığında ekranın 4 köşesinde **`48% 48%`** elipsler + `inset 0 0 68px` kenar derinliğiyle (`--hud-damage-corner` `0.94`, `--hud-damage-corner-mid` `0.56`) belirgin kırmızı parlama oluşur (`computeDamageCornerPeak`: `11 HP → 0.637`, `14 HP → 0.669`, `19 HP → 0.723`, `30 HP → 0.840`, `45+ HP → 1.000`; sönüm `0.46 / 0.56 / 0.68 sn`); `<= 30 HP` iken `36% 36%` elipslerle `0.20..0.44` nefes ritmi sürer. **Merkez nişangah ve orta ekran `%100` şeffaf kalır**, `damage-arc-svg` (`z-index: 4`) net seçilir.
 4. **`C` Eğilme Aç/Kapa (Toggle) & `Ctrl` Basılı Tutma (korunur)**:
@@ -327,11 +327,11 @@ Aynı 3 karakterli `/avm-hero-bg.webp` sahnesi üzerinde takım listeleri ve soh
 5. **Üst Orta Pixel-Art Skor Tabelası, Silah Dengesi (`v0.7.4`), Kafa Vuruşu, `Shift` Yavaş Yürüme, 4 Slot & Silah Bazlı ADS**:
    - `Beretta DT11` (`1.75/sn`, `+%25`; `6/30`, `1–6` fişek doldurma, `1.10x`), **`Sarsılmaz MPT-76` (`25/125`, `19/14/11`, `9.0/sn`, tam hızda `~29.9 px` [`29.85 px`, `29–31 px`], `moveSpreadRad: 0.01521`, `160×160` nişangah tuvali, `1.25x`)**, `Kwc M11 Uzi` (`32/160`, `16/12/10`, `1.20x`), **`Tisaş M1911` (`7/21`, `16/12/10`, `1.15x`)**, `Bıçak` (`50`), **`El Bombası` (`30`, her doğuşta `1` adet, `24.5 m/s` / `4.1 m/s`, ilk düşüş `~17.0 m`)**, genişletilmiş `DynamicCrosshair`, `Shift` `-%30` yavaş yürüme (stamina barı yok), `evaluateWalkCameraBob`, `3.0s` doğuş koruması ve `0.75 sn` 1P ölüm düşüşü uygulanır.
    - `DeathOverlay` alt notu (`v0.7.4`): `Yeniden doğuşta 3 saniye hasar koruması aktif olur; ana silah, Tisaş M1911 cephanesi, el bombası (1 adet) ve 1 can iğnesi ([E] +30 HP) yenilenir.`
-   - Kill Feed'de silah adının yerine `.kill-feed-weapon-icon` kullanılır (**masaüstü & tablet `40×15 px`**, **telefon `32×12 px`**, `8:3` kaynak oranı); tam silah adı (`Kwc M11 Uzi` dahil) `aria-label` olarak korunur ve varsa `KAFA` rozeti ikondan hemen sonra gelir.
+   - Kill Feed'de silah adının yerine `.kill-feed-weapon-icon` kullanılır (**masaüstü & tablet `48×18 px`**, **telefon `36×14 px`**, `v0.9.1`); tam silah adı (`Kwc M11 Uzi` dahil) `aria-label` olarak korunur ve varsa `KAFA` rozeti ikondan hemen sonra gelir.
 
 ---
 
-## 6. Ekran 5B — Tablet Dokunmatik Oynanış (`1024×768`) & Telefon (`390×844`) — Mini Harita + Karbon Band + Korunan Kontroller (`v0.9.0`)
+## 6. Ekran 5B — Tablet Dokunmatik Oynanış (`1024×768`) & Telefon (`390×844`) — Mini Harita + Karbon Band + Korunan Kontroller (`v0.9.1`)
 
 Tablet tespiti (`hasTouch && Math.min(window.innerWidth, window.innerHeight) >= 600`) korunur; telefonlarda (`390×844`) dokunmatik oyun katmanı kapalı ve karbon `.phone-info-banner` görünürdür.
 
@@ -341,7 +341,7 @@ Tablet tespiti (`hasTouch && Math.min(window.innerWidth, window.innerHeight) >= 
 +------------------------------------------------------------------------------------+
 | ┌──────────┐                                              [60 FPS] [⛶] [☰ Menü]   |
 | │ ┏━━K━━━┓ │   ╔═════╦══════════╦═════╗  [📊 Skor]                                |
-| │ ┃ •  ▲ ┃ │   ║▌■14 ║  02:18   ║ 12■▐║                Kaptan [🔫40×15][KAFA] Mert |
+| │ ┃ •  ▲ ┃ │   ║▌■14 ║  02:18   ║ 12■▐║                Kaptan [🔫48×18][KAFA] Mert |
 | │ ┗━━━━━━┛ │   ╚═════╩══════════╩═════╝                                           |
 | │▌🛡️ 2.4s  │                                                                      |
 | └──────────┘                            +  ★ KAFA -19   (Sağ Boş Alan:            |
@@ -356,15 +356,15 @@ Tablet tespiti (`hasTouch && Math.min(window.innerWidth, window.innerHeight) >= 
 +------------------------------------------------------------------------------------+
 ```
 
-### 6.2 `v0.9.0` Tablet & Telefon Çakışmasızlık Ölçüleri
+### 6.2 `v0.9.1` Tablet & Telefon Çakışmasızlık Ölçüleri
 1. **Tablet Sol Üst Mini Harita + Doğuş Koruması (`1024×768`)**:
    - `.hud-top-left` (`top: 14px; left: 16px; gap: 6px;`) içinde **`140×140 px`** kare `MinimapRadar` (`y: 14..154px`) ve hemen altında karbon `.hud-spawn-shield` (`y: 160..202px`, `width: 140px`).
-   - Üst orta skor satırı (`top: 62px`, `x: 321..703px`) ile **`165 px`**, Poligon barı (`top: 62px`, `x: 268..756px`) ile **`112 px`** yatay boşluk; sol joystick (`y: 492..624px`) ile **`290 px`** dikey boşluk → **`0 px` çakışma**.
+   - Üst orta skor satırı (`top: 62px`, `x: 321..703px`) ile **`165 px`**, Poligon barı (`top: 62px`, `x: 268..756px`) ile **`112 px`** yatay boşluk; sol joystick (`y: 492..624px`) ile **`290 px`** dikey boşluk → **`0 px` çakışma**. Sağ üst Kill Feed silah simgesi **`48×18 px`** olarak üst orta skor kapsülüyle çakışmadan konumlanır.
 2. **Tablet Sol Alt `+` & Şırınga HUD + Sağ Alt `İğne` Dokunmatik Butonu (`1024×768`, Korunur)**:
    - Sağ alt `.touch-action-cluster` (`right: 24px; bottom: 150px;`) `54×54px` Can İğnesi (`PixelSyringeGlyph size={18}`), sol alt `.hud-vitals-cluster` (`bottom: 20..124px`) ve `.touch-joystick` (`bottom: 144px`, `20 px` temiz açıklık) ölçüleri bozulmadan korunur.
 3. **Telefon Görünümü (`390×844`, Dokunmatik Oynanış Kapalı)**:
    - Ana sayfa üst çubuğu (`Bağlı · X ms` + `{N} çevrimiçi` + `Nasıl Oynanır` + `Ses`) kompakt + `flex-wrap` emniyetiyle `0 px` yatay taşma.
-   - Oyun içi HUD: Üst kontrol barı (`y: 8..36px`) ve üst orta skor kapsülü (`y: 44..92px`) altında `.hud-top-left` **`top: 100px; left: 8px;`** (Poligon'da **`top: 156px; left: 8px;`**) konumlanır; **`96×96 px`** kare mini harita (`x: 8..104px`) ve altında karbon `.hud-spawn-shield` (`min-width: 148px`) sağ üst Kill Feed (`max-width: calc(100vw - 118px)`) ve sol alt vitals (`y: 686..772px`) ile **`0 px` çakışma** üretir. Altta karbon `.phone-info-banner` (`bottom: 10..58px`, sol `3px #FBBF24`) korunur.
+   - Oyun içi HUD: Üst kontrol barı (`y: 8..36px`) ve üst orta skor kapsülü (`y: 44..92px`) altında `.hud-top-left` **`top: 100px; left: 8px;`** (Poligon'da **`top: 156px; left: 8px;`**) konumlanır; **`96×96 px`** kare mini harita (`x: 8..104px`) ve altında karbon `.hud-spawn-shield` (`min-width: 148px`), sağ üst Kill Feed (**`36×14 px`** silah simgesi + `max-width: calc(100vw - 118px)`) ve sol alt vitals (`y: 686..772px`) ile **`0 px` çakışma** üretir. Altta karbon `.phone-info-banner` (`bottom: 10..58px`, sol `3px #FBBF24`) korunur.
    - Karbon `DeployOverlay` & `DeathOverlay`: `max-height: calc(100dvh - 20px)`, `overflow-y: auto`, `40px` kompakt silah vitrini ve tam genişlik `Maça Gir` CTA'sı ile **`0 px` yatay taşma** ve rahat dikey sığma.
 
 ---
@@ -395,7 +395,7 @@ Tablet tespiti (`hasTouch && Math.min(window.innerWidth, window.innerHeight) >= 
 
 ## 8. Ekran 8 & 9 — Karbon `ESC` Menüsü ve Karbon Maç Sonu Ekranı (`MatchEndOverlay` — `v0.9.0` Faz 2)
 
-- **Karbon `ESC` Ayarlar Menüsü (`EscSettingsModal`)**: `<Modal variant="carbon" closeOnEscape={false} ...>` ile koyu modern karbon stile geçer (eski `#3E3737` kalkar): üst `2px #DA463E` aksan, `[v0.9.0]` karbon sürüm rozeti, karbon hassasiyet/ses slider'ları, karbon `Grafik Ölçeği` segmented kontrolü, karbon `FPS + Ping` toggle anahtarı, Poligon'da kompakt karbon `WeaponCardGrid` (`8×10 · 6/30`, `19/14/11 · 25/125`, `16/12/10 · 32/160` — `/sn` yok) ve karbon footer butonları (`Odadan Çık` / `Lobiye Dön` / `#DA463E` `Oyuna Dön`).
+- **Karbon `ESC` Ayarlar Menüsü (`EscSettingsModal`)**: `<Modal variant="carbon" closeOnEscape={false} ...>` ile koyu modern karbon stili korunur: üst `2px #DA463E` aksan, `[v0.9.1]` karbon sürüm rozeti, karbon hassasiyet/ses slider'ları, karbon `Grafik Ölçeği` segmented kontrolü, karbon `FPS + Ping` toggle anahtarı, Poligon'da kompakt karbon `WeaponCardGrid` (`8×10 · 6/30`, `19/14/11 · 25/125`, `16/12/10 · 32/160` — `/sn` yok) ve karbon footer butonları (`Odadan Çık` / `Lobiye Dön` / `#DA463E` `Oyuna Dön`).
 - **Tek Kaynaklı `Escape` Kapanışı**: Canlı maçta veya Poligon'da `EscSettingsModal` açıkken `Esc` tuşuna basıldığında yalnızca `GameView.tsx` tek dinleyicisi çalışır; menü tek seferde temizce kapanır ve tekrar açılma hatası yaşanmaz.
 
 ### 8.1 Yan Yana Karbon Takım Tablolu & Parlak Altın MVP Maç Sonu Ekranı (`MatchEndOverlay`, `max-width: 960px`, `v0.9.0`)

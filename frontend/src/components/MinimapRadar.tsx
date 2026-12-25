@@ -5,7 +5,7 @@ interface MinimapRadarProps {
 }
 
 /**
- * Sol üst kare taktik mini harita kabuğu (v0.9.0).
+ * Sol üst kare taktik mini harita kabuğu (v0.9.1).
  * Tüm çizim GameEngine -> MinimapRenderer üzerinden saf Canvas 2D ile yürür (sıfır React re-render).
  */
 export function MinimapRadar({

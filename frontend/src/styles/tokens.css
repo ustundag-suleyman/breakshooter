@@ -161,7 +161,7 @@
   --duration-normal: 180ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
-  /* === v0.8.0–v0.9.0: Koyu Modern Karbon Tema (Menü, Lobi, Faz 2 Oyun İçi Katmanlar & Mini Harita) === */
+  /* === v0.8.0–v0.9.1: Koyu Modern Karbon Tema (Menü, Lobi, Faz 2 Oyun İçi Katmanlar & Mini Harita) === */
   --carbon-bg-base: #0D0F13;
   --carbon-bg-deep: #090B0F;
   --carbon-weapon-band: #0B0E14;
@@ -223,7 +223,7 @@
     0 0 22px rgba(218, 70, 62, 0.36),
     inset 0 1px 0 rgba(255, 255, 255, 0.18);
 
-  /* === v0.9.0 Taktik Mini Harita (MinimapRadar) === */
+  /* === v0.9.1 Taktik Mini Harita (MinimapRadar) === */
   --carbon-radar-bg: #090B0F;
   --carbon-radar-border: rgba(226, 232, 240, 0.18);
   --carbon-radar-shadow:

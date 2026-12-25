@@ -720,7 +720,7 @@ export function MatchHud({
                     title={`${srcMeta.typeLabel} — ${srcMeta.name}`}
                     aria-label={srcMeta.name}
                   >
-                    <WeaponPixelSprite weaponId={item.weaponId} width={40} height={15} />
+                    <WeaponPixelSprite weaponId={item.weaponId} width={48} height={18} />
                   </span>
                   {item.isHeadshot && (
                     <span className="kill-feed-hs-badge" title="Kafa Vuruşu">

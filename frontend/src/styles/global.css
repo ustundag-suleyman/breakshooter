@@ -1360,7 +1360,7 @@ kbd {
     0 8px 22px rgba(218, 70, 62, 0.18);
 }
 
-/* v0.9.0 Hover Cilalaması: seçili kart hover'da #DA463E kenarlığını ve kırmızı gövde parıltısını korur */
+/* v0.9.1 Hover Cilalaması: seçili kart hover'da #DA463E kenarlığını ve kırmızı gövde parıltısını korur */
 .weapon-card.selected:hover:not(:disabled) {
   border-color: var(--carbon-accent);
   box-shadow:
@@ -1888,7 +1888,7 @@ kbd {
   will-change: opacity;
 }
 
-/* Top-left Tactical Minimap & Spawn Protection Stack (v0.9.0) */
+/* Top-left Tactical Minimap & Spawn Protection Stack (v0.9.1) */
 .hud-top-left {
   position: absolute;
   top: 16px;
@@ -2126,7 +2126,7 @@ kbd {
   color: var(--mvp-gold-text);
 }
 
-/* Carbon Poligon Top Bar (v0.9.0 Faz 2) */
+/* Carbon Poligon Top Bar (v0.9.1 Faz 2) */
 .hud-poligon-capsule {
   max-width: min(488px, calc(100vw - 32px));
   padding: 7px 12px 8px;
@@ -2382,11 +2382,11 @@ kbd {
 
 .kill-feed-weapon-icon {
   display: inline-flex;
-  flex: 0 0 40px;
+  flex: 0 0 48px;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 15px;
+  width: 48px;
+  height: 18px;
   overflow: hidden;
 }
 
@@ -3232,7 +3232,7 @@ kbd {
   touch-action: none;
 }
 
-/* Phone Info Banner — Carbon (v0.9.0 Faz 2) */
+/* Phone Info Banner — Carbon (v0.9.1 Faz 2) */
 .phone-info-banner {
   position: absolute;
   bottom: 10px;
@@ -3282,7 +3282,7 @@ kbd {
   gap: 10px;
 }
 
-/* === Pointer Lock Prompt — Carbon (v0.9.0 Faz 2) === */
+/* === Pointer Lock Prompt — Carbon (v0.9.1 Faz 2) === */
 .pointer-lock-overlay {
   position: absolute;
   inset: 0;
@@ -3322,7 +3322,7 @@ kbd {
   color: var(--carbon-text-secondary);
 }
 
-/* === Deploy & Death Overlays — Carbon (v0.9.0 Faz 2) === */
+/* === Deploy & Death Overlays — Carbon (v0.9.1 Faz 2) === */
 .combat-overlay {
   position: absolute;
   inset: 0;
@@ -3441,7 +3441,7 @@ kbd {
   text-align: center;
 }
 
-/* === Carbon Glass Tab Scoreboard (v0.9.0 Faz 2) === */
+/* === Carbon Glass Tab Scoreboard (v0.9.1 Faz 2) === */
 .scoreboard-overlay {
   position: absolute;
   inset: 0;
@@ -3722,7 +3722,7 @@ kbd {
   width: 100%;
 }
 
-/* === Carbon Match End Screen (v0.9.0 Faz 2) === */
+/* === Carbon Match End Screen (v0.9.1 Faz 2) === */
 .match-end-banner {
   text-align: center;
   display: flex;
@@ -4195,9 +4195,9 @@ kbd {
 
 @media (max-width: 600px) {
   .kill-feed-weapon-icon {
-    flex-basis: 32px;
-    width: 32px;
-    height: 12px;
+    flex-basis: 36px;
+    width: 36px;
+    height: 14px;
   }
 
   /* Header: compact + wrap safety so brand, connection badge, online badge & mute never overflow */
@@ -4773,7 +4773,7 @@ kbd {
 }
 
 /* ==========================================================================
-   v0.8.0–v0.9.0: Koyu Modern Karbon Menü, Lobi, Modallar & Faz 2 Oyun İçi Katmanlar
+   v0.8.0–v0.9.1: Koyu Modern Karbon Menü, Lobi, Modallar & Faz 2 Oyun İçi Katmanlar
    Çekirdek HUD (can, yeşil + & şırınga, 160x160 nişangah, Kill Feed, 4 slot,
    keskin pixel-art .hud-score-capsule, 4 köşe hasar vinyeti, TabletTouchControls)
    ölçü ve okunurluğu korunur.
@@ -5327,7 +5327,7 @@ kbd {
   border-top: 1px solid var(--carbon-border-subtle);
 }
 
-/* v0.9.0 Faz 2: Karbon Modal İç Kontrolleri (EscSettingsModal & MatchEndOverlay) */
+/* v0.9.1 Faz 2: Karbon Modal İç Kontrolleri (EscSettingsModal & MatchEndOverlay) */
 .carbon-modal .brand-version {
   border-radius: var(--carbon-radius-xs);
   background: var(--carbon-accent-tint);
