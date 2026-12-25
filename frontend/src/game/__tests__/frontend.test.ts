@@ -3,10 +3,15 @@ import { CreateLobbyModal } from '../../components/CreateLobbyModal.tsx';
 import { DeathOverlay } from '../../components/DeathOverlay.tsx';
 import { DeployOverlay } from '../../components/DeployOverlay.tsx';
 import { EscSettingsModal } from '../../components/EscSettingsModal.tsx';
+import { resolveGameEscapeAction } from '../../components/GameView.tsx';
 import { HowToPlayModal } from '../../components/HowToPlayModal.tsx';
 import { HelpCircleIcon, PixelPlusGlyph } from '../../components/Icons.tsx';
+import { MatchEndOverlay } from '../../components/MatchEndOverlay.tsx';
+import { MinimapRadar } from '../../components/MinimapRadar.tsx';
+import { Modal, shouldModalHandleEscape } from '../../components/Modal.tsx';
 import { PasswordPromptModal } from '../../components/PasswordPromptModal.tsx';
 import { QuickNicknameModal } from '../../components/QuickNicknameModal.tsx';
+import { ScoreboardOverlay } from '../../components/ScoreboardOverlay.tsx';
 import { WeaponCardGrid } from '../../components/WeaponCardGrid.tsx';
 import { WeaponPixelSprite } from '../../components/WeaponPixelSprite.tsx';
 import * as THREE from 'three';
@@ -29,6 +34,7 @@ import {
   PLAYER_HIT_ZONES,
   PLAYER_PHYSICS,
   POLIGON_SPAWN,
+  RADAR_CONFIG,
   SERVER_TICK_DT,
   WEAPONS,
   calculateGrenadeDamage,
@@ -86,6 +92,16 @@ import {
 import { MatchHud } from '../../components/MatchHud.tsx';
 import type { HudTelemetry } from '../GameEngine.ts';
 import { buildAvmMapScene } from '../MapBuilder.ts';
+import {
+  MinimapRenderer,
+  clampToSquareBorder,
+  computeEnemyPingAlpha,
+  computeGrenadePingVisual,
+  computeNorthMarkerPosition,
+  worldToRadarMeters,
+  worldToRadarScreen,
+  type MinimapFrameState,
+} from '../MinimapRenderer.ts';
 import {
   LocalPredictionController,
   RemotePlayerInterpolator,
@@ -1108,9 +1124,14 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v0.8.0 Paylaşımlı sözleşme uyumu (Silah dengesi, Can İğnesi, doğuşta bomba, Shift -%30 & korunan kurallar)', () => {
-  it('v0.8.0 sürümünü, korunan silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
-    expect(APP_VERSION).toBe('v0.8.0');
+describe('v0.9.0 Paylaşımlı sözleşme uyumu (Silah dengesi, RADAR_CONFIG, Can İğnesi, doğuşta bomba, Shift -%30 & korunan kurallar)', () => {
+  it('v0.9.0 sürümünü, RADAR_CONFIG sabitlerini, korunan silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
+    expect(APP_VERSION).toBe('v0.9.0');
+    expect(RADAR_CONFIG).toEqual({
+      rangeMeters: 20,
+      enemyRevealDurationMs: 2500,
+      grenadePingDurationMs: 1200,
+    });
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(MATCH_FORMATS).toContain('4v4');
     expect(FORMAT_TEAM_CAPACITY['4v4']).toBe(4);
@@ -1588,7 +1609,7 @@ describe('v0.7.4 arkaplansız yeşil + ve çapraz şırınga HUD yapısı', () =
   });
 });
 
-describe('v0.8.0 Faz 1: Koyu karbon menü, HowToPlayModal, cephanelik silah kartları ve oyun içi izolasyon', () => {
+describe('v0.9.0 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, tek kaynaklı Esc kapanışı ve taktik mini harita', () => {
   it('HowToPlayModal karbon modal içinde 9 kontrol ve 6 kısayolu eksiksiz sunar; kapalıyken boş döner', () => {
     const closedMarkup = renderToStaticMarkup(
       createElement(HowToPlayModal, { open: false, onClose: () => undefined })
@@ -1704,7 +1725,7 @@ describe('v0.8.0 Faz 1: Koyu karbon menü, HowToPlayModal, cephanelik silah kart
     expect(compactMarkup).not.toContain(['K', 'W', 'C'].join(''));
   });
 
-  it('menü modalları karbon stili alır; oyun içi EscSettingsModal, DeployOverlay, DeathOverlay ve MatchHud izole kalır', () => {
+  it('Faz 2: menü ve oyun içi katmanlar (EscSettingsModal, DeployOverlay, DeathOverlay, ScoreboardOverlay, MatchEndOverlay) karbon stile geçer; çekirdek HUD korunur', () => {
     const createMarkup = renderToStaticMarkup(
       createElement(CreateLobbyModal, {
         open: true,
@@ -1743,28 +1764,29 @@ describe('v0.8.0 Faz 1: Koyu karbon menü, HowToPlayModal, cephanelik silah kart
     expect(quickNickMarkup).toContain('modal-card carbon-modal compact');
     expect(quickNickMarkup).toContain('quick-nick-intro');
 
-    // Kritik oyun içi izolasyon: EscSettingsModal karbon modal sınıfı ALMAZ
-    const escPoligonMarkup = renderToStaticMarkup(
-      createElement(EscSettingsModal, {
-        open: true,
-        mode: 'poligon',
-        settings: DEFAULT_GAME_SETTINGS,
-        poligonWeaponId: 'rifle',
-        onUpdateSettings: () => undefined,
-        onSelectPoligonWeapon: () => undefined,
-        onResume: () => undefined,
-        onExit: () => undefined,
-      })
-    );
-    expect(escPoligonMarkup).toContain('class="modal-backdrop"');
-    expect(escPoligonMarkup).toContain('class="modal-card wide"');
-    expect(escPoligonMarkup).not.toContain('carbon-modal');
-    expect(escPoligonMarkup).not.toContain('carbon-shell');
-    expect(escPoligonMarkup).toContain('v0.8.0');
+    // v0.9.0 Faz 2: EscSettingsModal koyu karbon modal + closeOnEscape={false} + v0.9.0
+    const escEl = EscSettingsModal({
+      open: true,
+      mode: 'poligon',
+      settings: DEFAULT_GAME_SETTINGS,
+      poligonWeaponId: 'rifle',
+      onUpdateSettings: () => undefined,
+      onSelectPoligonWeapon: () => undefined,
+      onResume: () => undefined,
+      onExit: () => undefined,
+    });
+    expect(escEl.type).toBe(Modal);
+    expect((escEl.props as { variant?: string; closeOnEscape?: boolean }).variant).toBe('carbon');
+    expect((escEl.props as { variant?: string; closeOnEscape?: boolean }).closeOnEscape).toBe(false);
+
+    const escPoligonMarkup = renderToStaticMarkup(escEl);
+    expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
+    expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
+    expect(escPoligonMarkup).toContain('v0.9.0');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/125');
     expect(escPoligonMarkup).not.toContain('/sn');
 
-    // Kritik oyun içi izolasyon: DeployOverlay dış kabuğu korunur, içinde 104×39 WeaponCardGrid bulunur
+    // DeployOverlay & DeathOverlay karbon dış kabuk, .is-death, .combat-info-bar
     const deployMarkup = renderToStaticMarkup(
       createElement(DeployOverlay, {
         selectedWeaponId: 'shotgun',
@@ -1776,15 +1798,129 @@ describe('v0.8.0 Faz 1: Koyu karbon menü, HowToPlayModal, cephanelik silah kart
     );
     expect(deployMarkup).toContain('class="combat-overlay"');
     expect(deployMarkup).toContain('class="combat-overlay-card"');
-    expect(deployMarkup).not.toContain('carbon-shell');
-    expect(deployMarkup).not.toContain('carbon-modal');
     expect(deployMarkup).toContain('width="104" height="39"');
     expect(deployMarkup).toContain('Doğuşta 3 saniye hasar koruması aktif olur');
 
-    // Kritik oyun içi izolasyon: MatchHud karbon kabuk içermez
-    const hudMarkup = renderToStaticMarkup(
+    const deathMarkup = renderToStaticMarkup(
+      createElement(DeathOverlay, {
+        respawnRemainingMs: 4100,
+        lastDeath: {
+          killerId: 'p2',
+          killerName: 'Mert',
+          killerTeam: 'blue',
+          weaponId: 'rifle',
+          isHeadshot: true,
+        },
+        selectedWeaponId: 'rifle',
+        onSelectWeapon: () => undefined,
+      })
+    );
+    expect(deathMarkup).toContain('class="combat-overlay-card is-death"');
+    expect(deathMarkup).toContain('class="combat-info-bar"');
+    expect(deathMarkup).toContain('Yeniden doğuşta 3 saniye hasar koruması aktif olur');
+
+    // ScoreboardOverlay
+    const scoreboardMarkup = renderToStaticMarkup(
+      createElement(ScoreboardOverlay, {
+        visible: true,
+        room: {
+          code: 'A7K9P2',
+          name: 'AVM Kapışma',
+          format: '1v1',
+          endCondition: 'kills_10',
+          status: 'playing',
+          hasPassword: false,
+          hostId: 'p1',
+          maxTeamSize: 1,
+          players: [],
+          chat: [],
+          createdAt: 1000,
+        },
+        snapshot: {
+          serverTimeMs: 1000,
+          status: 'playing',
+          scoreRed: 4,
+          scoreBlue: 3,
+          remainingSeconds: null,
+          elapsedSeconds: 45,
+          isOvertime: false,
+          targetKills: 10,
+          endCondition: 'kills_10',
+          players: [makeNetPlayer({ id: 'p1', team: 'red' })],
+          grenades: [],
+        },
+        localPlayerId: 'p1',
+      })
+    );
+    expect(scoreboardMarkup).toContain('class="scoreboard-card"');
+    expect(scoreboardMarkup).toContain('KIRMIZI TAKIM');
+    expect(scoreboardMarkup).toContain('MAVİ TAKIM');
+
+    // MatchEndOverlay karbon modal + altın MVP + yan yana 7 sütunlu karbon tablolar
+    const matchEndMarkup = renderToStaticMarkup(
+      createElement(MatchEndOverlay, {
+        ended: {
+          winnerTeam: 'red',
+          isOvertimeWin: false,
+          scoreRed: 10,
+          scoreBlue: 7,
+          durationSeconds: 185,
+          format: '1v1',
+          endCondition: 'kills_10',
+          mvp: {
+            playerId: 'p1',
+            nickname: 'Kaptan',
+            team: 'red',
+            kills: 10,
+            deaths: 7,
+            damageDealt: 1240,
+            kdRatio: 1.43,
+          },
+          stats: [
+            {
+              id: 'p1',
+              nickname: 'Kaptan',
+              team: 'red',
+              kills: 10,
+              deaths: 7,
+              damageDealt: 1240,
+              kdRatio: 1.43,
+              ping: 22,
+            },
+            {
+              id: 'p2',
+              nickname: 'Mert',
+              team: 'blue',
+              kills: 7,
+              deaths: 10,
+              damageDealt: 890,
+              kdRatio: 0.7,
+              ping: 30,
+            },
+          ],
+          afkHostTimeoutSeconds: 15,
+        },
+        localPlayerId: 'p1',
+        hostId: 'p1',
+        returning: false,
+        onReturnToLobby: () => undefined,
+        onLeaveRoom: () => undefined,
+      })
+    );
+    expect(matchEndMarkup).toContain('modal-backdrop carbon-modal-backdrop');
+    expect(matchEndMarkup).toContain('modal-card carbon-modal match-end winner-red');
+    expect(matchEndMarkup).toContain('match-end-mvp-card');
+    expect(matchEndMarkup).toContain('match-end-team-panel red');
+    expect(matchEndMarkup).toContain('match-end-team-panel blue');
+
+    // Çekirdek HUD korunur + sol üst .hud-top-left içinde MinimapRadar ve altında hud-spawn-shield
+    const mpHudMarkup = renderToStaticMarkup(
       createElement(MatchHud, {
-        hud: makeTestHud(),
+        hud: makeTestHud({
+          mode: 'multiplayer',
+          spawnProtected: true,
+          spawnProtectionRemainingMs: 2400,
+        }),
         pingMs: 20,
         showPerformanceHud: true,
         killFeed: [],
@@ -1796,15 +1932,281 @@ describe('v0.8.0 Faz 1: Koyu karbon menü, HowToPlayModal, cephanelik silah kart
         isTablet: false,
         isPhone: false,
         scoreboardOpen: false,
+        minimapVisible: true,
         onToggleFullscreen: () => undefined,
         onOpenMenu: () => undefined,
         onToggleScoreboard: () => undefined,
       })
     );
-    expect(hudMarkup).not.toContain('carbon-shell');
-    expect(hudMarkup).not.toContain('carbon-modal');
-    expect(hudMarkup).toContain('hud-heal-plus');
-    expect(hudMarkup).toContain('width="160" height="160"');
+    expect(mpHudMarkup).not.toContain('carbon-shell');
+    expect(mpHudMarkup).not.toContain('carbon-modal');
+    expect(mpHudMarkup).toContain('hud-heal-plus');
+    expect(mpHudMarkup).toContain('width="160" height="160"');
+    expect(mpHudMarkup).toContain('hud-score-capsule');
+    expect(mpHudMarkup).toContain('hud-top-left');
+    const minimapIdx = mpHudMarkup.indexOf('hud-minimap-frame');
+    const shieldIdx = mpHudMarkup.indexOf('hud-spawn-shield');
+    expect(minimapIdx).toBeGreaterThan(-1);
+    expect(shieldIdx).toBeGreaterThan(minimapIdx);
+
+    // Poligon modunda .hud-layer.is-poligon ve .hud-minimap-frame.is-poligon uygulanır
+    const poligonHudMarkup = renderToStaticMarkup(
+      createElement(MatchHud, {
+        hud: makeTestHud({ mode: 'poligon' }),
+        pingMs: null,
+        showPerformanceHud: false,
+        killFeed: [],
+        floatingDamages: [],
+        healToast: null,
+        localPlayerId: 'local',
+        overtimeBannerVisible: false,
+        isFullscreen: false,
+        isTablet: false,
+        isPhone: false,
+        scoreboardOpen: false,
+        minimapVisible: true,
+        onToggleFullscreen: () => undefined,
+        onOpenMenu: () => undefined,
+        onToggleScoreboard: () => undefined,
+      })
+    );
+    expect(poligonHudMarkup).toContain('hud-layer is-poligon');
+    expect(poligonHudMarkup).toContain('hud-minimap-frame is-poligon');
+    expect(poligonHudMarkup).toContain('aria-label="Taktik mini harita"');
+
+    // Overlay / gizli durumda MinimapRadar render edilmez
+    expect(
+      renderToStaticMarkup(createElement(MinimapRadar, { visible: false, isPoligon: false }))
+    ).toBe('');
+  });
+
+  it('tek kaynaklı Escape kapanışı: Modal closeOnEscape=false iken dinleyici kurmaz, GameView tek Esc ile açar/kapatır', () => {
+    expect(shouldModalHandleEscape(true, true, true)).toBe(true);
+    expect(shouldModalHandleEscape(true, true, false)).toBe(false);
+    expect(shouldModalHandleEscape(false, true, true)).toBe(false);
+    expect(shouldModalHandleEscape(true, false, true)).toBe(false);
+
+    // Açık menüde tek Esc basışı yalnızca resume döner (tekrar açılmaz)
+    expect(
+      resolveGameEscapeAction({
+        isMatchEnded: false,
+        escOpen: true,
+        pointerLocked: false,
+        repeat: false,
+      })
+    ).toBe('resume');
+
+    // Kapalı & pointer lock yokken Esc menüyü açar
+    expect(
+      resolveGameEscapeAction({
+        isMatchEnded: false,
+        escOpen: false,
+        pointerLocked: false,
+        repeat: false,
+      })
+    ).toBe('open');
+
+    // Kapalı & pointer lock aktifken browser pointerlockchange yönetir -> none
+    expect(
+      resolveGameEscapeAction({
+        isMatchEnded: false,
+        escOpen: false,
+        pointerLocked: true,
+        repeat: false,
+      })
+    ).toBe('none');
+
+    // Tuş tekrarı veya maç sonu -> none
+    expect(
+      resolveGameEscapeAction({
+        isMatchEnded: false,
+        escOpen: true,
+        pointerLocked: false,
+        repeat: true,
+      })
+    ).toBe('none');
+    expect(
+      resolveGameEscapeAction({
+        isMatchEnded: true,
+        escOpen: false,
+        pointerLocked: false,
+        repeat: false,
+      })
+    ).toBe('none');
+  });
+});
+
+describe('v0.9.0 MinimapRenderer: dönen radar matematiği, RADAR_CONFIG sönümleri ve Canvas 2D çizimi', () => {
+  it('Three.js yaw sözleşmesiyle oyuncu sağa/sola döndükçe dünya noktalarını ve Kuzey (K) işaretini terslik olmadan döndürür', () => {
+    // yaw = 0 -> oyuncu Kuzeye (-Z) bakıyor, sağ taraf Doğu (+X)
+    const northInFront = worldToRadarMeters(0, -10, 0, 0, 0);
+    expect(northInFront.rx).toBeCloseTo(0, 5);
+    expect(northInFront.ry).toBeCloseTo(-10, 5); // yukarı (-Y)
+
+    const eastOnRight = worldToRadarMeters(10, 0, 0, 0, 0);
+    expect(eastOnRight.rx).toBeCloseTo(10, 5); // sağ (+X)
+    expect(eastOnRight.ry).toBeCloseTo(0, 5);
+
+    // Oyuncu 90° SAĞA döner -> yaw = -PI/2 (Doğuya +X bakar, sağ taraf Güney +Z olur)
+    const eastNowInFront = worldToRadarMeters(10, 0, 0, 0, -Math.PI / 2);
+    expect(eastNowInFront.rx).toBeCloseTo(0, 5);
+    expect(eastNowInFront.ry).toBeCloseTo(-10, 5); // Doğu duvarı öne (yukarı) geldi!
+
+    const southNowOnRight = worldToRadarMeters(0, 10, 0, 0, -Math.PI / 2);
+    expect(southNowOnRight.rx).toBeCloseTo(10, 5); // Güney sağa geçti!
+    expect(southNowOnRight.ry).toBeCloseTo(0, 5);
+
+    const northNowOnLeft = worldToRadarMeters(0, -10, 0, 0, -Math.PI / 2);
+    expect(northNowOnLeft.rx).toBeCloseTo(-10, 5); // Kuzey sola geçti!
+    expect(northNowOnLeft.ry).toBeCloseTo(0, 5);
+
+    // Poligon başlangıcı (0, -13.5, yaw = PI -> Güneye +Z bakar, sağ taraf Batı -X)
+    const poligonTarget = worldToRadarMeters(-3, -7.5, POLIGON_SPAWN.x, POLIGON_SPAWN.z, POLIGON_SPAWN.yaw);
+    expect(poligonTarget.rx).toBeCloseTo(3, 5); // sağ (+X)
+    expect(poligonTarget.ry).toBeCloseTo(-6, 5); // ön (-Y)
+
+    // Ekran koordinatı & menzil sınırı (RADAR_CONFIG.rangeMeters = 20)
+    const inRange = worldToRadarScreen(0, -10, 0, 0, 0, 168);
+    expect(inRange.inBounds).toBe(true);
+    expect(inRange.x).toBeCloseTo(84, 3);
+    expect(inRange.y).toBeCloseTo(42, 3); // 10m / 20m = yarım yarıçap yukarı
+
+    const outRange = worldToRadarScreen(0, -25, 0, 0, 0, 168);
+    expect(outRange.inBounds).toBe(false);
+
+    // Dönen Kuzey (K) işareti konumları (168x168 -> inset 9)
+    const kNorth = computeNorthMarkerPosition(0, 168);
+    expect(kNorth.x).toBeCloseTo(84, 3);
+    expect(kNorth.y).toBeCloseTo(9, 3); // üst orta
+
+    const kTurnRight = computeNorthMarkerPosition(-Math.PI / 2, 168);
+    expect(kTurnRight.x).toBeCloseTo(9, 3); // sol orta
+    expect(kTurnRight.y).toBeCloseTo(84, 3);
+
+    const kTurnLeft = computeNorthMarkerPosition(Math.PI / 2, 168);
+    expect(kTurnLeft.x).toBeCloseTo(159, 3); // sağ orta
+    expect(kTurnLeft.y).toBeCloseTo(84, 3);
+
+    const kSouth = computeNorthMarkerPosition(Math.PI, 168);
+    expect(kSouth.x).toBeCloseTo(84, 3);
+    expect(kSouth.y).toBeCloseTo(159, 3); // alt orta
+
+    // Menzil dışı kenar oku kenetleme
+    const edge = clampToSquareBorder(30, 0, 168, 6);
+    expect(edge.x).toBeCloseTo(162, 3);
+    expect(edge.y).toBeCloseTo(84, 3);
+    expect(edge.angleRad).toBeCloseTo(0, 5);
+  });
+
+  it('RADAR_CONFIG 2.5 sn düşman ateş sinyali ve 1.2 sn bomba patlama dalgası sönümlerini doğru hesaplar', () => {
+    // Düşman pini: 0..1500 ms tam 1.0, 1500..2500 ms doğrusal 1 -> 0, >= 2500 ms 0
+    expect(computeEnemyPingAlpha(-10)).toBe(0);
+    expect(computeEnemyPingAlpha(0)).toBe(1);
+    expect(computeEnemyPingAlpha(1500)).toBe(1);
+    expect(computeEnemyPingAlpha(2000)).toBeCloseTo(0.5, 4);
+    expect(computeEnemyPingAlpha(2500)).toBe(0);
+    expect(computeEnemyPingAlpha(3000)).toBe(0);
+
+    // Bomba dalgası: 0..1200 ms arası 1.2 m -> 5.0 m genişler, 0.85 -> 0 sönümlenir
+    const gStart = computeGrenadePingVisual(0);
+    expect(gStart.active).toBe(true);
+    expect(gStart.radiusMeters).toBeCloseTo(1.2, 4);
+    expect(gStart.alpha).toBeCloseTo(0.85, 4);
+
+    const gMid = computeGrenadePingVisual(600);
+    expect(gMid.active).toBe(true);
+    expect(gMid.radiusMeters).toBeCloseTo(3.1, 4);
+    expect(gMid.alpha).toBeCloseTo(0.425, 4);
+
+    const gEnd = computeGrenadePingVisual(1200);
+    expect(gEnd.active).toBe(false);
+    expect(gEnd.alpha).toBe(0);
+  });
+
+  it('MinimapRenderer 56 AVM çarpışma kutusunu (floor/ceiling hariç) filtreler ve tüm modları hatasız çizer', () => {
+    const renderer = new MinimapRenderer(AVM_MAP_COLLIDERS);
+    expect(renderer.getDrawableColliderCount()).toBe(56);
+
+    const rotateCalls: number[] = [];
+    const fillTextCalls: string[] = [];
+    const mockCtx = {
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      globalAlpha: 1,
+      font: '',
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      setTransform: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      rotate: vi.fn((rad: number) => rotateCalls.push(rad)),
+      scale: vi.fn(),
+      fillRect: vi.fn(),
+      strokeRect: vi.fn(),
+      beginPath: vi.fn(),
+      closePath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      arc: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      setLineDash: vi.fn(),
+      createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+      fillText: vi.fn((text: string) => fillTextCalls.push(text)),
+    };
+    const mockCanvas = {
+      clientWidth: 168,
+      clientHeight: 168,
+      width: 0,
+      height: 0,
+      getContext: vi.fn(() => mockCtx),
+    } as unknown as HTMLCanvasElement;
+
+    const frame: MinimapFrameState = {
+      mode: 'multiplayer',
+      centerX: 0,
+      centerZ: -5,
+      centerYaw: -0.75,
+      isSpectator: false,
+      spectatedTeam: null,
+      allies: [{ x: 2, z: -6, yaw: 0, team: 'red' }],
+      alliesCount: 1,
+      enemyPings: [
+        { x: -3, z: 2, team: 'blue', ageMs: 300 },
+        { x: 0, z: 24, team: 'blue', ageMs: 1800 }, // menzil dışı (> 20m) kenar oku
+      ],
+      enemyPingsCount: 2,
+      grenadePings: [{ x: 1, z: -1, ageMs: 400 }],
+      grenadePingsCount: 1,
+      dummies: [],
+      dummiesCount: 0,
+      reducedMotion: false,
+    };
+
+    renderer.render(mockCanvas, frame);
+    expect(mockCanvas.width).toBe(168);
+    expect(mockCanvas.height).toBe(168);
+    expect(rotateCalls[0]).toBeCloseTo(-0.75, 5);
+    expect(fillTextCalls).toContain('K');
+
+    // Poligon & İzleyici modlarında da hatasız çizim
+    renderer.render(mockCanvas, {
+      ...frame,
+      mode: 'poligon',
+      alliesCount: 0,
+      enemyPingsCount: 0,
+      dummies: [{ x: -3, z: -7.5 }],
+      dummiesCount: 1,
+    });
+    renderer.render(mockCanvas, {
+      ...frame,
+      mode: 'multiplayer',
+      isSpectator: true,
+      spectatedTeam: 'blue',
+      enemyPingsCount: 0,
+    });
   });
 });
 

@@ -8,6 +8,7 @@ import {
   PLAYER_PHYSICS,
   POLIGON_SPAWN,
   POLIGON_TARGETS,
+  RADAR_CONFIG,
   SERVER_TICK_DT,
   WEAPONS,
   calculateGrenadeDamage,
@@ -74,6 +75,14 @@ import {
   type WalkCameraBobStance,
 } from './equipment.ts';
 import { buildAvmMapScene, type BuiltMapScene } from './MapBuilder.ts';
+import {
+  MinimapRenderer,
+  type MinimapAllyBlip,
+  type MinimapDummyBlip,
+  type MinimapEnemyPing,
+  type MinimapFrameState,
+  type MinimapGrenadePing,
+} from './MinimapRenderer.ts';
 import { PoligonDummy } from './PoligonDummy.ts';
 import {
   INTERPOLATION_DELAY_MS,
@@ -243,6 +252,51 @@ export class GameEngine {
   private readonly viewmodel: ViewmodelController;
   private readonly effects: EffectsPool;
   private readonly worldGrenadePool: GrenadeBuildResult[] = [];
+  private readonly minimapRenderer = new MinimapRenderer();
+  private minimapCanvas: HTMLCanvasElement | null = null;
+  private readonly enemyShotPings = new Map<
+    string,
+    { x: number; z: number; team: TeamId; atMs: number }
+  >();
+  private readonly grenadeRadarPings: Array<{ x: number; z: number; atMs: number }> = [];
+  private readonly mmAlliesPool: MinimapAllyBlip[] = Array.from({ length: 16 }, () => ({
+    x: 0,
+    z: 0,
+    yaw: 0,
+    team: 'red' as TeamId,
+  }));
+  private readonly mmEnemyPool: MinimapEnemyPing[] = Array.from({ length: 16 }, () => ({
+    x: 0,
+    z: 0,
+    team: 'red' as TeamId,
+    ageMs: 0,
+  }));
+  private readonly mmGrenadePool: MinimapGrenadePing[] = Array.from({ length: 12 }, () => ({
+    x: 0,
+    z: 0,
+    ageMs: 0,
+  }));
+  private readonly mmDummyPool: MinimapDummyBlip[] = Array.from({ length: 16 }, () => ({
+    x: 0,
+    z: 0,
+  }));
+  private readonly mmFrameState: MinimapFrameState = {
+    mode: 'poligon',
+    centerX: 0,
+    centerZ: 0,
+    centerYaw: 0,
+    isSpectator: false,
+    spectatedTeam: null,
+    allies: [],
+    alliesCount: 0,
+    enemyPings: [],
+    enemyPingsCount: 0,
+    grenadePings: [],
+    grenadePingsCount: 0,
+    dummies: [],
+    dummiesCount: 0,
+    reducedMotion: false,
+  };
 
   // Çok oyunculu durum
   private readonly prediction: LocalPredictionController;
@@ -527,6 +581,13 @@ export class GameEngine {
 
   public getStaticMeshCount(): number {
     return this.mapScene.meshCount;
+  }
+
+  public setMinimapCanvas(canvas: HTMLCanvasElement | null): void {
+    this.minimapCanvas = canvas;
+    if (canvas && !this.disposed) {
+      this.renderMinimap(performance.now());
+    }
   }
 
   public updateSettings(next: GameSettings): void {
@@ -966,6 +1027,7 @@ export class GameEngine {
     if (!localNet) {
       this.isSpectator = true;
       this.localTeam = null;
+      this.enemyShotPings.clear();
       this.crouchToggled = false;
       this.mpLocalHealActive = false;
       this.mpLocalHealElapsedSec = 0;
@@ -1147,6 +1209,21 @@ export class GameEngine {
       }
     }
 
+    // Ölen veya odadan çıkan düşmanların aktif radar ateş pinlerini anında temizle
+    const snapshotIds = new Set<string>();
+    for (let i = 0; i < snapshot.players.length; i += 1) {
+      const p = snapshot.players[i];
+      snapshotIds.add(p.id);
+      if (!p.isAlive || p.awaitingDeploy) {
+        this.enemyShotPings.delete(p.id);
+      }
+    }
+    for (const id of this.enemyShotPings.keys()) {
+      if (!snapshotIds.has(id)) {
+        this.enemyShotPings.delete(id);
+      }
+    }
+
     this.pushHudTelemetry();
   }
 
@@ -1235,6 +1312,33 @@ export class GameEngine {
       );
       const attenuation = Math.max(0.1, 1 - dist / 46);
       this.audio.playShot(event.weaponId, attenuation * 0.78);
+
+      // v0.9.0 Taktik Mini Harita: düşman ateşli silahla ateş ettiğinde son konumunu 2.5 sn göster
+      if (!this.isSpectator && this.localTeam !== null) {
+        let shooterTeam: TeamId | null = null;
+        let shooterAlive = true;
+        if (this.latestSnapshot) {
+          for (let i = 0; i < this.latestSnapshot.players.length; i += 1) {
+            const p = this.latestSnapshot.players[i];
+            if (p.id === event.shooterId) {
+              shooterTeam = p.team;
+              shooterAlive = p.isAlive && !p.awaitingDeploy;
+              break;
+            }
+          }
+        }
+        if (shooterTeam === null && rig) {
+          shooterTeam = rig.team;
+        }
+        if (shooterTeam !== null && shooterTeam !== this.localTeam && shooterAlive) {
+          this.enemyShotPings.set(event.shooterId, {
+            x: event.origin.x,
+            z: event.origin.z,
+            team: shooterTeam,
+            atMs: performance.now(),
+          });
+        }
+      }
     }
 
     let closestRemoteWallDist = Infinity;
@@ -1312,6 +1416,14 @@ export class GameEngine {
 
   private triggerExplosionVisualsAndAudio(position: Vec3): void {
     this.effects.spawnExplosion(position);
+    this.grenadeRadarPings.push({
+      x: position.x,
+      z: position.z,
+      atMs: performance.now(),
+    });
+    if (this.grenadeRadarPings.length > 12) {
+      this.grenadeRadarPings.shift();
+    }
     const dist = Math.hypot(
       position.x - this.camera.position.x,
       position.y - this.camera.position.y,
@@ -2997,6 +3109,9 @@ export class GameEngine {
     // 3D Çizim
     this.renderer.render(this.scene, this.camera);
 
+    // Sol Üst Kare Taktik Mini Harita (saf Canvas 2D, sıfır React re-render)
+    this.renderMinimap(performance.now());
+
     // ~20 Hz React HUD senkronu (ölüm düşüşünde pürüzsüz vinyet + anında overlay geçişi)
     this.hudAccumSec += dt;
     if (forceHudPush || this.hudAccumSec >= HUD_PUSH_INTERVAL_SEC) {
@@ -3370,9 +3485,157 @@ export class GameEngine {
     });
   }
 
+  private renderMinimap(nowPerfMs: number): void {
+    const canvas = this.minimapCanvas;
+    if (!canvas || this.disposed) return;
+
+    const frame = this.mmFrameState;
+    frame.mode = this.mode;
+    frame.reducedMotion = this.reducedMotion;
+    frame.allies = this.mmAlliesPool;
+    frame.enemyPings = this.mmEnemyPool;
+    frame.grenadePings = this.mmGrenadePool;
+    frame.dummies = this.mmDummyPool;
+    frame.alliesCount = 0;
+    frame.enemyPingsCount = 0;
+    frame.grenadePingsCount = 0;
+    frame.dummiesCount = 0;
+    frame.isSpectator = false;
+    frame.spectatedTeam = null;
+
+    if (this.mode === 'poligon') {
+      frame.centerX = this.poligonState.x;
+      frame.centerZ = this.poligonState.z;
+      frame.centerYaw = this.yaw;
+
+      let dummyCount = 0;
+      for (let i = 0; i < this.dummies.length && dummyCount < this.mmDummyPool.length; i += 1) {
+        const d = this.dummies[i];
+        if (!d.isAlive) continue;
+        const slot = this.mmDummyPool[dummyCount++];
+        slot.x = d.spec.x;
+        slot.z = d.spec.z;
+      }
+      frame.dummiesCount = dummyCount;
+    } else {
+      const snap = this.latestSnapshot;
+      const offsetMs = this.callbacks.getServerClockOffsetMs?.() ?? 0;
+      const renderServerTimeMs = Date.now() + offsetMs - INTERPOLATION_DELAY_MS;
+
+      if (this.isSpectator) {
+        frame.isSpectator = true;
+        const alive = this.getAliveRemotePlayers();
+        let spectatedId: string | null = null;
+        if (alive.length > 0) {
+          const target = alive[this.spectateIndex % alive.length];
+          spectatedId = target.id;
+          frame.spectatedTeam = target.team;
+          const hasPose = this.interpolator.sample(target.id, renderServerTimeMs, this.tmpPose);
+          frame.centerX = hasPose ? this.tmpPose.x : target.x;
+          frame.centerZ = hasPose ? this.tmpPose.z : target.z;
+          frame.centerYaw = hasPose ? this.tmpPose.yaw : target.yaw;
+        } else {
+          frame.centerX = 0;
+          frame.centerZ = 0;
+          frame.centerYaw = 0;
+        }
+
+        if (snap) {
+          let allyCount = 0;
+          for (
+            let i = 0;
+            i < snap.players.length && allyCount < this.mmAlliesPool.length;
+            i += 1
+          ) {
+            const p = snap.players[i];
+            if (!p.isAlive || p.awaitingDeploy || p.id === spectatedId) continue;
+            const hasPose = this.interpolator.sample(p.id, renderServerTimeMs, this.tmpPose);
+            const slot = this.mmAlliesPool[allyCount++];
+            slot.x = hasPose ? this.tmpPose.x : p.x;
+            slot.z = hasPose ? this.tmpPose.z : p.z;
+            slot.yaw = hasPose ? this.tmpPose.yaw : p.yaw;
+            slot.team = p.team;
+          }
+          frame.alliesCount = allyCount;
+        }
+      } else {
+        const pos = this.prediction.getRenderPosition();
+        frame.centerX = pos.x;
+        frame.centerZ = pos.z;
+        frame.centerYaw = this.yaw;
+
+        if (snap && this.localTeam !== null) {
+          let allyCount = 0;
+          for (
+            let i = 0;
+            i < snap.players.length && allyCount < this.mmAlliesPool.length;
+            i += 1
+          ) {
+            const p = snap.players[i];
+            if (
+              p.id === this.localPlayerId ||
+              !p.isAlive ||
+              p.awaitingDeploy ||
+              p.team !== this.localTeam
+            ) {
+              continue;
+            }
+            const hasPose = this.interpolator.sample(p.id, renderServerTimeMs, this.tmpPose);
+            const slot = this.mmAlliesPool[allyCount++];
+            slot.x = hasPose ? this.tmpPose.x : p.x;
+            slot.z = hasPose ? this.tmpPose.z : p.z;
+            slot.yaw = hasPose ? this.tmpPose.yaw : p.yaw;
+            slot.team = p.team;
+          }
+          frame.alliesCount = allyCount;
+        }
+
+        let enemyCount = 0;
+        for (const [id, ping] of this.enemyShotPings.entries()) {
+          const ageMs = Math.max(0, nowPerfMs - ping.atMs);
+          if (ageMs >= RADAR_CONFIG.enemyRevealDurationMs) {
+            this.enemyShotPings.delete(id);
+            continue;
+          }
+          if (enemyCount < this.mmEnemyPool.length) {
+            const slot = this.mmEnemyPool[enemyCount++];
+            slot.x = ping.x;
+            slot.z = ping.z;
+            slot.team = ping.team;
+            slot.ageMs = ageMs;
+          }
+        }
+        frame.enemyPingsCount = enemyCount;
+      }
+    }
+
+    // Bomba patlama dalgaları (Poligon + Çok Oyunculu, 1.2 sn)
+    let grnCount = 0;
+    for (let i = this.grenadeRadarPings.length - 1; i >= 0; i -= 1) {
+      const ping = this.grenadeRadarPings[i];
+      const ageMs = Math.max(0, nowPerfMs - ping.atMs);
+      if (ageMs >= RADAR_CONFIG.grenadePingDurationMs) {
+        this.grenadeRadarPings.splice(i, 1);
+        continue;
+      }
+      if (grnCount < this.mmGrenadePool.length) {
+        const slot = this.mmGrenadePool[grnCount++];
+        slot.x = ping.x;
+        slot.z = ping.z;
+        slot.ageMs = ageMs;
+      }
+    }
+    frame.grenadePingsCount = grnCount;
+
+    this.minimapRenderer.render(canvas, frame);
+  }
+
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.minimapCanvas = null;
+    this.enemyShotPings.clear();
+    this.grenadeRadarPings.length = 0;
 
     if (this.rafId !== null) {
       window.cancelAnimationFrame(this.rafId);

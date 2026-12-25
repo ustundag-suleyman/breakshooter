@@ -5,6 +5,7 @@ interface ModalProps {
   open: boolean;
   title: string;
   onClose?: () => void;
+  closeOnEscape?: boolean;
   size?: 'default' | 'compact' | 'wide';
   variant?: 'default' | 'carbon';
   shake?: boolean;
@@ -13,10 +14,19 @@ interface ModalProps {
   children: ReactNode;
 }
 
+export function shouldModalHandleEscape(
+  open: boolean,
+  hasOnClose: boolean,
+  closeOnEscape: boolean
+): boolean {
+  return open && hasOnClose && closeOnEscape;
+}
+
 export function Modal({
   open,
   title,
   onClose,
+  closeOnEscape = true,
   size = 'default',
   variant = 'default',
   shake = false,
@@ -25,16 +35,16 @@ export function Modal({
   children,
 }: ModalProps) {
   useEffect(() => {
-    if (!open || !onClose) return;
+    if (!shouldModalHandleEscape(open, Boolean(onClose), closeOnEscape) || !onClose) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if ((e.key === 'Escape' || e.code === 'Escape') && !e.repeat) {
         e.preventDefault();
         onClose();
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [open, onClose]);
+  }, [open, onClose, closeOnEscape]);
 
   if (!open) return null;
 

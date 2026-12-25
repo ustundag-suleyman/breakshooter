@@ -24,7 +24,7 @@ export function DeathOverlay({
 
   return (
     <div className="combat-overlay" role="dialog" aria-label="Yeniden doğuş ve silah seçimi">
-      <div className="combat-overlay-card">
+      <div className="combat-overlay-card is-death">
         <div className="combat-overlay-head">
           <div className="combat-countdown tabular-nums">
             ELENDİN · YENİDEN DOĞUŞ: {formatSecondsDecimal(respawnRemainingMs)} sn
@@ -60,7 +60,7 @@ export function DeathOverlay({
           />
         </div>
 
-        <div style={{ textAlign: 'center', fontSize: 12.5, color: 'var(--status-info)' }}>
+        <div className="combat-info-bar">
           Yeniden doğuşta 3 saniye hasar koruması aktif olur; ana silah, Tisaş M1911 cephanesi, el
           bombası (1 adet) ve 1 can iğnesi ([E] +30 HP) yenilenir.
         </div>

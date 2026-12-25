@@ -13,12 +13,13 @@ import type {
   MatchEndConfig,
   MatchFormat,
   PistolConfig,
+  RadarConfig,
   TeamId,
   WeaponConfig,
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v0.8.0' as const;
+export const APP_VERSION = 'v0.9.0' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -271,6 +272,12 @@ export const HEAL_INJECTOR_CONFIG: Readonly<HealInjectorConfig> = {
   healAmount: 30,
   useDurationMs: 600,
   poligonResetDelayMs: 2000,
+} as const;
+
+export const RADAR_CONFIG: Readonly<RadarConfig> = {
+  rangeMeters: 20,
+  enemyRevealDurationMs: 2500,
+  grenadePingDurationMs: 1200,
 } as const;
 
 export const COMBAT_SOURCES: Readonly<Record<CombatSourceId, CombatSourceMeta>> = {

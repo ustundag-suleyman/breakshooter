@@ -125,7 +125,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     };
     expect(healthJson.service).toBe('breakshooter');
     expect(healthJson.version).toBe(APP_VERSION);
-    expect(healthJson.version).toBe('v0.8.0');
+    expect(healthJson.version).toBe('v0.9.0');
     expect(healthJson.status).toBe('ok');
 
     const host = await connectClient(baseUrl);
@@ -250,6 +250,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
       pitch: 0,
     });
 
+    const hostShotPromise = waitForEvent(host, 'match:shot');
     const shotEventPromise = waitForEvent(guest, 'match:shot');
     host.emit('player:shoot', {
       seq: 1,
@@ -257,9 +258,18 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
       yaw: Math.PI,
       pitch: 0,
     });
-    const shotEvent = (await shotEventPromise) as MatchShotEvent;
+    const [hostShotEvent, shotEvent] = (await Promise.all([
+      hostShotPromise,
+      shotEventPromise,
+    ])) as [MatchShotEvent, MatchShotEvent];
+    expect(shotEvent.shooterId).toBe(host.id);
     expect(shotEvent.weaponId).toBe('shotgun');
+    expect(Number.isFinite(shotEvent.origin.x)).toBe(true);
+    expect(Number.isFinite(shotEvent.origin.y)).toBe(true);
+    expect(Number.isFinite(shotEvent.origin.z)).toBe(true);
+    expect(shotEvent.origin.y).toBeGreaterThan(0);
     expect(shotEvent.hits).toHaveLength(8);
+    expect(hostShotEvent).toEqual(shotEvent);
 
     const updatedSnap = (await waitForEvent(
       host,
@@ -1071,6 +1081,12 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
       'match:snapshot',
       (snap) => snap.grenades.length === 1
     );
+    const hostExplodePromise = waitForEvent(
+      host,
+      'match:grenade_explode',
+      undefined,
+      4000
+    );
     const explodePromise = waitForEvent(guest, 'match:grenade_explode', undefined, 4000);
 
     host.emit('player:throw_grenade', {
@@ -1096,10 +1112,17 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     );
     expect(blockedSwitch.ok).toBe(false);
 
-    const explodeEvent = (await explodePromise) as MatchGrenadeExplodeEvent;
+    const [hostExplodeEvent, explodeEvent] = (await Promise.all([
+      hostExplodePromise,
+      explodePromise,
+    ])) as [MatchGrenadeExplodeEvent, MatchGrenadeExplodeEvent];
     expect(explodeEvent.ownerId).toBe(host.id);
     expect(explodeEvent.team).toBe('red');
     expect(explodeEvent.radius).toBe(5);
+    expect(Number.isFinite(explodeEvent.position.x)).toBe(true);
+    expect(Number.isFinite(explodeEvent.position.y)).toBe(true);
+    expect(Number.isFinite(explodeEvent.position.z)).toBe(true);
+    expect(hostExplodeEvent).toEqual(explodeEvent);
   });
 
   it('v0.4 Socket.IO: Tisaş M1911 tabanca slotu, ateş (weaponId: pistol), reload, ADS sunucu otoritesi ve bıçakta ADS reddi uçtan uca çalışır', async () => {

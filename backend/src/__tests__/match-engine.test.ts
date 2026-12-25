@@ -58,8 +58,8 @@ function stepSeconds(engine: MatchEngine, seconds: number, startMs: number): num
   return now;
 }
 
-describe('v0.8.0 Silah Dengesi (Bölgesel Hasar, 6/30 Beretta DT11, 25/125 MPT-76 @ 9.0/sn, 32/160 Kwc M11 Uzi, M1911 7/21), Sonlu Yedek Mermi ve Hız', () => {
-  it('4 ateşli silahın v0.8.0 adları, bölgesel hasarları, şarjör/yedek mermileri, hareket dağılımı ve menzil düşümü şartnameyle birebirdir', () => {
+describe('v0.9.0 Silah Dengesi (Bölgesel Hasar, 6/30 Beretta DT11, 25/125 MPT-76 @ 9.0/sn, 32/160 Kwc M11 Uzi, M1911 7/21), Sonlu Yedek Mermi ve Hız', () => {
+  it('4 ateşli silahın v0.9.0 adları, bölgesel hasarları, şarjör/yedek mermileri, hareket dağılımı ve menzil düşümü şartnameyle birebirdir', () => {
     // Pompalı Tüfek — Beretta DT11: 8x10 (maks 80), 6/30, 1.75/sn, 1.6sn reload, baseSpreadRad 0.058, falloff 10m..23m -> min 0.35 (4), zoneDamage yok
     expect(WEAPONS.shotgun.typeLabel).toBe('Pompalı Tüfek');
     expect(WEAPONS.shotgun.name).toBe('Beretta DT11');
@@ -1715,7 +1715,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
   });
 });
 
-describe('v0.4/v0.8.0 Tisaş M1911 Tabanca (7/21), Makro Koruması ve Sunucu Otoriteli ADS (-%20 Hız)', () => {
+describe('v0.4/v0.9.0 Tisaş M1911 Tabanca (7/21), Makro Koruması ve Sunucu Otoriteli ADS (-%20 Hız)', () => {
   it('Tisaş M1911: 7/21 cephane, kafa 16 hasar, 4.5/sn ateş hızı, 1.35 sn kısmi/tam reload, slot değişiminde iptal, kill/olaylar ve yeniden doğuşta 7/21 yenilenme', () => {
     let now = 10_000;
     const shots: MatchShotEvent[] = [];
@@ -2839,7 +2839,7 @@ describe('v0.7 Can Yenileme İğnesi (Her Doğuşta Tek Seferlik, +30 HP, 600 ms
   });
 });
 
-describe('v0.8.0 MPT-76 Denge (25/125, 9.0/sn) ve Sunucu Tarafı Hareketli Ateş Dağılımı', () => {
+describe('v0.9.0 MPT-76 Denge (25/125, 9.0/sn) ve Sunucu Tarafı Hareketli Ateş Dağılımı', () => {
   it('Sarsılmaz MPT-76 25/125 cephane ile başlar, 9.0/sn atış hızı sınırını (~111 ms) uygular ve kısmi/tam reload ile 125 yedekten çeker', () => {
     let now = 50_000;
     const engine = new MatchEngine({

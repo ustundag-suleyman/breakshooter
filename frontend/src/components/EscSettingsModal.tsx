@@ -45,6 +45,8 @@ export function EscSettingsModal({
       open={open}
       title="AYARLAR"
       size={mode === 'poligon' ? 'wide' : 'default'}
+      variant="carbon"
+      closeOnEscape={false}
       headerRight={<span className="brand-version">{APP_VERSION}</span>}
       onClose={onResume}
       footer={
@@ -110,7 +112,7 @@ export function EscSettingsModal({
             onUpdateSettings({ mouseSensitivity: Number(e.target.value) })
           }
         />
-        <div className="settings-row-inline" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+        <div className="settings-row-inline settings-range-hints">
           <span>0.20 (Yavaş)</span>
           <span>3.00 (Hızlı)</span>
         </div>

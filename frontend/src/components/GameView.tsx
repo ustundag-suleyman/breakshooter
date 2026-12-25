@@ -46,6 +46,18 @@ const MAX_FLOATING_DAMAGES = 6;
 const FLOATING_DAMAGE_TTL_MS = 680;
 const HEAL_TOAST_TTL_MS = 760;
 
+export function resolveGameEscapeAction(state: {
+  isMatchEnded: boolean;
+  escOpen: boolean;
+  pointerLocked: boolean;
+  repeat: boolean;
+}): 'none' | 'open' | 'resume' {
+  if (state.repeat || state.isMatchEnded) return 'none';
+  if (state.escOpen) return 'resume';
+  if (!state.pointerLocked) return 'open';
+  return 'none';
+}
+
 function createInitialHud(mode: GameMode, weaponId: WeaponId): HudTelemetry {
   const cfg = WEAPONS[weaponId];
   return {
@@ -139,9 +151,15 @@ export function GameView({
   const isPhone = deviceMode === 'phone';
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
+  const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const pointerLockedRef = useRef(false);
   const programmaticUnlockRef = useRef(false);
+
+  const handleMinimapCanvasRef = useCallback((el: HTMLCanvasElement | null) => {
+    minimapCanvasRef.current = el;
+    engineRef.current?.setMinimapCanvas(el);
+  }, []);
 
   const activeTimersRef = useRef<Set<number>>(new Set());
   const lastHealToastSeqRef = useRef(0);
@@ -279,6 +297,15 @@ export function GameView({
   const scoreboardVisible =
     mode === 'multiplayer' && !isMatchEnded && (tabHeld || (isTablet && tabletScoreboardOpen));
 
+  const showMinimap =
+    !escOpen &&
+    !isMatchEnded &&
+    !scoreboardVisible &&
+    !showDeployOverlay &&
+    !showDeathOverlay &&
+    !hud.deathFallActive &&
+    (mode === 'poligon' || hud.isSpectator || (hud.isAlive && !hud.awaitingDeploy));
+
   // Saf Three.js motorunu başlat ve temizle
   useEffect(() => {
     const host = canvasHostRef.current;
@@ -343,6 +370,7 @@ export function GameView({
     });
 
     engineRef.current = engine;
+    engine.setMinimapCanvas(minimapCanvasRef.current);
 
     return () => {
       engine.dispose();
@@ -480,6 +508,13 @@ export function GameView({
     }
   }, [deploying, audioEngine, isTablet, isPhone, deployPlayer, hud.pendingWeaponId, pushToast]);
 
+  const handleResume = useCallback(() => {
+    setEscOpen(false);
+    if (!isTablet && !isPhone && !showDeployOverlay && !showDeathOverlay && !isMatchEnded) {
+      engineRef.current?.requestPointerLock();
+    }
+  }, [isTablet, isPhone, showDeployOverlay, showDeathOverlay, isMatchEnded]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Tab' && mode === 'multiplayer' && !isMatchEnded) {
@@ -495,10 +530,20 @@ export function GameView({
         return;
       }
 
+      // v0.9.0 Tek Kaynaklı Escape Kapanışı: EscSettingsModal closeOnEscape={false} ile çakışma olmaz
       if (e.code === 'Escape' && !isMatchEnded) {
-        if (!pointerLockedRef.current) {
+        const action = resolveGameEscapeAction({
+          isMatchEnded,
+          escOpen,
+          pointerLocked: pointerLockedRef.current,
+          repeat: e.repeat,
+        });
+        if (action === 'resume') {
           e.preventDefault();
-          setEscOpen((prev) => !prev);
+          handleResume();
+        } else if (action === 'open') {
+          e.preventDefault();
+          setEscOpen(true);
         }
         return;
       }
@@ -541,17 +586,11 @@ export function GameView({
     showDeployOverlay,
     showDeathOverlay,
     escOpen,
+    handleResume,
     handleSelectWeapon,
     handleDeploy,
     toggleFullscreen,
   ]);
-
-  const handleResume = useCallback(() => {
-    setEscOpen(false);
-    if (!isTablet && !isPhone && !showDeployOverlay && !showDeathOverlay && !isMatchEnded) {
-      engineRef.current?.requestPointerLock();
-    }
-  }, [isTablet, isPhone, showDeployOverlay, showDeathOverlay, isMatchEnded]);
 
   const handleReturnToLobby = useCallback(async () => {
     if (returningToLobby) return;
@@ -654,6 +693,8 @@ export function GameView({
         isTablet={isTablet}
         isPhone={isPhone}
         scoreboardOpen={scoreboardVisible}
+        minimapVisible={showMinimap}
+        onMinimapCanvasRef={handleMinimapCanvasRef}
         onToggleFullscreen={toggleFullscreen}
         onOpenMenu={handleOpenMenu}
         onToggleScoreboard={handleToggleScoreboard}

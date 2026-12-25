@@ -180,8 +180,13 @@ export function MatchEndOverlay({
   const blueStats = ended.stats.filter((row) => row.team === 'blue');
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Maç sonu özeti">
-      <div className={`modal-card match-end winner-${ended.winnerTeam}`}>
+    <div
+      className="modal-backdrop carbon-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Maç sonu özeti"
+    >
+      <div className={`modal-card carbon-modal match-end winner-${ended.winnerTeam}`}>
         <div className="modal-body match-end-body">
           {/* Kazanan Takım & Keskin Pixel Skor */}
           <div className="match-end-banner">

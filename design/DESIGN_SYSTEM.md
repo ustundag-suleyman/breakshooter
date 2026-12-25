@@ -1,91 +1,104 @@
-# breakshooter — Tasarım Sistemi ve 3D Pixel-Art Rehberi (`v0.8.0`)
+# breakshooter — Tasarım Sistemi ve 3D Pixel-Art Rehberi (`v0.9.0`)
 
-> **Marka / Sürüm**: `breakshooter` · `APP_VERSION = 'v0.8.0'` (hedef paket sürümü `0.8.0`, `<title>breakshooter</title>`, `<meta name="theme-color" content="#0D0F13" />`, tüm arayüz Türkçe).
-> **UI Estetik Yönelimi — Faz 1 (`v0.8.0`)**: **Gerçek 3D AVM Sahneli Koyu Modern Karbon FPS Menü, Lobi & Cephanelik Silah Kartları** — Kendi Three.js AVM haritamızdan yakalanmış statik dramatik arka plan (`frontend/public/avm-hero-bg.webp`, `1920×1080`) üzerinde derin karbon (`#0D0F13`) zemin, yarı saydam buzlu karbon paneller (`rgba(17, 20, 27, 0.84–0.88)`), keskin ince kenarlıklar, taktik üst aksan çizgileri, daha keskin köşe yarıçapları (`2–8 px`), parlak `#DA463E` ana vurgu ve net Kırmızı `#DA463E` / Mavi `#3B82F6` takım renkleri.
-> **Kritik İzolasyon (`v0.8.0` — "Oyun İçi Katmanlar Sonra")**: Oyun içi HUD (can, arkaplansız küçük yeşil `+` + çapraz şırınga + `E`, `160×160` nişangah, `40×15` / `32×12` Kill Feed, 4 slot, tablet dokunmatik tuşlar), `DeathOverlay` dış kabuğu, `DeployOverlay` dış kabuğu, `EscSettingsModal`, `ScoreboardOverlay`, `MatchEndOverlay` ve Poligon üst barı `v0.8.0`'da **DEĞİŞMEZ** (Faz 2'ye bırakılmıştır). Yalnızca `WeaponCardGrid` yeni modern FPS cephanelik tasarımına geçer ve oyun içi `DeployOverlay` / `DeathOverlay` / Poligon `EscSettingsModal` içinde kontrastlı ve bozulmasız çalışması garanti edilir.
+> **Marka / Sürüm**: `breakshooter` · `APP_VERSION = 'v0.9.0'` (hedef paket sürümü `0.9.0`, `<title>breakshooter</title>`, `<meta name="theme-color" content="#0D0F13" />`, tüm arayüz Türkçe).
+> **UI Estetik Yönelimi — Faz 1 + Faz 2 Tamamlandı (`v0.9.0`)**: **3 Karakterli Gerçek 3D AVM Sahneli Tam Koyu Modern Karbon FPS Deneyimi & Sol Üst Kare Taktik Mini Harita** — Kendi Three.js AVM haritamız + gerçek 3D `CharacterRig` karakterlerimizle yakalanmış 3 savaşçılı statik arka plan (`frontend/public/avm-hero-bg.webp`, `1920×1080`, `<= 220 KB`) üzerinde hem menü/lobi hem de tüm oyun içi katmanlar (`EscSettingsModal`, `DeployOverlay`, `DeathOverlay`, `ScoreboardOverlay`, `MatchEndOverlay`, `pointer-lock-card`, `hud-poligon-capsule`, `phone-info-banner`, `hud-spawn-shield`) ve yeni sol üst kare taktik mini harita (`MinimapRadar`) derin karbon (`#0D0F13` / `#12161E`), keskin ince kenarlıklar, `#DA463E` ana vurgu ve net Kırmızı `#DA463E` / Mavi `#3B82F6` takım renkleriyle tek dilde birleşir.
+> **Korunacak Çekirdek HUD Sözleşmesi (`v0.9.0`)**: Mevcut can göstergesi (`♥ 100 HP`), arkaplansız küçük yeşil `+` + 45° çapraz şırınga + `E`, `160×160` dinamik nişangâh + hitmarker + hasar yön yayı + 4 köşe hasar vinyeti, sağ üst öldürme akışı (`40×15` / `32×12` silah ikonları + `KAFA`), sağ alt ekipman sprite/sayaç/4 slot şeridi, üst orta keskin pixel-art skor kapsülü (`.hud-score-capsule`) ve tablet dokunmatik oynanış kontrollerinin (`TabletTouchControls`) okunurluğu, ölçüleri ve yerleşimi **bozulmadan korunur**.
 > **3D Sanat Dili**: Terraria esintili renkli, canlı ve keskin **3D Pixel-Art** (`THREE.NearestFilter`, mipmap kapalı). Karakterler ortalama **gerçek insan oranlarında** (`1.80 m` ayakta, `1.25 m` eğilirken), 3 bölgeli hitbox'a hizalı eklemli blok modellerdir.
-> **Tek Doğruluk Kaynağı**: `v0.8.0` Faz 1 onaylanmış kapsamı, bu `design/` belgeleri ve `AGENTS.md` (`v0.8.0`); korunan oyun içi mekanikler için `docs/V0_7_2_SPEC.md` ve `v0.7.4` temelleri.
+> **Tek Doğruluk Kaynağı**: `v0.9.0` kullanıcı onaylı kapsamı, bu `design/` belgeleri ve `AGENTS.md` (`v0.9.0`); korunan oynanış mekanikleri için `docs/V0_7_2_SPEC.md` ve `v0.7.4`–`v0.8.0` temelleri.
 
 ---
 
-## 1. Tasarım İlkeleri (`v0.8.0` — Faz 1)
+## 1. Tasarım İlkeleri (`v0.9.0`)
 
-1. **Gerçek 3D AVM Haritasından Dramatik Statik Arka Plan (`avm-hero-bg.webp`, `v0.8.0` #1)**: Ana sayfa, Bekleme Lobisi ve Oda Geçiş Ekranı; oyunun kendi Three.js AVM sahnesinden (`buildAvmMapScene` + `TextureAtlas`) yakalanıp `frontend/public/avm-hero-bg.webp` (`1920×1080`, sıkıştırılmış statik görsel) olarak paketlenen yüksek açılı taktik sahneyi kullanır. Canlı WebGL/dönen 3D menü arka planı **kullanılmaz**; anında boyanır, sıfır GPU yükü üretir ve üstündeki çok katmanlı koyu karbon vinyet/perde ile hem sahneyi hissettirir hem WCAG 2.1 AA/AAA okunurluğunu garanti eder.
-2. **Koyu Modern Karbon Tema & Kritik Faz 1 İzolasyonu (`v0.8.0` #2)**: Menü ve lobi katmanı sıcak kahve-gri (`#484141`) zeminden modern koyu karbon/kömür tonlarına (`#0D0F13` / `#141820` / `#1B202B`, keskin `2–8 px` köşeler, taktik üst vurgu şeritleri) geçerken `#DA463E` kırmızı marka vurgusu ve `#DA463E` / `#3B82F6` takım renkleri netleştirilir. Yeni `--carbon-*` tokenları yalnızca `.carbon-shell` kapsamındaki menü/lobi/menü-modal ekranlarına uygulanır; `.game-stage` içindeki mevcut `:root` oyun içi tokenları (`--bg-primary`, `--bg-surface`, `--bg-elevated`, `--pixel-*`, `--hud-*`) **değiştirilmez**.
-3. **Nefes Alan Ana Ekran & Üst Çubuktan Açılan "Nasıl Oynanır" Karbon Modalı (`v0.8.0` #3)**: `HowToPlayCard` ana sayfa sağ sütunundan kaldırılarak üst çubuktaki `"Nasıl Oynanır"` butonundan açılan karbon modal pencereye (`HowToPlayModal`) taşınır. Böylece `1280×800` ve `1024×768` ekranlarda arka plandaki 3D AVM sahnesi genişçe nefes alır; tüm kontrol ve kısayol bilgileri (`W/A/S/D`, `Shift`, `Space`, `C/Ctrl`, `Sol/Sağ Tık`, `Scroll`, `R`, `E Can İğnesi +30 HP`, `1–4`, `Q`, `Tab`, `F`, `M`, `Esc`) eksiksiz korunur. `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal` ve `RoomPage` yükleme/hata kartı aynı karbon taktik dile uyum sağlar.
-4. **Bekleme Lobisi & Modern FPS Cephanelik Silah Kartları (`WeaponCardGrid`, `v0.8.0` #4)**: Bekleme Lobisi aynı 3D AVM sahnesi üzerinde daha sakin bir koyu karbon perdeyle takım sütunlarını, keskin oyuncu kartlarını, sohbeti ve alt komut çubuğunu sunar. `WeaponCardGrid` koyu karbon gövde, net `#0B0E14` silah tipi üst bandı, büyütülmüş **`104×39 px` (`8:3`)** piksel silah önizleme vitrini, seçili durumda keskin `#DA463E` çerçeve/aksan ve `✓ SEÇİLİ` rozetiyle cephanelik/loadout hissi verir; kartlarda `/sn` metni yoktur, `Maç içinde yalnızca ölüm ekranında değiştirilebilir` korunur ve `DeployOverlay` / `DeathOverlay` / Poligon `EscSettingsModal` içinde kontrastlı çalışır.
-5. **Korunan `v0.7.4` Oyun İçi Temelleri (Faz 2'ye Kadar Değişmez)**: `Sarsılmaz MPT-76` (`19/14/11`, `25/125`, `9.0/sn`, `moveSpreadRad: 0.01521`, tam hız `~29.9 px` / `160×160` SVG tuval), `Beretta DT11` (`8×10`, `1.75/sn`, `6/30`, `10–23 m`), `Kwc M11 Uzi` (`16/12/10`, `32/160`, `Yakın-Orta · Çok Seri`), `Tisaş M1911` (`16/12/10`, `7/21`), El Bombası (`~17.0 m` ilk düşüş, her doğuşta `1`), arkaplansız küçük yeşil `+` + 45° çapraz şırınga + `E` (`+30 HP`, `600 ms`), büyütülmüş Kill Feed silah ikonları (`40×15` / `32×12`), `C` toggle + `Shift` `-%30`, 4 köşe hasar vinyeti, keskin `0px` pixel-art skor tabelaları ve yan yana takım tablolu Maç Sonu aynen korunur.
+1. **Faz 2 — Tüm Oyun İçi Katmanların Modern Karbon Temaya Taşınması (`v0.9.0` #1)**: `v0.8.0` Faz 1'de menü, lobi ve `WeaponCardGrid` için kurulan koyu modern karbon tasarım sistemi (`#0D0F13` / `#141820` / `#1B202B`, keskin `2–8 px` köşeler, ince `1 px` kenarlıklar, `#DA463E` / `#3B82F6` net takım vurguları) şimdi tüm oyun içi katmanlara genişler: `EscSettingsModal` (`variant="carbon"` + tek kaynaklı `Esc` kapanış düzeltmesi), `DeployOverlay`, `DeathOverlay` (390 px telefon dikey sığma/scroll dengesiyle), `ScoreboardOverlay`, `MatchEndOverlay` ve küçük oyun içi kartlar (`pointer-lock-card`, `hud-poligon-capsule` + `[1]-[6]`, `phone-info-banner`, `hud-spawn-shield`). Seçili silah kartı hover cilalaması (`.weapon-card.selected:hover`) kırmızı `#DA463E` çerçeveyi korur.
+2. **3 Karakterli Statik 3D AVM Arka Planı (`avm-hero-bg.webp`, `v0.9.0` #2)**: Menü, Bekleme Lobisi ve Oda Geçiş Ekranı; oyunun kendi Three.js AVM sahnesinden (`buildAvmMapScene` + `TextureAtlas`) ve gerçek 3D `CharacterRig` + `buildWeaponMesh` modellerinden tek seferlik yakalanan statik `1920×1080` WebP (`<= 220 KB`, hedef `<= 180 KB`, canlı WebGL yok) görselini kullanır. AVM atrium fıskiyesi etrafına 58 AABB kutusuyla **sıfır çarpışmalı**, isim etiketi ve kalkan efekti olmayan **3 karakter** (2 Kırmızı vs 1 Mavi, 3 farklı silah, ayakta + eğilmiş taktik nişan pozları ve tek odaklı ince namlu parıltısı) yerleştirilir.
+3. **Sol Üst Köşede Oyuncu Merkezli Dönen Kare Taktik Mini Harita (`MinimapRadar`, `v0.9.0` #3)**: Sol üst `.hud-top-left` dikey diziliminde (mevcut `hud-spawn-shield` hemen altında) koyu karbon çerçeveli kare taktik radar yer alır. Yerel oyuncu (veya izlenen oyuncu) daima merkezdedir ve yukarıya bakar; harita geometrisi `(x, z, yaw)` ile gerçek zamanlı döner (`RADAR_CONFIG`: `20 m` menzil, `2.5 sn` düşman ateş sinyali, `1.2 sn` bomba patlama halkası). Takım arkadaşları sürekli, düşmanlar yalnızca ateşli silahla ateş ettiklerinde (`match:shot`) görünür; Poligon'da canlı 12 hedef mankeni, İzleyici modunda iki takımın canlı oyuncuları görünür. Saf Canvas 2D ile sıfır React re-render baskısı hedeflenir.
+4. **Korunacak Çekirdek HUD & Oynanış Dengesi (`v0.9.0`)**: Sol alt kutusuz can göstergesi + arkaplansız yeşil `+` & 45° çapraz şırınga + `E` (`+30 HP`, `600 ms`), `160×160` dinamik nişangâh (MPT-76 `moveSpreadRad: 0.01521`, tam hız `~29.9 px`), sağ üst `40×15` / `32×12` Kill Feed, sağ alt ekipman sprite/sayaç/4 slot, üst orta keskin `0px` pixel-art skor kapsülü, 4 köşe hasar vinyeti, `TabletTouchControls` (`18×18` şırınga, `20 px` joystick açıklığı) ve tüm silah istatistikleri (`Beretta DT11 8×10 · 1.75/sn · 6/30`, `Sarsılmaz MPT-76 19/14/11 · 25/125 · 9.0/sn`, `Kwc M11 Uzi 16/12/10 · 32/160`, `Tisaş M1911 16/12/10 · 7/21`, `El Bombası ~17.0 m · 1 adet`) bozulmadan korunur.
 
 ---
 
-## 2. Faz 1 Koyu Modern Karbon Tema, 3D AVM Hero Arka Plan ve İzolasyon Sistemi (`v0.8.0`)
+## 2. Koyu Modern Karbon Tema, 3 Karakterli 3D AVM Arka Plan, Faz 2 Oyun İçi Katmanlar & Taktik Mini Harita (`v0.9.0`)
 
-### 2.1 Koyu Modern Karbon Menü/Lobi Tokenları (`--carbon-*` — `tokens.css` & `index.html`)
+### 2.1 Koyu Modern Karbon Tokenları (`--carbon-*` — `tokens.css` & `index.html`)
 
-`<meta name="theme-color" content="#0D0F13" />` olarak güncellenir. Aşağıdaki tüm renk kontrast oranları WCAG 2.1 formülüyle doğrulanmıştır:
+`<meta name="theme-color" content="#0D0F13" />` korunur. Aşağıdaki tüm renk kontrast oranları WCAG 2.1 formülüyle doğrulanmıştır (`v0.9.0`'da hem `.carbon-shell` hem oyun içi Faz 2 katmanları ve mini harita bu tokenları tüketir):
 
-| Token | Değer | WCAG 2.1 Doğrulaması | Kullanım (`.carbon-shell` Kapsamı) |
+| Token | Değer | WCAG 2.1 Doğrulaması | Kullanım (`.carbon-shell`, Faz 2 Oyun İçi Katmanlar & Mini Harita) |
 | :--- | :--- | :--- | :--- |
 | `--carbon-bg-base` | `#0D0F13` | — | `html, body, #root` temel koyu karbon zemin, `<meta name="theme-color">`, görsel yüklenmeden önceki fallback zemin |
-| `--carbon-bg-deep` | `#090B0F` | `#F3F5F8` ile **`17.69:1` (AAA)** | Form input dolguları, segmented rayı, oda kodu kutusu, sohbet mesaj kuyusu, silah kartı üst bandı (`#0B0E14`) |
+| `--carbon-bg-deep` | `#090B0F` | `#F3F5F8` ile **`17.69:1` (AAA)** | Form input dolguları, segmented/slider rayı, oda kodu kutusu, sohbet kuyusu, silah kartı üst bandı (`#0B0E14`), Maç Sonu karbon takım kutuları, mini harita dış zemini |
 | `--carbon-surface` | `rgba(17, 20, 27, 0.84)` | Efektif `#141820` üstünde metin **`16.28:1`** | Ana sayfa buzlu karbon panelleri (`.identity-card`, `.rooms-panel`) + `backdrop-filter: blur(12px)` |
 | `--carbon-surface-lobby` | `rgba(17, 20, 27, 0.88)` | Efektif `#141820` üstünde metin **`16.28:1`** | Bekleme lobisi takım sütunları, silah seçim şeridi, sohbet paneli + `backdrop-filter: blur(12px)` |
-| `--carbon-surface-solid` | `rgba(18, 22, 30, 0.96)` (`#141820`) | `#F3F5F8` **`16.28:1`**, `#C1C8D4` **`10.56:1`**, `#919BAA` **`6.33:1`** | Menü modalları (`HowToPlayModal`, `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal`) ve `RoomPage` durum/hata kartı |
-| `--carbon-elevated` | `#1B202B` | `#F3F5F8` **`14.93:1`**, `#C1C8D4` **`9.69:1`**, `#919BAA` **`5.80:1`** | Hızlı Maç taktik kutusu, oda satırları, lobi oyuncu kartları, `HowToPlayModal` kontrol kartları |
-| `--carbon-elevated-hover` | `#232937` | — | Hover edilmiş oda satırı ve ikincil kartlar |
+| `--carbon-surface-solid` | `rgba(18, 22, 30, 0.96)` (`#141820`) | `#F3F5F8` **`16.28:1`**, `#C1C8D4` **`10.56:1`**, `#919BAA` **`6.33:1`** | Tüm modallar (`HowToPlayModal`, `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal`, **`EscSettingsModal`**), **`DeployOverlay`**, **`DeathOverlay`**, **`MatchEndOverlay`** ve `RoomPage` kartı |
+| `--carbon-surface-hud` | `rgba(14, 17, 24, 0.90)` | `#F3F5F8` **`16.65:1`**, `#C1C8D4` **`10.80:1`** | **`ScoreboardOverlay`** (`0.94`), **`pointer-lock-card`**, **`hud-poligon-capsule`**, **`phone-info-banner`**, **`hud-spawn-shield`**, **`MinimapRadar`** dış çerçevesi |
+| `--carbon-elevated` | `#1B202B` | `#F3F5F8` **`14.93:1`**, `#C1C8D4` **`9.69:1`**, `#919BAA` **`5.80:1`** | Hızlı Maç taktik kutusu, oda satırları, lobi oyuncu kartları, `HowToPlayModal` kartları, Poligon `[1]-[6]` düğmeleri |
+| `--carbon-elevated-hover` | `#232937` | — | Hover edilmiş oda satırı, Poligon düğmeleri ve ikincil kartlar |
 | `--carbon-interactive` | `#222834` | `#F3F5F8` **`13.53:1` (AAA)**; `#FF9A94` **`7.25:1` (AAA)** | İkincil butonlar, `.badge-online`, `.btn-how-to-play`, `.icon-btn`, `<kbd>` tuş kapları |
 | `--carbon-interactive-active` | `#2B3242` | — | Basılı/aktif ikincil düğmeler |
 | `--carbon-header-bg` | `rgba(11, 13, 18, 0.86)` | — | Yapışkan üst çubuk (`.top-header`, `.lobby-header`) ve alt komut çubuğu (`.lobby-footer`, `0.92`) + `blur(14px)` |
-| `--carbon-backdrop` | `rgba(7, 9, 13, 0.78)` | — | Menü/lobi modalları arka plan karartması + `blur(8px)` |
-| `--carbon-border-subtle` | `rgba(226, 232, 240, 0.08)` | — | İç panel ayırıcıları, satır bölme çizgileri |
-| `--carbon-border-default` | `rgba(226, 232, 240, 0.14)` | — | Keskin dış panel, modal, buton ve input kenarlığı (`1px solid`) |
+| `--carbon-backdrop` | `rgba(7, 9, 13, 0.78)` | — | Menü/lobi ve oyun içi overlay/modal arka plan karartması (`EscSettingsModal`, `DeployOverlay`, `DeathOverlay`, `MatchEndOverlay`) + `blur(8px)` |
+| `--carbon-border-subtle` | `rgba(226, 232, 240, 0.08)` | — | İç panel ayırıcıları, tablo satır bölme çizgileri |
+| `--carbon-border-default` | `rgba(226, 232, 240, 0.14)` | — | Keskin dış panel, modal, skor tablosu, mini harita, buton ve input kenarlığı (`1px solid`) |
 | `--carbon-border-strong` | `rgba(226, 232, 240, 0.28)` | — | Hover ve odak kenarlığı |
 | `--carbon-border-accent` | `rgba(218, 70, 62, 0.64)` | — | Taktik kırmızı vurgu çerçevesi (Hızlı Maç, seçili kart, kendi satırın) |
 | `--carbon-text-primary` | `#F3F5F8` | `#0D0F13` **`17.56:1`**, `#141820` **`16.28:1`** (AAA) | Başlıklar, oda/oyuncu/silah adları, birincil etiketler |
 | `--carbon-text-secondary` | `#C1C8D4` | `#141820` **`10.56:1`**, `#1B202B` **`9.69:1`** (AAA) | Alt başlıklar, açıklamalar, silah rolü ve bant tipi |
-| `--carbon-text-muted` | `#919BAA` | `#141820` **`6.33:1`**, `#1B202B` **`5.80:1`** (AA+) | Placeholder, ipuçları, üst eyebrow etiketleri, ping/kod ikincil metinleri |
-| `--carbon-accent` / `hover` / `active` | `#DA463E` / `#C83B33` / `#B52F28` | `#FFFFFF` ile `4.26:1` (AA Büyük) / **`5.09:1`** / **`6.17:1`** | Birincil CTA butonları (`Hızlı Maç`, `Maçı Başlat`, `Katıl`, `Lobi Oluştur`), üst taktik aksan çizgileri |
-| `--carbon-accent-text` | `#FF9A94` | `#0D0F13` **`9.41:1`**, `#141820` **`8.72:1`**, `#222834` **`7.25:1`** (AAA) | `v0.8.0` sürüm rozeti, `.badge-online-icon`, `(Sen)` etiketi, seçili silah başlığı |
-| `--carbon-team-red` / `text` | `#DA463E` / `#FF9A94` | `#141820` **`8.72:1`** (AAA) | Lobi Kırmızı Takım üst şeridi (`3px`), kare rozet, başlık ve sohbet adı |
-| `--carbon-team-blue` / `text` | `#3B82F6` / `#93C5FD` | `#141820` **`9.86:1`**, `#1B202B` **`9.04:1`** (AAA) | Lobi Mavi Takım üst şeridi (`3px`), kare rozet, başlık ve sohbet adı |
-| `--carbon-radius-xs / sm / md / lg` | **`2px / 4px / 6px / 8px`** | — | Daha keskin modern FPS taktik köşe geometrisi (eski yuvarlak `14px/18px` yerine) |
-| `--carbon-shadow-panel` | `0 12px 32px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.05)` | — | Buzlu karbon panellerin keskin üst kenar parlaması ve derinlik gölgesi |
-| `--carbon-shadow-modal` | `0 24px 64px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.06)` | — | Karbon menü modalları derinlik gölgesi |
+| `--carbon-text-muted` | `#919BAA` | `#141820` **`6.33:1`**, `#1B202B` **`5.80:1`** (AA+) | Placeholder, ipuçları, üst eyebrow etiketleri, tablo başlıkları, ping/kod ikincil metinleri |
+| `--carbon-accent` / `hover` / `active` | `#DA463E` / `#C83B33` / `#B52F28` | `#FFFFFF` ile `4.26:1` (AA Büyük) / **`5.09:1`** / **`6.17:1`** | Birincil CTA butonları (`Hızlı Maç`, `Maçı Başlat`, `Maça Gir`, `Oyuna Dön`, `Tekrar Oyna`), üst taktik aksan çizgileri |
+| `--carbon-accent-text` | `#FF9A94` | `#0D0F13` **`9.41:1`**, `#141820` **`8.72:1`**, `#222834` **`7.25:1`** (AAA) | `v0.9.0` sürüm rozeti, `.badge-online-icon`, `(Sen)` etiketi, seçili silah başlığı |
+| `--carbon-team-red` / `text` | `#DA463E` / `#FF9A94` | `#141820` **`8.72:1`** (AAA) | Kırmızı Takım üst şeridi (`3px`), kare rozet, başlık, skor ve sohbet adı |
+| `--carbon-team-blue` / `text` | `#3B82F6` / `#93C5FD` | `#141820` **`9.86:1`**, `#1B202B` **`9.04:1`** (AAA) | Mavi Takım üst şeridi (`3px`), kare rozet, başlık, skor ve sohbet adı |
+| `--carbon-radius-xs / sm / md / lg` | **`2px / 4px / 6px / 8px`** | — | Modern FPS taktik köşe geometrisi (mini harita & küçük etiketler `4px`, paneller/modallar `6–8px`) |
+| `--carbon-shadow-panel` | `0 12px 32px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.05)` | — | Buzlu karbon paneller ve küçük oyun içi kartların keskin derinlik gölgesi |
+| `--carbon-shadow-modal` | `0 24px 64px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.06)` | — | Karbon modallar ve tam ekran oyun içi katmanların derinlik gölgesi |
 
-### 2.2 Kritik İzolasyon Sözleşmesi (`.carbon-shell` vs `.game-stage` — `v0.8.0` Faz 1)
+### 2.2 Faz 2 Kapsam & Çekirdek HUD Koruma Sözleşmesi (`v0.9.0`)
 
-`v0.8.0`'da oyun içi katmanların tek piksel dahi değişmemesi için **sıkı CSS kapsam izolasyonu** zorunludur:
+`v0.9.0`'da tüm menü, lobi ve oyun içi katmanlar koyu modern karbon sisteme taşınırken **çekirdek oyun içi HUD** okunurluğu ve ölçüleri bozulmadan korunur:
 
-| Alan / Bileşen | `v0.8.0` Kapsam Durumu | Uygulama / İzolasyon Kuralı |
+| Alan / Bileşen | `v0.9.0` Durumu | Uygulama / Koruma Kuralı |
 | :--- | :---: | :--- |
-| **`HomePage`**, **`WaitingLobbyView`**, **`RoomPage` (yükleme/hata)** | **GÜNCELLENİR (Karbon)** | Kök kapsayıcı `<div className="app-shell carbon-shell carbon-shell--home \| --lobby \| --room">` alır; tüm menü/lobi stilleri `.carbon-shell` altında `--carbon-*` tokenlarını kullanır. |
-| **`HowToPlayModal`**, **`CreateLobbyModal`**, **`PasswordPromptModal`**, **`QuickNicknameModal`** | **GÜNCELLENİR (Karbon)** | `HomePage` ve `RoomPage` içinde `.carbon-shell` altında render edilirler (ek güvence olarak `Modal` `variant="carbon"` prop'u veya `.carbon-shell .modal-backdrop / .modal-card` seçicisiyle izole edilir). |
-| **`WeaponCardGrid`** (Silah Kartları) | **GÜNCELLENİR (Cephanelik)** | Modern FPS koyu karbon cephanelik kartlarına geçer (§4.1.1); hem `WaitingLobbyView` hem de korunan `DeployOverlay` / `DeathOverlay` / Poligon `EscSettingsModal` içinde kontrastlı ve taşmasız çalışır. |
-| **`MatchHud`** (can, yeşil `+` + çapraz şırınga + `E`, `160×160` nişangah, `40×15`/`32×12` Kill Feed, 4 slot, 4 köşe hasar vinyeti, üst skor tabelası) | **DEĞİŞMEZ (Faz 2)** | `.game-stage` altında kalır; mevcut `:root` `--pixel-*`, `--hud-*`, `--bg-glass` değerleri aynen korunur. |
-| **`TabletTouchControls`** (joystick, sağ alt `İğne` tuşu, 4 slot, ATEŞ) | **DEĞİŞMEZ (Faz 2)** | `.game-stage` altında mevcut konumu ve ölçüleriyle aynen korunur (`PixelSyringeGlyph size={18}`). |
-| **`DeployOverlay`**, **`DeathOverlay`** dış kabuğu (`.combat-overlay`, `.combat-overlay-card`) | **DEĞİŞMEZ (Faz 2)** | `:root` `--bg-surface: #332D2D` ve `--bg-backdrop: rgba(24, 20, 20, 0.78)` değiştirilmediği için kabuk olduğu gibi kalır; yalnızca içindeki `WeaponCardGrid` yeni cephanelik stilini taşır. |
-| **`EscSettingsModal`** (`.game-stage .modal-card`), **`ScoreboardOverlay`**, **`MatchEndOverlay`**, **Poligon üst barı** | **DEĞİŞMEZ (Faz 2)** | `:root` `--bg-elevated: #3E3737`, `--bg-inset: #262121`, `--pixel-*` ve `.modal-card` temel kuralları değiştirilmediğinden tek piksel etkilenmez. |
+| **`HomePage`**, **`WaitingLobbyView`**, **`RoomPage`**, menü modalları (`HowToPlayModal`, `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal`) | **KARBON (Faz 1 Korunur + 3 Karakterli Arka Plan)** | `.carbon-shell` ve yeni 3 karakterli `/avm-hero-bg.webp` arka planını kullanır; `APP_VERSION = 'v0.9.0'`. |
+| **`WeaponCardGrid`** (Silah Kartları) | **KARBON + HOVER CİLALAMASI (`v0.9.0`)** | `.weapon-card.selected:hover:not(:disabled)` durumunda seçili `#DA463E` çerçeve ve kırmızı gövde parıltısı geçici grileşmez; kırmızı vurgusunu korur. |
+| **`EscSettingsModal`** | **KARBONA TAŞINIR + TEK `ESC` DÜZELTMESİ (`v0.9.0`)** | `<Modal variant="carbon" closeOnEscape={false} ...>` ile koyu karbon modal, karbon slider/toggle/segmented/footer butonlarına geçer. Canlı maç ve Poligon'da `Escape` tuşunu tek kaynak (`GameView.tsx`) yönetir; kapanıp geri açılma hatası kesin giderilir. |
+| **`DeployOverlay`**, **`DeathOverlay`** | **KARBONA TAŞINIR (`v0.9.0`)** | `.combat-overlay` & `.combat-overlay-card` koyu karbon yüzeye (`--carbon-surface-solid`, üst `2px #DA463E`, `8px` köşe, derin karbon alt bilgi bandı) geçer; içindeki karbon `WeaponCardGrid` ile tek parça görünür. `390×844` telefonda `100dvh` + kompakt önizleme ile taşmasız dikey sığma/scroll dengesi sağlanır. |
+| **`ScoreboardOverlay`** (`Tab` / Tablet Skor) | **KARBONA TAŞINIR (`v0.9.0`)** | Koyu karbon cam yüzey (`rgba(15, 18, 25, 0.94)` + `blur(14px)`), keskin `1px` kenarlıklar, `3px` Kırmızı `#DA463E` / Mavi `#3B82F6` takım aksanları ve yüksek kontrastlı tablo hiyerarşisi. |
+| **`MatchEndOverlay`** | **KARBONA TAŞINIR (`v0.9.0`)** | Koyu karbon dış modal (`max-width: 960px`, `8px` köşe), parlak altın MVP kartı (`#FBBF24`), yan yana Kırmızı/Mavi karbon 7 sütunlu takım panelleri ve karbon footer butonları. |
+| **Küçük Oyun İçi Kartlar** (`pointer-lock-card`, `hud-poligon-capsule` + `[1]-[6]`, `phone-info-banner`, `hud-spawn-shield`) | **KARBONA TAŞINIR (`v0.9.0`)** | Tüm 4 küçük oyun içi kart koyu karbon cam/panel diline (`rgba(14, 17, 24, 0.88–0.92)`, `1px` keskin kenarlık, `4–6 px` köşe, üst/sol taktik aksan) geçer; `hud-spawn-shield` artık `.hud-top-left` içinde mini haritanın hemen altında yer alır. |
+| **`MinimapRadar`** (Sol Üst Kare Taktik Mini Harita) | **YENİ (`v0.9.0`)** | Sol üst `.hud-top-left` içinde oyuncu merkezli dönen kare Canvas 2D taktik radar (`168×168` masaüstü, `140×140` tablet, `96×96` telefon); `hud-spawn-shield` hemen altında konumlanır (§2.9). |
+| **Çekirdek HUD** (`♥ 100 HP`, yeşil `+` + 45° şırınga + `E`, `160×160` nişangâh, `40×15`/`32×12` Kill Feed, 4 slot + silah sprite/sayaç, üst orta keskin `.hud-score-capsule`, 4 köşe hasar vinyeti, `TabletTouchControls`) | **KORUNUR (Ölçü & Okunurluk Değişmez)** | Mevcut `:root` `--pixel-*`, `--hud-*` kuralları, ölçüleri, konumları ve okunurluğu bozulmadan aynen korunur. |
 
-> **Geliştirici Kuralı**: `:root` içindeki eski `--bg-primary`, `--bg-surface`, `--bg-elevated`, `--bg-inset`, `--bg-interactive`, `--bg-glass`, `--bg-backdrop`, `--pixel-*` ve `--hud-*` değişkenlerinin değerleri **değiştirilmez**. Karbon renkler yalnızca yeni `--carbon-*` tokenlarıyla ve `.carbon-shell` (artı `WeaponCardGrid`) seçicileriyle uygulanır. `html, body, #root` zemini `--carbon-bg-base` (`#0D0F13`) olur; `.game-stage` zaten `position: fixed; inset: 0; background: var(--bg-canvas-void)` kullandığı için oyun sahnesine sızmaz.
+### 2.3 3 Karakterli Gerçek 3D AVM Arka Plan Görseli (`frontend/public/avm-hero-bg.webp`, `v0.9.0` #2)
 
-### 2.3 Gerçek 3D AVM Haritasından Dramatik Arka Plan Görseli (`frontend/public/avm-hero-bg.webp`, `v0.8.0` #1)
+Menü ve lobi ekranlarında canlı WebGL veya dönen 3D arka plan **çalıştırılmaz**. Oyunun gerçek 3D AVM sahnesi (`buildAvmMapScene(atlas, AVM_MAP_COLLIDERS)` + `TextureAtlas`) üzerine oyunun gerçek 3D karakter (`CharacterRig`) ve silah (`buildWeaponMesh`) modelleriyle **3 savaşçı** yerleştirilerek tek seferlik **`frontend/public/avm-hero-bg.webp`** statik görseli üretilir:
 
-Menü ve lobi ekranlarında canlı WebGL veya dönen 3D arka plan **çalıştırılmaz**. Bunun yerine oyunun gerçek 3D AVM sahnesi (`buildAvmMapScene(atlas, AVM_MAP_COLLIDERS)` + `TextureAtlas`) tek seferlik yakalanıp **`frontend/public/avm-hero-bg.webp`** statik görseli olarak paketlenir:
-
-#### A. Three.js Sahne Yakalama Parametreleri (`AVM_MAP_SPEC.md` Koordinatlarına %100 Uyumlu)
+#### A. Three.js Sahne Yakalama Parametreleri (`AVM_MAP_SPEC.md` & `shared/src/map.ts` 58 AABB ile %100 Uyumlu)
 
 | Parametre | Kesin Değer | Kompozisyon ve Çakışmasızlık Gerekçesi |
 | :--- | :--- | :--- |
-| **Çıktı Dosyası & Boyut** | `frontend/public/avm-hero-bg.webp` · **`1920×1080` (`16:9`)** | `devicePixelRatio = 1`, WebP kalite `82–86`, hedef boyut **`<= 180 KB`** (keskin pixel-art dokuları bozmadan anlık açılış). |
-| **Kamera Konumu (`position`)** | **`(-5.8, 3.15, -13.2)`** | `AVM_MAP_SPEC.md §5` 58 AABB kutusunun tamamından en az **`1.8 m`** açıkta (kuzey-batı atrium üst çaprazı; sıfır duvar/kolon kesişmesi). |
-| **Bakış Hedefi (`lookAt`)** | **`(3.4, 1.35, 3.2)`** | Pitch `≈ -5.5°` (dramatik hafif yüksek taktik açı); hem AVM karo zemini hem tavan LED ızgarası perspektif derinliği birlikte görünür. |
-| **Kamera Optiği** | **`PerspectiveCamera(62, 16 / 9, 0.1, 90)`** | `62°` dikey FOV (yatay `~93.8°`): bozucu balık gözü olmadan geniş mimari sinematik FPS derinliği. |
-| **Kare Kompozisyonu** | • **Sağ-Orta Odak (`~55% X, ~56% Y`)**: Merkezi AVM Fıskiyesi (`atrium_fountain_base` + parlayan mavi `atrium_fountain_spire`) — Ana Sayfa sol panelinin sağındaki nefes alan boşlukta doğrudan parlar.<br>• **Ön Plan**: Kuzey orta yeşil çiçeklik (`atrium_planter_c_n`) ve ahşap bank (`atrium_bench_w_n`).<br>• **Sol / Orta-Derinlik**: Doğu Yemek Katı sıcak altın cepheleri, servis barı açıklığı ve `6.0 m` taşıyıcı kolonlar (`div_e_*`, `food_col_*`).<br>• **Sağ Çerçeve**: Batı Mağaza Koridoru turkuaz & mercan vitrin cepheleri (`div_w_counter_n`, `div_w_inner_n`, `div_w_outer_s`) ve taktik geçit derinliği.<br>• **Üst / Arka Plan**: Perspektifle birleşen parlak camgöbeği-beyaz tavan LED panelleri (`mall_ceiling_grid`) ve uzak güney geçit silueti. | Gerçek oyun haritası ilk bakışta tanınır; karakter/silah eklenmeden mimari odak temiz kalır. |
-| **Renderer & Doku Ayarı** | `antialias: false`, `THREE.NearestFilter` (`TextureAtlas` varsayılanı), `outputColorSpace = THREE.SRGBColorSpace`, **`toneMapping = THREE.ACESFilmicToneMapping`**, **`toneMappingExposure = 0.92`** | Pixel-art dokular bulanıklaşmadan sinematik yüksek kontrastlı karanlık tona oturur. |
-| **Atmosferik Sis & Arka Plan** | `scene.background = new THREE.Color(0x0b0e14)` · **`scene.fog = new THREE.Fog(0x0d1018, 12, 42)`** | Ön/orta plandaki fıskiye ve vitrinler keskin kalırken, uzak güney koridoru koyu karbon atmosferik sise gömülür. |
-| **Dramatik Taktik Işık Reçetesi** | 1) `HemisphereLight(0xcbd8ec, 0x1e1b22, 0.72)` — soğuk çelik tavan + koyu kömür zemin yansıması<br>2) `DirectionalLight(0xffead2, 0.92)` konumu `(6, 12, -8)` — atrium fıskiyesi ve mağaza cephelerini yalayan sıcak ana ışık<br>3) `DirectionalLight(0x4b79b8, 0.42)` konumu `(-10, 7, 10)` — uzak koridordan gelen soğuk taktik mavi kontur ışığı<br>4) `PointLight(0xda463e, 1.35, 16, 1.6)` konumu `(-4.5, 4.2, -11.0)` — yakın kuzey geçitte ince `#DA463E` kırmızı marka sıcaklığı<br>5) `PointLight(0x38bdf8, 1.15, 14, 1.6)` konumu `(0.0, 2.6, 0.0)` — merkez fıskiye su kulesinde soğuk camgöbeği parıltı | Çıplak oyun içi gündüz ışığından daha dramatik, modern FPS ana menü atmosferi üretir; koyu karbon panellerle doğal kaynaşır. |
+| **Çıktı Dosyası & Boyut** | `frontend/public/avm-hero-bg.webp` · **`1920×1080` (`16:9`)** | `devicePixelRatio = 1`, WebP kalite `80–85`, üst sınır **`<= 220 KB`** (**tercihen `<= 180 KB`**); canlı WebGL olmadan anında açılış. |
+| **Kamera Konumu (`position`)** | **`(-5.8, 3.15, -13.2)`** | `AVM_MAP_SPEC.md §5` 58 AABB kutusunun tamamından en az `1.8 m` açıkta (mevcut kamera birebir korunur). |
+| **Bakış Hedefi (`lookAt`)** | **`(3.4, 1.35, 3.2)`** | Pitch `≈ -5.5°` (mevcut yüksek taktik açı korunur); merkez mavi fıskiye `(u = 54.5%, v = 50.3%)` etrafındaki 3 savaşçıyı tam derinlikli çerçeveler. |
+| **Kamera Optiği** | **`PerspectiveCamera(62, 16 / 9, 0.1, 90)`** | `62°` dikey FOV (yatay `~93.8°`), mevcut optik korunur. |
+| **Renderer & Atmosfer** | `antialias: false`, `THREE.NearestFilter`, `outputColorSpace = THREE.SRGBColorSpace`, **`toneMapping = THREE.ACESFilmicToneMapping`**, **`toneMappingExposure = 0.92`**, `scene.background = 0x0b0e14`, **`scene.fog = new THREE.Fog(0x0d1018, 12, 42)`** | Pixel-art dokular ve karakter blok hatları keskin kalırken uzak güney koridoru koyu karbon atmosferik sise gömülür. |
+| **Sahne + Karakter Işık & Namlu Parıltısı Reçetesi** | **Temel 5 Sahne Işığı (korunur)**:<br>1) `HemisphereLight(0xcbd8ec, 0x1e1b22, 0.72)`<br>2) `DirectionalLight(0xffead2, 0.92)` konumu `(6, 12, -8)`<br>3) `DirectionalLight(0x4b79b8, 0.42)` konumu `(-10, 7, 10)`<br>4) `PointLight(0xda463e, 1.35, 16, 1.6)` konumu `(-4.5, 4.2, -11.0)`<br>5) `PointLight(0x38bdf8, 1.15, 14, 1.6)` konumu `(0.0, 2.6, 0.0)`<br>**`v0.9.0` 2 Lokal Karakter / Namlu Vurgu Işığı**:<br>6) **Namlu Parıltısı Işığı**: `PointLight(0xffb84d, 1.35, 6.0, 2.0)` konumu **`(1.15, 1.25, -3.18)`** — `char_1_red_rifle` namlu ağzından yüzüne, MPT-76 gövdesine ve AVM zeminine ince sıcak ateş parıltısı düşürür.<br>7) **Mavi Kontur Dolgusu**: `PointLight(0x60a5fa, 0.75, 7.0, 1.8)` konumu **`(-4.2, 2.3, -1.2)`** — `char_3_blue_shotgun` mavi taktik zırhı ve ceviz kundaklı Beretta DT11 siluetini koyu karbon koridordan tertemiz ayırır. | Karakterler koyu karbon perde altında boğulmadan net ayrışır; tek namlu parıltısı çatışma anına odak hiyerarşisi kazandırır. |
 
-#### B. Koyu Karbon Vinyet/Gradyan Katmanı & Responsive Odak Noktası (`object-position`)
+#### B. 3 Karakterin Kesin Dünya Koordinatları, Silah, Duruş, Yönelim & 58 AABB Çarpışmasızlık Tablosu (`v0.9.0`)
+
+Tüm 3 karakter gerçek `CharacterRig` (`new CharacterRig(atlas, team, '', false)` → **isim etiketi `null`**, `spawnProtected: false` → **kalkan kutusu kapalı**) ve `rig.setEquipment(weapon, 'primary')` + `buildWeaponMesh` ile yerleştirilir. Harita yönüyle `%100` uyumludur: Kırmızı Takım kuzey (`-Z`) yönünden baskı kurarken, Mavi Takım batı-merkezden (`-X, 0`) fıskiye hattını tutar.
+
+| Karakter ID | Takım | Silah (`primary`) | Duruş (`isCrouching`) | Kesin Dünya Konumu `(x, y, z)` | Yönelim `yaw` / `pitch` (`rad`) | Namlu Parıltısı | 58 AABB Açıklığı (`hw = 0.35 m`) | Ham `1920×1080` Kadrajı (`u, v, boy`) | Ana Sayfa / Lobi Görünürlüğü |
+| :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **`char_1_red_rifle`** | **`red`** (Kırmızı) | **`rifle`** (`Sarsılmaz MPT-76`) | **Ayakta** (`false`, `1.80 m`) | **`(2.20, 0.00, -3.40)`** | **`yaw: +2.000`** (`+114.6°`)<br>**`pitch: -0.035`** (`-2.0°`) | **Açık** (ince ateş anı; namlu ucu `(1.21, 1.20, -3.21)`) | **`0` çarpışma**<br>En yakın: `atrium_fountain_base` **`0.85 m`** (namlu **`2.22 m`**) | `u = 41.8%`<br>`v = 51.0%–62.8%`<br>`~127 px` boy (`12.5 m`) | 3/4 ön-sağ profil (sağ el & tam MPT-76 kameraya dönük). `1280×800`'de `x = 516 px, y = 408–502 px` (`.identity-card` sağında açıkta), `1024×768`'de `x = 384 px`, `390×844`'de kadraj içi (`x = 28 px`). |
+| **`char_2_red_smg`** | **`red`** (Kırmızı) | **`smg`** (`Kwc M11 Uzi`) | **Eğilmiş** (`true`, `1.25 m`) | **`(-2.80, 0.00, -5.00)`** | **`yaw: +2.747`** (`+157.4°`)<br>**`pitch: +0.056`** (`+3.2°`) | Kapalı | **`0` çarpışma**<br>En yakın: `atrium_planter_c_n` **`0.96 m`** (namlu **`1.99 m`**) | `u = 57.5%`<br>`v = 60.2%–71.7%`<br>`~124 px` boy (`8.8 m`) | Fıskiyenin (`v = 50.3%`) tam altında, fıskiyeyi kapatmayan ön plan eğilmiş destek pozisyonu. `1280×800`'de `x = 737 px, y = 481–573 px` (`.rooms-panel` altındaki nefes alan vitrinde tam ortada), `390×844`'de `x = 262 px`. |
+| **`char_3_blue_shotgun`** | **`blue`** (Mavi) | **`shotgun`** (`Beretta DT11`) | **Ayakta** (`false`, `1.80 m`) | **`(-4.80, 0.00, -0.20)`** | **`yaw: -1.142`** (`-65.4°`)<br>**`pitch: -0.029`** (`-1.7°`) | Kapalı | **`0` çarpışma**<br>En yakın: `atrium_fountain_base` **`2.25 m`** (namlu **`2.82 m`**) | `u = 71.6%`<br>`v = 51.5%–63.8%`<br>`~133 px` boy (`11.9 m`) | 3/4 ön cephe (mavi kask vizörü, mavi yelek ve çift namlulu Beretta DT11 öne uzanır). `1280×800`'de `x = 938 px, y = 412–511 px`, `1024×768`'de `x = 790 px` — sağ altın üçte bir vitrin odağı. |
+
+> **Doğrulama & Render Uygulama Notu (Frontend)**:
+> - **Sıfır Engel & Sıfır Örtüşme**: Her 3 karakterin baş, gövde ve ayak noktalarından kameraya (`(-5.8, 3.15, -13.2)`) ve karşı hedeflerine görüş hattı (LOS) `%100` açıktır. Karakterler arası mesafeler `5.20 m`, `5.25 m` ve `7.70 m` olup merkezi mavi fıskiyeyi (`u = 54.5%, v = 50.3%`) kapatmadan üçgen kompozisyon kurarlar.
+> - **Eğilme & Namlu Parıltısı Sırası**: Her karakterde önce `rig.setEquipment(weapon, 'primary')`, ardından `rig.update(1.0, { x, y, z, yaw, pitch, speedHoriz: 0, isCrouching, isGrounded: true, isAlive: true, spawnProtected: false })` çağrılır (`dt = 1.0` eğilme karışımını anında `1.0`'a oturtur). **`char_1_red_rifle` için `rig.triggerMuzzleFlash()` mutlaka `rig.update(1.0, ...)` çağrısından SONRA** çağrılır (aksi hâlde `dt = 1.0 > 0.05 sn` parıltıyı gizler).
+> - **İsim Etiketi & Kalkan Yok**: `new CharacterRig(atlas, team, '', false)` (`isTeammate = false`) isim etiketini oluşturmaz; `spawnProtected: false` kalkanı gizli tutar.
+
+#### C. Koyu Karbon Vinyet/Gradyan Katmanı & Responsive Odak Noktası (`object-position`)
 
 `.carbon-shell` içinde `position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;` taşıyıcısı (`.carbon-scene-bg`) yer alır; üstteki `.top-header`, `.home-main`, `.lobby-header`, `.lobby-content`, `.lobby-footer` katmanları `position: relative; z-index: 1;` ile oturur. Görsel yüklenmeden önce `#0D0F13` temel karbon zemin görünür (sıfır kahverengi/beyaz parlama).
 
@@ -174,38 +187,34 @@ Menü ve lobi ekranlarında canlı WebGL veya dönen 3D arka plan **çalıştır
 
 | Ekran Boyutu | `object-position` | Görsel Odak & Okunurluk Garantisi |
 | :--- | :---: | :--- |
-| **Masaüstü (`1280×800`)** | **`56% 48%`** | Fıskiye ve AVM atrium derinliği sol panelin sağındaki açık alanda ve yarı saydam `Açık Odalar` camının arkasında net seçilir. |
-| **Tablet (`1024×768`)** | **`55% 46%`** | İki sütunlu kompakt ana ekranda merkez koridor ve LED tavan perspektifi dengeli görünür. |
-| **Telefon (`390×844`)** | **`54% 40%`** | Dikey yığılmış kartların üst/arkasında fıskiye ve üst vitrin cepheleri kesilmeden seçilir; `0 px` taşma. |
+| **Masaüstü (`1280×800`)** | **`56% 48%`** | Fıskiye ve 3 savaşçının tamamı (`.identity-card` `x <= 404 px` sağında: `516 px`, `737 px`, `938 px`) sol panelin sağındaki açık alanda ve yarı saydam `Açık Odalar` camının altında/boşluklarında net hissedilir. |
+| **Tablet (`1024×768`)** | **`55% 46%`** | İki sütunlu kompakt ana ekranda 3 karakterin tamamı (`.identity-card` `x <= 376 px` sağında: `384 px`, `597 px`, `790 px`) ve merkez fıskiye dengeli görünür. |
+| **Telefon (`390×844`)** | **`54% 40%`** | Dikey yığılmış kartların arkasında ön plandaki eğilmiş Kırmızı `Kwc M11 Uzi` (`x = 262 px`), Kırmızı `MPT-76` (`x = 28 px`) ve fıskiye kesilmeden seçilir; `0 px` taşma. |
 
-### 2.4 Korunan Oyun İçi Yüzey, Marka, Takım ve Pixel-Art Tokenları (`tokens.css` — Faz 2'ye Kadar Değişmez)
+### 2.4 Korunan Çekirdek HUD Tokenları & `v0.9.0` Faz 2 + Mini Harita `tokens.css` Ek Bloğu
 
-Aşağıdaki oyun içi `:root` yüzey/HUD/pixel tokenları **`.game-stage` için aynen korunur** (değerleri değiştirilmez):
+Aşağıdaki çekirdek HUD `:root` tokenları **`.game-stage` çekirdek HUD bileşenleri için aynen korunur**:
 
-| Token | Değer | Kullanım (Yalnızca Oyun İçi Korunan Katmanlar) |
+| Token | Değer | Kullanım (Korunan Çekirdek Oyun İçi HUD) |
 | :--- | :--- | :--- |
-| `--bg-primary` / `--bg-surface` / `--bg-elevated` / `--bg-inset` | `#484141` / `#332D2D` / `#3E3737` / `#262121` | `DeployOverlay` & `DeathOverlay` dış kartı (`.combat-overlay-card`), `EscSettingsModal` (`.game-stage .modal-card`), korunan iç oyun kontrolleri |
-| `--bg-weapon-band` / `--bg-canvas-void` | `#171313` / `#1C1818` | `.weapon-type-pill` ve 3D WebGL sahne yükleme boşluğu |
-| `--bg-interactive` / `--bg-interactive-active` | `#524A4A` / `#5E5555` | Oyun içi ikincil kontroller (`EscSettingsModal`) |
-| `--bg-glass` / `--bg-backdrop` | `rgba(34, 29, 29, 0.84)` / `rgba(24, 20, 20, 0.78)` | Kill Feed, FPS/Ping, sağ üst oyun içi aksiyonlar, tablet kontrol tabanı, oyun içi overlay backdrop |
-| `--pixel-border-dark` / `--pixel-panel-bg` / `--pixel-well-bg` | `#120E0E` / `#2B2525` / `#191414` | Oyun içi pixel-art skor tabelası, Poligon barı, `Tab` skor tablosu ve Maç Sonu MVP ekranı |
-| `--pixel-bevel-light` / `--pixel-bevel-shadow` | `rgba(250, 247, 245, 0.14)` / `rgba(12, 9, 9, 0.74)` | Pixel-art iç üst-sol / alt-sağ `2px` bevel kenarları |
-| `--pixel-shadow-hard` / `--pixel-shadow-modal` | `0 4px 0 rgba(14,10,10,0.88)` / `0 6px 0 ...` | Üst skor tabelası, Poligon barı, `Tab` ve Maç Sonu sert piksel gölgeleri |
+| `--bg-canvas-void` / `--bg-glass` | `#1C1818` / `rgba(34, 29, 29, 0.84)` | 3D WebGL sahne yükleme boşluğu, Kill Feed, FPS/Ping, sağ üst aksiyonlar, tablet kontrol tabanı |
+| `--pixel-border-dark` / `--pixel-panel-bg` / `--pixel-well-bg` | `#120E0E` / `#2B2525` / `#191414` | Üst orta keskin pixel-art skor kapsülü (`.hud-score-capsule`), `.hud-overtime-banner`, `.hud-tablet-score-btn` |
+| `--pixel-bevel-light` / `--pixel-bevel-shadow` / `--pixel-shadow-hard` | `rgba(250,247,245,0.14)` / `rgba(12,9,9,0.74)` / `0 4px 0 rgba(14,10,10,0.88)` | Üst orta skor kapsülü sert piksel derinliği |
 | `--accent-primary` / `--accent-hover` / `--accent-active` / `--accent-text` | `#DA463E` / `#C83B33` / `#B8312A` / `#FF9A94` | Ana marka vurgusu (`4.26:1` / `5.09:1` / `5.98:1` / `>= 4.89:1` AA+) |
 | `--mvp-gold` / `--hud-headshot-gold` / `--hud-headshot-text` / `--hud-headshot-bg` | `#FBBF24` / `#FBBF24` / `#FDE68A` / `#261E11` | MVP çerçevesi, kafa vuruşu hitmarker, Kill Feed `KAFA` rozeti (`12.8:1` AAA) |
 | `--hud-heal-emerald` / `--hud-heal-bright` / `--hud-heal-dark` | `#4ADE80` / `#86EFAC` / `#162E20` | Sol alt arkaplansız yeşil `+` + şırınga serumu, `+30 HP` toast, `HowToPlayModal` Can İğnesi satırı, tablet `.touch-btn-heal.ready` |
 | `--hud-damage-corner` / `--hud-damage-corner-mid` / `--hud-damage-edge-glow` | `rgba(232,42,36,0.94)` / `rgba(196,26,22,0.56)` / `rgba(218,36,30,0.44)` | 4 köşe hasar vinyeti (`48% 48%` + `inset 0 0 68px`, merkez `%100` şeffaf) |
-| `--team-red` / `--team-red-text` / `--team-blue` / `--team-blue-text` | `#DA463E` / `#FF9A94` / `#3B82F6` / `#8CC4FF` | Oyun içi takım renkleri (skor tabelası, Kill Feed, `Tab`, Maç Sonu) |
+| `--team-red` / `--team-red-text` / `--team-blue` / `--team-blue-text` | `#DA463E` / `#FF9A94` / `#3B82F6` / `#8CC4FF` | Çekirdek HUD takım renkleri (üst skor kapsülü, Kill Feed) |
 
-> **Kontrast Kuralı**: Koyu arka plan (`#0D0F13`, `#141820`, `#1B202B`, `#332D2D`, `#2B2525`) üzerinde küçük (`< 18px`) metin olarak ham `#DA463E` **kullanılmaz**; her zaman `--carbon-accent-text` / `--accent-text` (`#FF9A94`, karbon zeminde `>= 7.25:1` AAA) kullanılır.
+> **Kontrast Kuralı**: Koyu arka plan (`#0D0F13`, `#141820`, `#1B202B`, `#2B2525`) üzerinde küçük (`< 18px`) metin olarak ham `#DA463E` **kullanılmaz**; her zaman `--carbon-accent-text` / `--accent-text` (`#FF9A94`, karbon zeminde `>= 7.25:1` AAA) kullanılır.
 
-#### Doğrudan Kullanılabilir `tokens.css` Faz 1 (`v0.8.0`) Ek Bloğu
+#### Doğrudan Kullanılabilir `tokens.css` Karbon + Faz 2 + Mini Harita Bloğu (`v0.9.0`)
 
-Mevcut `:root` blokları (tüm `--bg-*`, `--pixel-*`, `--hud-*`, `--team-*`, `--status-*`, `--radius-*` değerleri) korunur ve içine yalnızca yeni **`--carbon-*`** bloğu eklenir:
+Mevcut `:root` çekirdek HUD blokları korunur ve `--carbon-*` bloğu aşağıdaki `v0.9.0` ek tokenlarıyla tamamlanır:
 
 ```css
 :root {
-  /* === v0.8.0 Faz 1: Koyu Modern Karbon Menü & Lobi Tokenları (.carbon-shell) === */
+  /* === v0.8.0–v0.9.0: Koyu Modern Karbon Tema (Menü, Lobi, Faz 2 Oyun İçi Katmanlar & Mini Harita) === */
   --carbon-bg-base: #0D0F13;
   --carbon-bg-deep: #090B0F;
   --carbon-weapon-band: #0B0E14;
@@ -214,6 +223,8 @@ Mevcut `:root` blokları (tüm `--bg-*`, `--pixel-*`, `--hud-*`, `--team-*`, `--
   --carbon-surface: rgba(17, 20, 27, 0.84);
   --carbon-surface-lobby: rgba(17, 20, 27, 0.88);
   --carbon-surface-solid: rgba(18, 22, 30, 0.96);
+  --carbon-surface-hud: rgba(14, 17, 24, 0.90);
+  --carbon-surface-scoreboard: rgba(15, 18, 25, 0.94);
   --carbon-elevated: #1B202B;
   --carbon-elevated-hover: #232937;
   --carbon-interactive: #222834;
@@ -265,11 +276,16 @@ Mevcut `:root` blokları (tüm `--bg-*`, `--pixel-*`, `--hud-*`, `--team-*`, `--
     0 0 22px rgba(218, 70, 62, 0.36),
     inset 0 1px 0 rgba(255, 255, 255, 0.18);
 
-  /* Mevcut :root oyun içi tokenları (--bg-*, --pixel-*, --hud-*, --radius-*) DEĞİŞTİRİLMEDEN korunur. */
+  /* === v0.9.0 Taktik Mini Harita (MinimapRadar) === */
+  --carbon-radar-bg: #090B0F;
+  --carbon-radar-border: rgba(226, 232, 240, 0.18);
+  --carbon-radar-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.54),
+    inset 0 0 0 1px rgba(9, 11, 15, 0.85);
 }
 ```
 
-### 2.5 Ana Sayfa Üst Çubuk: Canlı Çevrimiçi Sayaç (`.badge-online`) & "Nasıl Oynanır" Butonu (`.btn-how-to-play`, `v0.8.0` #3)
+### 2.5 Ana Sayfa Üst Çubuk: Canlı Çevrimiçi Sayaç (`.badge-online`) & "Nasıl Oynanır" Butonu (`.btn-how-to-play`, `v0.9.0`)
 
 `.carbon-shell .top-header` yapışkan buzlu karbon çubuktur (`height: 60px; padding: 0 24px; background: var(--carbon-header-bg); border-bottom: 1px solid var(--carbon-border-subtle); backdrop-filter: var(--carbon-blur-header);`). Sağ kümede (`.top-header-right`, `gap: 10px`) soldan sağa şu 4 öğe yer alır:
 1. Bağlantı/ping rozeti (`Bağlı · X ms` / `Bağlanıyor...` / `Çevrimdışı`)
@@ -317,14 +333,14 @@ Mevcut `:root` blokları (tüm `--bg-*`, `--pixel-*`, `--hud-*`, `--team-*`, `--
 }
 ```
 
-| Öğe / Ekran | Ölçü & Tasarım Kuralı (`v0.8.0`) |
+| Öğe / Ekran | Ölçü & Tasarım Kuralı (`v0.9.0`) |
 | :--- | :--- |
 | **`UsersIcon` (`.badge-online`)** | `12×12` (`#FF9A94` on `#222834` = `7.25:1` AAA); metin `{onlineCount} çevrimiçi` (`#F3F5F8` on `#222834` = **`13.53:1` AAA**); `title` ve `aria-label="Şu an {onlineCount} çevrimiçi oyuncu"`. |
 | **`HelpCircleIcon` (`.btn-how-to-play`)** | `14×14` (`viewBox="0 0 24 24"`, `strokeWidth="2"`, `?` dairesi, `#FF9A94`) + tam metin **`Nasıl Oynanır`** (`#F3F5F8` on `#222834` = `13.53:1` AAA). |
 | **Masaüstü (`1280×800`) & Tablet (`1024×768`)** | `.top-header` tek satır (`height: 60px`, `padding: 0 24px`, `1024px`'de `0 20px`), `.top-header-right` `gap: 10px` — 4 öğe tek satırda sağa hizalı oturur. |
 | **Telefon (`390×844`, `<= 600px`)** | `.top-header`: `height: auto; min-height: 52px; padding: 8px 10px; gap: 6px 8px; flex-wrap: wrap;`. `.brand-wordmark`: `16px`; `.brand-version`: `9.5px`. `.top-header-right`: `gap: 5px; flex-wrap: wrap; justify-content: flex-end; max-width: 100%;`. `.top-header-right .badge`: `height: 24px; padding: 0 7px; font-size: 10.5px;`. `.btn-how-to-play`: `height: 30px; padding: 0 9px; font-size: 11.5px;` (`Nasıl Oynanır` metni kırpılmaz). `.top-header-right .icon-btn`: `30×30px`. `flex-wrap` ile **`0 px` yatay taşma** garanti edilir. |
 
-### 2.6 Karbon Paneller, Menü Modalları (`HowToPlayModal`, `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal`) ve `RoomPage` Geçiş Kartı (`v0.8.0` #3)
+### 2.6 Karbon Paneller, Menü Modalları (`HowToPlayModal`, `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal`) ve `RoomPage` Geçiş Kartı (`v0.9.0`)
 
 - **Buzlu Karbon Paneller (`.carbon-shell .panel`)**:
   - `background: var(--carbon-surface); border: 1px solid var(--carbon-border-default); border-radius: var(--carbon-radius-lg); box-shadow: var(--carbon-shadow-panel); backdrop-filter: var(--carbon-blur-panel); position: relative; overflow: hidden;`
@@ -342,7 +358,7 @@ Mevcut `:root` blokları (tüm `--bg-*`, `--pixel-*`, `--hud-*`, `--team-*`, `--
 - **`RoomPage` Yükleme / Hata Kartı (`.carbon-shell--room`)**:
   - Aynı 3D AVM sakin karbon perdesi üzerinde ortalanmış `max-width: 440px` buzlu karbon panel (`background: var(--carbon-surface-solid); border-top: 2px solid var(--carbon-accent); border-radius: var(--carbon-radius-lg);`), hata durumunda kırmızı uyarı ikonu (`#FF9088`) + `Ana Ekrana Dön` birincil kırmızı CTA; yüklemede `#DA463E` dönen gösterge.
 
-### 2.7 Bekleme Lobisi Karbon Taktik Stili (`WaitingLobbyView`, `v0.8.0` #4)
+### 2.7 Bekleme Lobisi Karbon Taktik Stili (`WaitingLobbyView`, `v0.9.0`)
 
 - **Üst & Alt Komut Çubukları**: `.carbon-shell--lobby .lobby-header` (`background: var(--carbon-header-bg)`, `backdrop-filter: var(--carbon-blur-header)`) ve `.lobby-footer` (`background: var(--carbon-footer-bg)`, `border-top: 1px solid var(--carbon-border-default)`) keskin `4px` `.code-chip`, `6px` butonlar ve güçlü `#DA463E` **`Maçı Başlat`** CTA'sıyla bütünleşir.
 - **3 Takım Sütunu (`.carbon-shell--lobby .team-col`)**:
@@ -353,11 +369,320 @@ Mevcut `:root` blokları (tüm `--bg-*`, `--pixel-*`, `--hud-*`, `--team-*`, `--
 - **Lobi Sohbeti (`.carbon-shell--lobby .lobby-chat`)**:
   - Dış kart `var(--carbon-surface-lobby)` + `blur(12px)`, mesaj kuyusu (`.chat-messages`) `rgba(9, 11, 15, 0.72)` derin karbon; gönderen renkleri Kırmızı `#FF9A94`, Mavi `#93C5FD`, İzleyici `#C1C8D4`, sistem `#67CEFF`.
 
+### 2.8 Faz 2 — Oyun İçi Karbon Katmanlar & Küçük Oyun İçi Kartlar (`v0.9.0` #1)
+
+#### A. ESC Ayarlar Menüsü (`EscSettingsModal`) & Tek Kaynaklı `Escape` Kapanışı
+
+- **Karbon Modal Stili**: `EscSettingsModal` artık `<Modal variant="carbon" closeOnEscape={false} ...>` olarak açılır (eski kahve-gri `#3E3737` tamamen kaldırılır).
+- **Karbon İç Kontroller (`global.css` — `.carbon-modal` ekleri)**:
+  ```css
+  .carbon-modal .brand-version {
+    border-radius: var(--carbon-radius-xs);
+    background: var(--carbon-accent-tint);
+    color: var(--carbon-accent-text);
+    border: 1px solid var(--carbon-border-accent);
+  }
+
+  .carbon-modal .settings-val {
+    color: var(--carbon-text-primary);
+  }
+
+  .carbon-modal .esc-bg-note {
+    color: var(--carbon-text-muted);
+  }
+
+  .carbon-modal .range-slider {
+    height: 6px;
+    border-radius: var(--carbon-radius-xs);
+    background: var(--carbon-bg-deep);
+    border: 1px solid var(--carbon-border-subtle);
+  }
+
+  .carbon-modal .range-slider::-webkit-slider-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    background: var(--carbon-text-primary);
+    border: 2px solid var(--carbon-accent);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  }
+
+  .carbon-modal .range-slider::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    background: var(--carbon-text-primary);
+    border: 2px solid var(--carbon-accent);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  }
+
+  .carbon-modal .toggle-switch {
+    border-radius: var(--carbon-radius-sm);
+    background: var(--carbon-bg-deep);
+    border: 1px solid var(--carbon-border-default);
+    color: var(--carbon-text-secondary);
+  }
+
+  .carbon-modal .toggle-switch.on {
+    background: var(--carbon-accent-tint);
+    border-color: var(--carbon-border-accent);
+    color: var(--carbon-accent-text);
+  }
+
+  .carbon-modal .toggle-switch-dot {
+    background: var(--carbon-text-muted);
+  }
+
+  .carbon-modal .toggle-switch.on .toggle-switch-dot {
+    background: var(--carbon-accent);
+  }
+
+  .carbon-modal .btn-danger {
+    background: rgba(218, 70, 62, 0.16);
+    color: var(--status-danger);
+    border-color: rgba(255, 144, 136, 0.45);
+  }
+
+  .carbon-modal .btn-danger:hover:not(:disabled) {
+    background: rgba(218, 70, 62, 0.28);
+    border-color: rgba(255, 144, 136, 0.72);
+  }
+  ```
+- **Tek Kaynaklı `Escape` Kapanış Sözleşmesi (`Modal.tsx` + `GameView.tsx`)**:
+  - **Giderilen Hata**: Önceki sürümde `Modal.tsx` ve `GameView.tsx` aynı anda `window` üzerinde `keydown` (`Escape`) dinliyordu; canlı maçta `Esc` menüsü açıkken `Esc`'ye basıldığında menü kapanıp aynı olay içinde yeniden açılıyordu.
+  - **Kesin Çözüm**: `Modal.tsx` `closeOnEscape?: boolean` (varsayılan `true`) prop'unu destekler; `EscSettingsModal`, `<Modal variant="carbon" closeOnEscape={false} ...>` geçirir. Oyun içi `Escape` tuşunun tek otoritesi `GameView.tsx` olur (`!e.repeat` korumalı): `escOpen === true` ise `handleResume()` (menüyü kapatır ve masaüstünde pointer-lock ister), `escOpen === false && !pointerLockedRef.current` ise `setEscOpen(true)` çağırır. Menü modalları (`HowToPlayModal`, `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal`) `closeOnEscape = true` varsayılanını korur.
+
+#### B. Maça Hazırlık (`DeployOverlay`) & 5 sn Ölüm Ekranı (`DeathOverlay`) — Koyu Karbon Kabuk & 390 px Denge
+
+- **Karbon Dış Kabuk (`global.css`)**:
+  ```css
+  .combat-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-death);
+    background: var(--carbon-backdrop);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-5);
+  }
+
+  .combat-overlay-card {
+    width: 100%;
+    max-width: 780px;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 24px 26px;
+    border-radius: var(--carbon-radius-lg);
+    background: var(--carbon-surface-solid);
+    border: 1px solid var(--carbon-border-default);
+    border-top: 2px solid var(--carbon-accent);
+    box-shadow: var(--carbon-shadow-modal);
+    color: var(--carbon-text-primary);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .combat-overlay-card.is-death {
+    background-image: linear-gradient(
+      180deg,
+      rgba(218, 70, 62, 0.10) 0%,
+      transparent 112px
+    );
+  }
+
+  .combat-overlay-card .badge-accent {
+    border-radius: var(--carbon-radius-sm);
+    background: var(--carbon-accent-tint);
+    color: var(--carbon-accent-text);
+    border-color: var(--carbon-border-accent);
+  }
+
+  .combat-countdown {
+    color: var(--carbon-text-primary);
+  }
+
+  .combat-killer-line {
+    color: var(--carbon-text-secondary);
+  }
+
+  .combat-overlay-card kbd {
+    border-radius: var(--carbon-radius-xs);
+    background: var(--carbon-interactive);
+    border-color: var(--carbon-border-default);
+    color: var(--carbon-text-primary);
+  }
+
+  .combat-overlay-card .weapon-type-pill {
+    border-radius: var(--carbon-radius-xs);
+    background: var(--carbon-weapon-band);
+    border-color: var(--carbon-border-default);
+    color: var(--carbon-text-secondary);
+  }
+
+  .combat-overlay-card .section-eyebrow,
+  .combat-overlay-card .field-hint {
+    color: var(--carbon-text-muted);
+  }
+
+  .combat-overlay-foot {
+    padding-top: 14px;
+    border-top: 1px solid var(--carbon-border-subtle);
+  }
+
+  .combat-overlay-foot .btn-primary {
+    border-radius: var(--carbon-radius-md);
+    background: var(--carbon-accent);
+    box-shadow: var(--carbon-shadow-cta);
+  }
+
+  .combat-info-bar {
+    padding: 9px 12px;
+    border-radius: var(--carbon-radius-sm);
+    background: var(--carbon-bg-deep);
+    border: 1px solid rgba(103, 206, 255, 0.24);
+    color: var(--status-info);
+    font-size: 12.5px;
+    line-height: 1.38;
+    text-align: center;
+  }
+  ```
+- **390 px Telefon Dikey Sığma & Scroll Dengesi (`@media (max-width: 600px)`)**:
+  - `.combat-overlay`: `padding: 10px; align-items: center;`
+  - `.combat-overlay-card`: `padding: 14px 12px; gap: 10px; max-height: calc(100dvh - 20px); overflow-y: auto;`
+  - `.combat-countdown`: `font-size: 20px; line-height: 1.15;` · `.combat-killer-line`: `font-size: 12.5px;`
+  - `.combat-overlay-card .weapon-card-preview`: `height: 40px; padding: 4px 8px;` (`svg { max-height: 30px; width: auto; }`) · `.weapon-card-body`: `padding: 8px 10px; gap: 3px;` · `.weapon-card-name`: `font-size: 13.5px;`
+  - `.combat-overlay-foot`: `flex-direction: column; align-items: stretch; gap: 10px; padding-top: 10px;` ve `.btn-primary` tam genişlik (`width: 100%`) → `390×844` ekranda `0 px` yatay taşma ve pürüzsüz dikey denge.
+
+#### C. Küçük Oyun İçi Karbon Kartlar (`pointer-lock-card`, `hud-poligon-capsule`, `phone-info-banner`, `hud-spawn-shield`)
+
+| Bileşen | CSS / Karbon Tasarım Kuralı (`v0.9.0`) |
+| :--- | :--- |
+| **Masaüstü Nişan Kartı (`.pointer-lock-overlay` & `.pointer-lock-card`)** | Overlay `background: rgba(7, 9, 13, 0.48); backdrop-filter: blur(2px);`. Kart `padding: 18px 28px; border-radius: var(--carbon-radius-lg); background: var(--carbon-surface-hud); border: 1px solid var(--carbon-border-default); border-top: 2px solid var(--carbon-accent); box-shadow: var(--carbon-shadow-modal); backdrop-filter: var(--carbon-blur-panel);`. Başlık `--carbon-text-primary`, alt ipucu `--carbon-text-secondary`. |
+| **Poligon Üst Barı (`.hud-poligon-capsule` & `[1]-[6]` `.hud-poligon-weapon-pill`)** | Kapsül `border-radius: var(--carbon-radius-md); background: var(--carbon-surface-hud); border: 1px solid var(--carbon-border-default); border-top: 2px solid var(--status-info); box-shadow: var(--carbon-shadow-panel); backdrop-filter: blur(10px);`. `[1]-[6]` düğmeleri: `border-radius: var(--carbon-radius-sm); background: var(--carbon-elevated); border: 1px solid var(--carbon-border-default); color: var(--carbon-text-secondary); box-shadow: none;`; hover `#2B3242` / `--carbon-border-strong` / `#F3F5F8`; aktif `background: rgba(218, 70, 62, 0.24); border-color: var(--carbon-accent); color: #FFFFFF; box-shadow: 0 0 12px rgba(218, 70, 62, 0.24);`; tükenmiş `Bomba ×0` `opacity: 0.42; color: var(--status-danger);`. Kafa hasar etiketi (`.hud-poligon-dmg.is-headshot`): `border-radius: 3px; background: rgba(251, 191, 36, 0.16); border: 1px solid rgba(251, 191, 36, 0.62); color: #FDE68A;`. |
+| **Telefon Bilgi Bandı (`.phone-info-banner`)** | `border-radius: var(--carbon-radius-md); background: rgba(14, 17, 24, 0.92); border: 1px solid var(--status-warning-border); border-left: 3px solid var(--status-warning); color: var(--status-warning); box-shadow: var(--carbon-shadow-panel); backdrop-filter: blur(10px);`. |
+| **Sol Üst Doğuş Koruması (`.hud-spawn-shield` — `.hud-top-left` içinde)** | Artık bağımsız `position: absolute` **değildir**; `.hud-top-left` dikey akışında `MinimapRadar`'ın hemen altında (`gap: 8px` masaüstü, `6px` tablet/telefon) oturur. `border-radius: var(--carbon-radius-sm); background: rgba(14, 17, 24, 0.88); border: 1px solid rgba(103, 206, 255, 0.40); border-left: 3px solid var(--status-info); box-shadow: var(--carbon-shadow-panel); backdrop-filter: blur(8px);`. Genişlik: masaüstü **`168 px`** (mini haritayla birebir), tablet **`140 px`** (`padding: 5px 8px; font-size: 11px;`), telefon **`min-width: 148 px`** (`padding: 5px 8px; font-size: 10.5px;`). |
+
 ---
 
-## 3. Oyun İçi Pixel-Art Skor Tabelası & Skor Tabloları (`v0.4–v0.7.4` — `v0.8.0` Faz 1'de Korunur / Değişmez)
+### 2.9 Sol Üst Köşe Kare Taktik Mini Harita (`MinimapRadar` — `v0.9.0` #3)
 
-### 3.1 Üst Orta Canlı Skor Tabelası (`.hud-score-capsule`)
+#### A. Ortak Radar Sabitleri (`RADAR_CONFIG` — `shared/src/constants.ts`)
+
+| Sabit | Değer | Açıklama |
+| :--- | :---: | :--- |
+| `RADAR_CONFIG.rangeMeters` | **`20`** | Merkezden karenin kenarına kapsanan gerçek dünya yarıçapı (`40 m × 40 m` görünür pencere — `36 × 52 m` AVM haritasında komşu koridorları ve atriumu ideal ölçekle gösterir). |
+| `RADAR_CONFIG.enemyRevealDurationMs` | **`2500`** | Düşman ateşli silahla ateş ettiğinde (`match:shot`) son ateş konumunda beliren radar sinyalinin görünme ve kademeli sönüm süresi (`2.5 sn`). |
+| `RADAR_CONFIG.grenadePingDurationMs` | **`1200`** | El bombası patlamasında (`match:grenade:explode`) patlama noktasından yayılan turuncu dalga halkası süresi (`1.2 sn`). |
+
+#### B. Konum, Kare Ölçüler, Çakışmasızlık & Gizlenme Kuralları (`.hud-top-left`)
+
+Sol üst köşedeki mini harita ve doğuş koruması tek bir dikey kapsayıcıda (`.hud-top-left`) birleştirilir:
+
+```css
+.hud-top-left {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.hud-minimap-frame {
+  position: relative;
+  width: 168px;
+  height: 168px;
+  border-radius: var(--carbon-radius-sm);
+  background: var(--carbon-radar-bg);
+  border: 1px solid var(--carbon-radar-border);
+  box-shadow: var(--carbon-radar-shadow);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.hud-minimap-frame::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--carbon-accent) 0%, rgba(226, 232, 240, 0.24) 45%, transparent 100%);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.hud-minimap-frame.is-poligon::before {
+  background: linear-gradient(90deg, var(--status-info) 0%, rgba(226, 232, 240, 0.24) 45%, transparent 100%);
+}
+
+.hud-minimap-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+```
+
+| Ekran Boyutu | `.hud-top-left` Konumu | Kare Mini Harita Ölçüsü | Ölçek (`px / m`) | `hud-spawn-shield` Konumu & Ölçüsü | Çakışmasızlık Doğrulaması |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| **Masaüstü (`1280×800`+)** | `top: 16px; left: 16px; gap: 8px;` | **`168 × 168 px`** (`x: 16..184`, `y: 16..184`) | `4.20 px/m` | Altında (`y: 192..236`), `width: 168px` | Üst orta skor kapsülü (`x: 492..788`) ile **`308 px`**, Poligon barı (`x: 396..884`) ile **`212 px`**, sol alt can/şırınga (`y: 654..776`) ile **`418 px`** temiz boşluk. |
+| **Tablet (`1024×768`, `.is-tablet` / `601–1180px`)** | `top: 14px; left: 16px; gap: 6px;` | **`140 × 140 px`** (`x: 16..156`, `y: 14..154`) | `3.50 px/m` | Altında (`y: 160..202`), `width: 140px` | Skor kapsülü + `[Skor]` (`x: 321..703`, `top: 62px`) ile **`165 px`**, Poligon barı (`x: 268..756`, `top: 62px`) ile **`112 px`**, sol joystick (`bottom: 144px`, `y: 492..624`) ile **`290 px`** dikey boşluk (`601–960px` dar pencerede `.hud-poligon-capsule` `max-width: min(460px, calc(100vw - 320px))`). |
+| **Telefon — Multiplayer (`390×844`, `<= 600px`)** | `top: 100px; left: 8px; gap: 6px;` | **`96 × 96 px`** (`x: 8..104`, `y: 100..196`) | `2.40 px/m` | Altında (`y: 202..242`), `min-width: 148px` | Üst kontrol çubuğu (`y: 8..36`) + skor kapsülü (`y: 44..92`) altında **`8 px`** net boşluk; sağ üst Kill Feed (`max-width: calc(100vw - 118px)`) ile **`>= 14 px`** yatay, sol alt can/şırınga (`y: 686..772`) ile **`444 px`** dikey boşluk. |
+| **Telefon — Poligon (`390×844`, `.is-poligon` & `<= 600px`)** | `top: 156px; left: 8px; gap: 6px;` | **`96 × 96 px`** (`x: 8..104`, `y: 156..252`) | `2.40 px/m` | Poligon'da shield yok | 2 satırlı Poligon üst barı (`y: 44..148`) altında **`8 px`** temiz boşluk. |
+| **Çok Kısa Yatay Ekran (`max-height: 460px` / `< 360px`)** | `top: 52px; left: 8px;` | **`80 × 80 px`** (`< 360px` yükseklikte **gizli**) | `2.00 px/m` | Gizli / sığan ölçek | Merkez nişangâh (`y = 50%`) asla kapanmaz. |
+
+- **Görünürlük / Gizlenme Kuralları**:
+  - **Gösterilir**: Canlı Çok Oyunculu maçta yerel oyuncu canlıyken (`isAlive && !awaitingDeploy && !deathFallActive`) veya İzleyici modundayken (`isSpectator && !isMatchEnded`), ayrıca Poligon modunda (`mode === 'poligon'`) tam ekran örtücü katmanlar kapalıyken.
+  - **Gizlenir**: `DeployOverlay`, `DeathOverlay`, `deathFallActive` (`0.75 sn` ölüm düşüşü), `ScoreboardOverlay` (`Tab`), `EscSettingsModal`, `MatchEndOverlay` açıkken veya viewport yüksekliği `< 360 px` olduğunda.
+
+#### C. Oyuncu Merkezli Dönen Radar Matematiği & Canvas 2D Çizim Mimarisi
+
+- **Sıfır React Re-Render İlkesi**: `MinimapRadar` yalnızca statik `<canvas>` kabuğunu mount eder (`role="img"`, `aria-label="Taktik mini harita"`). Çizim, `GameEngine` ana animasyon döngüsünde (veya `GameEngine`'den okunan ref tabanlı `MinimapRenderer` sınıfında) doğrudan Canvas 2D API ile çalışır; her karede `setState` tetiklenmez. Canvas iç çözünürlüğü `Math.round(cssSize * Math.min(window.devicePixelRatio || 1, 2))` ile keskin tutulur.
+- **Kesin Dönen Dünya → Radar Dönüşümü (`shared/src/physics.ts` `yaw` Sözleşmesiyle %100 Doğrulanmış)**:
+  - `forward = (-sin(yaw), -cos(yaw))`, `right = (cos(yaw), -sin(yaw))` olduğu için dünya noktası `(wx, wz)` yerel oyuncu `(px, pz, yaw)` merkezli karenin `(cx, cy)` piksellerine şu tek Canvas 2D matrisiyle birebir dönüşür (`scale = (size / 2) / RADAR_CONFIG.rangeMeters`):
+    ```ts
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(yaw);           // Pozitif +yaw: oyuncunun bakışı daima -Y (YUKARI) olur!
+    ctx.scale(scale, scale);
+    ctx.translate(-playerX, -playerZ);
+    // Harita zemini, spawn bölgeleri ve AVM_MAP_COLLIDERS (floor/ceiling hariç 56 kutu) burada çizilir
+    ctx.restore();
+    ```
+  - Tek nokta hesabı (dinamik işaretçiler, kenar kenetleme ve Kuzey `K` için):
+    - `dx = wx - playerX`, `dz = wz - playerZ`
+    - `rx = dx * Math.cos(yaw) - dz * Math.sin(yaw)` (sağ `+`, sol `-` metre)
+    - `ry = dx * Math.sin(yaw) + dz * Math.cos(yaw)` (aşağı `+`, ileri/yukarı `-` metre)
+    - `screenX = cx + rx * scale`, `screenY = cy + ry * scale`
+  - **Dönen Kuzey (`K`, `-Z`) İşareti**: Birim kuzey vektörü `(nx, ny) = (Math.sin(yaw), -Math.cos(yaw))` karenin iç kenarına (`halfInner = size / 2 - 9`) `t = halfInner / Math.max(Math.abs(nx), Math.abs(ny))` ile kenetlenir; `14×14 px` (telefonda `12×12 px`) `#090B0F` kutu içinde `#FF9A94` kalın **`K`** etiketi çizilir.
+
+#### D. Yüksek Kontrastlı Katman Renkleri & Taktik Görünürlük Kuralları
+
+| Çizim Sırası | Katman / Öğe | Kesin Renk & Görsel Tarif | Taktik Davranış Kuralı |
+| :---: | :--- | :--- | :--- |
+| **1** | **Harita Dışı Boşluk** | `#090B0F` | Karenin tüm arka planı. |
+| **2** | **Yürünebilir AVM Zemini & Spawn Tonları** | Zemin (`X:-18..18, Z:-26..26`): `#151B24`<br>Kırmızı Spawn (`Z:-26..-19.5`): `rgba(218, 70, 62, 0.16)` + sınır `rgba(218, 70, 62, 0.40)`<br>Mavi Spawn (`Z:+19.5..26`): `rgba(59, 130, 246, 0.16)` + sınır `rgba(59, 130, 246, 0.40)` | Oyuncu haritada kuzey/güney yönünü anında kavrar. |
+| **3** | **Taktik Izgara & Menzil Halkası** | `4 m` aralıklı ince ızgara `rgba(226, 232, 240, 0.045)` + `10 m` kesikli merkez halkası `rgba(226, 232, 240, 0.08)` | Mesafe kestirimi (`10 m` = yarı mesafe, kenar = `20 m`). |
+| **4** | **Harita Geometrisi (`AVM_MAP_COLLIDERS`, `56` Kutu)** | • `cover_low` (`0.78 m`): `#273244` dolgu, `rgba(148, 163, 184, 0.30)` kenar<br>• `cover_med` (`0.88 m`): `#334155` dolgu, `rgba(203, 213, 225, 0.36)` kenar<br>• `atrium_fountain_spire` (`fountain_water`): `#1D6FA5` dolgu, `#38BDF8` kenar<br>• `wall` & `pillar` (`3.2–6.0 m`): `#556275` dolgu, `#8B9BB2` keskin kenar (dış duvarlar `#64748B`, kuzey/güney spawn duvarlarında `1.5 px` takım şeridi) | `floor` ve `ceiling` çizilmez; duvar vs tırmanılabilir siper vs merkez fıskiye tek bakışta ayrışır. |
+| **5** | **Bomba Patlama Dalgası (`1.2 sn`)** | Turuncu genişleyen halka `#FB923C`, yarıçap `1.2 m → 5.0 m`, opaklık `0.85 → 0.00` (`strokeWidth: 1.8 px`) | `match:grenade:explode` (ve Poligon patlaması) ile `RADAR_CONFIG.grenadePingDurationMs` (`1200 ms`) boyunca oynar. |
+| **6** | **Poligon Hedef Mankenleri (`mode === 'poligon'`)** | Altın-turuncu hedef noktası `#FBBF24`, `r = 3.2 / 2.8 / 2.4 px`, `1 px #090B0F` kontur + merkez `#FFFBEB` piksel | `POLIGON_TARGETS` (12 manken) içinden yalnızca **ayakta/canlı** olanlar görünür; yıkılınca gizlenir, `3.0 sn` sonra dikilince geri gelir. |
+| **7** | **Takım Arkadaşları (Canlı)** | Kırmızı `#FF5A52` (kenar `#090B0F`), Mavi `#60A5FA` (kenar `#090B0F`); `r = 3.8 / 3.4 / 2.8 px` + isteğe bağlı kısa `2 px` bakış tırnağı | **Çok Oyunculu**: Canlı takım arkadaşları **her zaman** görünür.<br>**İzleyici Modu**: İzlenen oyuncu merkezdedir; **her iki takımın tüm canlı oyuncuları** sürekli kendi takım renklerinde görünür. |
+| **8** | **Düşman Ateş Sinyali (`2.5 sn` — Ateş Edince Göster)** | Parlak düşman rengi (Kırmızı `#FF4D45` / Mavi `#38BDF8`), `r = 4.2 / 3.6 / 3.0 px` çekirdek + `1 px #090B0F` kontur + ilk `650 ms` genişleyen nabız halkası (`r: 4.5 → 13 px`, `reduced-motion`: sabit ince halka). Çekirdek `0–1500 ms` tam parlak, `1500–2500 ms` kademeli `1 → 0` sönüm. | Düşmanlar varsayılan olarak **GİZLİDİR**. Yalnızca ateşli silahla ateş ettiklerinde (`match:shot`) son ateş konumunda (`origin.x, origin.z`) belirir; düşman ölürse aktif pini temizlenir. Menzil (`20 m`) dışındaysa karenin iç kenarına (`6 px` pay) kenetlenen küçük `5 px` yön üçgeni/oku olarak aynı `2.5 sn` sönümle gösterilir. |
+| **9** | **Merkez Oyuncu & Bakış Konisi (FOV)** | **FOV Konisi**: Merkezden yukarıya `±45°` (`90°`), yarıçap `38%` kare boyu, radyal gradyan `rgba(243, 245, 248, 0.16) → 0`.<br>**Yön Oku**: Tam merkezde daima yukarı bakan keskin beyaz taktik chevron (`#F3F5F8`, `1.5 px #090B0F` kontur; izleyici modunda izlenen oyuncunun takım renginde ince dış halka). | Oyuncunun konumu ve ileri görüş açısı her karede net okunur. |
+| **10** | **Dönen Kuzey (`K`) İşareti** | `14×14 px` (tel `12×12 px`) `#090B0F` kutu, `1 px rgba(226, 232, 240, 0.22)` kenarlık, `#FF9A94` kalın **`K`** (`8.5 px` / `7.5 px` `--font-mono`). | Karenin iç kenarında `-Z` yönünü gerçek zamanlı takip eder. |
+
+---
+
+## 3. Üst Orta Skor Kapsülü (Korunur) & Karbon Skor Tabloları (`v0.9.0` Faz 2)
+
+### 3.1 Üst Orta Canlı Skor Tabelası (`.hud-score-capsule` — Çekirdek HUD Olarak Korunur)
 
 Eski yuvarlatılmış cam kapsül (`border-radius: 14px`, `backdrop-filter: blur(10px)`) ve yuvarlak takım noktaları **tamamen kaldırılır**. Yerine 3 bölmeli, keskin **`0px`** köşeli arcade pixel-art skor tahtası gelir:
 
@@ -397,45 +722,40 @@ Eski yuvarlatılmış cam kapsül (`border-radius: 14px`, `backdrop-filter: blur
 | **Sağ Mavi Kanat** | `.hud-team-score.blue` | `padding: 7px 12px 7px 14px`, `border-right: 4px solid #3B82F6`, arka plan `linear-gradient(270deg, rgba(59,130,246,0.26) 0%, rgba(43,37,37,0.96) 100%)`. Solda `--font-pixel 26px 700` `#8CC4FF` skor (`--hud-shadow-pixel`), sağda **`10×10px` kare piksel rozet** (`#3B82F6`, `border: 2px solid #120E0E`, `inset 2px 2px 0 rgba(191,219,254,0.55)`). |
 | **Telefon Ölçeği (`<= 600px`)** | `.hud-score-capsule` | `grid-template-columns: minmax(64px, auto) minmax(90px, auto) minmax(64px, auto)`, kanat padding `5px 9px`, skor `20px`, saat `14px`, kare rozet `8×8px` — 390px genişlikte ortalanır ve taşmaz. |
 
-- **`.hud-overtime-banner`**: `border-radius: 0`, arka plan `#221B16`, `border: 2px solid #FBBF24`, `box-shadow: 0 0 0 2px #120E0E, 0 4px 0 rgba(14,10,10,0.90), 0 0 24px rgba(251,191,36,0.34)`.
-- **Poligon Üst Barı (`.hud-poligon-capsule`)**:
-  - `border-radius: 0`, arka plan `#2B2525`, `border: 2px solid #120E0E`, `border-top: 3px solid #67CEFF`, `box-shadow: inset 2px 2px 0 rgba(103,206,255,0.16), inset -2px -2px 0 var(--pixel-bevel-shadow), var(--pixel-shadow-hard)`.
-  - İçindeki silah/ekipman düğmeleri (`.hud-poligon-weapon-pill`): `border-radius: 0`, `border: 2px solid #120E0E`, `background: #191414`, `box-shadow: inset 1px 1px 0 rgba(250,247,245,0.10), var(--pixel-shadow-btn)`; aktif düğme `background: rgba(218,70,62,0.26)`, `border-color: #DA463E`, `color: #FAF7F5`.
-  - Poligon üst barında **`6` düğme** yer alır: `[1] Beretta DT11`, `[2] Sarsılmaz MPT-76`, `[3] Kwc M11 Uzi`, `[4] M1911`, `[5] Bıçak`, `[6] Bomba ×1` (tükenince `Bomba ×0` sönük + `disabled`; patlama tamamlanınca ×1 yeniden hazır, geri sayım yok). Tooltip birebir: `Patlayıcı — El Bombası (Her doğuşta 1 adet, 30 Tam Hasar)`.
-- **Tablet Skor Tuşu (`.hud-tablet-score-btn`)**: Üst orta tabelanın sağında durduğu için aynı keskin `border-radius: 0`, `border: 2px solid #120E0E`, `background: #2B2525`, `box-shadow: inset 2px 2px 0 var(--pixel-bevel-light), var(--pixel-shadow-hard)` dilinde hizalanır.
+- **`.hud-overtime-banner`**: `border-radius: 0`, arka plan `#221B16`, `border: 2px solid #FBBF24`, `box-shadow: 0 0 0 2px #120E0E, 0 4px 0 rgba(14,10,10,0.90), 0 0 24px rgba(251,191,36,0.34)` (korunur).
+- **Poligon Üst Barı (`.hud-poligon-capsule` & `[1]-[6]`)**: `v0.9.0` Faz 2 ile modern karbon stile taşınır (§2.8 C). 6 düğme (`[1] Beretta DT11`, `[2] Sarsılmaz MPT-76`, `[3] Kwc M11 Uzi`, `[4] M1911`, `[5] Bıçak`, `[6] Bomba ×1`) ve tooltip (`Patlayıcı — El Bombası (Her doğuşta 1 adet, 30 Tam Hasar)`) birebir korunur.
+- **Tablet Skor Tuşu (`.hud-tablet-score-btn`)**: Üst orta skor kapsülünün sağında keskin `border-radius: 0`, `border: 2px solid #120E0E`, `background: #2B2525` hizalamasıyla korunur.
 
-### 3.2 Oyun İçi `Tab` Skor Tablosu (`ScoreboardOverlay` — `.scoreboard-card`)
+### 3.2 Oyun İçi `Tab` / Tablet Skor Tablosu (`ScoreboardOverlay` — Karbon Cam, `v0.9.0` Faz 2)
 
-| Öğe | CSS / Tasarım Kuralı |
+| Öğe | CSS / Tasarım Kuralı (`v0.9.0`) |
 | :--- | :--- |
-| **Dış Kart (`.scoreboard-card`)** | `max-width: 820px`, `border-radius: 0`, `background: rgba(43, 37, 37, 0.96)`, `border: 2px solid #120E0E`, `box-shadow: inset 2px 2px 0 var(--pixel-bevel-light), inset -2px -2px 0 var(--pixel-bevel-shadow), var(--pixel-shadow-modal)`. |
-| **Üst Şerit (`.scoreboard-head`)** | `background: #191414`, `border-bottom: 2px solid #120E0E`, `padding: 11px 16px`. Sol oda adı/format/koşul (`--font-display 700 13.5px` `#FAF7F5`); sağ süre/hedef rakamı `--font-pixel 14px` `#FAF7F5` (`SON VURUŞ` için `--font-display 800` `#FBBF24`). |
-| **Takım Sütunu (`.scoreboard-team`)** | İki sütun arasında `2px solid #120E0E` dikey piksel duvar. Her takım başlığının üstünde `3px` renk şeridi (`#DA463E` / `#3B82F6`). Başlık: `10×10px` kare piksel rozet + `KIRMIZI TAKIM` / `MAVİ TAKIM` (`--font-display 800 13.5px`) + sağda **`--font-pixel 22px 700`** skor (`--hud-shadow-pixel`). |
-| **Canlı / Ölü Piksel Simgesi** | Eski yuvarlak `●` kaldırılır → Canlı: `8×8px` keskin kare piksel kutu (`■`, `border-radius: 0`, `#4ADE80`, `border: 1px solid #120E0E`); Ölü: keskin piksel `✕` (`#FF9088`, `--font-pixel 11px`). |
-| **Satırlar & Sütunlar** | 5 sütun: `Oyuncu`, `K`, `D`, `Hasar`, `Ping`. Başlık alt çizgisi `2px solid #120E0E`, satır ayırıcısı `1px solid rgba(250,247,245,0.08)`, çift satırlarda `--pixel-row-alt`. `(Sen)` satırı: `rgba(218,70,62,0.18)` dolgu + `inset 4px 0 0 #DA463E`. |
+| **Dış Kart (`.scoreboard-card`)** | `max-width: 820px`, `border-radius: var(--carbon-radius-lg)` (`8px`), `background: var(--carbon-surface-scoreboard)` (`rgba(15, 18, 25, 0.94)`), `border: 1px solid var(--carbon-border-default)`, `box-shadow: var(--carbon-shadow-modal)`, `backdrop-filter: blur(14px)`. |
+| **Üst Şerit (`.scoreboard-head`)** | `background: rgba(9, 11, 15, 0.86)`, `border-bottom: 1px solid var(--carbon-border-subtle)`, `padding: 12px 16px`. Sol oda adı/format/koşul (`--font-display 700 13.5px` `#F3F5F8`); sağ süre/hedef etiketi `--carbon-text-muted`, rakamı `--font-pixel 14px` `#F3F5F8` (`SON VURUŞ` için `--font-display 800` `#FBBF24`). |
+| **Takım Sütunu (`.scoreboard-team`)** | İki sütun arasında `1px solid var(--carbon-border-subtle)` ince karbon ayırıcı (`<= 960px` tek sütunda `border-top: 1px solid var(--carbon-border-default)`). Her takım başlığının üstünde `3px` keskin aksan (`#DA463E` / `#3B82F6`) ve başlık arkasında ince renk yıkanması (`rgba(218,70,62,0.12)` / `rgba(59,130,246,0.12)` → `transparent`). Başlık: `10×10px` kare rozet (`border-radius: 2px`, `#DA463E` / `#3B82F6`) + `KIRMIZI TAKIM` (`#FF9A94`) / `MAVİ TAKIM` (`#93C5FD`) + sağda **`--font-pixel 22px 700`** skor. |
+| **Canlı / Ölü Simgesi** | Canlı: `8×8px` keskin kare (`border-radius: 2px`, `#4ADE80`, `border: 1px solid #090B0F`); Ölü: keskin `✕` (`#FF9088`, `--font-pixel 11px`). |
+| **Satırlar & Sütunlar** | 5 sütun: `Oyuncu`, `K`, `D`, `Hasar`, `Ping`. `th` `--carbon-text-muted` + `1px solid var(--carbon-border-default)` alt çizgi; `td` `--carbon-text-primary` + `1px solid var(--carbon-border-subtle)`; çift satırlar `rgba(9, 11, 15, 0.34)`. `(Sen)` satırı: `rgba(218,70,62,0.16)` dolgu + `inset 3px 0 0 #DA463E`. Alt `.scoreboard-spectators`: `rgba(9, 11, 15, 0.78)`, `border-top: 1px solid var(--carbon-border-subtle)`, `--carbon-text-muted`. |
 
-### 3.3 Maç Sonu Ayrı Yan Yana Takım Tabloları & MVP Ekranı (`MatchEndOverlay` — `.modal-card.match-end`, `v0.7` #5)
+### 3.3 Maç Sonu Ekranı — Karbon Paneller, Parlak Altın MVP & Yan Yana Takım Tabloları (`MatchEndOverlay`, `v0.9.0` Faz 2)
 
-Tek birleşik 8 sütunlu genel tablo `v0.7`'de kaldırılır; üstteki Kazanan Takım Banner + Altın Piksel MVP Kartı korunurken, altta **Kırmızı Takım** (sol) ve **Mavi Takım** (sağ) için ayrı iki keskin pixel-art 7 sütunlu tablo yan yana yerleştirilir:
+Üstte Kazanan Takım Banner + Parlak Altın MVP Kartı, altta yan yana **Kırmızı Takım** (sol) ve **Mavi Takım** (sağ) 7 sütunlu karbon takım tabloları ve karbon aksiyon butonları yer alır:
 
-| Öğe | CSS / Tasarım Kuralı |
+| Öğe | CSS / Tasarım Kuralı (`v0.9.0`) |
 | :--- | :--- |
-| **Dış Modal (`.modal-card.match-end`)** | **`max-width: 960px`**, **`width: min(960px, calc(100vw - 24px))`**, `border-radius: 0`, `background: var(--pixel-panel-bg)`, `border: 2px solid #120E0E`, `border-top: 4px solid var(--team-red / --team-blue)`, `box-shadow: inset 2px 2px 0 var(--pixel-bevel-light), inset -2px -2px 0 var(--pixel-bevel-shadow), var(--pixel-shadow-modal)`. |
-| **Kazanan Bandı & Skor** | Kazanan başlığı (`--font-display 800 24px`, `20px` tel), varsa `SON VURUŞ İLE ZAFER` keskin `0px` piksel rozeti (`#FBBF24`), skor çizgisi (`25 — 19`) **`--font-pixel 36px 700`** (`26px` tel) + `--hud-shadow-pixel`. |
-| **Altın Piksel MVP Kartı (`.match-end-mvp-card`)** | `border-radius: 0`, `border: 2px solid #FBBF24`, `border-left: 6px solid #FBBF24`, `background: linear-gradient(135deg, rgba(251,191,36,0.18) 0%, #241F1F 58%, rgba(218,70,62,0.10) 100%)`, `box-shadow: 0 0 0 2px #120E0E, 0 4px 0 rgba(14,10,10,0.90)`. |
-| **Pixel Taç SVG (`14×12`, `crispEdges`)** | 3 uç `(1,2,2,2)`, `(6,1,2,3)`, `(11,2,2,2)` `#FDE68A`; gövde `(1,4,12,5)` `#FBBF24`; taban `(2,9,10,2)` `#D97706`; merkez yakut piksel `(6,6,2,2)` `#DA463E`. |
-| **MVP Metrik Kutuları (`.mvp-metric`)** | 4 keskin kutu (`border-radius: 0`, `#191414`, `border: 2px solid #120E0E`, `inset 1px 1px 0 rgba(250,247,245,0.08)`): `ÖLDÜRME` (`#FDE68A`), `ÖLME` (`#FAF7F5`), `K/D` (`#4ADE80`/`#D8D0CE`), `HASAR` (`#FF9A94`) — değerler `--font-pixel 16px 700`. |
-| **İki Sütunlu Takım Izgarası (`.match-end-teams`)** | `display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;`. `< 768px` telefon görünümünde `grid-template-columns: 1fr; gap: 10px;` olarak üst üste istiflenir. |
-| **Takım Paneli (`.match-end-team-panel.red` / `.blue`)** | `border-radius: 0`, `background: #191414` (`--pixel-well-bg`), `border: 2px solid #120E0E`, `border-top: 3px solid var(--team-red / --team-blue)`, `box-shadow: inset 2px 2px 0 rgba(0,0,0,0.48)`, `min-width: 0`. Üst başlık (`.match-end-team-head`, `padding: 8px 10px`, `background: #241F1F`, `border-bottom: 2px solid #120E0E`): sol tarafta `10×10px` kare takım piksel rozeti + `KIRMIZI TAKIM` / `MAVİ TAKIM` (`--font-display 800 13px`) + kazanan takımda **`KAZANAN`** mini piksel etiketi (`.match-end-winner-tag`: `border-radius: 0`, `background: #261E11`, `border: 1.5px solid #FBBF24`, `color: #FDE68A`, `font-size: 9.5px`, `padding: 1px 5px`); sağ tarafta takım skoru (`--font-pixel 20px 700`, `--hud-shadow-pixel`). |
-| **7 Sütunlu Takım Tablosu (`.match-end-team-table`)** | Takım adı panel başlığında yer aldığı için tekrarlanan `Takım` sütunu kaldırılır. 7 sütun: `#`, `Oyuncu`, `Öld.`, `Ölm.`, `K/D`, `Hasar`, `Ping`. **Sıra Numarası Fontu**: `.scoreboard-table td.num.rank-cell` için `font-family: var(--font-pixel); font-size: 12px; font-weight: 700; color: var(--text-muted);` (`.is-first` `#FBBF24`); her takım kendi içinde backend'in deterministik sıralamasını koruyarak `01`, `02`… numaralanır. `Oyuncu` hücresi (`MVP` keskin `0px` rozet + Host tacı + kullanıcı adı + `(Sen)`), `max-width` + `text-overflow: ellipsis` ile taşmaz. Satır sol şeridi `.is-mvp` `4px #FBBF24`, `.is-self` `4px #DA463E`. |
-| **Boş Takım Satırı (`.match-end-empty-row`)** | Bir takımda oyuncu kalmadıysa `<td colSpan={7}>Oyuncu yok</td>` (`text-align: center`, `padding: 18px 8px`, `color: var(--text-muted)`, `font-size: 12.5px`); iki panelin yan yana görsel dengesi bozulmaz. |
-| **Responsive Taşmasız Garanti** | `1280×800` ve `1024×768` (`>= 768px`): `960px` modal içinde 2 panel yan yana (`~450px` / panel), 7 kompakt sütun yatay kaydırmasız tek bakışta tam sığar (`0 px` taşma). `390×844` (`< 768px`): `.match-end-mvp-card` dikey + `.mvp-metrics` `2×2` grid, `.match-end-teams` tek sütun (`1fr`) üst üste, `.match-end-table-wrap` `overflow-x: auto` + `font-size: 11px` + `padding: 6px 4px` (`white-space: nowrap`) ile modal ve sayfa dışına **`0 px`** yatay taşma. |
+| **Backdrop & Dış Modal (`.modal-card.match-end`)** | Backdrop `.modal-backdrop.carbon-modal-backdrop` (`var(--carbon-backdrop)` + `blur(8px)`). Modal: **`max-width: 960px`**, **`width: min(960px, calc(100vw - 24px))`**, `max-height: calc(100dvh - 32px)`, `border-radius: var(--carbon-radius-lg)` (`8px`), `background: var(--carbon-surface-solid)`, `border: 1px solid var(--carbon-border-default)`, `border-top: 3px solid var(--carbon-team-red)` (`.winner-blue`: `var(--carbon-team-blue)`), `box-shadow: var(--carbon-shadow-modal)`. |
+| **Kazanan Bandı & Skor** | Kazanan başlığı (`--font-display 800 24px`, `20px` tel; `#FF9A94` / `#93C5FD`), varsa `SON VURUŞ İLE ZAFER` keskin `4px` altın rozet (`rgba(251,191,36,0.14)`, `border: 1px solid rgba(251,191,36,0.72)`, `#FDE68A`), skor çizgisi (`25 — 19`) **`--font-pixel 36px 700`** (`26px` tel). |
+| **Parlak Altın MVP Kartı (`.match-end-mvp-card`)** | `border-radius: var(--carbon-radius-md)` (`6px`), `border: 1px solid rgba(251, 191, 36, 0.72)`, `border-left: 4px solid #FBBF24`, `background: linear-gradient(135deg, rgba(251,191,36,0.16) 0%, #161B24 56%, rgba(218,70,62,0.08) 100%)`, `box-shadow: 0 8px 28px rgba(251, 191, 36, 0.12), inset 0 1px 0 rgba(253, 230, 138, 0.18)`. `PixelCrownGlyph` (`14×12`, `crispEdges`) korunur; `.mvp-crown-badge` `border-radius: 4px`, `background: var(--carbon-bg-deep)`, `border: 1px solid rgba(251,191,36,0.65)`. |
+| **MVP Metrik Kutuları (`.mvp-metric`)** | 4 keskin karbon kutu (`border-radius: 4px`, `background: var(--carbon-bg-deep)`, `border: 1px solid var(--carbon-border-default)`): `ÖLDÜRME` (`#FDE68A`), `ÖLME` (`#F3F5F8`), `K/D` (`#4ADE80`/`#C1C8D4`), `HASAR` (`#FF9A94`) — değerler `--font-pixel 16px 700`, etiketler `--carbon-text-muted`. |
+| **Yan Yana Karbon Takım Panelleri (`.match-end-teams` & `.match-end-team-panel`)** | `display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;` (`< 768px` `1fr`). Panel: `border-radius: var(--carbon-radius-md)` (`6px`), `background: var(--carbon-bg-deep)` (`#090B0F`), `border: 1px solid var(--carbon-border-default)`, `border-top: 3px solid #DA463E / #3B82F6`. Başlık (`.match-end-team-head`): `background: #141820` + ince takım renk yıkanması, `border-bottom: 1px solid var(--carbon-border-subtle)`, `10×10px` kare rozet + `KIRMIZI TAKIM` / `MAVİ TAKIM` + kazanan takımda `KAZANAN` altın etiket (`border-radius: 3px`) + sağda `--font-pixel 20px 700` skor. |
+| **7 Sütunlu Takım Tablosu (`.match-end-team-table`)** | 7 sütun korunur: `#`, `Oyuncu`, `Öld.`, `Ölm.`, `K/D`, `Hasar`, `Ping`. `rank-cell` `--font-pixel 12px` (`01`, `02`…; `.is-first` `#FBBF24`); `.is-mvp` sol `3px #FBBF24`, `.is-self` sol `3px #DA463E`; boş takımda `<td colSpan={7}>Oyuncu yok</td>`. |
+| **AFK Host Bildirimi & Karbon Footer** | `.afk-host-notice`: `border-radius: 4px; background: rgba(103, 206, 255, 0.08); border: 1px solid rgba(103, 206, 255, 0.32); color: var(--status-info);`. `.match-end-foot`: `background: rgba(11, 13, 18, 0.78); border-top: 1px solid var(--carbon-border-subtle);` — `Odadan Çık` karbon `.btn-secondary` (`#222834`, `6px`), `Tekrar Oyna (Lobiye Dön)` karbon `.btn-primary` (`#DA463E`, `--carbon-shadow-cta`, `6px`). |
+| **Responsive Taşmasız Garanti** | `1280×800` ve `1024×768` (`>= 768px`): `960px` modal içinde 2 panel yan yana kaydırmasız tam sığar (`0 px` taşma). `390×844` (`< 768px`): MVP dikey + `2×2` metrik, takımlar tek sütun (`1fr`) üst üste, `.match-end-table-wrap` `overflow-x: auto`, `0 px` yatay taşma. |
 
 ---
 
-## 4. Global Silah & Ekipman Kartları (`v0.8.0`) ve Korunan Oyun İçi HUD Bileşenleri
+## 4. Global Silah & Ekipman Kartları (`v0.9.0`) ve Korunan Çekirdek Oyun İçi HUD Bileşenleri
 
-### 4.1 Global Silah & Ekipman (`CombatSourceId` + `HealInjectorConfig`) Tablosu (`v0.8.0` Oyun Değerleri — `v0.7.4` Dengesi Korunur)
+### 4.1 Global Silah & Ekipman (`CombatSourceId` + `HealInjectorConfig`) Tablosu (`v0.9.0` Oyun Değerleri — `v0.7.4` Dengesi Korunur)
 
 `WeaponId` ana silah seçimi (`shotgun`, `rifle`, `smg`), `FirearmId = WeaponId | 'pistol'`, `EquipmentSlot = 'primary' | 'pistol' | 'knife' | 'grenade'`, `CombatSourceId = WeaponId | 'pistol' | 'knife' | 'grenade'` ve tek seferlik iyileşme ekipmanı `HEAL_INJECTOR_CONFIG` (`id: 'heal_injector'`) tek kaynaktan (`shared/`) tüketilir:
 
@@ -453,7 +773,7 @@ Tek birleşik 8 sütunlu genel tablo `v0.7`'de kaldırılır; üstteki Kazanan T
 
 - **Beretta DT11 Etkili Menzil Eğrisi (korunur)**: `0–10 m`: tam `10` hasar/saçma · `14 m`: `8` hasar/saçma · `18 m`: `6` hasar/saçma · `23 m+`: `4` hasar/saçma (`minDamageRatio: 0.35`); `baseSpreadRad: 0.058`.
 - **El Bombası Kaynak ve Artırılmış Fırlatma Menzili (`v0.7.4`)**: `maxCarry: 1`, `refillOnRespawn: true`, `poligonRegenSeconds: 0`; **`throwSpeed: 24.5 m/s`** (önceki `21.0 m/s`), **`throwUpwardBoost: 4.1 m/s`** (önceki `3.6 m/s`), `gravity: 18.0 m/s²`, `fuseSeconds: 2.0 sn`, `bounceRestitution: 0.42`, `groundFriction: 0.72`. Düz atışta (`pitch = 0`, `eyeHeight = 1.62 m`) ilk yere temas mesafesi `~13.75 m`'den **`~17.0 m`**'ye (`+%24`) çıkar; düz ve `+15°` atışta `6.0 m` AVM tavanına çarpmaz (`y_max ≈ 2.09 m` düz, `4.77 m` `+15°`). Çok oyunculuda başlangıçta ve her yeniden doğuşta `1` bomba verilir; aynı yaşam içinde zamanlı yenilenme ve sayaç çubuğu yoktur. Poligon'da patlama bitince tek bomba yeniden hazır olur.
-- **`WeaponCardGrid` (`v0.8.0` #4) — Modern FPS Cephanelik / Loadout Tasarımı & İstatistik Kuralı**:
+- **`WeaponCardGrid` (`v0.9.0` Hover Cilalamalı) — Modern FPS Cephanelik / Loadout Tasarımı & İstatistik Kuralı**:
   - **Estetik & Yapı**: Koyu karbon gövde (`#141820`), keskin `6px` (`--carbon-radius-md`) köşe, üstte net siyah-karbon tip bandı (`#0B0E14`), gövde içinde özel koyu **piksel silah önizleme vitrini** (`.weapon-card-preview`, `height: 54px`, ortalanmış **`104×39 px` (`8:3`)** `WeaponPixelSprite` — `64×24` kaynak oranıyla birebir uyumlu, `image-rendering: pixelated`), seçili durumda keskin **`#DA463E`** çerçeve + sol `3px` kırmızı üst bant aksanı + ince kırmızı vitrin arka parıltısı + yüksek kontrastlı **`✓ SEÇİLİ`** rozeti (`#FFD4D1` / `#2F181C`, `12.29:1` AAA).
   - **Doğrudan Kullanılabilir CSS (`global.css` — `.weapon-card` Faz 1)**:
     ```css
@@ -488,6 +808,23 @@ Tek birleşik 8 sütunlu genel tablo `v0.7`'de kaldırılır; üstteki Kazanan T
       box-shadow:
         0 0 0 1px rgba(218, 70, 62, 0.45),
         0 8px 22px rgba(218, 70, 62, 0.18);
+    }
+
+    /* v0.9.0 Hover Cilalaması: seçili kart hover'da #DA463E kenarlığını ve kırmızı gövde parıltısını korur */
+    .weapon-card.selected:hover:not(:disabled) {
+      border-color: var(--carbon-accent);
+      box-shadow:
+        0 0 0 1px rgba(218, 70, 62, 0.58),
+        0 10px 26px rgba(218, 70, 62, 0.24);
+    }
+
+    .weapon-card.selected:hover:not(:disabled) .weapon-card-body {
+      background-color: var(--carbon-weapon-body);
+      background-image: linear-gradient(
+        180deg,
+        rgba(218, 70, 62, 0.18) 0%,
+        var(--carbon-weapon-body) 58%
+      );
     }
 
     .weapon-card-band {
@@ -560,22 +897,22 @@ Tek birleşik 8 sütunlu genel tablo `v0.7`'de kaldırılır; üstteki Kazanan T
     - `Kwc M11 Uzi`: alt başlık **`Yakın-Orta · Çok Seri`** (oynanıştaki `+%10` hareket hızı korunur, kartta yazılmaz) · **`Kafa 16 · Üst 12 · Alt 10`** / **`Şarjör: 32 / 160`**
   - **Kompakt Kartlar (`EscSettingsModal` Poligon seçici, `compact={true}`)**: `.weapon-card-preview` gizlenir, üst bant + ad + tek satır istatistik gösterilir:
     - **`8×10 · 6/30`** · **`19/14/11 · 25/125`** · **`16/12/10 · 32/160`**
-  - **Oyun İçi Çapraz Kontrast & Bozulmasızlık Garantisi**:
+  - **Oyun İçi Karbon Bütünlük Garantisi (`v0.9.0`)**:
     - `WaitingLobbyView` (`rgba(17,20,27,0.88)`): `#141820` kartlar `1.5px rgba(226,232,240,0.14)` çerçeveyle belirgin ayrışır; `showHotkeys={false}`.
-    - `DeployOverlay` & `DeathOverlay` (`.combat-overlay-card`, `#332D2D` korunan kabuk, `max-width: 780px`, `showHotkeys={true}`): Koyu karbon `#141820` kartlar sıcak koyu `#332D2D` zeminde keskin biçimde öne çıkar; `[1][2][3]` kısayolu + `✓ SEÇİLİ` rozeti + `104×39` sprite tek satırda taşmadan oturur (`#F3F5F8` `16.28:1`, `#919BAA` `6.33:1`).
-    - `EscSettingsModal` (Poligon `compact={true}`, `showHotkeys={true}`, `#3E3737` korunan kabuk): 3 kompakt kart tek satırda (`>= 960px`) taşmasız ve yüksek kontrastla oturur; dış modal kabuğu değişmez.
+    - `DeployOverlay` & `DeathOverlay` (`.combat-overlay-card`, `--carbon-surface-solid` karbon kabuk, `max-width: 780px`, `showHotkeys={true}`): Koyu karbon `#141820` kartlar karbon dış kabukla tek parça cephanelik hissi verir; `[1][2][3]` kısayolu + `✓ SEÇİLİ` rozeti + `104×39` sprite tek satırda (`<= 600px` telefonda kompakt `40px` vitrin) taşmadan oturur (`#F3F5F8` `16.28:1`, `#919BAA` `6.33:1`).
+    - `EscSettingsModal` (Poligon `compact={true}`, `showHotkeys={true}`, `variant="carbon"`): 3 kompakt kart yeni karbon ayarlar modalı içinde tek satırda (`>= 960px`) yüksek kontrastla ve bütünlükle oturur.
   - **Sabit Yan Silah (`Tisaş M1911`)**: `WeaponCardGrid` yalnızca 3 ana silahı (`WEAPON_LIST`) sunar; **Tisaş M1911 (`Kafa 16 · Üst 12 · Alt 10 · 7/21`)** tüm oyuncuların Slot #2 sabit yan silahıdır (her doğuşta **`7/21`** yenilenir; `4.5/sn` mekanik hız korunur, kartta yazılmaz).
   - **Başlangıç Silahın Bilgi Metni (`WaitingLobbyView`, korunur)**: birebir `Maç içinde yalnızca ölüm ekranında değiştirilebilir`.
-  - **Alt Bilgi Mikro Metinleri (`v0.8.0`)**:
+  - **Alt Bilgi Mikro Metinleri (`v0.9.0`)**:
     - `HowToPlayModal`: Eğilme **`C aç/kapa · Ctrl basılı tut`**; Ateş/At **`Her doğuşta 1 el bombası`**; Can İğnesi **`Can İğnesi · +30 HP · Her doğuşta 1 kez · [E]`**.
     - `DeployOverlay`: `Doğuşta 3 saniye hasar koruması aktif olur · Her doğuşta 1 el bombası ve 1 can iğnesi ([E] +30 HP) verilir · Canlıyken ana silah değiştirilmez.`
     - `DeathOverlay`: `Yeniden doğuşta 3 saniye hasar koruması aktif olur; ana silah, Tisaş M1911 cephanesi, el bombası (1 adet) ve 1 can iğnesi ([E] +30 HP) yenilenir.`
 
-### 4.2 Kutusuz Pixel-Art HUD Öğeleri (Oyun İçi Korunan Katman — `v0.8.0` Faz 1'de Değişmez)
+### 4.2 Kutusuz Pixel-Art Çekirdek HUD Öğeleri (`v0.9.0` — Okunurluk & Ölçüler Korunur)
 
-#### A. Sol Üst — `3.0 sn` Doğuş Koruması Çubuğu
+#### A. Sol Üst — `MinimapRadar` Altında `3.0 sn` Karbon Doğuş Koruması Çubuğu (`.hud-top-left` > `.hud-spawn-shield`)
 - `PLAYER_PHYSICS.spawnProtectionSeconds = 3.0` (`3000 ms`).
-- İlerleme çubuğu `spawnProtectionRemainingMs / 3000` oranında akar (`3.0s → 0.0s`). İlk ateş (`primary`/`pistol`), bıçak veya bomba eylemi doğuş korumasını anında sonlandırır.
+- `.hud-top-left` dikey akışında kare mini haritanın (`MinimapRadar`) hemen altında koyu karbon stilinde (§2.8 C & §2.9 B) yer alır. İlerleme çubuğu `spawnProtectionRemainingMs / 3000` oranında akar (`3.0s → 0.0s`); ilk ateş (`primary`/`pistol`), bıçak veya bomba eylemi doğuş korumasını anında sonlandırır.
 
 #### B. Sol Alt Dikey Can & Arkaplansız Küçük Yeşil `+` + 45° Çapraz Şırınga HUD'u (`.hud-vitals-cluster` & `.hud-heal-slot`, `v0.7.4` #2) & `Shift`/`C` Hareket Kuralları
 
@@ -1208,9 +1545,9 @@ Yalnızca `E` (veya tablet `İğne`) basıldığında kısa süreliğine sahneye
 
 ---
 
-## 7. Ses Tasarımı Ekleri (`AudioEngine.ts`, `v0.8.0` — `v0.7.4` Korunur)
+## 7. Ses Tasarımı Ekleri (`AudioEngine.ts`, `v0.9.0` — `v0.7.4` Korunur)
 
-Mevcut tüm ses katmanları (MPT-76/UZI/M1911 atış ve reload, Beretta 6 fişek reload, Can İğnesi başlangıç/tamamlanma, kuru duvar isabeti, bıçak, el bombası, `playDeathFall`, kafa vuruşu kask tınısı ve sol/sağ alternatifli AVM ayak sesleri) `v0.8.0`'da birebir korunur:
+Mevcut tüm ses katmanları (MPT-76/UZI/M1911 atış ve reload, Beretta 6 fişek reload, Can İğnesi başlangıç/tamamlanma, kuru duvar isabeti, bıçak, el bombası, `playDeathFall`, kafa vuruşu kask tınısı ve sol/sağ alternatifli AVM ayak sesleri) `v0.9.0`'da birebir korunur:
 
 | Ses Olayı | Çok Katmanlı Reçete & Zamanlama | İşitsel Hedef |
 | :--- | :--- | :--- |

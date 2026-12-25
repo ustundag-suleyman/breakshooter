@@ -67,6 +67,12 @@ export interface HealInjectorConfig {
   poligonResetDelayMs: number;
 }
 
+export interface RadarConfig {
+  rangeMeters: number;
+  enemyRevealDurationMs: number;
+  grenadePingDurationMs: number;
+}
+
 export interface MatchHealEvent {
   playerId: string;
   team: TeamId;

@@ -27,6 +27,7 @@ import {
   ScoreboardIcon,
   ShieldIcon,
 } from './Icons.tsx';
+import { MinimapRadar } from './MinimapRadar.tsx';
 import { WeaponPixelSprite } from './WeaponPixelSprite.tsx';
 
 interface MatchHudProps {
@@ -42,6 +43,8 @@ interface MatchHudProps {
   isTablet: boolean;
   isPhone: boolean;
   scoreboardOpen: boolean;
+  minimapVisible?: boolean;
+  onMinimapCanvasRef?: (el: HTMLCanvasElement | null) => void;
   onToggleFullscreen: () => void;
   onOpenMenu: () => void;
   onToggleScoreboard: () => void;
@@ -322,6 +325,8 @@ export function MatchHud({
   isTablet,
   isPhone,
   scoreboardOpen,
+  minimapVisible,
+  onMinimapCanvasRef,
   onToggleFullscreen,
   onOpenMenu,
   onToggleScoreboard,
@@ -331,6 +336,18 @@ export function MatchHud({
   const showCombatPanels =
     !hud.deathFallActive &&
     (hud.mode === 'poligon' || (!hud.isSpectator && hud.isAlive && !hud.awaitingDeploy));
+
+  const effectiveMinimapVisible =
+    minimapVisible ??
+    (!scoreboardOpen &&
+      !hud.deathFallActive &&
+      (hud.mode === 'poligon' || hud.isSpectator || (hud.isAlive && !hud.awaitingDeploy)));
+
+  const showSpawnShield =
+    hud.mode === 'multiplayer' &&
+    hud.spawnProtected &&
+    hud.isAlive &&
+    !hud.deathFallActive;
 
   const isPistolActive = hud.activeSlot === 'pistol';
   const shownAmmo = isPistolActive ? hud.pistolAmmo : hud.ammo;
@@ -404,7 +421,9 @@ export function MatchHud({
 
   return (
     <div
-      className={`hud-layer${isTablet ? ' is-tablet' : ''}${isPhone ? ' is-phone' : ''}`}
+      className={`hud-layer${isTablet ? ' is-tablet' : ''}${isPhone ? ' is-phone' : ''}${
+        hud.mode === 'poligon' ? ' is-poligon' : ''
+      }`}
     >
       {/* v0.7: Belirginleştirilmiş 4 Köşe Kırmızı Hasar Vinyeti (merkez nişangah %100 şeffaf) */}
       {hud.damageCornerOpacity > 0.005 && (
@@ -447,32 +466,39 @@ export function MatchHud({
         />
       )}
 
-      {/* Sol Üst: 3.0 sn Doğuş Koruması */}
-      {hud.mode === 'multiplayer' &&
-        hud.spawnProtected &&
-        hud.isAlive &&
-        !hud.deathFallActive && (
-          <div className="hud-spawn-shield" role="status">
-            <div className="hud-spawn-shield-row">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <ShieldIcon size={14} />
-                Doğuş Koruması
-              </span>
-              <span className="tabular-nums">
-                {formatSecondsDecimal(hud.spawnProtectionRemainingMs)}s
-              </span>
+      {/* Sol Üst: Kare Taktik Mini Harita (MinimapRadar) + Altında Karbon Doğuş Koruması */}
+      {(effectiveMinimapVisible || showSpawnShield) && (
+        <div className="hud-top-left">
+          <MinimapRadar
+            visible={effectiveMinimapVisible}
+            isPoligon={hud.mode === 'poligon'}
+            canvasRef={onMinimapCanvasRef}
+          />
+
+          {showSpawnShield && (
+            <div className="hud-spawn-shield" role="status">
+              <div className="hud-spawn-shield-row">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <ShieldIcon size={14} />
+                  Doğuş Koruması
+                </span>
+                <span className="tabular-nums">
+                  {formatSecondsDecimal(hud.spawnProtectionRemainingMs)}s
+                </span>
+              </div>
+              <div className="hud-bar-track">
+                <div
+                  className="hud-bar-fill"
+                  style={{
+                    width: `${shieldPercent}%`,
+                    background: 'var(--status-info)',
+                  }}
+                />
+              </div>
             </div>
-            <div className="hud-bar-track">
-              <div
-                className="hud-bar-fill"
-                style={{
-                  width: `${shieldPercent}%`,
-                  background: 'var(--status-info)',
-                }}
-              />
-            </div>
-          </div>
-        )}
+          )}
+        </div>
+      )}
 
       {/* Üst Orta: Keskin Pixel-Art Skor Tabelası veya Poligon Antrenman Barı */}
       <div className="hud-top-center">
