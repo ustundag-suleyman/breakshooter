@@ -54,6 +54,7 @@ import { WeaponPixelSprite } from '../components/WeaponPixelSprite.tsx';
 import { useSettings } from '../context/SettingsContext.tsx';
 import { useSocket } from '../context/SocketContext.tsx';
 import { useToast } from '../context/ToastContext.tsx';
+import { MAP_CATALOG } from '../data/maps.ts';
 import { extractRoomCodeInput } from '../utils/format.ts';
 
 type RoomFilter = 'all' | 'waiting' | 'open';
@@ -552,9 +553,11 @@ export function HomePage({
         ? ' home-stage--subview home-stage--rooms'
         : activeTab === 'operators'
           ? ' home-stage--subview home-stage--operators'
-          : activeTab === 'leaderboard'
-            ? ' home-stage--subview home-stage--soon'
-            : ' home-stage--subview';
+          : activeTab === 'maps'
+            ? ' home-stage--subview home-stage--maps'
+            : activeTab === 'leaderboard'
+              ? ' home-stage--subview home-stage--soon'
+              : ' home-stage--subview';
 
   return (
     <div className="app-shell carbon-shell carbon-shell--home">
@@ -1344,106 +1347,101 @@ export function HomePage({
         )}
 
         {activeTab === 'maps' && (
-          <>
-            <section
-              className="tactical-card home-subview-main home-maps-panel"
-              aria-label="Haritalar"
-            >
-              <div className="home-subview-head">
-                <div className="home-subview-heading">
-                  <p className="tactical-card-eyebrow">ARENA REHBERİ</p>
-                  <h1 className="home-subview-title">HARİTALAR</h1>
-                  <p className="home-subview-desc">
-                    Aktif oynanabilir arena, uygun maç formatları ve taktik hat yapısı.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="home-subview-back"
-                  onClick={() => setActiveTab('play')}
-                >
-                  <ArrowLeftIcon size={13} />
-                  <span>OYNA</span>
-                </button>
+          <section
+            className="tactical-card home-subview-main home-maps-panel"
+            aria-label="Haritalar"
+          >
+            <div className="home-subview-head">
+              <div className="home-subview-heading">
+                <p className="tactical-card-eyebrow">ARENA REHBERİ</p>
+                <h1 className="home-subview-title">HARİTALAR</h1>
+                <p className="home-subview-desc">
+                  Aktif oynanabilir arena, uygun maç formatları ve taktik hat yapısı.
+                </p>
               </div>
+              <button
+                type="button"
+                className="home-subview-back"
+                onClick={() => setActiveTab('play')}
+              >
+                <ArrowLeftIcon size={13} />
+                <span>OYNA</span>
+              </button>
+            </div>
 
-              <article className="home-map-card" aria-label="AVM Food Court haritası">
-                <div className="home-map-cover">
-                  <img
-                    src="/avm-hero-bg.webp"
-                    alt="AVM Food Court arenası"
-                    className="home-map-cover-img"
-                  />
-                  <div className="home-map-cover-scrim" aria-hidden="true" />
-                  <span className="home-map-status-badge">
-                    <span className="status-dot" aria-hidden="true" />
-                    <span>AKTİF HARİTA</span>
-                  </span>
-                </div>
-
-                <div className="home-map-body">
-                  <div className="home-map-header">
-                    <h2 className="home-map-title">AVM FOOD COURT</h2>
-                    <div className="home-map-formats" aria-label="Uygun maç formatları">
-                      <span className="home-map-format-badge">1v1</span>
-                      <span className="home-map-format-badge">2v2</span>
-                    </div>
+            <div className="home-maps-grid">
+              {MAP_CATALOG.map((map) => (
+                <article
+                  key={map.id}
+                  className="home-map-card"
+                  aria-label={`${map.name} haritası`}
+                >
+                  <div className="home-map-cover">
+                    <img
+                      src={map.coverImage}
+                      alt={map.coverAlt}
+                      className="home-map-cover-img"
+                    />
+                    <div className="home-map-cover-scrim" aria-hidden="true" />
+                    <span className="home-map-status-badge">
+                      <span className="status-dot" aria-hidden="true" />
+                      <span>{map.statusLabel}</span>
+                    </span>
                   </div>
 
-                  <p className="home-map-format-summary">
-                    <UsersIcon size={14} className="home-map-summary-icon" />
-                    <span>1v1 ve 2v2 için uygun (2–4 oyuncu)</span>
-                  </p>
+                  <div className="home-map-body">
+                    <div className="home-map-header">
+                      <h2 className="home-map-title">{map.name}</h2>
+                      <div className="home-map-formats" aria-label="Uygun maç formatları">
+                        {map.formats.map((fmt) => (
+                          <span key={fmt} className="home-map-format-badge">
+                            {fmt}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
 
-                  <div className="home-map-specs">
-                    <div className="home-map-spec">
-                      <span className="home-map-spec-label">YAPI</span>
-                      <span className="home-map-spec-value">
-                        Tek katlı kapalı AVM arenası
-                      </span>
+                    <p className="home-map-format-summary">
+                      <UsersIcon size={14} className="home-map-summary-icon" />
+                      <span>{map.playerSummary}</span>
+                    </p>
+
+                    <div className="home-map-specs">
+                      {map.specs.map((spec) => (
+                        <div key={spec.label} className="home-map-spec">
+                          <span className="home-map-spec-label">{spec.label}</span>
+                          <span className="home-map-spec-value">{spec.value}</span>
+                        </div>
+                      ))}
                     </div>
-                    <div className="home-map-spec">
-                      <span className="home-map-spec-label">KORİDORLAR</span>
-                      <span className="home-map-spec-value">
-                        3 simetrik koridor (Mağazalar · Orta Atrium · Food Court)
-                      </span>
-                    </div>
-                    <div className="home-map-spec">
-                      <span className="home-map-spec-label">TEMPO</span>
-                      <span className="home-map-spec-value">
-                        Yakın ve orta mesafe hızlı çatışma
-                      </span>
+
+                    <div className="home-map-actions">
+                      <button
+                        type="button"
+                        className="btn btn-primary home-map-play-btn"
+                        onClick={() => setActiveTab('play')}
+                      >
+                        <PlayIcon size={14} />
+                        <span>Hemen Oyna</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary home-map-poligon-btn"
+                        onClick={onNavigatePoligon}
+                      >
+                        <TargetIcon size={15} />
+                        <span>Poligonda Dene</span>
+                      </button>
                     </div>
                   </div>
+                </article>
+              ))}
+            </div>
 
-                  <div className="home-map-actions">
-                    <button
-                      type="button"
-                      className="btn btn-primary home-map-play-btn"
-                      onClick={() => setActiveTab('play')}
-                    >
-                      <PlayIcon size={14} />
-                      <span>Hemen Oyna</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary home-map-poligon-btn"
-                      onClick={onNavigatePoligon}
-                    >
-                      <TargetIcon size={15} />
-                      <span>Poligonda Dene</span>
-                    </button>
-                  </div>
-                </div>
-              </article>
-
-              <p className="home-maps-upcoming-note">
-                Yeni haritalar ve daha geniş maç formatları sonraki güncellemelerde eklenecek.
-              </p>
-            </section>
-
-            <aside className="home-col-hero" aria-hidden="true" />
-          </>
+            <p className="home-maps-upcoming-note">
+              Yeni haritalar ve daha geniş maç formatları sonraki güncellemelerde eklenecek.
+            </p>
+          </section>
         )}
 
         {activeTab === 'leaderboard' && (

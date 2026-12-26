@@ -6,7 +6,7 @@ interface ModalProps {
   title: string;
   onClose?: () => void;
   closeOnEscape?: boolean;
-  size?: 'default' | 'compact' | 'wide';
+  size?: 'default' | 'compact' | 'wide' | 'xl';
   variant?: 'default' | 'carbon';
   shake?: boolean;
   headerRight?: ReactNode;

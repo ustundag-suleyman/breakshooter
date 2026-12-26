@@ -17,6 +17,7 @@ import {
   type MatchEndCondition,
   type MatchFormat,
 } from '@breakshooter/shared';
+import { DEFAULT_MAP_ID, MAP_CATALOG } from '../data/maps.ts';
 import { AlertIcon, EyeIcon, EyeOffIcon } from './Icons.tsx';
 import { Modal } from './Modal.tsx';
 import { SegmentedControl } from './SegmentedControl.tsx';
@@ -52,6 +53,7 @@ export function CreateLobbyModal({
   onSubmit,
 }: CreateLobbyModalProps) {
   const [roomName, setRoomName] = useState('');
+  const [selectedMapId, setSelectedMapId] = useState<string>(DEFAULT_MAP_ID);
   const [format, setFormat] = useState<MatchFormat>(DEFAULT_MATCH_FORMAT);
   const [gameMode, setGameMode] = useState<GameMode>(DEFAULT_GAME_MODE);
   const [endCondition, setEndCondition] = useState<MatchEndCondition>(
@@ -66,6 +68,7 @@ export function CreateLobbyModal({
     if (open) {
       const base = nickname.trim();
       setRoomName(base ? `${base} · AVM Kapışma`.slice(0, VALIDATION.roomNameMaxLength) : 'AVM Kapışma #1');
+      setSelectedMapId(DEFAULT_MAP_ID);
       setFormat(DEFAULT_MATCH_FORMAT);
       setGameMode(DEFAULT_GAME_MODE);
       setEndCondition(DEFAULT_MATCH_END_CONDITION);
@@ -77,6 +80,7 @@ export function CreateLobbyModal({
   }, [open, nickname]);
 
   const totalPlayers = FORMAT_TEAM_CAPACITY[format] * 2;
+  const selectedMap = MAP_CATALOG.find((item) => item.id === selectedMapId) ?? MAP_CATALOG[0];
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -113,6 +117,7 @@ export function CreateLobbyModal({
     <Modal
       open={open}
       title="Lobi Oluştur"
+      size="xl"
       variant="carbon"
       onClose={submitting ? undefined : onClose}
       footer={
@@ -137,57 +142,145 @@ export function CreateLobbyModal({
         </>
       }
     >
-      <form id="create-lobby-form" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div className="field">
-          <div className="field-label-row">
-            <label htmlFor="create-room-name" className="field-label">
-              Oda Adı *
-            </label>
-            <span className="field-optional tabular-nums">
-              {roomName.trim().length}/{VALIDATION.roomNameMaxLength}
+      <form id="create-lobby-form" className="create-lobby-form" onSubmit={handleSubmit}>
+        <div className="create-lobby-row-2">
+          <div className="field">
+            <div className="field-label-row">
+              <label htmlFor="create-room-name" className="field-label">
+                Oda Adı *
+              </label>
+              <span className="field-optional tabular-nums">
+                {roomName.trim().length}/{VALIDATION.roomNameMaxLength}
+              </span>
+            </div>
+            <input
+              id="create-room-name"
+              type="text"
+              className="input"
+              maxLength={VALIDATION.roomNameMaxLength}
+              value={roomName}
+              onChange={(e) => {
+                setRoomName(e.target.value);
+                if (error) setError(null);
+              }}
+              placeholder="AVM Kapışma #1"
+              autoFocus
+            />
+          </div>
+
+          <div className="field">
+            <div className="field-label-row">
+              <label htmlFor="create-room-password" className="field-label">
+                Oda Şifresi
+              </label>
+              <span className="field-optional">(İsteğe bağlı)</span>
+            </div>
+            <div className="input-with-addon">
+              <input
+                id="create-room-password"
+                type={showPassword ? 'text' : 'password'}
+                className="input"
+                maxLength={VALIDATION.roomPasswordMaxLength}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Herkese açık oda için boş bırak"
+                autoComplete="new-password"
+              />
+              <button
+                type="button"
+                className="input-addon-btn"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+              >
+                {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+              </button>
+            </div>
+            <span className="field-hint">
+              Boş bırakırsan oda herkese açık listelenir.
             </span>
           </div>
-          <input
-            id="create-room-name"
-            type="text"
-            className="input"
-            maxLength={VALIDATION.roomNameMaxLength}
-            value={roomName}
-            onChange={(e) => {
-              setRoomName(e.target.value);
-              if (error) setError(null);
-            }}
-            placeholder="AVM Kapışma #1"
-            autoFocus
-          />
         </div>
 
         <div className="field">
-          <span className="field-label">Maç Formatı (Takım Ölüm Maçı)</span>
-          <SegmentedControl
-            ariaLabel="Maç Formatı"
-            options={FORMAT_OPTIONS}
-            value={format}
-            onChange={setFormat}
-            disabled={submitting}
-          />
+          <span className="field-label">Harita Seçimi</span>
+          <div
+            className="create-lobby-map-grid"
+            role="radiogroup"
+            aria-label="Harita Seçimi"
+          >
+            {MAP_CATALOG.map((map) => {
+              const selected = map.id === selectedMapId;
+              return (
+                <button
+                  key={map.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={submitting}
+                  className={`create-lobby-map-card${selected ? ' is-selected' : ''}`}
+                  onClick={() => setSelectedMapId(map.id)}
+                >
+                  <div className="create-lobby-map-thumb">
+                    <img
+                      src={map.coverImage}
+                      alt={map.coverAlt}
+                      className="create-lobby-map-img"
+                    />
+                    <div className="create-lobby-map-scrim" aria-hidden="true" />
+                    {selected && (
+                      <span className="create-lobby-map-selected-badge">SEÇİLİ</span>
+                    )}
+                  </div>
+                  <div className="create-lobby-map-content">
+                    <div className="create-lobby-map-top">
+                      <span className="create-lobby-map-name">{map.name}</span>
+                      <span className="create-lobby-map-formats">
+                        {map.formats.map((fmt) => (
+                          <span key={fmt} className="create-lobby-map-format-chip">
+                            {fmt}
+                          </span>
+                        ))}
+                      </span>
+                    </div>
+                    <span className="create-lobby-map-meta">{map.shortTagline}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
           <span className="field-hint">
-            {format} · Toplam {totalPlayers} oyuncu (Kırmızı vs Mavi)
+            {selectedMap.name} · {selectedMap.playerSummary}
           </span>
         </div>
 
-        <div className="field">
-          <span className="field-label">Oyun Modu</span>
-          <SegmentedControl
-            ariaLabel="Oyun Modu"
-            options={GAME_MODE_OPTIONS}
-            value={gameMode}
-            onChange={setGameMode}
-            disabled={submitting}
-          />
-          <span className={`field-hint${gameMode === 'shotgun_only' ? ' mode-desc-hint' : ''}`}>
-            {GAME_MODE_DESCRIPTIONS[gameMode]}
-          </span>
+        <div className="create-lobby-row-2">
+          <div className="field">
+            <span className="field-label">Maç Formatı (Takım Ölüm Maçı)</span>
+            <SegmentedControl
+              ariaLabel="Maç Formatı"
+              options={FORMAT_OPTIONS}
+              value={format}
+              onChange={setFormat}
+              disabled={submitting}
+            />
+            <span className="field-hint">
+              {format} · Toplam {totalPlayers} oyuncu (Kırmızı vs Mavi)
+            </span>
+          </div>
+
+          <div className="field">
+            <span className="field-label">Oyun Modu</span>
+            <SegmentedControl
+              ariaLabel="Oyun Modu"
+              options={GAME_MODE_OPTIONS}
+              value={gameMode}
+              onChange={setGameMode}
+              disabled={submitting}
+            />
+            <span className={`field-hint${gameMode === 'shotgun_only' ? ' mode-desc-hint' : ''}`}>
+              {GAME_MODE_DESCRIPTIONS[gameMode]}
+            </span>
+          </div>
         </div>
 
         <div className="field">
@@ -201,38 +294,6 @@ export function CreateLobbyModal({
           />
           <span className="field-hint">
             Süre bazlı maçlarda eşitlik olursa Son Vuruş başlar.
-          </span>
-        </div>
-
-        <div className="field">
-          <div className="field-label-row">
-            <label htmlFor="create-room-password" className="field-label">
-              Oda Şifresi
-            </label>
-            <span className="field-optional">(İsteğe bağlı)</span>
-          </div>
-          <div className="input-with-addon">
-            <input
-              id="create-room-password"
-              type={showPassword ? 'text' : 'password'}
-              className="input"
-              maxLength={VALIDATION.roomPasswordMaxLength}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Herkese açık oda için boş bırak"
-              autoComplete="new-password"
-            />
-            <button
-              type="button"
-              className="input-addon-btn"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
-            >
-              {showPassword ? <EyeOffIcon /> : <EyeIcon />}
-            </button>
-          </div>
-          <span className="field-hint">
-            Boş bırakırsan oda herkese açık listelenir.
           </span>
         </div>
 

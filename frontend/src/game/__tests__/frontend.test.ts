@@ -2662,6 +2662,13 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
         onSubmit: async () => ({ ok: true }),
       })
     );
+    expect(markup).toContain('modal-card carbon-modal xl');
+    expect(markup).toContain('create-lobby-row-2');
+    expect(markup).toContain('create-lobby-map-grid');
+    expect(markup).toContain('aria-label="Harita Seçimi"');
+    expect(markup).toContain('AVM FOOD COURT');
+    expect(markup).toContain('SEÇİLİ');
+    expect(markup).toContain('AVM FOOD COURT · 1v1 ve 2v2 için uygun (2–4 oyuncu)');
     expect(markup).toContain('1v1');
     expect(markup).toContain('2v2');
     expect(markup).not.toContain('3v3');
@@ -3058,7 +3065,10 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(operatorsMarkup).toContain('aria-label="Operatör seçimi"');
 
     const mapsMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'maps' });
+    expect(mapsMarkup).toContain('home-stage--maps');
     expect(mapsMarkup).toContain('home-maps-panel');
+    expect(mapsMarkup).toContain('home-maps-grid');
+    expect(mapsMarkup).not.toContain('home-col-hero');
     expect(mapsMarkup).toContain('HARİTALAR');
     expect(mapsMarkup).toContain('AVM FOOD COURT');
     expect(mapsMarkup).toContain('AKTİF HARİTA');
