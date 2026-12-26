@@ -22,6 +22,14 @@ export interface UpcomingGameModeCatalogItem {
   description: string;
 }
 
+export interface GameModeChoiceItem {
+  id: string;
+  name: string;
+  available: boolean;
+  badge?: string;
+  description: string;
+}
+
 export const ACTIVE_GAME_MODES: readonly ActiveGameModeCatalogItem[] = [
   {
     id: 'team_deathmatch',
@@ -60,4 +68,22 @@ export const UPCOMING_GAME_MODES: readonly UpcomingGameModeCatalogItem[] = [
     name: 'Bomba Kurma',
     description: 'Bomba noktasını kur veya süre dolmadan imha et.',
   },
+];
+
+export const DEFAULT_PLAYABLE_MODE_ID = ACTIVE_GAME_MODES[0].id;
+
+export const GAME_MODE_CHOICES: readonly GameModeChoiceItem[] = [
+  ...ACTIVE_GAME_MODES.map((mode) => ({
+    id: mode.id,
+    name: mode.name,
+    available: true,
+    description: mode.summary,
+  })),
+  ...UPCOMING_GAME_MODES.map((mode) => ({
+    id: mode.id,
+    name: mode.name,
+    available: false,
+    badge: mode.badge,
+    description: mode.description,
+  })),
 ];

@@ -553,8 +553,9 @@ export class RoomManager {
   }
 
   /**
-   * Şifresiz, `waiting` durumunda, seçilen formatta boş yeri veya bot ile değiştirilebilir yeri olan
-   * en dolu ve en eski odaya katılır. Uygun oda yoksa yeni oda kurmaz, NO_AVAILABLE_ROOM döner.
+   * Şifresiz, `waiting` durumunda, boş yeri veya bot ile değiştirilebilir yeri olan
+   * en dolu ve en eski açık lobiye katılır. `format` verilmezse müsait herhangi bir açık lobi seçilir;
+   * verilirse o formata göre filtrelenir. Uygun lobi yoksa yeni lobi kurmaz, NO_AVAILABLE_ROOM döner.
    */
   public quickMatch(
     playerId: string,
@@ -566,11 +567,13 @@ export class RoomManager {
     }
 
     const format = payload?.format;
-    if (!isValidMatchFormat(format)) {
-      return fail('INVALID_SETTINGS', 'Geçersiz maç formatı.');
-    }
-    if (!isAvmSupportedMatchFormat(format)) {
-      return fail('INVALID_SETTINGS', AVM_UNSUPPORTED_FORMAT_MESSAGE);
+    if (format !== undefined) {
+      if (!isValidMatchFormat(format)) {
+        return fail('INVALID_SETTINGS', 'Geçersiz maç formatı.');
+      }
+      if (!isAvmSupportedMatchFormat(format)) {
+        return fail('INVALID_SETTINGS', AVM_UNSUPPORTED_FORMAT_MESSAGE);
+      }
     }
 
     const operatorCheck = validateOperatorId(payload?.operatorId);
@@ -578,25 +581,27 @@ export class RoomManager {
       return fail('INVALID_OPERATOR', operatorCheck.error ?? 'Geçersiz operatör seçimi.');
     }
 
-    const maxActivePlayers = FORMAT_TEAM_CAPACITY[format] * 2;
+    const noAvailableRoomMessage =
+      format !== undefined
+        ? `${format} için şu an uygun açık lobi bulunamadı. Yeni bir lobi oluşturabilirsin.`
+        : 'Şu an uygun açık lobi bulunamadı. Yeni bir lobi oluşturabilirsin.';
+
     const candidates: InternalRoom[] = [];
 
     for (const room of this.rooms.values()) {
       if (room.passwordHash !== null) continue;
       if (room.status !== 'waiting') continue;
-      if (room.format !== format) continue;
+      if (format !== undefined && room.format !== format) continue;
       if (room.players.has(playerId)) continue;
       // Boş slot VEYA değiştirilebilir bot varsa gerçek oyuncu için uygundur
+      const maxActivePlayers = FORMAT_TEAM_CAPACITY[room.format] * 2;
       const humanActiveCount = this.countHumanActivePlayers(room);
       if (humanActiveCount >= maxActivePlayers) continue;
       candidates.push(room);
     }
 
     if (candidates.length === 0) {
-      return fail(
-        'NO_AVAILABLE_ROOM',
-        `${format} için şu an uygun açık lobi bulunamadı. Yeni bir lobi oluşturabilirsin.`
-      );
+      return fail('NO_AVAILABLE_ROOM', noAvailableRoomMessage);
     }
 
     candidates.sort((a, b) => {
@@ -616,10 +621,7 @@ export class RoomManager {
 
     const slotPlan = this.planHumanActiveTeamSlot(targetRoom);
     if (!slotPlan) {
-      return fail(
-        'NO_AVAILABLE_ROOM',
-        `${format} için şu an uygun açık lobi bulunamadı. Yeni bir lobi oluşturabilirsin.`
-      );
+      return fail('NO_AVAILABLE_ROOM', noAvailableRoomMessage);
     }
 
     const weaponId: WeaponId =

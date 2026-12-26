@@ -7067,6 +7067,64 @@ kbd {
   cursor: not-allowed;
 }
 
+.tactical-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.tactical-mode-btn.is-primary-mode {
+  grid-column: 1 / -1;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+}
+
+.tactical-mode-btn.is-mode-locked,
+.tactical-mode-btn.is-mode-locked:disabled {
+  height: auto;
+  min-height: 40px;
+  padding: 5px 6px;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.15;
+  white-space: normal;
+  text-align: center;
+  background: rgba(9, 11, 15, 0.36);
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.24);
+  color: var(--carbon-text-muted);
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+.tactical-mode-btn-name {
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.tactical-mode-btn.is-primary-mode .tactical-mode-btn-name {
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+}
+
+.tactical-mode-soon-badge {
+  padding: 1px 5px;
+  border-radius: var(--carbon-radius-xs);
+  background: rgba(148, 163, 184, 0.10);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: var(--carbon-text-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
 .tactical-format-hint {
   display: block;
   margin-top: -4px;
@@ -7086,8 +7144,8 @@ kbd {
   border: 1.5px solid var(--carbon-neon-red-border);
   background: linear-gradient(180deg, rgba(36, 15, 19, 0.88) 0%, rgba(14, 17, 24, 0.92) 100%);
   box-shadow: var(--carbon-neon-red-glow), inset 0 0 22px rgba(218, 70, 62, 0.10);
-  padding: 14px;
-  gap: 11px;
+  padding: 15px 14px;
+  gap: 10px;
 }
 
 .btn-quick-match-hero {
@@ -8222,6 +8280,81 @@ kbd {
   color: var(--carbon-text-muted);
 }
 
+.create-lobby-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.create-lobby-mode-btn {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid var(--carbon-border-default);
+  background: rgba(11, 14, 20, 0.90);
+  color: var(--carbon-text-primary);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.create-lobby-mode-btn:hover:not(:disabled):not(.is-selected) {
+  border-color: var(--carbon-border-strong);
+  background: rgba(18, 23, 33, 0.95);
+}
+
+.create-lobby-mode-btn.is-selected {
+  border-color: var(--carbon-accent);
+  background: rgba(218, 70, 62, 0.20);
+  color: #FFFFFF;
+  box-shadow:
+    0 0 0 1px var(--carbon-accent),
+    inset 0 1px 0 rgba(255, 196, 192, 0.16);
+}
+
+.create-lobby-mode-btn.is-mode-locked,
+.create-lobby-mode-btn.is-mode-locked:disabled {
+  background: rgba(9, 11, 15, 0.42);
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.24);
+  color: var(--carbon-text-muted);
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.create-lobby-mode-name {
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.create-lobby-mode-soon-badge {
+  flex-shrink: 0;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--carbon-radius-xs);
+  background: rgba(148, 163, 184, 0.10);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: var(--carbon-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
 .create-lobby-map-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -8617,6 +8750,7 @@ kbd {
 
   .home-maps-grid,
   .create-lobby-row-2,
+  .create-lobby-mode-grid,
   .create-lobby-map-grid {
     grid-template-columns: minmax(0, 1fr);
   }

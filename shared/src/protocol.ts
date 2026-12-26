@@ -59,7 +59,7 @@ export interface JoinRoomPayload {
 
 export interface QuickMatchPayload {
   nickname: string;
-  format: MatchFormat;
+  format?: MatchFormat;
   weaponId?: WeaponId;
   operatorId?: OperatorId;
 }
@@ -105,7 +105,7 @@ export interface ClientToServerEvents {
     ack: AckCallback<{ room: RoomState; playerId: string; snapshot?: MatchSnapshot }>
   ) => void;
 
-  /** Şifresiz, waiting durumunda, seçilen formatta boş yeri olan en dolu ve en eski odaya katılır */
+  /** Şifresiz, waiting durumunda, boş yeri veya bot ile değiştirilebilir yeri olan en dolu ve en eski açık lobiye katılır; format verilmezse müsait herhangi bir açık lobiye katılır, verilirse o formata göre filtreler */
   'room:quick_match': (
     payload: QuickMatchPayload,
     ack: AckCallback<{ room: RoomState; playerId: string }>

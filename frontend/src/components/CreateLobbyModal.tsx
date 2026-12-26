@@ -17,6 +17,10 @@ import {
   type MatchEndCondition,
   type MatchFormat,
 } from '@breakshooter/shared';
+import {
+  DEFAULT_PLAYABLE_MODE_ID,
+  GAME_MODE_CHOICES,
+} from '../data/gameModes.ts';
 import { DEFAULT_MAP_ID, MAP_CATALOG } from '../data/maps.ts';
 import { AlertIcon, EyeIcon, EyeOffIcon } from './Icons.tsx';
 import { Modal } from './Modal.tsx';
@@ -47,6 +51,10 @@ const END_CONDITION_OPTIONS = MATCH_END_CONDITIONS.map((id) => ({
 
 const DEFAULT_MAP =
   MAP_CATALOG.find((item) => item.id === DEFAULT_MAP_ID) ?? MAP_CATALOG[0];
+
+const DEFAULT_PLAYABLE_MODE =
+  GAME_MODE_CHOICES.find((item) => item.id === DEFAULT_PLAYABLE_MODE_ID && item.available) ??
+  GAME_MODE_CHOICES[0];
 
 function getFallbackFormatForMap(supportedFormats: readonly MatchFormat[]): MatchFormat {
   if (supportedFormats.includes(DEFAULT_MATCH_FORMAT)) {
@@ -88,6 +96,9 @@ export function CreateLobbyModal({
   onSubmit,
 }: CreateLobbyModalProps) {
   const [selectedMapId, setSelectedMapId] = useState<string>(DEFAULT_MAP.id);
+  const [selectedPlayableModeId, setSelectedPlayableModeId] = useState<string>(
+    DEFAULT_PLAYABLE_MODE.id
+  );
   const [roomName, setRoomName] = useState(() =>
     getDefaultRoomName(nickname, DEFAULT_MAP.name)
   );
@@ -107,6 +118,7 @@ export function CreateLobbyModal({
   useEffect(() => {
     if (open) {
       setSelectedMapId(DEFAULT_MAP.id);
+      setSelectedPlayableModeId(DEFAULT_PLAYABLE_MODE.id);
       setRoomName(getDefaultRoomName(nickname, DEFAULT_MAP.name));
       setRoomNameCustomized(false);
       setFormat(getFallbackFormatForMap(DEFAULT_MAP.formats));
@@ -120,6 +132,10 @@ export function CreateLobbyModal({
   }, [open, nickname]);
 
   const selectedMap = MAP_CATALOG.find((item) => item.id === selectedMapId) ?? DEFAULT_MAP;
+  const activePlayableMode =
+    GAME_MODE_CHOICES.find(
+      (item) => item.id === selectedPlayableModeId && item.available
+    ) ?? DEFAULT_PLAYABLE_MODE;
   const activeFormat = selectedMap.formats.includes(format)
     ? format
     : getFallbackFormatForMap(selectedMap.formats);
@@ -164,6 +180,15 @@ export function CreateLobbyModal({
   const handleFormatChange = (nextFormat: MatchFormat) => {
     if (!selectedMap.formats.includes(nextFormat)) return;
     setFormat(nextFormat);
+    if (error) setError(null);
+  };
+
+  const handleSelectPlayableMode = (modeId: string) => {
+    const candidate = GAME_MODE_CHOICES.find(
+      (item) => item.id === modeId && item.available
+    );
+    if (!candidate) return;
+    setSelectedPlayableModeId(candidate.id);
     if (error) setError(null);
   };
 
@@ -350,9 +375,50 @@ export function CreateLobbyModal({
           </span>
         </div>
 
+        <div className="field">
+          <span className="field-label">Oyun Modu</span>
+          <div
+            className="create-lobby-mode-grid"
+            role="radiogroup"
+            aria-label="Oyun Modu"
+          >
+            {GAME_MODE_CHOICES.map((mode) => {
+              const selected = mode.available && mode.id === activePlayableMode.id;
+              const isDisabled = submitting || !mode.available;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  aria-disabled={isDisabled || undefined}
+                  disabled={isDisabled}
+                  title={
+                    mode.available
+                      ? mode.description
+                      : `${mode.name} · ${mode.badge ?? 'Çok yakında'} — ${mode.description}`
+                  }
+                  className={`create-lobby-mode-btn${selected ? ' is-selected' : ''}${
+                    !mode.available ? ' is-mode-locked' : ''
+                  }`}
+                  onClick={() => handleSelectPlayableMode(mode.id)}
+                >
+                  <span className="create-lobby-mode-name">{mode.name}</span>
+                  {!mode.available && mode.badge && (
+                    <span className="create-lobby-mode-soon-badge">{mode.badge}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <span className="field-hint">
+            {activePlayableMode.name} · {activePlayableMode.description}
+          </span>
+        </div>
+
         <div className="create-lobby-row-2">
           <div className="field">
-            <span className="field-label">Maç Formatı (Takım Ölüm Maçı)</span>
+            <span className="field-label">Maç Formatı</span>
             <SegmentedControl
               ariaLabel="Maç Formatı"
               className="create-lobby-format-segmented"
@@ -374,9 +440,9 @@ export function CreateLobbyModal({
           </div>
 
           <div className="field">
-            <span className="field-label">Oyun Modu</span>
+            <span className="field-label">Maç Varyantı</span>
             <SegmentedControl
-              ariaLabel="Oyun Modu"
+              ariaLabel="Maç Varyantı"
               options={GAME_MODE_OPTIONS}
               value={gameMode}
               onChange={setGameMode}

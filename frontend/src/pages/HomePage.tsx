@@ -55,7 +55,12 @@ import { WeaponPixelSprite } from '../components/WeaponPixelSprite.tsx';
 import { useSettings } from '../context/SettingsContext.tsx';
 import { useSocket } from '../context/SocketContext.tsx';
 import { useToast } from '../context/ToastContext.tsx';
-import { ACTIVE_GAME_MODES, UPCOMING_GAME_MODES } from '../data/gameModes.ts';
+import {
+  ACTIVE_GAME_MODES,
+  DEFAULT_PLAYABLE_MODE_ID,
+  GAME_MODE_CHOICES,
+  UPCOMING_GAME_MODES,
+} from '../data/gameModes.ts';
 import { MAP_CATALOG } from '../data/maps.ts';
 import { extractRoomCodeInput } from '../utils/format.ts';
 
@@ -141,9 +146,9 @@ export function HomePage({
 
   const [activeTab, setActiveTab] = useState<HomeTab>(initialTab);
   const [nickError, setNickError] = useState<string | null>(null);
-  const [quickMatchFormat, setQuickMatchFormat] = useState<MatchFormat>(DEFAULT_MATCH_FORMAT);
   const [quickMatching, setQuickMatching] = useState(false);
   const [quickMatchNotice, setQuickMatchNotice] = useState<string | null>(null);
+  const [botPlayableModeId, setBotPlayableModeId] = useState<string>(DEFAULT_PLAYABLE_MODE_ID);
   const [botFormat, setBotFormat] = useState<MatchFormat>(DEFAULT_MATCH_FORMAT);
   const [botGameMode, setBotGameMode] = useState<GameMode>(DEFAULT_GAME_MODE);
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>(DEFAULT_BOT_DIFFICULTY);
@@ -222,15 +227,10 @@ export function HomePage({
       return;
     }
 
-    const safeFormat = isAvmSupportedMatchFormat(quickMatchFormat)
-      ? quickMatchFormat
-      : DEFAULT_MATCH_FORMAT;
-
     setQuickMatchNotice(null);
     setQuickMatching(true);
     const res = await quickMatch({
       nickname: validNick,
-      format: safeFormat,
       weaponId: preferredWeapon,
       operatorId: preferredOperator,
     });
@@ -245,7 +245,7 @@ export function HomePage({
     if (res.error.code === 'NO_AVAILABLE_ROOM') {
       const msg =
         res.error.message ||
-        `${safeFormat} için şu an uygun açık lobi bulunamadı. Yeni bir lobi oluşturabilirsin.`;
+        'Şu an uygun açık lobi bulunamadı. Yeni bir lobi oluşturabilirsin.';
       setQuickMatchNotice(msg);
       pushToast(msg, 'warning');
       return;
@@ -825,51 +825,12 @@ export function HomePage({
                 </div>
               </section>
 
-              {/* 2. Neon Kırmızı HIZLI MAÇ (AVM: 1v1/2v2 aktif; 4v4/6v6/8v8 yeni haritalar için pasif) */}
+              {/* 2. Neon Kırmızı HIZLI MAÇ (Formatsız doğrudan müsait lobiye katılım) */}
               <section className="tactical-card quick-match-tile" aria-label="Hızlı maç">
                 <span className="tactical-corner tactical-corner--tl" aria-hidden="true" />
                 <span className="tactical-corner tactical-corner--tr" aria-hidden="true" />
                 <span className="tactical-corner tactical-corner--bl" aria-hidden="true" />
                 <span className="tactical-corner tactical-corner--br" aria-hidden="true" />
-
-                <div
-                  className="tactical-choice-grid tactical-choice-grid--5"
-                  role="radiogroup"
-                  aria-label="Hızlı Maç Formatı"
-                >
-                  {MATCH_FORMATS.map((fmt) => {
-                    const supported = isAvmSupportedMatchFormat(fmt);
-                    const active = quickMatchFormat === fmt && supported;
-                    return (
-                      <button
-                        key={fmt}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        aria-disabled={!supported || undefined}
-                        className={`tactical-choice-btn${active ? ' is-active' : ''}${
-                          !supported ? ' is-format-locked' : ''
-                        }`}
-                        disabled={isBusyAction || !supported}
-                        title={
-                          !supported
-                            ? 'AVM haritasında geçerli değil · Yeni haritalar için'
-                            : undefined
-                        }
-                        onClick={() => {
-                          if (!supported) return;
-                          setQuickMatchFormat(fmt);
-                          if (quickMatchNotice) setQuickMatchNotice(null);
-                        }}
-                      >
-                        {fmt}
-                      </button>
-                    );
-                  })}
-                </div>
-                <span className="tactical-format-hint">
-                  4v4, 6v6, 8v8: AVM haritasında geçerli değil · Yeni haritalar için
-                </span>
 
                 <button
                   type="button"
@@ -924,7 +885,9 @@ export function HomePage({
                     <span>{quickMatchNotice}</span>
                   </div>
                 ) : (
-                  <div className="quick-match-subhint">Uygun açık lobiye anında gir</div>
+                  <div className="quick-match-subhint">
+                    Müsait herhangi bir açık lobiye anında gir
+                  </div>
                 )}
               </section>
 
@@ -1042,6 +1005,44 @@ export function HomePage({
                 </div>
 
                 <div
+                  className="tactical-mode-grid"
+                  role="radiogroup"
+                  aria-label="Bot Maçı Oyun Modu"
+                >
+                  {GAME_MODE_CHOICES.map((mode) => {
+                    const active = mode.available && botPlayableModeId === mode.id;
+                    const isDisabled = isBusyAction || !mode.available;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        aria-disabled={isDisabled || undefined}
+                        disabled={isDisabled}
+                        title={
+                          mode.available
+                            ? mode.description
+                            : `${mode.name} · ${mode.badge ?? 'Çok yakında'} — ${mode.description}`
+                        }
+                        className={`tactical-choice-btn tactical-mode-btn${
+                          mode.available ? ' is-primary-mode' : ' is-mode-locked'
+                        }${active ? ' is-active' : ''}`}
+                        onClick={() => {
+                          if (!mode.available) return;
+                          setBotPlayableModeId(mode.id);
+                        }}
+                      >
+                        <span className="tactical-mode-btn-name">{mode.name}</span>
+                        {!mode.available && mode.badge && (
+                          <span className="tactical-mode-soon-badge">{mode.badge}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
                   className="tactical-choice-grid tactical-choice-grid--5"
                   role="radiogroup"
                   aria-label="Bot Maçı Formatı"
@@ -1082,7 +1083,7 @@ export function HomePage({
                 <div
                   className="tactical-choice-grid tactical-choice-grid--2"
                   role="radiogroup"
-                  aria-label="Bot Maçı Oyun Modu"
+                  aria-label="Bot Maçı Varyantı"
                 >
                   {GAME_MODES.map((mode) => {
                     const active = botGameMode === mode;

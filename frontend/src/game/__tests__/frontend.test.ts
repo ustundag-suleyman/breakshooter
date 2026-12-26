@@ -2669,7 +2669,7 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
 });
 
 describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı Mod UI & Ana Sayfa Ayarlar Modalı', () => {
-  it('CreateLobbyModal tüm formatları listeler, AVM için 4v4/6v6/8v8 seçeneklerini pasif tutar ve Standart/Yıkıcı Mod + 10/25 Öldürme + 5/10 Dakika seçeneklerini sunar', () => {
+  it('CreateLobbyModal oyun modu seçicisini, AVM için pasif 4v4/6v6/8v8 formatlarını ve Maç Varyantı + bitiş koşullarını sunar', () => {
     const markup = renderToStaticMarkup(
       createElement(CreateLobbyModal, {
         open: true,
@@ -2681,7 +2681,17 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     expect(markup).toContain('modal-card carbon-modal xl');
     expect(markup).toContain('create-lobby-row-2');
     expect(markup).toContain('create-lobby-map-grid');
+    expect(markup).toContain('create-lobby-mode-grid');
     expect(markup).toContain('aria-label="Harita Seçimi"');
+    expect(markup).toContain('aria-label="Oyun Modu"');
+    expect(markup).toContain('Takımlı Ölüm Maçı');
+    expect(markup).toContain('Bayrak Taşıma');
+    expect(markup).toContain('Bomba Kurma');
+    expect(markup).toContain('Çok yakında');
+    expect((markup.match(/is-mode-locked/g) ?? []).length).toBe(2);
+    expect(markup).toContain('>Maç Formatı<');
+    expect(markup).not.toContain('Maç Formatı (Takım Ölüm Maçı)');
+    expect(markup).toContain('>Maç Varyantı<');
     expect(markup).toContain('value="Kaptan - AVM FOOD COURT"');
     expect(markup).toContain('placeholder="Kaptan - AVM FOOD COURT"');
     expect(markup).not.toContain('AVM Kapışma');
@@ -3055,14 +3065,22 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('Kwc M11 Uzi');
     expect(markup).not.toContain('KWC');
 
-    // AVM format kuralı: 1v1/2v2 aktif, 4v4/6v6/8v8 yeni haritalar için pasif/kilitli & İngilizce kalıntı yok
+    // Hızlı Maç formatsız doğrudan katılım + Botlarla Oyna oyun modu ve AVM format kuralı
+    expect(markup).not.toContain('aria-label="Hızlı Maç Formatı"');
+    expect(markup).toContain('Müsait herhangi bir açık lobiye anında gir');
+    expect(markup).toContain('aria-label="Bot Maçı Oyun Modu"');
+    expect(markup).toContain('Takımlı Ölüm Maçı');
+    expect(markup).toContain('Bayrak Taşıma');
+    expect(markup).toContain('Bomba Kurma');
+    expect(markup).toContain('Çok yakında');
+    expect((markup.match(/is-mode-locked/g) ?? []).length).toBe(2);
     expect(markup).toContain('>1v1<');
     expect(markup).toContain('>2v2<');
     expect(markup).toContain('>4v4<');
     expect(markup).toContain('>6v6<');
     expect(markup).toContain('>8v8<');
     expect(markup).not.toContain('3v3');
-    expect((markup.match(/is-format-locked/g) ?? []).length).toBe(6);
+    expect((markup.match(/is-format-locked/g) ?? []).length).toBe(3);
     expect(markup).toContain('AVM haritasında geçerli değil · Yeni haritalar için');
     expect(markup).not.toContain('QUICK MATCH');
     expect(markup).not.toContain('PLAY WITH BOTS');
