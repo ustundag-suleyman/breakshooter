@@ -45,372 +45,261 @@ function hash2(x: number, y: number, seed: number): number {
   return n - Math.floor(n);
 }
 
-/**
- * v1.3.0 Terk Edilmiş Endüstriyel Arena — 14 MapMaterialId 32×32 Piksel-Art Dokusu
- * Kaynak: DESIGN_SYSTEM.md §5.4 (home-hero-bg.jpg endüstriyel harabe paleti).
- * AVM_MAP_COLLIDERS geometrisine dokunulmadan tüm yüzeyler yenilenir.
- */
 function generateMapTexture(materialId: MapMaterialId): THREE.CanvasTexture {
   switch (materialId) {
     case 'mall_floor_tile': {
-      // 1. Aydınlık yıpranmış endüstriyel beton zemin karoları
       const [c, ctx] = createCanvas(32);
-      px(ctx, 0, 0, 32, 32, '#626975');
-      px(ctx, 16, 0, 16, 16, '#565D69');
-      px(ctx, 0, 16, 16, 16, '#565D69');
+      px(ctx, 0, 0, 32, 32, '#E8DFD1');
+      // 2x2 AVM karo deseni
+      px(ctx, 16, 0, 16, 16, '#DDD2C0');
+      px(ctx, 0, 16, 16, 16, '#DDD2C0');
+      // İnce piksel parlama ve taş dokusu
       for (let y = 0; y < 32; y += 2) {
         for (let x = 0; x < 32; x += 2) {
-          const r = hash2(x, y, 101);
-          if (r > 0.86) px(ctx, x, y, 2, 2, '#7A8291');
-          else if (r < 0.12) px(ctx, x, y, 2, 2, '#454B57');
-          else if (r > 0.44 && r < 0.47) px(ctx, x, y, 2, 1, '#855A49');
+          const r = hash2(x, y, 1);
+          if (r > 0.84) px(ctx, x, y, 2, 2, '#F1EAE0');
+          else if (r < 0.12) px(ctx, x, y, 2, 2, '#D5C9B6');
         }
       }
-      // Belirgin karo derzleri
-      px(ctx, 0, 0, 32, 1, '#3D434F');
-      px(ctx, 0, 16, 32, 1, '#3D434F');
-      px(ctx, 0, 0, 1, 32, '#3D434F');
-      px(ctx, 16, 0, 1, 32, '#3D434F');
-      // Piksel beton çatlakları
-      px(ctx, 5, 6, 4, 1, '#414754');
-      px(ctx, 8, 7, 3, 1, '#414754');
-      px(ctx, 10, 8, 2, 1, '#414754');
-      px(ctx, 21, 22, 5, 1, '#414754');
-      px(ctx, 24, 23, 3, 1, '#414754');
+      // Derz çizgileri
+      px(ctx, 0, 0, 32, 1, '#C4B7A3');
+      px(ctx, 0, 16, 32, 1, '#C4B7A3');
+      px(ctx, 0, 0, 1, 32, '#C4B7A3');
+      px(ctx, 16, 0, 1, 32, '#C4B7A3');
+      // Köşe mozaik karoları
+      px(ctx, 15, 15, 3, 3, '#CFC3B0');
+      px(ctx, 0, 0, 2, 2, '#CFC3B0');
       return configurePixelTexture(c);
     }
 
     case 'mall_ceiling_grid': {
-      // 2. Çelik ızgara tavan + aydınlık sıcak amber/kırmızı tavan ışıkları
       const [c, ctx] = createCanvas(32);
-      px(ctx, 0, 0, 32, 32, '#2F3643');
-      // Çelik kiriş & ızgara çerçevesi
-      px(ctx, 0, 0, 32, 3, '#525B6B');
-      px(ctx, 0, 0, 3, 32, '#525B6B');
-      px(ctx, 0, 15, 32, 2, '#414957');
-      px(ctx, 15, 0, 2, 32, '#414957');
-      px(ctx, 3, 3, 12, 12, '#3B4250');
-      px(ctx, 17, 3, 15, 12, '#343B48');
-      px(ctx, 3, 17, 12, 15, '#343B48');
-      px(ctx, 17, 17, 15, 15, '#3B4250');
-      // İnce ızgara çizgileri
-      for (let i = 5; i < 32; i += 4) {
-        px(ctx, i, 3, 1, 29, '#282E3A');
-        px(ctx, 3, i, 29, 1, '#282E3A');
-      }
-      // Sıcak amber gömülü tavan ışık paneli
-      px(ctx, 5, 5, 8, 8, '#F5BD6E');
-      px(ctx, 6, 6, 6, 6, '#FFF1CC');
-      // Kırmızı taktik uyarı ışığı (çapraz kare)
-      px(ctx, 20, 20, 8, 5, '#E85A52');
-      px(ctx, 21, 21, 6, 3, '#FFB0A6');
+      px(ctx, 0, 0, 32, 32, '#E4E8EE');
+      // Tavan ızgara çerçevesi
+      px(ctx, 0, 0, 32, 2, '#B7C2D0');
+      px(ctx, 0, 0, 2, 32, '#B7C2D0');
+      px(ctx, 0, 16, 32, 1, '#C7D1DE');
+      px(ctx, 16, 0, 1, 32, '#C7D1DE');
+      // LED tavan aydınlatma paneli
+      px(ctx, 4, 4, 10, 10, '#BDE6FF');
+      px(ctx, 5, 5, 8, 8, '#F5FCFF');
+      px(ctx, 19, 19, 10, 10, '#BDE6FF');
+      px(ctx, 20, 20, 8, 8, '#F5FCFF');
       return configurePixelTexture(c);
     }
 
     case 'mall_wall_base': {
-      // 3. Yıpranmış açık gri-sıcak taş tuğla-beton duvar
       const [c, ctx] = createCanvas(32);
-      px(ctx, 0, 0, 32, 32, '#737780');
-      for (let y = 0; y < 27; y += 2) {
+      px(ctx, 0, 0, 32, 32, '#DFD6C7');
+      for (let y = 0; y < 32; y += 2) {
         for (let x = 0; x < 32; x += 2) {
-          const r = hash2(x, y, 103);
-          if (r > 0.82) px(ctx, x, y, 2, 2, '#868B96');
-          else if (r < 0.16) px(ctx, x, y, 2, 2, '#626670');
+          const r = hash2(x, y, 3);
+          if (r > 0.86) px(ctx, x, y, 2, 2, '#E8E0D2');
+          else if (r < 0.12) px(ctx, x, y, 2, 2, '#D3C9B9');
         }
       }
-      // Dökülmüş sıva altından görünen sıcak paslı endüstriyel tuğla bölgesi
-      px(ctx, 5, 7, 12, 9, '#4D515C');
-      for (let row = 0; row < 3; row += 1) {
-        const y = 8 + row * 3;
-        const off = (row % 2) * 3;
-        for (let x = 6 + off; x < 16; x += 5) {
-          px(ctx, x, y, 4, 2, row % 2 === 0 ? '#945848' : '#7A4437');
-        }
-      }
-      // Yatay beton kiriş çizgisi & çatlaklar
-      px(ctx, 0, 19, 32, 2, '#555A66');
-      px(ctx, 22, 3, 1, 7, '#474C57');
-      px(ctx, 23, 9, 2, 4, '#474C57');
-      px(ctx, 25, 13, 1, 4, '#474C57');
-      // Alt beton süpürgelik
-      px(ctx, 0, 26, 32, 6, '#505561');
-      px(ctx, 0, 26, 32, 1, '#3E434E');
-      px(ctx, 0, 0, 1, 32, '#5A5F6B');
+      // Yatay dekoratif AVM şeridi
+      px(ctx, 0, 12, 32, 3, '#52A7A1');
+      px(ctx, 0, 15, 32, 2, '#E09F52');
+      // Alt süpürgelik
+      px(ctx, 0, 27, 32, 5, '#C9BEB0');
+      px(ctx, 0, 27, 32, 1, '#B3A798');
+      // Dikey panel çizgisi
+      px(ctx, 0, 0, 1, 32, '#CFC5B6');
       return configurePixelTexture(c);
     }
 
     case 'spawn_wall_red': {
-      // 4. Kırmızı Takım başlangıç odası endüstriyel taktik duvarı
       const [c, ctx] = createCanvas(32);
-      px(ctx, 0, 0, 32, 32, '#565B67');
-      for (let y = 0; y < 27; y += 2) {
-        for (let x = 0; x < 32; x += 2) {
-          const r = hash2(x, y, 104);
-          if (r > 0.85) px(ctx, x, y, 2, 2, '#686E7D');
-          else if (r < 0.14) px(ctx, x, y, 2, 2, '#484D59');
-        }
-      }
-      // Yüksek görünürlüklü parlak kırmızı taktik şerit + çerçeve
-      px(ctx, 0, 5, 32, 9, '#912D28');
-      px(ctx, 0, 6, 32, 7, '#E8544C');
+      px(ctx, 0, 0, 32, 32, '#D8CFC2');
+      // Üstte Kırmızı Takım banner şeridi
+      px(ctx, 0, 4, 32, 8, '#C94545');
+      px(ctx, 0, 4, 32, 1, '#8F2D2D');
+      px(ctx, 0, 11, 32, 2, '#8F2D2D');
+      // Piksel yön ok motifi
       for (let x = 2; x < 32; x += 8) {
-        px(ctx, x, 8, 4, 2, '#FF857D');
-        px(ctx, x + 1, 10, 2, 1, '#FFB8B3');
+        px(ctx, x, 6, 4, 2, '#F7B0AC');
+        px(ctx, x + 1, 8, 2, 1, '#F7B0AC');
       }
-      // Alt çelik süpürgelik
-      px(ctx, 0, 26, 32, 6, '#404654');
-      px(ctx, 0, 26, 32, 1, '#667085');
+      px(ctx, 0, 27, 32, 5, '#BFB4A5');
       return configurePixelTexture(c);
     }
 
     case 'spawn_wall_blue': {
-      // 5. Mavi Takım başlangıç odası endüstriyel taktik duvarı
       const [c, ctx] = createCanvas(32);
-      px(ctx, 0, 0, 32, 32, '#565B67');
-      for (let y = 0; y < 27; y += 2) {
-        for (let x = 0; x < 32; x += 2) {
-          const r = hash2(x, y, 105);
-          if (r > 0.85) px(ctx, x, y, 2, 2, '#686E7D');
-          else if (r < 0.14) px(ctx, x, y, 2, 2, '#484D59');
-        }
-      }
-      // Yüksek görünürlüklü parlak mavi taktik şerit + çerçeve
-      px(ctx, 0, 5, 32, 9, '#254C99');
-      px(ctx, 0, 6, 32, 7, '#4B90FA');
+      px(ctx, 0, 0, 32, 32, '#D8CFC2');
+      // Üstte Mavi Takım banner şeridi
+      px(ctx, 0, 4, 32, 8, '#3B6FD4');
+      px(ctx, 0, 4, 32, 1, '#264B96');
+      px(ctx, 0, 11, 32, 2, '#264B96');
       for (let x = 2; x < 32; x += 8) {
-        px(ctx, x, 8, 4, 2, '#A8D0FF');
-        px(ctx, x + 1, 10, 2, 1, '#E6F2FF');
+        px(ctx, x, 6, 4, 2, '#B6D5FF');
+        px(ctx, x + 1, 8, 2, 1, '#B6D5FF');
       }
-      // Alt çelik süpürgelik
-      px(ctx, 0, 26, 32, 6, '#404654');
-      px(ctx, 0, 26, 32, 1, '#667085');
+      px(ctx, 0, 27, 32, 5, '#BFB4A5');
       return configurePixelTexture(c);
     }
 
     case 'mall_column': {
-      // 6. Belirgin sarı-siyah tehlike şeritli endüstriyel çelik kolon
       const [c, ctx] = createCanvas(32);
-      px(ctx, 0, 0, 32, 32, '#646C7A');
-      // Dikey perçinli çelik paneller
+      px(ctx, 0, 0, 32, 32, '#F0E8DC');
+      // Dikey taş blok derzleri
       for (let x = 0; x < 32; x += 8) {
-        px(ctx, x, 5, 1, 22, '#434A57');
-        px(ctx, x + 1, 5, 2, 22, '#7B8596');
-        px(ctx, x + 3, 8, 1, 1, '#9EADC2');
-        px(ctx, x + 3, 22, 1, 1, '#9EADC2');
+        px(ctx, x, 0, 1, 32, '#D2C5B4');
+        px(ctx, x + 1, 0, 1, 32, '#F8F3EB');
       }
-      // Dikey pas akıntıları
-      px(ctx, 6, 6, 2, 9, '#945440');
-      px(ctx, 21, 14, 2, 11, '#945440');
-      // Üst & alt 45° yüksek kontrastlı sarı-siyah tehlike şeritleri
-      for (let y = 0; y < 5; y += 1) {
-        for (let x = 0; x < 32; x += 1) {
-          const stripe = Math.floor((x + y) / 4) % 2 === 0;
-          px(ctx, x, y, 1, 1, stripe ? '#F5C23B' : '#262A33');
-          px(ctx, x, 27 + y, 1, 1, stripe ? '#F5C23B' : '#262A33');
-        }
-      }
-      px(ctx, 0, 5, 32, 1, '#262A33');
-      px(ctx, 0, 26, 32, 1, '#262A33');
+      // Üst ve alt başlık
+      px(ctx, 0, 0, 32, 4, '#B89F7D');
+      px(ctx, 0, 4, 32, 1, '#9E8563');
+      px(ctx, 0, 28, 32, 4, '#B89F7D');
+      px(ctx, 0, 27, 32, 1, '#9E8563');
       return configurePixelTexture(c);
     }
 
     case 'shop_facade_teal': {
-      // 7. Terk edilmiş çelik kepenkli & kırık camlı endüstriyel cephe (soğuk çelik)
       const [c, ctx] = createCanvas(32);
-      px(ctx, 0, 0, 32, 32, '#4C5869');
-      // Çelik çerçeve
-      px(ctx, 0, 0, 32, 3, '#3B4554');
-      px(ctx, 0, 28, 32, 4, '#3B4554');
-      px(ctx, 0, 0, 2, 32, '#3B4554');
-      px(ctx, 30, 0, 2, 32, '#3B4554');
-      // Kısmen inmiş metal kepenk olukları (üst yarı)
-      px(ctx, 3, 4, 26, 11, '#5D6A7D');
-      for (let y = 5; y < 15; y += 2) {
-        px(ctx, 3, y, 26, 1, '#444F5E');
-      }
-      px(ctx, 3, 14, 26, 1, '#77879E');
-      // Alt kırık/tozlu petrol camı
-      px(ctx, 4, 15, 24, 12, '#4A7382');
-      px(ctx, 6, 16, 8, 10, '#6292A3');
-      // Çapraz cam yansıması ve kırık yarık
-      px(ctx, 8, 17, 2, 7, '#8EC0D1');
-      px(ctx, 19, 17, 5, 5, '#252C38');
-      px(ctx, 18, 22, 3, 3, '#252C38');
-      px(ctx, 16, 19, 2, 2, '#8EC0D1');
+      px(ctx, 0, 0, 32, 32, '#3A9691');
+      // Çerçeve
+      px(ctx, 0, 0, 32, 3, '#276E6A');
+      px(ctx, 0, 28, 32, 4, '#276E6A');
+      px(ctx, 0, 0, 2, 32, '#276E6A');
+      px(ctx, 30, 0, 2, 32, '#276E6A');
+      // Piksel vitrin camı
+      px(ctx, 4, 6, 24, 18, '#9CE5E0');
+      // Cam diyagonal parlama
+      px(ctx, 6, 8, 3, 12, '#C8F7F4');
+      px(ctx, 11, 8, 2, 8, '#C8F7F4');
+      // İç raf ve sarı ürün pikselleri
+      px(ctx, 4, 17, 24, 2, '#2E7D78');
+      px(ctx, 7, 13, 4, 4, '#F5D76E');
+      px(ctx, 15, 14, 5, 3, '#F0A45D');
+      px(ctx, 22, 13, 3, 4, '#F5D76E');
       return configurePixelTexture(c);
     }
 
     case 'shop_facade_coral': {
-      // 8. Paslı oluklu sac & eski endüstriyel tabela cephesi (sıcak pas)
       const [c, ctx] = createCanvas(32);
-      px(ctx, 0, 0, 32, 32, '#7A483C');
-      // Oluklu paslı sac dikey şeritleri
-      for (let x = 0; x < 32; x += 3) {
-        px(ctx, x, 0, 2, 32, '#91584A');
-        px(ctx, x + 2, 0, 1, 32, '#5E352B');
+      px(ctx, 0, 0, 32, 32, '#E08B58');
+      // Tente çizgileri (üst)
+      for (let x = 0; x < 32; x += 4) {
+        px(ctx, x, 0, 2, 7, '#FCE3B4');
+        px(ctx, x + 2, 0, 2, 7, '#C96E3D');
       }
-      // Üst/alt pas-turuncu metal kirişler
-      px(ctx, 0, 0, 32, 4, '#BD6D4F');
-      px(ctx, 0, 4, 32, 1, '#4D2B22');
-      px(ctx, 0, 28, 32, 4, '#5E372D');
-      // Endüstriyel pencere boşluğu
-      px(ctx, 5, 9, 22, 14, '#363D4A');
-      px(ctx, 5, 9, 22, 1, '#BD6D4F');
-      px(ctx, 15, 9, 2, 14, '#91584A');
-      px(ctx, 5, 16, 22, 1, '#91584A');
-      // Akmış pas şeritleri
-      px(ctx, 7, 23, 2, 5, '#BD6D4F');
-      px(ctx, 22, 23, 2, 4, '#BD6D4F');
+      px(ctx, 0, 7, 32, 2, '#B3643B');
+      // Vitrin çerçevesi
+      px(ctx, 3, 11, 26, 15, '#B3643B');
+      px(ctx, 5, 13, 22, 11, '#FDE9C4');
+      // Arcade piksel simgeleri
+      px(ctx, 8, 16, 4, 5, '#52A7A1');
+      px(ctx, 14, 15, 4, 6, '#D95E52');
+      px(ctx, 20, 17, 4, 4, '#F2C94C');
+      px(ctx, 0, 28, 32, 4, '#B3643B');
       return configurePixelTexture(c);
     }
 
     case 'food_facade_warm': {
-      // 9. Yıpranmış elektrik/kontrol panolu sıcak gri endüstriyel bölme cephesi
       const [c, ctx] = createCanvas(32);
-      px(ctx, 0, 0, 32, 32, '#6E6964');
-      for (let x = 0; x < 32; x += 8) {
-        px(ctx, x, 0, 1, 32, '#59544F');
+      px(ctx, 0, 0, 32, 32, '#D9A648');
+      // Ahşap dikey çıtalar
+      for (let x = 0; x < 32; x += 4) {
+        px(ctx, x, 0, 1, 32, '#A87B2D');
       }
-      // Elektrik kabini & havalandırma ızgarası
-      px(ctx, 4, 5, 24, 15, '#3E4552');
-      px(ctx, 5, 6, 22, 13, '#505969');
-      for (let y = 8; y < 14; y += 2) {
-        px(ctx, 7, y, 10, 1, '#303642');
-      }
-      // Küçük kırmızı durum LED'i + kadran
-      px(ctx, 21, 8, 2, 2, '#F25C54');
-      px(ctx, 21, 12, 4, 4, '#667287');
-      px(ctx, 22, 13, 2, 2, '#E0A14E');
-      // Eski sıcak kehribar uyarı şeridi
-      px(ctx, 0, 23, 32, 3, '#E0A14E');
-      px(ctx, 0, 23, 32, 1, '#F7C472');
-      px(ctx, 0, 26, 32, 6, '#59544F');
+      // Menü panosu
+      px(ctx, 4, 5, 24, 11, '#43352B');
+      px(ctx, 5, 6, 22, 9, '#574437');
+      px(ctx, 7, 8, 12, 2, '#FFF0C2');
+      px(ctx, 7, 11, 8, 1, '#F5C45E');
+      px(ctx, 21, 8, 4, 4, '#E07A47');
+      // Alt tezgah şeridi
+      px(ctx, 0, 24, 32, 3, '#FFF0C2');
+      px(ctx, 0, 27, 32, 5, '#A87B2D');
       return configurePixelTexture(c);
     }
 
     case 'cover_wood_bench': {
-      // 10. Okunabilir askeri ahşap mühimmat sandığı (32×32)
-      const [c, ctx] = createCanvas(32);
-      px(ctx, 0, 0, 32, 32, '#737D5A');
-      // Yatay zeytin/ahşap çıtalar
-      for (let y = 0; y < 32; y += 8) {
-        px(ctx, 0, y, 32, 2, '#86916A');
-        px(ctx, 0, y + 3, 32, 4, '#606A4B');
-        px(ctx, 0, y + 7, 32, 1, '#444C35');
-      }
-      // Köşelerde çelik destek kuşakları
-      px(ctx, 0, 0, 4, 32, '#4F5866');
-      px(ctx, 28, 0, 4, 32, '#4F5866');
-      px(ctx, 0, 0, 32, 3, '#4F5866');
-      px(ctx, 0, 29, 32, 3, '#4F5866');
-      // Belirgin sarı mühimmat şablon işareti
-      px(ctx, 9, 13, 6, 2, '#E8CB74');
-      px(ctx, 9, 17, 14, 2, '#E8CB74');
-      px(ctx, 18, 13, 5, 2, '#E8CB74');
+      const [c, ctx] = createCanvas(16);
+      px(ctx, 0, 0, 16, 16, '#B87D4B');
+      // Yatay piksel tahta çıtalar
+      px(ctx, 0, 0, 16, 2, '#C88D5B');
+      px(ctx, 0, 3, 16, 1, '#7D4E2A');
+      px(ctx, 0, 4, 16, 3, '#9E6639');
+      px(ctx, 0, 7, 16, 1, '#7D4E2A');
+      px(ctx, 0, 8, 16, 3, '#B87D4B');
+      px(ctx, 0, 11, 16, 1, '#7D4E2A');
+      // Alt metal ayak şeridi
+      px(ctx, 0, 12, 16, 4, '#5E5754');
+      px(ctx, 2, 13, 3, 2, '#736B68');
+      px(ctx, 11, 13, 3, 2, '#736B68');
       return configurePixelTexture(c);
     }
 
     case 'cover_counter_tile': {
-      // 11. Zırhlı endüstriyel metal sandık / ağır çelik barikat (32×32)
-      const [c, ctx] = createCanvas(32);
-      px(ctx, 0, 0, 32, 32, '#657082');
-      // Üst parlama kenarı & zırh çerçevesi
-      px(ctx, 0, 0, 32, 3, '#8B98AD');
-      px(ctx, 0, 3, 32, 2, '#4E5766');
-      px(ctx, 0, 28, 32, 4, '#434B59');
-      px(ctx, 0, 0, 3, 32, '#4E5766');
-      px(ctx, 29, 0, 3, 32, '#4E5766');
-      // İç zırh plakası ve yatay kaburgalar
-      px(ctx, 5, 7, 22, 19, '#505A6B');
-      px(ctx, 6, 8, 20, 17, '#657082');
-      px(ctx, 6, 15, 20, 2, '#434B59');
-      // Perçin noktaları
-      px(ctx, 7, 9, 2, 2, '#A3B0C4');
-      px(ctx, 23, 9, 2, 2, '#A3B0C4');
-      px(ctx, 7, 22, 2, 2, '#A3B0C4');
-      px(ctx, 23, 22, 2, 2, '#A3B0C4');
-      // Ortada paslı çizik ve net sarı-siyah köşe uyarı bandı
-      px(ctx, 11, 11, 8, 2, '#9C5E48');
-      px(ctx, 15, 19, 6, 2, '#9C5E48');
-      for (let x = 4; x < 28; x += 4) {
-        px(ctx, x, 26, 2, 2, '#F5C23B');
-        px(ctx, x + 2, 26, 2, 2, '#262A33');
+      const [c, ctx] = createCanvas(16);
+      // Üst mermer/tezgah parlama
+      px(ctx, 0, 0, 16, 3, '#9AA4B0');
+      px(ctx, 0, 3, 16, 2, '#6E7885');
+      // Alt mozaik karo gövde
+      px(ctx, 0, 5, 16, 11, '#545C66');
+      for (let y = 5; y < 16; y += 4) {
+        for (let x = 0; x < 16; x += 4) {
+          const alt = ((x + y) / 4) % 2 === 0;
+          px(ctx, x, y, 3, 3, alt ? '#66707D' : '#5B6470');
+        }
       }
       return configurePixelTexture(c);
     }
 
     case 'cover_planter_green': {
-      // 12. Paslı endüstriyel metal variller & askeri kasa yığını (32×32)
-      const [c, ctx] = createCanvas(32);
-      px(ctx, 0, 0, 32, 32, '#4F5663');
-      // Sol zeytin-yeşil varil (x: 1..11)
-      px(ctx, 1, 2, 10, 22, '#5E7A5C');
-      px(ctx, 1, 2, 10, 2, '#779675');
-      px(ctx, 1, 9, 10, 2, '#435941');
-      px(ctx, 1, 16, 10, 2, '#435941');
-      px(ctx, 3, 11, 4, 4, '#BA6647');
-      // Orta petrol-çelik varil (x: 12..21)
-      px(ctx, 12, 1, 9, 23, '#52737D');
-      px(ctx, 12, 1, 9, 2, '#6C94A1');
-      px(ctx, 12, 8, 9, 2, '#3A535C');
-      px(ctx, 12, 15, 9, 2, '#3A535C');
-      px(ctx, 15, 18, 4, 3, '#BA6647');
-      // Sağ paslı kırmızı varil (x: 22..31)
-      px(ctx, 22, 3, 9, 21, '#9E5040');
-      px(ctx, 22, 3, 9, 2, '#C26755');
-      px(ctx, 22, 10, 9, 2, '#73382C');
-      px(ctx, 22, 17, 9, 2, '#73382C');
-      // Alt beton palet/taban
-      px(ctx, 0, 24, 32, 8, '#4F5663');
-      px(ctx, 0, 24, 32, 2, '#3A404D');
-      px(ctx, 4, 27, 8, 3, '#676F80');
-      px(ctx, 20, 27, 8, 3, '#676F80');
+      const [c, ctx] = createCanvas(16);
+      // Üst 6px: Terraria canlı yaprak katmanları
+      px(ctx, 0, 0, 16, 6, '#3CA652');
+      for (let y = 0; y < 6; y += 1) {
+        for (let x = 0; x < 16; x += 1) {
+          const r = hash2(x, y, 12);
+          if (r > 0.72) px(ctx, x, y, 1, 1, '#6CD47A');
+          else if (r < 0.28) px(ctx, x, y, 1, 1, '#2D8540');
+        }
+      }
+      // Saksı kenarı + alt 10px taş saksı
+      px(ctx, 0, 6, 16, 2, '#CFC1B0');
+      px(ctx, 0, 8, 16, 8, '#B8A896');
+      px(ctx, 0, 11, 16, 1, '#9E8E7C');
+      px(ctx, 7, 8, 1, 8, '#9E8E7C');
+      px(ctx, 15, 8, 1, 8, '#9E8E7C');
       return configurePixelTexture(c);
     }
 
     case 'fountain_stone': {
-      // 13. Yıpranmış açık beton merkez platform / kuru endüstriyel havuz duvarı
       const [c, ctx] = createCanvas(32);
-      px(ctx, 0, 0, 32, 32, '#757B87');
-      // Üst parlama kenarı
-      px(ctx, 0, 0, 32, 4, '#9098A6');
-      px(ctx, 0, 4, 32, 1, '#494E59');
-      // Çatlak beton bloklar
+      px(ctx, 0, 0, 32, 32, '#C8BFB0');
+      // Üst kenar taşı
+      px(ctx, 0, 0, 32, 5, '#E8E1D5');
+      px(ctx, 0, 5, 32, 1, '#A49B8B');
+      // Kesme taş tuğla deseni
       for (let row = 0; row < 4; row += 1) {
-        const y = 5 + row * 7;
-        px(ctx, 0, y + 6, 32, 1, '#494E59');
+        const y = 6 + row * 6;
+        px(ctx, 0, y + 5, 32, 1, '#9D9383');
         const offset = (row % 2) * 8;
         for (let x = offset; x < 32; x += 16) {
-          px(ctx, x, y, 1, 7, '#494E59');
-          px(ctx, x + 2, y + 1, 12, 4, row % 2 === 0 ? '#757B87' : '#646A75');
+          px(ctx, x, y, 1, 6, '#9D9383');
+          px(ctx, x + 2, y + 1, 12, 3, row % 2 === 0 ? '#D4CBC0' : '#AEA494');
         }
       }
-      // Kenar yosun ve pas izleri
-      px(ctx, 3, 14, 5, 3, '#7A775A');
-      px(ctx, 21, 22, 6, 4, '#965A46');
-      px(ctx, 12, 6, 4, 2, '#7A775A');
       return configurePixelTexture(c);
     }
 
     case 'fountain_water': {
-      // 14. Endüstriyel soğutma/yağmur suyu birikintisi (32×32, aydınlık çelik-petrol)
-      const [c, ctx] = createCanvas(32);
-      px(ctx, 0, 0, 32, 32, '#396275');
-      for (let y = 0; y < 32; y += 2) {
-        for (let x = 0; x < 32; x += 4) {
-          const r = hash2(x, y, 114);
-          if (r > 0.6) px(ctx, x, y, 4, 2, '#4A7C94');
-        }
+      const [c, ctx] = createCanvas(16);
+      px(ctx, 0, 0, 16, 16, '#0EA5E9');
+      // Dikey şelale/su köpük çizgileri
+      for (let x = 0; x < 16; x += 2) {
+        px(ctx, x, 0, 1, 16, x % 4 === 0 ? '#38BDF8' : '#0284C7');
       }
-      // İnce soğuk petrol dalga çizgileri
-      px(ctx, 3, 5, 9, 1, '#6BA6C2');
-      px(ctx, 18, 11, 10, 1, '#6BA6C2');
-      px(ctx, 6, 19, 11, 1, '#6BA6C2');
-      px(ctx, 16, 26, 9, 1, '#6BA6C2');
-      // Hafif amber/kırmızı ortam yansıma pikselleri
-      px(ctx, 9, 6, 3, 1, '#B37664');
-      px(ctx, 22, 12, 3, 1, '#B37664');
-      px(ctx, 11, 20, 4, 1, '#B37664');
+      px(ctx, 1, 2, 2, 3, '#BAE6FD');
+      px(ctx, 7, 6, 2, 4, '#BAE6FD');
+      px(ctx, 12, 1, 2, 3, '#E0F2FE');
+      px(ctx, 4, 11, 2, 4, '#BAE6FD');
+      px(ctx, 11, 10, 2, 3, '#BAE6FD');
       return configurePixelTexture(c);
     }
   }

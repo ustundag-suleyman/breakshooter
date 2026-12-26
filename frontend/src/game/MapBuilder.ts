@@ -184,17 +184,11 @@ export function buildAvmMapScene(
     };
 
     if (materialId === 'fountain_water') {
-      matOptions.emissive = new THREE.Color(0x0b2c3d);
-      matOptions.emissiveIntensity = 0.28;
+      matOptions.emissive = new THREE.Color(0x0c4a6e);
+      matOptions.emissiveIntensity = 0.3;
     } else if (materialId === 'mall_ceiling_grid') {
-      matOptions.emissive = new THREE.Color(0x3a2618);
-      matOptions.emissiveIntensity = 0.28;
-    } else if (materialId === 'spawn_wall_red') {
-      matOptions.emissive = new THREE.Color(0x2e0f0e);
-      matOptions.emissiveIntensity = 0.14;
-    } else if (materialId === 'spawn_wall_blue') {
-      matOptions.emissive = new THREE.Color(0x0d1d3a);
-      matOptions.emissiveIntensity = 0.14;
+      matOptions.emissive = new THREE.Color(0x1b2b3a);
+      matOptions.emissiveIntensity = 0.22;
     }
 
     const material = new THREE.MeshLambertMaterial(matOptions);

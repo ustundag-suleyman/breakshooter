@@ -2540,8 +2540,8 @@ describe('v0.7 Bölgesel Vuruş Hasarları (Kafa / Üst / Alt), UZI 11.4/sn, Pom
   });
 });
 
-describe('v0.7 Can Yenileme İğnesi (Her Doğuşta Tek Seferlik, +30 HP, 600 ms Aksiyon Kilidi)', () => {
-  it('100 HP iken hak harcamadan reddedilir; hasarlıyken 600 ms boyunca ateş/melee/bomba/reload/slot engellenir ama hareket serbesttir, +30 HP eklenir ve ikinci kullanım reddedilir', () => {
+describe('v0.7 Can Yenileme İğnesi (Her Doğuşta Tek Seferlik, +50 HP, 600 ms Aksiyon Kilidi)', () => {
+  it('100 HP iken hak harcamadan reddedilir; hasarlıyken 600 ms boyunca ateş/melee/bomba/reload/slot engellenir ama hareket serbesttir, +50 HP eklenir ve ikinci kullanım reddedilir', () => {
     let now = 10_000;
     const healEvents: MatchHealEvent[] = [];
     const engine = new MatchEngine({
@@ -2582,10 +2582,14 @@ describe('v0.7 Can Yenileme İğnesi (Her Doğuşta Tek Seferlik, +30 HP, 600 ms
     expect(engine.getPlayerState('r1')!.isHealing).toBe(false);
     expect(healEvents).toHaveLength(0);
 
-    // b1 bıçakla r1'e 50 hasar vursun (hp: 100 -> 50)
+    // b1 önce 1 MPT-76 üst gövde atışı (14 hasar) ve ardından bıçakla (50 hasar) r1'i 36 HP'ye indirsin (hp: 100 -> 36)
+    expect(
+      engine.handleShoot('b1', { seq: 1, clientTimeMs: now, yaw: 0, pitch: -0.25 }, now)
+    ).toBe(true);
+    expect(engine.getPlayerState('r1')!.hp).toBe(86);
     expect(engine.switchSlot('b1', 'knife', now).ok).toBe(true);
-    expect(engine.handleMelee('b1', { seq: 1, clientTimeMs: now, yaw: 0, pitch: 0 }, now)).toBe(true);
-    expect(engine.getPlayerState('r1')!.hp).toBe(50);
+    expect(engine.handleMelee('b1', { seq: 2, clientTimeMs: now, yaw: 0, pitch: 0 }, now)).toBe(true);
+    expect(engine.getPlayerState('r1')!.hp).toBe(36);
 
     // r1 1 mermi ateşleyip reload + ADS aktif etsin -> handleHeal ikisini de iptal eder
     expect(
@@ -2620,7 +2624,7 @@ describe('v0.7 Can Yenileme İğnesi (Her Doğuşta Tek Seferlik, +30 HP, 600 ms
     expect(healingState.isReloading).toBe(false);
     expect(healingState.reloadRemainingMs).toBe(0);
     expect(healingState.isAds).toBe(false);
-    expect(healingState.hp).toBe(50);
+    expect(healingState.hp).toBe(36);
     expect(healEvents).toEqual([{ playerId: 'r1', team: 'red', phase: 'start' }]);
 
     // 600 ms boyunca ateş, melee, bomba, reload, slot değiştirme ve ikinci heal reddedilir
@@ -2668,33 +2672,33 @@ describe('v0.7 Can Yenileme İğnesi (Her Doğuşta Tek Seferlik, +30 HP, 600 ms
     expect(midHeal.isAds).toBe(false);
     expect(midHeal.healRemainingMs).toBeGreaterThan(250);
     expect(midHeal.healRemainingMs).toBeLessThan(350);
-    expect(midHeal.hp).toBe(50);
+    expect(midHeal.hp).toBe(36);
 
-    // Kalan 300 ms tamamlanınca isHealing false, hp 50 -> 80, onHeal(complete) yayınlanır
+    // Kalan 300 ms tamamlanınca isHealing false, hp 36 -> 86 (+50 HP), onHeal(complete) yayınlanır
     now = stepSeconds(engine, 0.3, now);
     const afterHeal = engine.getPlayerState('r1')!;
     expect(afterHeal.isHealing).toBe(false);
     expect(afterHeal.healRemainingMs).toBe(0);
     expect(afterHeal.healCharges).toBe(0);
-    expect(afterHeal.hp).toBe(80);
+    expect(afterHeal.hp).toBe(86);
     expect(healEvents).toEqual([
       { playerId: 'r1', team: 'red', phase: 'start' },
-      { playerId: 'r1', team: 'red', phase: 'complete', healAmount: 30, newHp: 80 },
+      { playerId: 'r1', team: 'red', phase: 'complete', healAmount: 50, newHp: 86 },
     ]);
 
     // Kilit açıldı: slot değişimi ve reload tekrar serbest
     expect(engine.switchSlot('r1', 'knife', now).ok).toBe(true);
     expect(engine.switchSlot('r1', 'primary', now).ok).toBe(true);
 
-    // Aynı yaşamda ikinci can iğnesi reddedilir (hp 80 < 100 ama healCharges === 0)
+    // Aynı yaşamda ikinci can iğnesi reddedilir (hp 86 < 100 ama healCharges === 0)
     const secondHeal = engine.handleHeal('r1', now);
     expect(secondHeal.ok).toBe(false);
     if (!secondHeal.ok) expect(secondHeal.error.code).toBe('INVALID_STATE');
-    expect(engine.getPlayerState('r1')!.hp).toBe(80);
+    expect(engine.getPlayerState('r1')!.hp).toBe(86);
   });
 
   it('can yenileme 100 HP tavanını aşmaz, enjeksiyon sırasında ölümde iptal olur ve yeniden doğuşta 1 hak yenilenir (birikmez)', () => {
-    // 1. 100 HP tavanı: 86 HP -> +30 yerine +14 eklenir (newHp: 100, healAmount: 14)
+    // 1. 100 HP tavanı: 86 HP -> +50 yerine +14 eklenir (newHp: 100, healAmount: 14)
     let now = 20_000;
     const capEvents: MatchHealEvent[] = [];
     const capEngine = new MatchEngine({
@@ -3112,16 +3116,22 @@ describe('v0.9.1 MPT-76 Denge (25/125, 9.0/sn) ve Sunucu Tarafı Hareketli Ateş
     ).toBe(true);
     expect(engine.getPlayerState('b1')!.hp).toBe(50);
 
-    // Mavi oyuncu Can İğnesi (Q) ile +30 HP yeniler
+    // Mavi oyuncu Can İğnesi (Q) ile +50 HP yeniler (50 -> 100 HP)
     expect(engine.handleHeal('b1', now).ok).toBe(true);
     now = stepSeconds(engine, 0.7, now);
-    expect(engine.getPlayerState('b1')!.hp).toBe(80);
+    expect(engine.getPlayerState('b1')!.hp).toBe(100);
 
     // Kırmızı tekrar primary (shotgun) slotuna geçip Mavi'yi öldürür; Mavi yeniden doğduğunda yine shotgun + 0 bomba + 0 tabanca
     expect(engine.switchSlot('r1', 'primary', now).ok).toBe(true);
     expect(
       engine.handleShoot('r1', { seq: 3, clientTimeMs: now, yaw: Math.PI, pitch: -0.1 }, now)
     ).toBe(true);
+    if (engine.getPlayerState('b1')!.isAlive) {
+      now = stepSeconds(engine, 0.65, now);
+      expect(
+        engine.handleShoot('r1', { seq: 4, clientTimeMs: now, yaw: Math.PI, pitch: -0.1 }, now)
+      ).toBe(true);
+    }
     expect(engine.getPlayerState('b1')!.isAlive).toBe(false);
 
     // Ölüyken de rifle seçilemez

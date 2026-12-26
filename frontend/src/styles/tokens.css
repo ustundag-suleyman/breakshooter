@@ -100,7 +100,7 @@
   --hud-damage-corner: rgba(232, 42, 36, 0.94);
   --hud-damage-corner-mid: rgba(196, 26, 22, 0.56);
   --hud-damage-edge-glow: rgba(218, 36, 30, 0.44);
-  /* v0.7 Can Yenileme İğnesi (E, +30 HP) Zümrüt HUD Tokenları */
+  /* v0.7 Can Yenileme İğnesi (E, +50 HP) Zümrüt HUD Tokenları */
   --hud-heal-emerald: #4ADE80;
   --hud-heal-bright: #86EFAC;
   --hud-heal-dark: #162E20;

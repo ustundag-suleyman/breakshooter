@@ -261,7 +261,6 @@ export class GameEngine {
   private readonly mapScene: BuiltMapScene;
   private readonly viewmodel: ViewmodelController;
   private readonly effects: EffectsPool;
-  private readonly accentPointLights: THREE.PointLight[] = [];
   private readonly worldGrenadePool: GrenadeBuildResult[] = [];
   private localOperatorId: OperatorId;
   private prevSniperScopeActive = false;
@@ -514,10 +513,9 @@ export class GameEngine {
     );
     this.container.appendChild(this.renderer.domElement);
 
-    // 2. Sahne & Kamera (v1.3.0 aydınlık ve okunabilir endüstriyel arena atmosferi + hafif sis)
+    // 2. Sahne & Kamera (75° taban FOV, silah bazlı 68.18° / 65.22° / 62.50° / 60.00°)
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x262d38);
-    this.scene.fog = new THREE.FogExp2(0x28303c, 0.0052);
+    this.scene.background = new THREE.Color(0x1c1818);
 
     const aspect =
       Math.max(1, this.container.clientWidth) /
@@ -526,25 +524,15 @@ export class GameEngine {
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
-    // 3. v1.3.0 Aydınlatılmış 3 Noktalı Endüstriyel Taktik Işık Dengesi
-    const hemi = new THREE.HemisphereLight(0xf2f6fc, 0x6f6964, 1.48);
-    const dirKey = new THREE.DirectionalLight(0xffe6c7, 1.18);
-    dirKey.position.set(14, 24, 12);
+    // 3. Hafif 3-noktalı AVM ışıklandırması
+    const hemi = new THREE.HemisphereLight(0xfffdf5, 0x5c534e, 1.15);
+    const dirKey = new THREE.DirectionalLight(0xfff6e8, 0.72);
+    dirKey.position.set(0.45, 1.0, 0.35);
     dirKey.castShadow = false;
-    const dirRim = new THREE.DirectionalLight(0xb4d4f7, 0.65);
-    dirRim.position.set(-16, 16, -18);
-    dirRim.castShadow = false;
-    this.scene.add(hemi, dirKey, dirRim);
-
-    const warmAtriumN = new THREE.PointLight(0xff8c5a, 0.92, 28);
-    warmAtriumN.position.set(0, 4.2, -10);
-    const warmAtriumS = new THREE.PointLight(0xff8c5a, 0.92, 28);
-    warmAtriumS.position.set(0, 4.2, 10);
-    const showAccentLights = this.settings.graphicsQuality !== 'performance';
-    warmAtriumN.visible = showAccentLights;
-    warmAtriumS.visible = showAccentLights;
-    this.accentPointLights.push(warmAtriumN, warmAtriumS);
-    this.scene.add(warmAtriumN, warmAtriumS);
+    const dirFill = new THREE.DirectionalLight(0xcfe8ff, 0.25);
+    dirFill.position.set(-0.4, 0.6, -0.5);
+    dirFill.castShadow = false;
+    this.scene.add(hemi, dirKey, dirFill);
 
     // 4. Statik AVM Haritası (en fazla 14 birleştirilmiş mesh)
     this.atlas = new TextureAtlas();
@@ -897,7 +885,7 @@ export class GameEngine {
   }
 
   /**
-   * v0.7 Her doğuşta tek seferlik Can Yenileme İğnesi (E / tablet İğne, +30 HP, 600 ms).
+   * v0.7 Her doğuşta tek seferlik Can Yenileme İğnesi (E / tablet İğne, +50 HP, 600 ms).
    * Poligon'da can 100 olsa da animasyon + ses + 2.0 sn yenileme tam test edilir.
    * Çok oyunculuda yalnızca healCharges > 0 && hp < 100 && !isHealing iken tetiklenir.
    */
@@ -1569,10 +1557,6 @@ export class GameEngine {
       typeof window !== 'undefined' ? window.devicePixelRatio : 1
     );
     this.renderer.setPixelRatio(ratio);
-    const showAccent = this.settings.graphicsQuality !== 'performance';
-    for (let i = 0; i < this.accentPointLights.length; i += 1) {
-      this.accentPointLights[i].visible = showAccent;
-    }
   }
 
   private bindEvents(): void {
@@ -1743,7 +1727,7 @@ export class GameEngine {
       return;
     }
 
-    // v1.1.0: Q tuşu Can Yenileme İğnesi (+30 HP, her doğuşta 1 kez); E tuşu tamamen boştur
+    // v1.1.0: Q tuşu Can Yenileme İğnesi (+50 HP, her doğuşta 1 kez); E tuşu tamamen boştur
     if (e.code === 'KeyQ' && !e.repeat && !this.isSpectator && !this.deathFallActive) {
       this.triggerHeal();
       return;

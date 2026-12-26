@@ -839,10 +839,10 @@ export function GameView({
             <div className="pointer-lock-title">Nişan almak için ekrana tıkla</div>
             <div className="pointer-lock-sub">
               {mode === 'poligon'
-                ? 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · Q can iğnesi (+30 HP) · Sağ tık yakınlaştır / dürbün · Scroll ekipman · 1-4 silah · 5 M1911 · 6 bıçak · 7 bomba · ESC menü'
+                ? 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · Q can iğnesi (+50 HP) · Sağ tık yakınlaştır / dürbün · Scroll ekipman · 1-4 silah · 5 M1911 · 6 bıçak · 7 bomba · ESC menü'
                 : hud.isSpectator
                   ? 'Sol/Sağ tık oyuncu değiştir · Tab skor · F tam ekran · ESC menü'
-                  : 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · Q can iğnesi (+30 HP) · Sağ tık yakınlaştır / dürbün · Scroll ekipman · R şarjör · Tab skor · ESC menü'}
+                  : 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · Q can iğnesi (+50 HP) · Sağ tık yakınlaştır / dürbün · Scroll ekipman · R şarjör · Tab skor · ESC menü'}
             </div>
           </div>
         </div>

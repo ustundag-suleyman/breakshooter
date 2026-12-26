@@ -76,8 +76,8 @@ export function DeathOverlay({
 
         <div className="combat-info-bar">
           {isShotgunOnly
-            ? 'Yeniden doğuşta 3 saniye hasar koruması, Beretta DT11 cephanesi ve 1 can iğnesi ([Q] +30 HP) yenilenir.'
-            : 'Yeniden doğuşta 3 saniye hasar koruması aktif olur; ana silah, Tisaş M1911 cephanesi, el bombası (1 adet) ve 1 can iğnesi ([Q] +30 HP) yenilenir.'}
+            ? 'Yeniden doğuşta 3 saniye hasar koruması, Beretta DT11 cephanesi ve 1 can iğnesi ([Q] +50 HP) yenilenir.'
+            : 'Yeniden doğuşta 3 saniye hasar koruması aktif olur; ana silah, Tisaş M1911 cephanesi, el bombası (1 adet) ve 1 can iğnesi ([Q] +50 HP) yenilenir.'}
         </div>
       </div>
     </div>

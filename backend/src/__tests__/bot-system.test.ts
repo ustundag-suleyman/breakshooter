@@ -394,7 +394,7 @@ describe('v1.0.0 BotController & MatchEngine Simülasyonu', () => {
     expect(hard.hitCount).toBeGreaterThan(easy.hitCount);
   });
 
-  it('hasarlı bot (<= 50 HP) Can İğnesi kullanır (+30 HP) ve uygun menzilde El Bombası fırlatıp ana silaha döner', () => {
+  it('hasarlı bot (<= 50 HP) Can İğnesi kullanır (+50 HP) ve uygun menzilde El Bombası fırlatıp ana silaha döner', () => {
     const spawns: SpawnPoint[] = [
       { id: 'r_t', team: 'red', x: -4.8, y: 0, z: -6.0, yaw: Math.PI },
       { id: 'b_t', team: 'blue', x: -4.8, y: 0, z: 6.0, yaw: 0 }, // 12 m (bomba için ideal 7-18 m)
@@ -456,7 +456,7 @@ describe('v1.0.0 BotController & MatchEngine Simülasyonu', () => {
       }
     }
 
-    // 1.5 sn daha ilerle: bot Can İğnesi'ni başlatıp +30 HP tamamlamalı ve bomba patlamalı
+    // 1.5 sn daha ilerle: bot Can İğnesi'ni başlatıp +50 HP tamamlamalı ve bomba patlamalı
     for (let i = 0; i < 120; i += 1) {
       now += Math.round(SERVER_TICK_DT * 1000);
       engine.step(SERVER_TICK_DT, now);

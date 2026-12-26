@@ -435,7 +435,7 @@ export function TabletTouchControls({
               e.stopPropagation();
               if (canHeal) onHeal();
             }}
-            aria-label="Can İğnesi (+30 HP)"
+            aria-label="Can İğnesi (+50 HP)"
           >
             <PixelSyringeGlyph
               size={18}

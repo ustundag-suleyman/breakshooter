@@ -1032,7 +1032,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     expect(shouldPlayFootstep('walk', true, Number.POSITIVE_INFINITY)).toBe(false);
   });
 
-  it('v0.9.1 AudioEngine.playFootstep walk duruşunda +%25 (0.09375 / 0.11875) tepe kazancı üretir; slowWalk ve crouch 0 düğüm üretir, iniş darbesi korunur', () => {
+  it('v0.9.1 AudioEngine.playFootstep walk duruşunda +%30 (0.121875 / 0.154375) tepe kazancı üretir; slowWalk ve crouch 0 düğüm üretir, iniş darbesi korunur', () => {
     type MockOscillator = {
       type: OscillatorType;
       frequency: {
@@ -1161,7 +1161,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
       expect(createBiquadFilter).not.toHaveBeenCalled();
       expect(createGain).not.toHaveBeenCalled();
 
-      // Normal ayakta yürüme ('walk') -> 1. adım (pitchFactor = 0.94): triangle 0.09375 & bandpass 0.11875
+      // Normal ayakta yürüme ('walk') -> 1. adım (pitchFactor = 0.94): triangle 0.121875 & bandpass 0.154375
       audio.playFootstep('walk');
       expect(createOscillator).toHaveBeenCalledTimes(1);
       expect(createBufferSource).toHaveBeenCalledTimes(1);
@@ -1174,8 +1174,8 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         72 * 0.94,
         1.0 + 0.042
       );
-      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.09375, 1.0);
-      expect(gains[0].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.075 * 1.25, 6);
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.121875, 1.0);
+      expect(gains[0].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.121875, 6);
 
       expect(filters[0].type).toBe('bandpass');
       expect(filters[0].Q.value).toBe(1.4);
@@ -1184,8 +1184,8 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         420 * 0.94,
         1.0 + 0.044
       );
-      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.11875, 1.0);
-      expect(gains[1].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.095 * 1.25, 6);
+      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.154375, 1.0);
+      expect(gains[1].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.154375, 6);
 
       // Varsayılan parametre de 'walk' olarak çalışır ve 2. adımda ±%6 alternatif (pitchFactor = 1.06) uygular
       clearRecordedNodes();
@@ -1200,7 +1200,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         72 * 1.06,
         1.0 + 0.042
       );
-      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.09375, 1.0);
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.121875, 1.0);
       expect(filters[0].type).toBe('bandpass');
       expect(filters[0].Q.value).toBe(1.4);
       expect(filters[0].frequency.setValueAtTime).toHaveBeenCalledWith(480 * 1.06, 1.0);
@@ -1208,7 +1208,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         420 * 1.06,
         1.0 + 0.044
       );
-      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.11875, 1.0);
+      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.154375, 1.0);
 
       // Havadan yere iniş darbe sesi (playLandingImpact) kazançları ve düğümleriyle aynen korunur
       clearRecordedNodes();
@@ -1240,13 +1240,13 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v1.2.0 Paylaşımlı sözleşme uyumu (AVM 1v1/2v2, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi, Silah dengesi & korunan kurallar)', () => {
-  it('v1.2.0 sürümünü, AVM format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
+describe('v1.3.1 Paylaşımlı sözleşme uyumu (AVM 1v1/2v2, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi, Silah dengesi & korunan kurallar)', () => {
+  it('v1.3.1 sürümünü, AVM format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
     const frontendPkg = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
-    expect(APP_VERSION).toBe('v1.2.0');
-    expect(frontendPkg.version).toBe('1.2.0');
+    expect(APP_VERSION).toBe('v1.3.1');
+    expect(frontendPkg.version).toBe('1.3.1');
     expect(BOT_DIFFICULTIES).toEqual(['easy', 'medium', 'hard']);
     expect(DEFAULT_BOT_DIFFICULTY).toBe('medium');
     expect(BOT_DIFFICULTY_CONFIG.easy.label).toBe('Kolay');
@@ -1344,7 +1344,7 @@ describe('v1.2.0 Paylaşımlı sözleşme uyumu (AVM 1v1/2v2, Bitiş koşulları
     expect(HEAL_INJECTOR_CONFIG.id).toBe('heal_injector');
     expect(HEAL_INJECTOR_CONFIG.maxCarry).toBe(1);
     expect(HEAL_INJECTOR_CONFIG.refillOnRespawn).toBe(true);
-    expect(HEAL_INJECTOR_CONFIG.healAmount).toBe(30);
+    expect(HEAL_INJECTOR_CONFIG.healAmount).toBe(50);
     expect(HEAL_INJECTOR_CONFIG.useDurationMs).toBe(600);
     expect(HEAL_INJECTOR_CONFIG.poligonResetDelayMs).toBe(2000);
 
@@ -1716,7 +1716,7 @@ describe('v0.7.4 arkaplansız yeşil + ve çapraz şırınga HUD yapısı', () =
     const markup = renderToStaticMarkup(createElement(MatchHud, {
       hud: makeTestHud({ hp: 42, healCharges: 1, isHealing: true, healProgress: 0.5 }),
       pingMs: null, showPerformanceHud: false, killFeed: [], floatingDamages: [],
-      healToast: { id: 1, amount: 30 }, localPlayerId: 'local', overtimeBannerVisible: false,
+      healToast: { id: 1, amount: 50 }, localPlayerId: 'local', overtimeBannerVisible: false,
       isFullscreen: false, isTablet: false, isPhone: false, scoreboardOpen: false,
       onToggleFullscreen: () => undefined, onOpenMenu: () => undefined,
       onToggleScoreboard: () => undefined,
@@ -1738,7 +1738,7 @@ describe('v0.7.4 arkaplansız yeşil + ve çapraz şırınga HUD yapısı', () =
     expect(iconIdx).toBeLessThan(keyIdx);
     expect(keyIdx).toBeLessThan(hpIdx);
 
-    expect(markup).toContain('+30 HP');
+    expect(markup).toContain('+50 HP');
     expect(markup).toContain('Can İğnesi uygulanıyor');
     expect(markup).toContain('viewBox="0 0 8 8"');
     expect(markup).toContain('viewBox="0 0 24 24"');
@@ -1800,7 +1800,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     expect(openMarkup).toContain('<kbd>Ctrl</kbd>');
     expect(openMarkup).toContain('Her doğuşta 1 el bombası');
     expect(openMarkup).toContain('<kbd>Sol Tık</kbd>');
-    expect(openMarkup).toContain('1.10x–1.25x · -%20 hareket hızı');
+    expect(openMarkup).toContain('1.10x–3.20x (Barrett M82 Tam Ekran Dürbün) · -%20 hız');
     expect(openMarkup).toContain('<kbd>Sağ Tık</kbd>');
     expect(openMarkup).toContain('Silah / M1911 / Bıçak / Bomba');
     expect(openMarkup).toContain('<kbd>Scroll</kbd>');
@@ -1808,7 +1808,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     expect(openMarkup).toContain('<kbd>R</kbd>');
     expect(openMarkup).toContain('how-to-play-item-heal');
     expect(openMarkup).toContain('Can İğnesi');
-    expect(openMarkup).toContain('+30 HP · Her doğuşta 1 kez');
+    expect(openMarkup).toContain('+50 HP · Her doğuşta 1 kez');
     expect(openMarkup).toContain('<kbd>Q</kbd>');
     expect(openMarkup).not.toContain('<kbd>E</kbd>');
 
@@ -1848,12 +1848,13 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     );
 
     const previewSvgs = normalMarkup.match(/width="104" height="39" viewBox="0 0 64 24"/g) ?? [];
-    expect(previewSvgs.length).toBe(3);
+    expect(previewSvgs.length).toBe(4);
     expect(normalMarkup).toContain('weapon-card-preview');
     expect(normalMarkup).toContain('✓ SEÇİLİ');
     expect(normalMarkup).toContain('[1]');
     expect(normalMarkup).toContain('[2]');
     expect(normalMarkup).toContain('[3]');
+    expect(normalMarkup).toContain('[4]');
     expect(normalMarkup).toContain('Beretta DT11');
     expect(normalMarkup).toContain('Hasar: 8×10 (Saçma)');
     expect(normalMarkup).toContain('Şarjör: 6 / 30');
@@ -1864,6 +1865,8 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     expect(normalMarkup).toContain('Yakın-Orta · Çok Seri');
     expect(normalMarkup).toContain('Kafa 16 · Üst 12 · Alt 10');
     expect(normalMarkup).toContain('Şarjör: 32 / 160');
+    expect(normalMarkup).toContain('Barrett M82');
+    expect(normalMarkup).toContain('Uzak Mesafe · Keskin Dürbün');
     expect(normalMarkup).not.toContain('/sn');
     expect(normalMarkup).not.toContain(['K', 'W', 'C'].join(''));
 
@@ -1940,7 +1943,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v1.2.0');
+    expect(escPoligonMarkup).toContain('v1.3.1');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/125');
     expect(escPoligonMarkup).toContain('Q iğne');
     expect(escPoligonMarkup).not.toContain('/sn');
@@ -2751,9 +2754,9 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     expect(markup).toContain('Yıkıcı Mod (Sadece Pompalı)');
     expect(markup).toContain('Can İğnesi (Q)');
     const lockedMatches = markup.match(/is-mode-locked/g) ?? [];
-    expect(lockedMatches.length).toBe(2);
+    expect(lockedMatches.length).toBe(3);
     const kilitliMatches = markup.match(/>Kilitli</g) ?? [];
-    expect(kilitliMatches.length).toBe(2);
+    expect(kilitliMatches.length).toBe(3);
     // Seçili kart Beretta DT11 olur
     const selectedIdx = markup.indexOf('✓ SEÇİLİ');
     const shotgunIdx = markup.indexOf('weapon-card-name">Beretta DT11');
@@ -2908,13 +2911,13 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
 
     const markup = renderToStaticMarkup(homeEl);
     expect(markup).toContain('AYARLAR');
-    expect(markup).toContain('v1.2.0');
+    expect(markup).toContain('v1.3.1');
     expect(markup).toContain('Fare / Dokunmatik Hassasiyeti');
     expect(markup).toContain('Ses Düzeyi');
     expect(markup).toContain('Grafik Ölçeği');
     expect(markup).toContain('FPS + Ping Göstergesi');
     expect(markup).toContain('settings-keybinds-summary');
-    expect(markup).toContain('Can İğnesi (+30 HP)');
+    expect(markup).toContain('Can İğnesi (+50 HP)');
     expect(markup).toContain('<kbd>Q</kbd>');
     expect(markup).toContain('Ayarlar otomatik kaydedilir.');
     expect(markup).toContain('>Kapat<');
@@ -2934,7 +2937,7 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
   });
 });
 
-describe('v1.2.0 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Bölgeli OYNA, Holografik Vitrin & Alt Sekmeler)', () => {
+describe('v1.3.1 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Bölgeli OYNA, Holografik Vitrin & Alt Sekmeler)', () => {
   const renderHomeWithProviders = (props: Parameters<typeof HomePage>[0]) =>
     renderToStaticMarkup(
       createElement(
@@ -2960,14 +2963,14 @@ describe('v1.2.0 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(roomBg).toContain('src="/avm-hero-bg.webp"');
   });
 
-  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, artı ikonu ve v1.2.0 rozeti çizer', () => {
+  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, artı ikonu ve v1.3.1 rozeti çizer', () => {
     const markup = renderToStaticMarkup(
       createElement(BrandMark, { variant: 'tactical' })
     );
     expect(markup).toContain('brand-word-break">break</span>');
     expect(markup).toContain('brand-word-shooter">shooter</span>');
     expect(markup).toContain('brand-crosshair-plus');
-    expect(markup).toContain('v1.2.0');
+    expect(markup).toContain('v1.3.1');
   });
 
   it('PixelOperatorAvatar 44×44 crispEdges ve RankChevronGlyph çelik rütbe şeridini çizer', () => {
@@ -2985,6 +2988,7 @@ describe('v1.2.0 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       shotgun: { damage: 92, fireRate: 35, range: 42 },
       rifle: { damage: 76, fireRate: 74, range: 92 },
       smg: { damage: 64, fireRate: 94, range: 58 },
+      sniper: { damage: 100, fireRate: 22, range: 100 },
     });
 
     const smgMarkup = renderToStaticMarkup(
@@ -3023,7 +3027,7 @@ describe('v1.2.0 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     // 2 katmanlı üst navigasyon
     expect(markup).toContain('home-topbar');
     expect(markup).toContain('home-subnav');
-    expect(markup).toContain('v1.2.0');
+    expect(markup).toContain('v1.3.1');
     expect(markup).toContain('NASIL OYNANIR');
     expect(markup).toContain('OYNA');
     expect(markup).toContain('SİLAHLAR');
@@ -3097,9 +3101,12 @@ describe('v1.2.0 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(roomsMarkup).toContain('ODA KODU GİR:');
 
     const operatorsMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'operators' });
-    expect(operatorsMarkup).toContain('YAKINDA');
-    expect(operatorsMarkup).toContain('OPERATÖR SEÇİMİ VE GÖRÜNÜMLER');
-    expect(operatorsMarkup).toContain('OYNA Sekmesine Dön');
+    expect(operatorsMarkup).toContain('Kaplan');
+    expect(operatorsMarkup).toContain('Tilki');
+    expect(operatorsMarkup).toContain('Kurt');
+    expect(operatorsMarkup).toContain('Şahin');
+    expect(operatorsMarkup).toContain('operator-card-portrait');
+    expect(operatorsMarkup).toContain('aria-label="Operatör seçimi"');
 
     const storeMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'store' });
     expect(storeMarkup).toContain('YAKINDA');

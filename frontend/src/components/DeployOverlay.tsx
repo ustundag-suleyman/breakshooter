@@ -65,8 +65,8 @@ export function DeployOverlay({
         <div className="combat-overlay-foot">
           <span className="field-hint">
             {isShotgunOnly
-              ? 'Yıkıcı Mod · Yalnızca Beretta DT11, Taktik Bıçak ve 1 can iğnesi ([Q] +30 HP) aktiftir.'
-              : 'Doğuşta 3 saniye hasar koruması aktif olur · Her doğuşta 1 el bombası ve 1 can iğnesi ([Q] +30 HP) verilir · Canlıyken ana silah değiştirilmez.'}
+              ? 'Yıkıcı Mod · Yalnızca Beretta DT11, Taktik Bıçak ve 1 can iğnesi ([Q] +50 HP) aktiftir.'
+              : 'Doğuşta 3 saniye hasar koruması aktif olur · Her doğuşta 1 el bombası ve 1 can iğnesi ([Q] +50 HP) verilir · Canlıyken ana silah değiştirilmez.'}
           </span>
           <button
             type="button"

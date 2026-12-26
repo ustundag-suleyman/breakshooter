@@ -1168,7 +1168,7 @@ export function HomePage({
                         <kbd>Q</kbd>
                       </div>
                       <span className="home-sidearm-stats">
-                        +30 HP · Her doğuşta 1 kez
+                        +50 HP · Her doğuşta 1 kez
                       </span>
                     </div>
                   </div>

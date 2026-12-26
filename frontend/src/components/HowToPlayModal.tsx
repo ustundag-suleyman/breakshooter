@@ -116,7 +116,7 @@ export function HowToPlayModal({ open, onClose }: HowToPlayModalProps) {
           <div className="how-to-play-item how-to-play-item-full how-to-play-item-heal">
             <div className="how-to-play-item-head">
               <span className="how-to-play-label">Can İğnesi</span>
-              <span className="how-to-play-note">+30 HP · Her doğuşta 1 kez</span>
+              <span className="how-to-play-note">+50 HP · Her doğuşta 1 kez</span>
             </div>
             <span className="control-keys">
               <kbd>Q</kbd>

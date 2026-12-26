@@ -636,7 +636,7 @@ export class AudioEngine {
       'triangle',
       150 * pitchFactor,
       72 * pitchFactor,
-      0.09375
+      0.121875
     );
     this.scheduleNoiseBurst(
       ctx,
@@ -645,7 +645,7 @@ export class AudioEngine {
       'bandpass',
       480 * pitchFactor,
       420 * pitchFactor,
-      0.11875,
+      0.154375,
       1.4
     );
   }

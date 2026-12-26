@@ -87,7 +87,7 @@ function makeStandingState(
 
 describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
   it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.9.1 sabitleri içerir', () => {
-    expect(APP_VERSION).toBe('v1.2.0');
+    expect(APP_VERSION).toBe('v1.3.1');
     expect(MATCH_FORMATS).toEqual(['1v1', '2v2']);
     expect(FORMAT_TEAM_CAPACITY).toEqual({ '1v1': 1, '2v2': 2 });
     expect(MATCH_END_CONDITIONS).toEqual([
@@ -112,7 +112,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(isValidGameMode('sniper_only')).toBe(false);
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(EQUIPMENT_SLOTS).toEqual(['primary', 'pistol', 'knife', 'grenade']);
-    expect(FIREARM_IDS).toEqual(['shotgun', 'rifle', 'smg', 'pistol']);
+    expect(FIREARM_IDS).toEqual(['shotgun', 'rifle', 'smg', 'sniper', 'pistol']);
     expect(isValidEquipmentSlot('pistol')).toBe(true);
     expect(isValidCombatSourceId('pistol')).toBe(true);
     expect(isValidFirearmId('pistol')).toBe(true);
@@ -151,7 +151,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
       shortName: 'İğne',
       maxCarry: 1,
       refillOnRespawn: true,
-      healAmount: 30,
+      healAmount: 50,
       useDurationMs: 600,
       poligonResetDelayMs: 2000,
     });

@@ -125,7 +125,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     };
     expect(healthJson.service).toBe('breakshooter');
     expect(healthJson.version).toBe(APP_VERSION);
-    expect(healthJson.version).toBe('v1.2.0');
+    expect(healthJson.version).toBe('v1.3.1');
     expect(healthJson.status).toBe('ok');
 
     const host = await connectClient(baseUrl);
@@ -1450,7 +1450,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     expect(await pingOnline(c1)).toBe(1);
   });
 
-  it('v0.7 Socket.IO: player:heal tam yaşam döngüsü (100 HP reddi, match:heal start/complete, 600 ms aksiyon kilidi, +30 HP ve allowHeal rate-limit)', async () => {
+  it('v0.7 Socket.IO: player:heal tam yaşam döngüsü (100 HP reddi, match:heal start/complete, 600 ms aksiyon kilidi, +50 HP ve allowHeal rate-limit)', async () => {
     server = createBreakshooterServer({ enableGameLoop: false });
     const port = await server.start(0);
     const baseUrl = `http://127.0.0.1:${port}`;
@@ -1606,7 +1606,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     expect(lockedReload.ok).toBe(false);
     if (!lockedReload.ok) expect(lockedReload.error.code).toBe('INVALID_STATE');
 
-    // 600 ms ilerlet -> match:heal(complete) + immediate snapshot yayınlanır, +30 HP eklenir
+    // 600 ms ilerlet -> match:heal(complete) + immediate snapshot yayınlanır, +50 HP eklenir (max 100 HP)
     const completeHealPromise = waitForEvent(
       guest,
       'match:heal',

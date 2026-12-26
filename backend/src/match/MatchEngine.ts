@@ -1205,7 +1205,7 @@ export class MatchEngine {
   }
 
   /**
-   * Can yenileme iğnesi (Q): her doğuşta tek seferlik, hasarlıyken +30 HP (max 100), 600 ms aksiyon kilidi.
+   * Can yenileme iğnesi (Q): her doğuşta tek seferlik, hasarlıyken +50 HP (max 100), 600 ms aksiyon kilidi.
    */
   public handleHeal(
     playerId: string,
@@ -1328,7 +1328,7 @@ export class MatchEngine {
         }
       }
 
-      // Can yenileme iğnesi geri sayımı (600 ms sonunda canlıysa +30 HP, max 100 HP)
+      // Can yenileme iğnesi geri sayımı (600 ms sonunda canlıysa +50 HP, max 100 HP)
       if (player.isHealing) {
         player.healRemainingMs = Math.max(0, player.healRemainingMs - dtMs);
         if (player.healRemainingMs <= 0) {

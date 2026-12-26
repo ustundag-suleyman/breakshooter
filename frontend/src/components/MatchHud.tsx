@@ -993,7 +993,7 @@ export function MatchHud({
         </div>
       )}
 
-      {/* Sol Alt: Kutusuz Pixel-Art Can + Pixel-Art Can Yenileme İğnesi Slotu ([Q] +30 HP) */}
+      {/* Sol Alt: Kutusuz Pixel-Art Can + Pixel-Art Can Yenileme İğnesi Slotu ([Q] +50 HP) */}
       {showCombatPanels && (
         <div className="hud-vitals-cluster">
           {healToast && (
