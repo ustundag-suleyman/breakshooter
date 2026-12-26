@@ -4,7 +4,6 @@ import {
   DEFAULT_BOT_DIFFICULTY,
   DEFAULT_GAME_MODE,
   DEFAULT_OPERATOR_ID,
-  DEPLOY_TIMEOUT_SECONDS,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
   KNIFE_CONFIG,
@@ -327,9 +326,9 @@ export class MatchEngine {
       yaw: previewSpawn.yaw,
       pitch: 0,
       hp: PLAYER_PHYSICS.maxHp,
-      isAlive: false,
-      awaitingDeploy: true,
-      deployRemainingMs: DEPLOY_TIMEOUT_SECONDS * 1000,
+      isAlive: true,
+      awaitingDeploy: false,
+      deployRemainingMs: 0,
       isCrouching: false,
       isGrounded: true,
       weaponId: effectiveWeaponId,
@@ -352,8 +351,8 @@ export class MatchEngine {
       nextShotAllowedAtMs: 0,
       nextMeleeAllowedAtMs: 0,
       actionLockUntilMs: 0,
-      spawnProtected: false,
-      spawnProtectionRemainingMs: 0,
+      spawnProtected: true,
+      spawnProtectionRemainingMs: PLAYER_PHYSICS.spawnProtectionSeconds * 1000,
       respawnRemainingMs: 0,
       kills: 0,
       deaths: 0,
@@ -368,7 +367,7 @@ export class MatchEngine {
 
   /**
    * Aktif maç sırasında yeni oyuncuyu (gerçek oyuncu veya bot) takıma ekler.
-   * Mevcut awaitingDeploy (5 sn) + doğuşta 3 sn koruma + tam can/ekipman akışını kullanır.
+   * Oyuncu seçili silahıyla doğrudan canlı doğar (3 sn doğuş koruması + tam can/ekipman).
    */
   public addPlayer(init: MatchPlayerInit): boolean {
     if (this.status === 'finished') return false;
@@ -513,8 +512,9 @@ export class MatchEngine {
   }
 
   /**
-   * Maça ilk girişte (awaitingDeploy === true) en fazla 5 sn içinde anında doğuş tetikler.
-   * Ölüm geri sayımı sırasında (awaitingDeploy === false) kullanılamaz.
+   * Geriye dönük uyumluluk için korunur: awaitingDeploy aktifse anında doğuş tetikler,
+   * oyuncu zaten canlı doğmuşsa mevcut durumu bozmadan güvenli yanıt döner.
+   * Ölüm geri sayımı sırasında (!isAlive && !awaitingDeploy) kullanılamaz.
    */
   public deploy(
     playerId: string,
@@ -535,7 +535,7 @@ export class MatchEngine {
       };
     }
 
-    if (!player.awaitingDeploy || player.isAlive) {
+    if (!player.awaitingDeploy && !player.isAlive) {
       return {
         ok: false,
         error: {
@@ -561,6 +561,22 @@ export class MatchEngine {
           },
         };
       }
+    }
+
+    if (player.isAlive && !player.awaitingDeploy) {
+      if (weaponId !== undefined && weaponId !== player.weaponId) {
+        return {
+          ok: false,
+          error: {
+            code: 'CANNOT_CHANGE_WEAPON_ALIVE',
+            message: 'Canlıyken silah değiştirilemez.',
+          },
+        };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+
+    if (weaponId !== undefined) {
       player.pendingWeaponId = weaponId;
     }
 

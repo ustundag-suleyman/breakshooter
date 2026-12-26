@@ -24,7 +24,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v1.3.2' as const;
+export const APP_VERSION = 'v1.3.3' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 

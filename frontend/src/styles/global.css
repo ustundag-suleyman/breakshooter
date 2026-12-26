@@ -6608,8 +6608,8 @@ kbd {
   margin: 0;
   padding: 20px 28px 24px;
   display: grid;
-  grid-template-columns: 324px 332px minmax(260px, 1fr);
-  gap: 18px;
+  grid-template-columns: 324px 415px minmax(260px, 1fr);
+  gap: 14px 18px;
   align-items: start;
 }
 
@@ -6630,12 +6630,47 @@ kbd {
   grid-template-columns: minmax(0, 560px) minmax(260px, 1fr);
 }
 
-.home-col-left,
-.home-col-mid {
+.home-col-left {
+  grid-column: 1;
+  grid-row: 1;
   display: flex;
   flex-direction: column;
   gap: 14px;
   min-width: 0;
+}
+
+.home-col-bot {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home-col-mid {
+  grid-column: 2;
+  grid-row: 1;
+  position: relative;
+  align-self: stretch;
+  min-width: 0;
+}
+
+.home-col-mid > .tactical-card.open-rooms-tile {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.home-col-mid .open-rooms-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+}
+
+.home-col-mid .open-rooms-empty {
+  margin: auto 0;
 }
 
 .home-col-hero {
@@ -6645,6 +6680,11 @@ kbd {
   min-width: 0;
   min-height: 460px;
   pointer-events: none;
+}
+
+.home-stage:not(.home-stage--subview) > .home-col-hero {
+  grid-column: 3;
+  grid-row: 1 / -1;
 }
 
 /* Ortak Taktik Kart ve L-Köşe Aksanları */
@@ -7733,9 +7773,9 @@ kbd {
     padding: 24px clamp(36px, 2.5vw, 64px) 28px;
     grid-template-columns:
       clamp(340px, 19.5vw, 410px)
-      clamp(348px, 20vw, 420px)
+      clamp(435px, 25vw, 525px)
       minmax(300px, 1fr);
-    gap: 22px;
+    gap: 14px 22px;
   }
 
   .home-stage--subview {
@@ -7774,7 +7814,7 @@ kbd {
 
   .home-stage {
     padding: 14px 20px 18px;
-    grid-template-columns: 298px 306px minmax(240px, 1fr);
+    grid-template-columns: 298px 382px minmax(240px, 1fr);
     gap: 14px;
   }
 
@@ -7848,12 +7888,41 @@ kbd {
     gap: 14px;
   }
 
+  .home-col-left,
+  .home-col-bot,
+  .home-col-mid {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .home-col-mid {
+    position: static;
+    align-self: start;
+  }
+
+  .home-col-mid > .tactical-card.open-rooms-tile {
+    position: static;
+    inset: auto;
+    height: auto;
+  }
+
+  .home-col-mid .open-rooms-scroll {
+    flex: none;
+    max-height: none;
+  }
+
+  .home-col-mid .open-rooms-empty {
+    margin: 0;
+  }
+
   .home-subview-main {
     grid-column: 1 / -1;
   }
 
-  .home-col-hero {
+  .home-col-hero,
+  .home-stage:not(.home-stage--subview) > .home-col-hero {
     grid-column: 1 / -1;
+    grid-row: auto;
     min-height: 0;
     align-items: stretch;
   }
@@ -8286,6 +8355,7 @@ kbd {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex: 1 1 auto;
   min-width: 0;
   flex-wrap: wrap;
 }
@@ -8296,6 +8366,7 @@ kbd {
   gap: 8px;
   flex-shrink: 0;
   flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .lobby-room-title {
@@ -8798,6 +8869,12 @@ kbd {
 
 /* Lobi Responsive Kırılımları: Tablet (2x2) & Mobil (Tek Sütun) */
 @media (max-width: 1279px) {
+  .lobby-topbar {
+    padding: 8px 16px;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
   .lobby-stage {
     padding: 14px 16px 20px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -8822,6 +8899,10 @@ kbd {
     padding: 8px 12px;
     flex-wrap: wrap;
     gap: 8px;
+  }
+
+  .lobby-topbar-right {
+    gap: 6px;
   }
 
   .lobby-room-title {

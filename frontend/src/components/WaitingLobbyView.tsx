@@ -98,6 +98,9 @@ export function WaitingLobbyView({
   onLeave,
 }: WaitingLobbyViewProps) {
   const {
+    connectionStatus,
+    pingMs,
+    reconnectNow,
     setRole,
     selectLobbyWeapon,
     selectLobbyOperator,
@@ -520,6 +523,31 @@ export function WaitingLobbyView({
         </div>
 
         <div className="lobby-topbar-right">
+          {connectionStatus === 'connected' ? (
+            <span
+              className="home-status-pill is-connected tabular-nums"
+              title="Sunucu bağlantısı aktif"
+            >
+              <span className="status-dot" aria-hidden="true" />
+              <span>BAĞLI{pingMs !== null ? ` · ${pingMs}ms` : ''}</span>
+            </span>
+          ) : connectionStatus === 'connecting' ? (
+            <span className="home-status-pill is-connecting">
+              <span className="status-dot" aria-hidden="true" />
+              <span>BAĞLANIYOR...</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="home-status-pill is-disconnected"
+              onClick={reconnectNow}
+              title="Sunucuya yeniden bağlan"
+            >
+              <span className="status-dot" aria-hidden="true" />
+              <span>ÇEVRİMDIŞI</span>
+            </button>
+          )}
+
           <button
             type="button"
             className="home-nav-pill lobby-code-pill tabular-nums"

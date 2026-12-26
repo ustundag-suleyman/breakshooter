@@ -31,7 +31,6 @@ import {
 import { computeKdRatio, sortMatchStatsAndPickMvp } from '../game/equipment.ts';
 import { useDeviceInputMode } from '../utils/device.ts';
 import { DeathOverlay } from './DeathOverlay.tsx';
-import { DeployOverlay } from './DeployOverlay.tsx';
 import { EscSettingsModal } from './EscSettingsModal.tsx';
 import { MatchEndOverlay } from './MatchEndOverlay.tsx';
 import { MatchHud } from './MatchHud.tsx';
@@ -77,9 +76,9 @@ function createInitialHud(
     fps: 60,
     hp: PLAYER_PHYSICS.maxHp,
     maxHp: PLAYER_PHYSICS.maxHp,
-    isAlive: mode === 'poligon',
-    awaitingDeploy: mode === 'multiplayer',
-    deployRemainingMs: 5000,
+    isAlive: true,
+    awaitingDeploy: false,
+    deployRemainingMs: 0,
     respawnRemainingMs: 0,
     isCrouching: false,
     isGrounded: true,
@@ -145,7 +144,6 @@ export function GameView({
     latestSnapshotRef,
     getServerClockOffsetMs,
     subscribeMatchEvents,
-    deployPlayer,
     selectMatchWeapon,
     returnToLobby,
     sendInput,
@@ -190,7 +188,6 @@ export function GameView({
   const [isFullscreen, setIsFullscreen] = useState<boolean>(
     () => typeof document !== 'undefined' && Boolean(document.fullscreenElement)
   );
-  const [deploying, setDeploying] = useState(false);
   const [returningToLobby, setReturningToLobby] = useState(false);
   const [killFeed, setKillFeed] = useState<MatchKillFeedEvent[]>([]);
   const [floatingDamages, setFloatingDamages] = useState<FloatingDamageEvent[]>([]);
@@ -296,18 +293,14 @@ export function GameView({
 
   const isHost = mode === 'multiplayer' && Boolean(room && room.hostId === localPlayerId);
   const isMatchEnded = effectiveMatchEnded !== null;
-  const showDeployOverlay =
-    mode === 'multiplayer' && !isMatchEnded && hud.awaitingDeploy;
   // v0.4 (#9): DeathOverlay 0.75 sn 1P yere düşme animasyonu tamamlandıktan sonra açılır
   const showDeathOverlay =
     mode === 'multiplayer' &&
     !isMatchEnded &&
-    !hud.awaitingDeploy &&
     !hud.isAlive &&
     !hud.deathFallActive;
 
-  const isOverlayBlockingInput =
-    escOpen || isMatchEnded || showDeployOverlay || showDeathOverlay;
+  const isOverlayBlockingInput = escOpen || isMatchEnded || showDeathOverlay;
 
   const scoreboardVisible =
     mode === 'multiplayer' && !isMatchEnded && (tabHeld || (isTablet && tabletScoreboardOpen));
@@ -316,10 +309,9 @@ export function GameView({
     !escOpen &&
     !isMatchEnded &&
     !scoreboardVisible &&
-    !showDeployOverlay &&
     !showDeathOverlay &&
     !hud.deathFallActive &&
-    (mode === 'poligon' || (hud.isAlive && !hud.awaitingDeploy));
+    (mode === 'poligon' || hud.isAlive);
 
   // Saf Three.js motorunu başlat ve temizle
   useEffect(() => {
@@ -427,14 +419,11 @@ export function GameView({
     if (!engine) return;
     engine.setInputBlocked(isOverlayBlockingInput);
 
-    if (
-      (showDeployOverlay || showDeathOverlay || isMatchEnded) &&
-      pointerLockedRef.current
-    ) {
+    if ((showDeathOverlay || isMatchEnded) && pointerLockedRef.current) {
       programmaticUnlockRef.current = true;
       engine.exitPointerLock();
     }
-  }, [isOverlayBlockingInput, showDeployOverlay, showDeathOverlay, isMatchEnded]);
+  }, [isOverlayBlockingInput, showDeathOverlay, isMatchEnded]);
 
   useEffect(() => {
     if (mode !== 'multiplayer') return;
@@ -520,26 +509,12 @@ export function GameView({
     engineRef.current?.switchSlot(slot);
   }, []);
 
-  const handleDeploy = useCallback(async () => {
-    if (deploying) return;
-    setDeploying(true);
-    audioEngine.unlock();
-    if (!isTablet && !isPhone) {
-      engineRef.current?.requestPointerLock();
-    }
-    const res = await deployPlayer(hud.pendingWeaponId);
-    setDeploying(false);
-    if (!res.ok) {
-      pushToast(res.error.message, 'warning');
-    }
-  }, [deploying, audioEngine, isTablet, isPhone, deployPlayer, hud.pendingWeaponId, pushToast]);
-
   const handleResume = useCallback(() => {
     setEscOpen(false);
-    if (!isTablet && !isPhone && !showDeployOverlay && !showDeathOverlay && !isMatchEnded) {
+    if (!isTablet && !isPhone && !showDeathOverlay && !isMatchEnded) {
       engineRef.current?.requestPointerLock();
     }
-  }, [isTablet, isPhone, showDeployOverlay, showDeathOverlay, isMatchEnded]);
+  }, [isTablet, isPhone, showDeathOverlay, isMatchEnded]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -574,7 +549,7 @@ export function GameView({
         return;
       }
 
-      if ((showDeployOverlay || showDeathOverlay) && !escOpen) {
+      if (showDeathOverlay && !escOpen) {
         if (e.code === 'Digit1' || e.key === '1') {
           void handleSelectWeapon('shotgun');
         } else if ((e.code === 'Digit2' || e.key === '2') && effectiveGameMode !== 'shotgun_only') {
@@ -583,8 +558,6 @@ export function GameView({
           void handleSelectWeapon('smg');
         } else if ((e.code === 'Digit4' || e.key === '4') && effectiveGameMode !== 'shotgun_only') {
           void handleSelectWeapon('sniper');
-        } else if ((e.code === 'Enter' || e.key === 'Enter') && showDeployOverlay) {
-          void handleDeploy();
         }
       }
     };
@@ -611,13 +584,11 @@ export function GameView({
     mode,
     isMatchEnded,
     latestSnapshotRef,
-    showDeployOverlay,
     showDeathOverlay,
     escOpen,
     effectiveGameMode,
     handleResume,
     handleSelectWeapon,
-    handleDeploy,
     toggleFullscreen,
   ]);
 
@@ -685,7 +656,6 @@ export function GameView({
     !pointerLocked &&
     !escOpen &&
     !isMatchEnded &&
-    !showDeployOverlay &&
     !showDeathOverlay &&
     !hud.deathFallActive;
 
@@ -781,18 +751,6 @@ export function GameView({
             </div>
           </div>
         </div>
-      )}
-
-      {/* İlk Giriş Silah Seçimi + Maça Gir (awaitingDeploy === true) */}
-      {showDeployOverlay && !escOpen && (
-        <DeployOverlay
-          selectedWeaponId={hud.pendingWeaponId}
-          gameMode={effectiveGameMode}
-          deployRemainingMs={hud.deployRemainingMs}
-          deploying={deploying}
-          onSelectWeapon={(w) => void handleSelectWeapon(w)}
-          onDeploy={() => void handleDeploy()}
-        />
       )}
 
       {/* 5 sn Ölüm + Silah Seçimi Ekranı */}

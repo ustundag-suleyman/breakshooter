@@ -37,7 +37,6 @@ import {
   PixelSyringeGlyph,
   PlusIcon,
   RefreshIcon,
-  TargetIcon,
   UsersIcon,
   VolumeOffIcon,
   VolumeOnIcon,
@@ -719,7 +718,7 @@ export function HomePage({
       <main className={`home-stage${stageModifier}`}>
         {activeTab === 'play' && (
           <>
-            {/* Sol Sütun: 3 Taktik Kart */}
+            {/* Sol Sütun Üst (Satır 1, Sütun 1): Kimlik → Hızlı Maç → Özel Lobiler / Oda Kodu */}
             <div className="home-col-left">
               {/* 1. OYUNCU KİMLİĞİ */}
               <section className="tactical-card identity-tile" aria-label="Oyuncu kimliği">
@@ -888,7 +887,114 @@ export function HomePage({
                 )}
               </section>
 
-              {/* 3. Çelik-Mavi BOTLARLA OYNA */}
+              {/* 3. Kırmızı Taktik Çerçeveli ÖZEL LOBİLER / ODA KODU */}
+              <section
+                className="tactical-card custom-lobby-tile"
+                aria-label="Özel lobiler ve oda kodu"
+              >
+                <span className="tactical-corner tactical-corner--tl" aria-hidden="true" />
+                <span className="tactical-corner tactical-corner--br" aria-hidden="true" />
+
+                <h2 className="tactical-card-title">ÖZEL LOBİLER / ODA KODU</h2>
+
+                <form onSubmit={handleJoinByCode} className="tactical-code-form">
+                  <label htmlFor="join-code-input" className="tactical-field-label">
+                    ODA KODU GİR:
+                  </label>
+                  <div className="tactical-code-row">
+                    <input
+                      id="join-code-input"
+                      type="text"
+                      className={`tactical-code-input${codeError ? ' is-error' : ''}`}
+                      placeholder="A7K9P2"
+                      aria-describedby={codeError ? 'join-code-feedback' : undefined}
+                      value={codeInput}
+                      onChange={(e) => {
+                        setCodeInput(extractRoomCodeInput(e.target.value));
+                        if (codeError) setCodeError(null);
+                      }}
+                      onPaste={(e) => {
+                        const pasted = e.clipboardData.getData('text');
+                        if (pasted.includes('/room/')) {
+                          e.preventDefault();
+                          setCodeInput(extractRoomCodeInput(pasted));
+                          setCodeError(null);
+                        }
+                      }}
+                      maxLength={64}
+                    />
+                    <button
+                      type="submit"
+                      className="btn-tactical-join"
+                      disabled={isBusyAction}
+                    >
+                      {joiningCode && joiningCode === codeInput ? (
+                        <span className="spinner" aria-hidden="true" />
+                      ) : (
+                        'KATIL'
+                      )}
+                    </button>
+                  </div>
+                  {codeError && (
+                    <div id="join-code-feedback" className="field-error" role="alert">
+                      <AlertIcon size={13} />
+                      <span>{codeError}</span>
+                    </div>
+                  )}
+                </form>
+
+                <button
+                  type="button"
+                  className="btn-tactical-create"
+                  disabled={isBusyAction}
+                  onClick={handleOpenCreateModal}
+                >
+                  <PlusIcon size={14} />
+                  <span>LOBİ OLUŞTUR</span>
+                </button>
+              </section>
+            </div>
+
+            {/* 2. Sütun (Satır 1, Sütun 2): AÇIK ODALAR (Üstü Kimlik, Altı Özel Lobiler ile tam eşit) */}
+            <div className="home-col-mid">
+              <section className="tactical-card open-rooms-tile" aria-label="Açık odalar">
+                <div className="tactical-card-head">
+                  <h2 className="tactical-card-title">
+                    <span>AÇIK ODALAR</span>
+                    <span className="open-rooms-count tabular-nums">{rooms.length}</span>
+                  </h2>
+                  <button
+                    type="button"
+                    className="open-rooms-refresh-btn"
+                    onClick={() => void refreshRooms()}
+                    aria-label="Açık odaları yenile"
+                    title="Odaları yenile"
+                  >
+                    <RefreshIcon size={13} />
+                  </button>
+                </div>
+
+                <div className="open-rooms-filters" role="tablist" aria-label="Oda filtresi">
+                  {FILTER_OPTIONS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={filter === item.id}
+                      className={`open-rooms-filter-btn${filter === item.id ? ' is-active' : ''}`}
+                      onClick={() => setFilter(item.id)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                {renderRoomsContent(false)}
+              </section>
+            </div>
+
+            {/* Sol Sütun Alt (Satır 2, Sütun 1): Çelik-Mavi BOTLARLA OYNA */}
+            <div className="home-col-bot">
               <section className="tactical-card bot-match-tile" aria-label="Botlarla oyna">
                 <div className="tactical-card-head">
                   <p className="tactical-card-eyebrow">BOTLARLA OYNA</p>
@@ -982,121 +1088,6 @@ export function HomePage({
                     {creatingBotMatch ? 'BOT MAÇI HAZIRLANIYOR...' : 'BOT MAÇI BAŞLAT'}
                   </span>
                 </button>
-              </section>
-            </div>
-
-            {/* Orta Sütun: 2 Taktik Kart */}
-            <div className="home-col-mid">
-              {/* 1. Kırmızı Taktik Çerçeveli ÖZEL LOBİLER / ODA KODU */}
-              <section
-                className="tactical-card custom-lobby-tile"
-                aria-label="Özel lobiler ve oda kodu"
-              >
-                <span className="tactical-corner tactical-corner--tl" aria-hidden="true" />
-                <span className="tactical-corner tactical-corner--br" aria-hidden="true" />
-
-                <h2 className="tactical-card-title">ÖZEL LOBİLER / ODA KODU</h2>
-
-                <form onSubmit={handleJoinByCode} className="tactical-code-form">
-                  <label htmlFor="join-code-input" className="tactical-field-label">
-                    ODA KODU GİR:
-                  </label>
-                  <div className="tactical-code-row">
-                    <input
-                      id="join-code-input"
-                      type="text"
-                      className={`tactical-code-input${codeError ? ' is-error' : ''}`}
-                      placeholder="A7K9P2"
-                      aria-describedby={codeError ? 'join-code-feedback' : undefined}
-                      value={codeInput}
-                      onChange={(e) => {
-                        setCodeInput(extractRoomCodeInput(e.target.value));
-                        if (codeError) setCodeError(null);
-                      }}
-                      onPaste={(e) => {
-                        const pasted = e.clipboardData.getData('text');
-                        if (pasted.includes('/room/')) {
-                          e.preventDefault();
-                          setCodeInput(extractRoomCodeInput(pasted));
-                          setCodeError(null);
-                        }
-                      }}
-                      maxLength={64}
-                    />
-                    <button
-                      type="submit"
-                      className="btn-tactical-join"
-                      disabled={isBusyAction}
-                    >
-                      {joiningCode && joiningCode === codeInput ? (
-                        <span className="spinner" aria-hidden="true" />
-                      ) : (
-                        'KATIL'
-                      )}
-                    </button>
-                  </div>
-                  {codeError && (
-                    <div id="join-code-feedback" className="field-error" role="alert">
-                      <AlertIcon size={13} />
-                      <span>{codeError}</span>
-                    </div>
-                  )}
-                </form>
-
-                <button
-                  type="button"
-                  className="btn-tactical-create"
-                  disabled={isBusyAction}
-                  onClick={handleOpenCreateModal}
-                >
-                  <PlusIcon size={14} />
-                  <span>LOBİ OLUŞTUR</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="btn-tactical-poligon"
-                  onClick={onNavigatePoligon}
-                >
-                  <TargetIcon size={15} />
-                  <span>POLİGON ANTRENMAN</span>
-                </button>
-              </section>
-
-              {/* 2. AÇIK ODALAR */}
-              <section className="tactical-card open-rooms-tile" aria-label="Açık odalar">
-                <div className="tactical-card-head">
-                  <h2 className="tactical-card-title">
-                    <span>AÇIK ODALAR</span>
-                    <span className="open-rooms-count tabular-nums">{rooms.length}</span>
-                  </h2>
-                  <button
-                    type="button"
-                    className="open-rooms-refresh-btn"
-                    onClick={() => void refreshRooms()}
-                    aria-label="Açık odaları yenile"
-                    title="Odaları yenile"
-                  >
-                    <RefreshIcon size={13} />
-                  </button>
-                </div>
-
-                <div className="open-rooms-filters" role="tablist" aria-label="Oda filtresi">
-                  {FILTER_OPTIONS.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={filter === item.id}
-                      className={`open-rooms-filter-btn${filter === item.id ? ' is-active' : ''}`}
-                      onClick={() => setFilter(item.id)}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-
-                {renderRoomsContent(false)}
               </section>
             </div>
 

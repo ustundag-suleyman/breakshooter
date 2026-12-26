@@ -3432,7 +3432,7 @@ export class GameEngine {
       fps: this.currentFps,
       hp: localNet?.hp ?? PLAYER_PHYSICS.maxHp,
       maxHp: PLAYER_PHYSICS.maxHp,
-      isAlive: localNet?.isAlive ?? false,
+      isAlive: localNet?.isAlive ?? true,
       awaitingDeploy: localNet?.awaitingDeploy ?? false,
       deployRemainingMs: localNet?.deployRemainingMs ?? 0,
       respawnRemainingMs: localNet?.respawnRemainingMs ?? 0,
