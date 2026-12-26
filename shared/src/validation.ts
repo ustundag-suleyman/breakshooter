@@ -1,4 +1,5 @@
 import {
+  AVM_MATCH_FORMATS,
   BOT_DIFFICULTIES,
   COMBAT_SOURCE_IDS,
   DEFAULT_OPERATOR_ID,
@@ -187,6 +188,10 @@ export function validateLobbyRole(raw: unknown): ValidationResult<LobbyRole> {
 
 export function isValidMatchFormat(value: unknown): value is MatchFormat {
   return typeof value === 'string' && (MATCH_FORMATS as readonly string[]).includes(value);
+}
+
+export function isAvmSupportedMatchFormat(value: unknown): value is MatchFormat {
+  return typeof value === 'string' && (AVM_MATCH_FORMATS as readonly string[]).includes(value);
 }
 
 export function isValidMatchEndCondition(value: unknown): value is MatchEndCondition {

@@ -35,7 +35,6 @@ interface CreateLobbyModalProps {
   }) => Promise<{ ok: boolean; error?: string }>;
 }
 
-const FORMAT_OPTIONS = MATCH_FORMATS.map((f) => ({ value: f, label: f }));
 const GAME_MODE_OPTIONS = GAME_MODES.map((m) => ({
   value: m,
   label: GAME_MODE_LABELS[m],
@@ -48,6 +47,13 @@ const END_CONDITION_OPTIONS = MATCH_END_CONDITIONS.map((id) => ({
 
 const DEFAULT_MAP =
   MAP_CATALOG.find((item) => item.id === DEFAULT_MAP_ID) ?? MAP_CATALOG[0];
+
+function getFallbackFormatForMap(supportedFormats: readonly MatchFormat[]): MatchFormat {
+  if (supportedFormats.includes(DEFAULT_MATCH_FORMAT)) {
+    return DEFAULT_MATCH_FORMAT;
+  }
+  return supportedFormats[0] ?? DEFAULT_MATCH_FORMAT;
+}
 
 function getDefaultRoomName(nickname: string, mapName: string): string {
   const maxLen = VALIDATION.roomNameMaxLength;
@@ -86,7 +92,9 @@ export function CreateLobbyModal({
     getDefaultRoomName(nickname, DEFAULT_MAP.name)
   );
   const [roomNameCustomized, setRoomNameCustomized] = useState(false);
-  const [format, setFormat] = useState<MatchFormat>(DEFAULT_MATCH_FORMAT);
+  const [format, setFormat] = useState<MatchFormat>(() =>
+    getFallbackFormatForMap(DEFAULT_MAP.formats)
+  );
   const [gameMode, setGameMode] = useState<GameMode>(DEFAULT_GAME_MODE);
   const [endCondition, setEndCondition] = useState<MatchEndCondition>(
     DEFAULT_MATCH_END_CONDITION
@@ -101,7 +109,7 @@ export function CreateLobbyModal({
       setSelectedMapId(DEFAULT_MAP.id);
       setRoomName(getDefaultRoomName(nickname, DEFAULT_MAP.name));
       setRoomNameCustomized(false);
-      setFormat(DEFAULT_MATCH_FORMAT);
+      setFormat(getFallbackFormatForMap(DEFAULT_MAP.formats));
       setGameMode(DEFAULT_GAME_MODE);
       setEndCondition(DEFAULT_MATCH_END_CONDITION);
       setPassword('');
@@ -111,15 +119,36 @@ export function CreateLobbyModal({
     }
   }, [open, nickname]);
 
-  const totalPlayers = FORMAT_TEAM_CAPACITY[format] * 2;
   const selectedMap = MAP_CATALOG.find((item) => item.id === selectedMapId) ?? DEFAULT_MAP;
+  const activeFormat = selectedMap.formats.includes(format)
+    ? format
+    : getFallbackFormatForMap(selectedMap.formats);
+  const totalPlayers = FORMAT_TEAM_CAPACITY[activeFormat] * 2;
   const defaultRoomName = getDefaultRoomName(nickname, selectedMap.name);
+  const unsupportedFormats = MATCH_FORMATS.filter(
+    (fmt) => !selectedMap.formats.includes(fmt)
+  );
+  const formatOptions = MATCH_FORMATS.map((fmt) => {
+    const supported = selectedMap.formats.includes(fmt);
+    return {
+      value: fmt,
+      label: fmt,
+      disabled: !supported,
+      title: supported
+        ? `${fmt} · Toplam ${FORMAT_TEAM_CAPACITY[fmt] * 2} oyuncu`
+        : 'AVM haritasında geçerli değil · Yeni haritalar için',
+    };
+  });
 
   const handleSelectMap = (nextMapId: string) => {
     const prevDefaultName = getDefaultRoomName(nickname, selectedMap.name);
     const nextMap = MAP_CATALOG.find((item) => item.id === nextMapId) ?? DEFAULT_MAP;
     const nextDefaultName = getDefaultRoomName(nickname, nextMap.name);
     setSelectedMapId(nextMap.id);
+
+    if (!nextMap.formats.includes(format)) {
+      setFormat(getFallbackFormatForMap(nextMap.formats));
+    }
 
     const trimmedCurrent = roomName.trim();
     if (
@@ -130,6 +159,12 @@ export function CreateLobbyModal({
       setRoomName(nextDefaultName);
       setRoomNameCustomized(false);
     }
+  };
+
+  const handleFormatChange = (nextFormat: MatchFormat) => {
+    if (!selectedMap.formats.includes(nextFormat)) return;
+    setFormat(nextFormat);
+    if (error) setError(null);
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -148,11 +183,18 @@ export function CreateLobbyModal({
       return;
     }
 
+    if (!selectedMap.formats.includes(activeFormat)) {
+      setError(
+        '4v4, 6v6 ve 8v8 formatları AVM haritasında geçerli değil; yeni haritalar için ayrılmıştır.'
+      );
+      return;
+    }
+
     setError(null);
     setSubmitting(true);
     const res = await onSubmit({
       roomName: nameCheck.value,
-      format,
+      format: activeFormat,
       endCondition,
       gameMode,
       password: passCheck.value ?? undefined,
@@ -313,14 +355,22 @@ export function CreateLobbyModal({
             <span className="field-label">Maç Formatı (Takım Ölüm Maçı)</span>
             <SegmentedControl
               ariaLabel="Maç Formatı"
-              options={FORMAT_OPTIONS}
-              value={format}
-              onChange={setFormat}
+              className="create-lobby-format-segmented"
+              options={formatOptions}
+              value={activeFormat}
+              onChange={handleFormatChange}
               disabled={submitting}
             />
             <span className="field-hint">
-              {format} · Toplam {totalPlayers} oyuncu (Kırmızı vs Mavi)
+              {activeFormat} · Toplam {totalPlayers} oyuncu (Kırmızı vs Mavi)
             </span>
+            {unsupportedFormats.length > 0 && (
+              <span className="field-hint create-lobby-format-note">
+                {selectedMap.id === DEFAULT_MAP_ID
+                  ? '4v4, 6v6 ve 8v8 AVM haritasında geçerli değil; yeni haritalar için ayrılmıştır.'
+                  : `${unsupportedFormats.join(', ')} bu haritada geçerli değil.`}
+              </span>
+            )}
           </div>
 
           <div className="field">

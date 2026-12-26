@@ -14,6 +14,7 @@ import {
   OPERATOR_LIST,
   VALIDATION,
   WEAPONS,
+  isAvmSupportedMatchFormat,
   type BotDifficulty,
   type GameMode,
   type LobbyRole,
@@ -254,6 +255,9 @@ export function WaitingLobbyView({
     gameMode?: GameMode;
     botDifficulty?: BotDifficulty;
   }) => {
+    if (payload.format !== undefined && !isAvmSupportedMatchFormat(payload.format)) {
+      return;
+    }
     const res = await updateRoomSettings(payload);
     if (!res.ok) {
       pushToast(res.error.message, 'warning');
@@ -817,26 +821,42 @@ export function WaitingLobbyView({
               <div className="lobby-control-group">
                 <span className="tactical-field-label">FORMAT</span>
                 <div
-                  className="tactical-choice-grid tactical-choice-grid--2"
+                  className="tactical-choice-grid tactical-choice-grid--5"
                   role="radiogroup"
                   aria-label="Maç Formatı"
                 >
                   {MATCH_FORMATS.map((fmt) => {
-                    const active = room.format === fmt;
+                    const supported = isAvmSupportedMatchFormat(fmt);
+                    const active = room.format === fmt && supported;
                     return (
                       <button
                         key={fmt}
                         type="button"
                         role="radio"
                         aria-checked={active}
-                        className={`tactical-choice-btn${active ? ' is-active' : ''}`}
-                        onClick={() => void handleSettingUpdate({ format: fmt })}
+                        aria-disabled={!supported || undefined}
+                        disabled={!supported}
+                        title={
+                          !supported
+                            ? 'AVM haritasında geçerli değil · Yeni haritalar için'
+                            : undefined
+                        }
+                        className={`tactical-choice-btn${active ? ' is-active' : ''}${
+                          !supported ? ' is-format-locked' : ''
+                        }`}
+                        onClick={() => {
+                          if (!supported) return;
+                          void handleSettingUpdate({ format: fmt });
+                        }}
                       >
                         {fmt}
                       </button>
                     );
                   })}
                 </div>
+                <span className="tactical-format-hint">
+                  AVM haritasında geçerli değil · 4v4, 6v6, 8v8 yeni haritalar için
+                </span>
               </div>
 
               <div className="lobby-control-group">

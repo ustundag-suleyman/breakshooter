@@ -14,6 +14,7 @@ import {
   SNAPSHOT_TICK_INTERVAL,
   VALIDATION,
   WEAPON_IDS,
+  isAvmSupportedMatchFormat,
   isValidBotDifficulty,
   isValidGameMode,
   isValidLobbyRole,
@@ -138,6 +139,8 @@ function ok<T>(data: T): AckResponse<T> {
 
 const TICK_MS = SERVER_TICK_DT * 1000;
 const MAX_FRAME_DELTA_MS = 100;
+const AVM_UNSUPPORTED_FORMAT_MESSAGE =
+  '4v4, 6v6 ve 8v8 formatları AVM haritasında geçerli değil; yeni haritalar için ayrılmıştır.';
 
 export class RoomManager {
   private readonly rooms = new Map<string, InternalRoom>();
@@ -209,6 +212,9 @@ export class RoomManager {
     const format = payload?.format ?? DEFAULT_MATCH_FORMAT;
     if (!isValidMatchFormat(format)) {
       return fail('INVALID_SETTINGS', 'Geçersiz maç formatı.');
+    }
+    if (!isAvmSupportedMatchFormat(format)) {
+      return fail('INVALID_SETTINGS', AVM_UNSUPPORTED_FORMAT_MESSAGE);
     }
 
     const endCondition = payload?.endCondition ?? DEFAULT_MATCH_END_CONDITION;
@@ -309,6 +315,9 @@ export class RoomManager {
     const format = payload?.format ?? DEFAULT_MATCH_FORMAT;
     if (!isValidMatchFormat(format)) {
       return fail('INVALID_SETTINGS', 'Geçersiz maç formatı.');
+    }
+    if (!isAvmSupportedMatchFormat(format)) {
+      return fail('INVALID_SETTINGS', AVM_UNSUPPORTED_FORMAT_MESSAGE);
     }
 
     const endCondition = payload?.endCondition ?? DEFAULT_MATCH_END_CONDITION;
@@ -559,6 +568,9 @@ export class RoomManager {
     const format = payload?.format;
     if (!isValidMatchFormat(format)) {
       return fail('INVALID_SETTINGS', 'Geçersiz maç formatı.');
+    }
+    if (!isAvmSupportedMatchFormat(format)) {
+      return fail('INVALID_SETTINGS', AVM_UNSUPPORTED_FORMAT_MESSAGE);
     }
 
     const operatorCheck = validateOperatorId(payload?.operatorId);
@@ -991,6 +1003,9 @@ export class RoomManager {
     if (payload.format !== undefined) {
       if (!isValidMatchFormat(payload.format)) {
         return fail('INVALID_SETTINGS', 'Geçersiz maç formatı.');
+      }
+      if (!isAvmSupportedMatchFormat(payload.format)) {
+        return fail('INVALID_SETTINGS', AVM_UNSUPPORTED_FORMAT_MESSAGE);
       }
       nextFormat = payload.format;
     }

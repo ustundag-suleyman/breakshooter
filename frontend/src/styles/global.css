@@ -588,6 +588,19 @@ button:disabled {
   box-shadow: inset 0 1px 0 #E8645D;
 }
 
+.segmented-option:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.segmented-option.is-option-locked {
+  border: 1px dashed rgba(148, 163, 184, 0.24);
+  background: rgba(9, 11, 15, 0.36);
+  color: var(--text-muted);
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
 /* === Sliders & Switches === */
 .range-slider {
   -webkit-appearance: none;
@@ -5486,6 +5499,15 @@ kbd {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
+.carbon-shell .segmented-option.is-option-locked,
+.carbon-modal .segmented-option.is-option-locked {
+  border: 1px dashed rgba(148, 163, 184, 0.24);
+  background: rgba(9, 11, 15, 0.36);
+  color: var(--carbon-text-muted);
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
 .carbon-shell kbd,
 .carbon-modal kbd {
   border-radius: var(--carbon-radius-xs);
@@ -6955,7 +6977,7 @@ kbd {
   filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
 }
 
-/* Taktik Seçenek Çubukları (1v1/2v2, Standart/Yıkıcı, Kolay/Orta/Zor) */
+/* Taktik Seçenek Çubukları (1v1/2v2/4v4/6v6/8v8, Standart/Yıkıcı, Kolay/Orta/Zor) */
 .tactical-choice-grid {
   display: grid;
   gap: 8px;
@@ -6968,6 +6990,17 @@ kbd {
 .tactical-choice-grid--3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
+}
+
+.tactical-choice-grid--5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.tactical-choice-grid--5 .tactical-choice-btn {
+  padding: 0 4px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
 }
 
 .tactical-choice-btn {
@@ -7022,6 +7055,30 @@ kbd {
 .tactical-choice-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.tactical-choice-btn.is-format-locked,
+.tactical-choice-btn.is-format-locked:disabled {
+  background: rgba(9, 11, 15, 0.36);
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.24);
+  color: var(--carbon-text-muted);
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.tactical-format-hint {
+  display: block;
+  margin-top: -4px;
+  font-size: 10px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--carbon-text-muted);
+}
+
+.lobby-control-group .tactical-format-hint {
+  margin-top: -1px;
 }
 
 /* Sol Kart 2: Neon Kırmızı HIZLI MAÇ */
@@ -7927,6 +7984,7 @@ kbd {
 .home-map-formats {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
   flex-shrink: 0;
 }
@@ -7944,6 +8002,21 @@ kbd {
   letter-spacing: 0.05em;
   display: inline-flex;
   align-items: center;
+}
+
+.home-map-format-badge.is-format-upcoming {
+  background: rgba(9, 11, 15, 0.45);
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.28);
+  color: var(--carbon-text-muted);
+}
+
+.home-mode-format-note {
+  margin: -2px 0 0;
+  font-size: 10.5px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--carbon-text-muted);
 }
 
 .home-map-format-summary {
@@ -8130,6 +8203,23 @@ kbd {
 
 .create-lobby-form .segmented-option {
   flex: 1 1 110px;
+}
+
+.create-lobby-form .segmented.create-lobby-format-segmented {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.create-lobby-form .segmented.create-lobby-format-segmented .segmented-option {
+  flex: none;
+  min-width: 0;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.create-lobby-format-note {
+  color: var(--carbon-text-muted);
 }
 
 .create-lobby-map-grid {

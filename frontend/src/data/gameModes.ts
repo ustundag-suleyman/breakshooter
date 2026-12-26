@@ -1,4 +1,4 @@
-import type { MatchFormat } from '@breakshooter/shared';
+import { MATCH_FORMATS, type MatchFormat } from '@breakshooter/shared';
 
 export interface GameModeSpecItem {
   label: string;
@@ -10,6 +10,7 @@ export interface ActiveGameModeCatalogItem {
   name: string;
   statusLabel: string;
   formats: readonly MatchFormat[];
+  formatNote?: string;
   summary: string;
   specs: readonly GameModeSpecItem[];
 }
@@ -26,7 +27,8 @@ export const ACTIVE_GAME_MODES: readonly ActiveGameModeCatalogItem[] = [
     id: 'team_deathmatch',
     name: 'Takımlı Ölüm Maçı',
     statusLabel: 'AKTİF MOD',
-    formats: ['1v1', '2v2'],
+    formats: MATCH_FORMATS,
+    formatNote: 'AVM: 1v1 ve 2v2 · 4v4, 6v6 ve 8v8 yeni haritalar için ayrılmıştır.',
     summary: 'Kırmızı vs Mavi · Hedefe ilk ulaşan takım kazanır',
     specs: [
       {

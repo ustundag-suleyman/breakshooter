@@ -1,7 +1,8 @@
-interface SegmentedOption<T extends string> {
+export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
   title?: string;
+  disabled?: boolean;
 }
 
 interface SegmentedControlProps<T extends string> {
@@ -11,6 +12,7 @@ interface SegmentedControlProps<T extends string> {
   onChange: (value: T) => void;
   compact?: boolean;
   disabled?: boolean;
+  className?: string;
 }
 
 export function SegmentedControl<T extends string>({
@@ -20,25 +22,41 @@ export function SegmentedControl<T extends string>({
   onChange,
   compact = false,
   disabled = false,
+  className,
 }: SegmentedControlProps<T>) {
+  const rootClassName = [
+    'segmented',
+    compact ? 'compact' : '',
+    className ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <div
-      className={`segmented${compact ? ' compact' : ''}`}
+      className={rootClassName}
       role="radiogroup"
       aria-label={ariaLabel}
     >
       {options.map((opt) => {
-        const active = opt.value === value;
+        const isOptionDisabled = disabled || Boolean(opt.disabled);
+        const active = opt.value === value && !opt.disabled;
         return (
           <button
             key={opt.value}
             type="button"
             role="radio"
             aria-checked={active}
-            className={`segmented-option${active ? ' active' : ''}`}
-            disabled={disabled}
+            aria-disabled={isOptionDisabled || undefined}
+            className={`segmented-option${active ? ' active' : ''}${
+              opt.disabled ? ' is-option-locked' : ''
+            }`}
+            disabled={isOptionDisabled}
             title={opt.title}
-            onClick={() => onChange(opt.value)}
+            onClick={() => {
+              if (isOptionDisabled) return;
+              onChange(opt.value);
+            }}
           >
             {opt.label}
           </button>

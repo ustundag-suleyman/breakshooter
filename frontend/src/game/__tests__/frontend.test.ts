@@ -38,6 +38,7 @@ import {
   ADS_ZOOM_FACTOR,
   APP_VERSION,
   AVM_MAP_COLLIDERS,
+  AVM_MATCH_FORMATS,
   BOT_DIFFICULTIES,
   BOT_DIFFICULTY_CONFIG,
   COMBAT_SOURCE_IDS,
@@ -53,6 +54,7 @@ import {
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
   KNIFE_CONFIG,
+  LARGE_MAP_MATCH_FORMATS,
   MAP_MATERIAL_IDS,
   MATCH_END_CONDITIONS,
   MATCH_END_CONFIG,
@@ -71,6 +73,7 @@ import {
   generatePelletDirections,
   getCombatSourceMeta,
   getFirearmAdsZoomFactor,
+  isAvmSupportedMatchFormat,
   stepGrenadePhysics,
   type MapMaterialId,
   type PlayerMatchStat,
@@ -1255,9 +1258,22 @@ describe('v1.3.2 Paylaşımlı sözleşme uyumu (AVM 1v1/2v2, Bitiş koşulları
       grenadePingDurationMs: 1200,
     });
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
-    expect(MATCH_FORMATS).toEqual(['1v1', '2v2']);
+    expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '4v4', '6v6', '8v8']);
+    expect(AVM_MATCH_FORMATS).toEqual(['1v1', '2v2']);
+    expect(LARGE_MAP_MATCH_FORMATS).toEqual(['4v4', '6v6', '8v8']);
     expect(DEFAULT_MATCH_FORMAT).toBe('2v2');
-    expect(FORMAT_TEAM_CAPACITY).toEqual({ '1v1': 1, '2v2': 2 });
+    expect(FORMAT_TEAM_CAPACITY).toEqual({
+      '1v1': 1,
+      '2v2': 2,
+      '4v4': 4,
+      '6v6': 6,
+      '8v8': 8,
+    });
+    expect(isAvmSupportedMatchFormat('1v1')).toBe(true);
+    expect(isAvmSupportedMatchFormat('2v2')).toBe(true);
+    expect(isAvmSupportedMatchFormat('4v4')).toBe(false);
+    expect(isAvmSupportedMatchFormat('6v6')).toBe(false);
+    expect(isAvmSupportedMatchFormat('8v8')).toBe(false);
     expect(MATCH_END_CONDITIONS).toEqual(['kills_10', 'kills_25', 'time_300', 'time_600']);
     expect(DEFAULT_MATCH_END_CONDITION).toBe('kills_25');
     expect(MATCH_END_CONFIG.time_600.label).toBe('10 Dakika');
@@ -2653,7 +2669,7 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
 });
 
 describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı Mod UI & Ana Sayfa Ayarlar Modalı', () => {
-  it('CreateLobbyModal yalnızca 1v1/2v2, Standart/Yıkıcı Mod ve 10/25 Öldürme + 5/10 Dakika seçeneklerini sunar', () => {
+  it('CreateLobbyModal tüm formatları listeler, AVM için 4v4/6v6/8v8 seçeneklerini pasif tutar ve Standart/Yıkıcı Mod + 10/25 Öldürme + 5/10 Dakika seçeneklerini sunar', () => {
     const markup = renderToStaticMarkup(
       createElement(CreateLobbyModal, {
         open: true,
@@ -2672,10 +2688,16 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     expect(markup).toContain('AVM FOOD COURT');
     expect(markup).toContain('SEÇİLİ');
     expect(markup).toContain('AVM FOOD COURT · 1v1 ve 2v2 için uygun (2–4 oyuncu)');
-    expect(markup).toContain('1v1');
-    expect(markup).toContain('2v2');
+    expect(markup).toContain('>1v1<');
+    expect(markup).toContain('>2v2<');
+    expect(markup).toContain('>4v4<');
+    expect(markup).toContain('>6v6<');
+    expect(markup).toContain('>8v8<');
     expect(markup).not.toContain('3v3');
-    expect(markup).not.toContain('4v4');
+    expect((markup.match(/is-option-locked/g) ?? []).length).toBe(3);
+    expect(markup).toContain(
+      '4v4, 6v6 ve 8v8 AVM haritasında geçerli değil; yeni haritalar için ayrılmıştır.'
+    );
     expect(markup).toContain('Standart');
     expect(markup).toContain('Yıkıcı Mod');
     expect(markup).toContain('10 Öldürme');
@@ -2953,7 +2975,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(smgMarkup).not.toContain('/sn');
   });
 
-  it('HomePage OYNA sekmesi 2 katmanlı navigasyon, 3 bölgeli Türkçe taktik yerleşim ve yalnızca 1v1/2v2 sunar', () => {
+  it('HomePage OYNA sekmesi 2 katmanlı navigasyon, 3 bölgeli Türkçe taktik yerleşim ve AVM için kilitli 4v4/6v6/8v8 ile tüm formatları sunar', () => {
     const markup = renderHomeWithProviders({
       nickname: 'Kaptan',
       preferredWeapon: 'smg',
@@ -3033,11 +3055,15 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('Kwc M11 Uzi');
     expect(markup).not.toContain('KWC');
 
-    // AVM format kuralı (3v3 ve 4v4 kesinlikle yok) & İngilizce kalıntı yok
+    // AVM format kuralı: 1v1/2v2 aktif, 4v4/6v6/8v8 yeni haritalar için pasif/kilitli & İngilizce kalıntı yok
     expect(markup).toContain('>1v1<');
     expect(markup).toContain('>2v2<');
+    expect(markup).toContain('>4v4<');
+    expect(markup).toContain('>6v6<');
+    expect(markup).toContain('>8v8<');
     expect(markup).not.toContain('3v3');
-    expect(markup).not.toContain('4v4');
+    expect((markup.match(/is-format-locked/g) ?? []).length).toBe(6);
+    expect(markup).toContain('AVM haritasında geçerli değil · Yeni haritalar için');
     expect(markup).not.toContain('QUICK MATCH');
     expect(markup).not.toContain('PLAY WITH BOTS');
     expect(markup).not.toContain('OPEN ROOMS');
@@ -3086,6 +3112,12 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(modesMarkup).toContain('OYUN MODLARI');
     expect(modesMarkup).toContain('AKTİF MOD');
     expect(modesMarkup).toContain('Takımlı Ölüm Maçı');
+    expect(modesMarkup).toContain('>1v1<');
+    expect(modesMarkup).toContain('>2v2<');
+    expect(modesMarkup).toContain('>4v4<');
+    expect(modesMarkup).toContain('>6v6<');
+    expect(modesMarkup).toContain('>8v8<');
+    expect(modesMarkup).toContain('4v4, 6v6 ve 8v8 yeni haritalar için ayrılmıştır.');
     expect(modesMarkup).toContain('Kırmızı vs Mavi · Hedefe ilk ulaşan takım kazanır');
     expect(modesMarkup).toContain('10 / 25 Öldürme · 5 / 10 Dakika');
     expect(modesMarkup).toContain('Standart Mod ve Yıkıcı Mod (Sadece Pompalı)');

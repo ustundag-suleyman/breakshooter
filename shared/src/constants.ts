@@ -39,7 +39,19 @@ export const AFK_HOST_TIMEOUT_SECONDS = 15;
 
 export const TEAM_IDS: readonly TeamId[] = ['red', 'blue'] as const;
 export const LOBBY_ROLES: readonly LobbyRole[] = ['red', 'blue'] as const;
-export const MATCH_FORMATS: readonly MatchFormat[] = ['1v1', '2v2'] as const;
+export const MATCH_FORMATS: readonly MatchFormat[] = [
+  '1v1',
+  '2v2',
+  '4v4',
+  '6v6',
+  '8v8',
+] as const;
+export const AVM_MATCH_FORMATS: readonly MatchFormat[] = ['1v1', '2v2'] as const;
+export const LARGE_MAP_MATCH_FORMATS: readonly MatchFormat[] = [
+  '4v4',
+  '6v6',
+  '8v8',
+] as const;
 export const MATCH_END_CONDITIONS: readonly MatchEndCondition[] = [
   'kills_10',
   'kills_25',
@@ -85,6 +97,9 @@ export const COMBAT_SOURCE_IDS: readonly CombatSourceId[] = [
 export const FORMAT_TEAM_CAPACITY: Readonly<Record<MatchFormat, number>> = {
   '1v1': 1,
   '2v2': 2,
+  '4v4': 4,
+  '6v6': 6,
+  '8v8': 8,
 } as const;
 
 export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig>> = {

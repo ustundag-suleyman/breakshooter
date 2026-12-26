@@ -12,6 +12,7 @@ import {
   MATCH_FORMATS,
   OPERATORS,
   VALIDATION,
+  isAvmSupportedMatchFormat,
   validateNickname,
   type BotDifficulty,
   type ErrorCode,
@@ -221,11 +222,15 @@ export function HomePage({
       return;
     }
 
+    const safeFormat = isAvmSupportedMatchFormat(quickMatchFormat)
+      ? quickMatchFormat
+      : DEFAULT_MATCH_FORMAT;
+
     setQuickMatchNotice(null);
     setQuickMatching(true);
     const res = await quickMatch({
       nickname: validNick,
-      format: quickMatchFormat,
+      format: safeFormat,
       weaponId: preferredWeapon,
       operatorId: preferredOperator,
     });
@@ -240,7 +245,7 @@ export function HomePage({
     if (res.error.code === 'NO_AVAILABLE_ROOM') {
       const msg =
         res.error.message ||
-        `${quickMatchFormat} için şu an uygun açık lobi bulunamadı. Yeni bir lobi oluşturabilirsin.`;
+        `${safeFormat} için şu an uygun açık lobi bulunamadı. Yeni bir lobi oluşturabilirsin.`;
       setQuickMatchNotice(msg);
       pushToast(msg, 'warning');
       return;
@@ -258,11 +263,15 @@ export function HomePage({
       return;
     }
 
+    const safeFormat = isAvmSupportedMatchFormat(botFormat)
+      ? botFormat
+      : DEFAULT_MATCH_FORMAT;
+
     setQuickMatchNotice(null);
     setCreatingBotMatch(true);
     const res = await createBotMatch({
       nickname: validNick,
-      format: botFormat,
+      format: safeFormat,
       gameMode: botGameMode,
       botDifficulty,
       weaponId: botGameMode === 'shotgun_only' ? 'shotgun' : preferredWeapon,
@@ -816,7 +825,7 @@ export function HomePage({
                 </div>
               </section>
 
-              {/* 2. Neon Kırmızı HIZLI MAÇ (YALNIZCA 1v1 ve 2v2) */}
+              {/* 2. Neon Kırmızı HIZLI MAÇ (AVM: 1v1/2v2 aktif; 4v4/6v6/8v8 yeni haritalar için pasif) */}
               <section className="tactical-card quick-match-tile" aria-label="Hızlı maç">
                 <span className="tactical-corner tactical-corner--tl" aria-hidden="true" />
                 <span className="tactical-corner tactical-corner--tr" aria-hidden="true" />
@@ -824,21 +833,31 @@ export function HomePage({
                 <span className="tactical-corner tactical-corner--br" aria-hidden="true" />
 
                 <div
-                  className="tactical-choice-grid tactical-choice-grid--2"
+                  className="tactical-choice-grid tactical-choice-grid--5"
                   role="radiogroup"
                   aria-label="Hızlı Maç Formatı"
                 >
                   {MATCH_FORMATS.map((fmt) => {
-                    const active = quickMatchFormat === fmt;
+                    const supported = isAvmSupportedMatchFormat(fmt);
+                    const active = quickMatchFormat === fmt && supported;
                     return (
                       <button
                         key={fmt}
                         type="button"
                         role="radio"
                         aria-checked={active}
-                        className={`tactical-choice-btn${active ? ' is-active' : ''}`}
-                        disabled={isBusyAction}
+                        aria-disabled={!supported || undefined}
+                        className={`tactical-choice-btn${active ? ' is-active' : ''}${
+                          !supported ? ' is-format-locked' : ''
+                        }`}
+                        disabled={isBusyAction || !supported}
+                        title={
+                          !supported
+                            ? 'AVM haritasında geçerli değil · Yeni haritalar için'
+                            : undefined
+                        }
                         onClick={() => {
+                          if (!supported) return;
                           setQuickMatchFormat(fmt);
                           if (quickMatchNotice) setQuickMatchNotice(null);
                         }}
@@ -848,6 +867,9 @@ export function HomePage({
                     );
                   })}
                 </div>
+                <span className="tactical-format-hint">
+                  4v4, 6v6, 8v8: AVM haritasında geçerli değil · Yeni haritalar için
+                </span>
 
                 <button
                   type="button"
@@ -1020,27 +1042,42 @@ export function HomePage({
                 </div>
 
                 <div
-                  className="tactical-choice-grid tactical-choice-grid--2"
+                  className="tactical-choice-grid tactical-choice-grid--5"
                   role="radiogroup"
                   aria-label="Bot Maçı Formatı"
                 >
                   {MATCH_FORMATS.map((fmt) => {
-                    const active = botFormat === fmt;
+                    const supported = isAvmSupportedMatchFormat(fmt);
+                    const active = botFormat === fmt && supported;
                     return (
                       <button
                         key={fmt}
                         type="button"
                         role="radio"
                         aria-checked={active}
-                        className={`tactical-choice-btn${active ? ' is-active' : ''}`}
-                        disabled={isBusyAction}
-                        onClick={() => setBotFormat(fmt)}
+                        aria-disabled={!supported || undefined}
+                        className={`tactical-choice-btn${active ? ' is-active' : ''}${
+                          !supported ? ' is-format-locked' : ''
+                        }`}
+                        disabled={isBusyAction || !supported}
+                        title={
+                          !supported
+                            ? 'AVM haritasında geçerli değil · Yeni haritalar için'
+                            : undefined
+                        }
+                        onClick={() => {
+                          if (!supported) return;
+                          setBotFormat(fmt);
+                        }}
                       >
                         {fmt}
                       </button>
                     );
                   })}
                 </div>
+                <span className="tactical-format-hint">
+                  4v4, 6v6, 8v8: AVM haritasında geçerli değil · Yeni haritalar için
+                </span>
 
                 <div
                   className="tactical-choice-grid tactical-choice-grid--2"
@@ -1506,11 +1543,24 @@ export function HomePage({
                       <div className="home-map-header">
                         <h2 className="home-map-title">{mode.name}</h2>
                         <div className="home-map-formats" aria-label="Uygun maç formatları">
-                          {mode.formats.map((fmt) => (
-                            <span key={fmt} className="home-map-format-badge">
-                              {fmt}
-                            </span>
-                          ))}
+                          {mode.formats.map((fmt) => {
+                            const supportedOnAvm = isAvmSupportedMatchFormat(fmt);
+                            return (
+                              <span
+                                key={fmt}
+                                className={`home-map-format-badge${
+                                  !supportedOnAvm ? ' is-format-upcoming' : ''
+                                }`}
+                                title={
+                                  !supportedOnAvm
+                                    ? 'AVM haritasında geçerli değil · Yeni haritalar için'
+                                    : undefined
+                                }
+                              >
+                                {fmt}
+                              </span>
+                            );
+                          })}
                         </div>
                       </div>
 
@@ -1518,6 +1568,9 @@ export function HomePage({
                         <UsersIcon size={14} className="home-map-summary-icon" />
                         <span>{mode.summary}</span>
                       </p>
+                      {mode.formatNote && (
+                        <p className="home-mode-format-note">{mode.formatNote}</p>
+                      )}
 
                       <div className="home-map-specs">
                         {mode.specs.map((spec) => (
