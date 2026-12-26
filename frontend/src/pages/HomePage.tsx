@@ -3,13 +3,18 @@ import {
   BOT_DIFFICULTIES,
   BOT_DIFFICULTY_CONFIG,
   DEFAULT_BOT_DIFFICULTY,
+  DEFAULT_GAME_MODE,
   DEFAULT_MATCH_FORMAT,
+  GAME_MODES,
+  GAME_MODE_DESCRIPTIONS,
+  GAME_MODE_LABELS,
   MATCH_END_CONFIG,
   MATCH_FORMATS,
   VALIDATION,
   validateNickname,
   type BotDifficulty,
   type ErrorCode,
+  type GameMode,
   type MatchEndCondition,
   type MatchFormat,
   type RoomSummary,
@@ -19,6 +24,7 @@ import { BotDifficultyBadge } from '../components/BotBadge.tsx';
 import { BrandMark } from '../components/BrandMark.tsx';
 import { CarbonSceneBg } from '../components/CarbonSceneBg.tsx';
 import { CreateLobbyModal } from '../components/CreateLobbyModal.tsx';
+import { EscSettingsModal } from '../components/EscSettingsModal.tsx';
 import { HowToPlayModal } from '../components/HowToPlayModal.tsx';
 import {
   AlertIcon,
@@ -27,6 +33,7 @@ import {
   LockIcon,
   PlusIcon,
   RefreshIcon,
+  SettingsIcon,
   TargetIcon,
   UsersIcon,
   VolumeOffIcon,
@@ -43,6 +50,11 @@ import { extractRoomCodeInput } from '../utils/format.ts';
 type RoomFilter = 'all' | 'waiting' | 'open';
 
 const QUICK_MATCH_FORMAT_OPTIONS = MATCH_FORMATS.map((f) => ({ value: f, label: f }));
+const GAME_MODE_OPTIONS = GAME_MODES.map((m) => ({
+  value: m,
+  label: GAME_MODE_LABELS[m],
+  title: GAME_MODE_DESCRIPTIONS[m],
+}));
 const BOT_DIFFICULTY_OPTIONS = BOT_DIFFICULTIES.map((d) => ({
   value: d,
   label: BOT_DIFFICULTY_CONFIG[d].label,
@@ -101,7 +113,7 @@ export function HomePage({
     joinRoom,
     quickMatch,
   } = useSocket();
-  const { settings, toggleMute } = useSettings();
+  const { settings, updateSettings, toggleMute } = useSettings();
   const { pushToast } = useToast();
 
   const [nickError, setNickError] = useState<string | null>(null);
@@ -109,6 +121,7 @@ export function HomePage({
   const [quickMatching, setQuickMatching] = useState(false);
   const [quickMatchNotice, setQuickMatchNotice] = useState<string | null>(null);
   const [botFormat, setBotFormat] = useState<MatchFormat>(DEFAULT_MATCH_FORMAT);
+  const [botGameMode, setBotGameMode] = useState<GameMode>(DEFAULT_GAME_MODE);
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>(DEFAULT_BOT_DIFFICULTY);
   const [creatingBotMatch, setCreatingBotMatch] = useState(false);
   const [codeInput, setCodeInput] = useState('');
@@ -117,6 +130,7 @@ export function HomePage({
   const [filter, setFilter] = useState<RoomFilter>('all');
   const [createOpen, setCreateOpen] = useState(false);
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [passwordTarget, setPasswordTarget] = useState<{
     code: string;
     room: RoomSummary | null;
@@ -124,7 +138,9 @@ export function HomePage({
 
   const nickInputRef = useRef<HTMLInputElement | null>(null);
   const howToPlayBtnRef = useRef<HTMLButtonElement | null>(null);
+  const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
   const wasHowToPlayOpenRef = useRef(false);
+  const wasSettingsOpenRef = useRef(false);
 
   useEffect(() => {
     if (wasHowToPlayOpenRef.current && !howToPlayOpen) {
@@ -132,6 +148,13 @@ export function HomePage({
     }
     wasHowToPlayOpenRef.current = howToPlayOpen;
   }, [howToPlayOpen]);
+
+  useEffect(() => {
+    if (wasSettingsOpenRef.current && !settingsOpen) {
+      settingsBtnRef.current?.focus();
+    }
+    wasSettingsOpenRef.current = settingsOpen;
+  }, [settingsOpen]);
 
   const handleCloseHowToPlay = () => {
     setHowToPlayOpen(false);
@@ -217,8 +240,9 @@ export function HomePage({
     const res = await createBotMatch({
       nickname: validNick,
       format: botFormat,
+      gameMode: botGameMode,
       botDifficulty,
-      weaponId: preferredWeapon,
+      weaponId: botGameMode === 'shotgun_only' ? 'shotgun' : preferredWeapon,
     });
     setCreatingBotMatch(false);
 
@@ -245,6 +269,7 @@ export function HomePage({
     roomName: string;
     format: MatchFormat;
     endCondition: MatchEndCondition;
+    gameMode: GameMode;
     password?: string;
   }) => {
     const validNick = ensureValidNickname();
@@ -257,8 +282,9 @@ export function HomePage({
       roomName: payload.roomName,
       format: payload.format,
       endCondition: payload.endCondition,
+      gameMode: payload.gameMode,
       password: payload.password,
-      weaponId: preferredWeapon,
+      weaponId: payload.gameMode === 'shotgun_only' ? 'shotgun' : preferredWeapon,
     });
 
     if (res.ok) {
@@ -420,6 +446,18 @@ export function HomePage({
           </button>
 
           <button
+            ref={settingsBtnRef}
+            type="button"
+            className="btn-settings"
+            aria-haspopup="dialog"
+            aria-expanded={settingsOpen}
+            onClick={() => setSettingsOpen(true)}
+          >
+            <SettingsIcon size={14} />
+            <span>Ayarlar</span>
+          </button>
+
+          <button
             type="button"
             className="icon-btn"
             onClick={toggleMute}
@@ -550,6 +588,17 @@ export function HomePage({
                 onChange={setBotFormat}
                 disabled={isBusyAction}
               />
+              <SegmentedControl
+                ariaLabel="Bot Maçı Oyun Modu"
+                compact
+                options={GAME_MODE_OPTIONS}
+                value={botGameMode}
+                onChange={setBotGameMode}
+                disabled={isBusyAction}
+              />
+              {botGameMode === 'shotgun_only' && (
+                <span className="bot-mode-note">{GAME_MODE_DESCRIPTIONS.shotgun_only}</span>
+              )}
               <SegmentedControl
                 ariaLabel="Bot Zorluğu"
                 compact
@@ -800,6 +849,14 @@ export function HomePage({
                         <span className="badge badge-muted" title={endCfg.label}>
                           {endCfg.shortLabel}
                         </span>
+                        {room.gameMode === 'shotgun_only' && (
+                          <span
+                            className="badge-destructive-mode"
+                            title="Yıkıcı Mod · Sadece Pompalı"
+                          >
+                            Yıkıcı Mod
+                          </span>
+                        )}
                         {hasBots && <BotDifficultyBadge difficulty={room.botDifficulty} />}
                         <span className="room-capacity tabular-nums">
                           {hasBots ? (
@@ -852,6 +909,14 @@ export function HomePage({
       </main>
 
       <HowToPlayModal open={howToPlayOpen} onClose={handleCloseHowToPlay} />
+
+      <EscSettingsModal
+        open={settingsOpen}
+        mode="home"
+        settings={settings}
+        onUpdateSettings={updateSettings}
+        onResume={() => setSettingsOpen(false)}
+      />
 
       <CreateLobbyModal
         open={createOpen}

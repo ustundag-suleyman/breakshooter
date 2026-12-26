@@ -553,9 +553,9 @@ describe('v1.0.0 BotController & MatchEngine Simülasyonu', () => {
     expect(newHuman.hp).toBe(PLAYER_PHYSICS.maxHp);
   });
 
-  it('4v4 (7 bot + 1 insan) 600 tick simülasyonu düşük maliyetle ve hatasız tamamlanır', () => {
+  it('2v2 (3 bot + 1 insan) 600 tick simülasyonu düşük maliyetle ve hatasız tamamlanır', () => {
     const engine = new MatchEngine({
-      format: '4v4',
+      format: '2v2',
       endCondition: 'kills_25',
       botDifficulty: 'medium',
       rng: createSeededRng(909),
@@ -563,12 +563,8 @@ describe('v1.0.0 BotController & MatchEngine Simülasyonu', () => {
       players: [
         { id: 'h1', nickname: 'Oyuncu', team: 'red', weaponId: 'rifle', isBot: false },
         { id: 'b1', nickname: 'Kaya', team: 'red', weaponId: 'smg', isBot: true },
-        { id: 'b2', nickname: 'Mert', team: 'red', weaponId: 'shotgun', isBot: true },
-        { id: 'b3', nickname: 'Bora', team: 'red', weaponId: 'rifle', isBot: true },
-        { id: 'b4', nickname: 'Ege', team: 'blue', weaponId: 'rifle', isBot: true },
-        { id: 'b5', nickname: 'Arda', team: 'blue', weaponId: 'smg', isBot: true },
-        { id: 'b6', nickname: 'Kerem', team: 'blue', weaponId: 'shotgun', isBot: true },
-        { id: 'b7', nickname: 'Kaan', team: 'blue', weaponId: 'rifle', isBot: true },
+        { id: 'b2', nickname: 'Mert', team: 'blue', weaponId: 'shotgun', isBot: true },
+        { id: 'b3', nickname: 'Bora', team: 'blue', weaponId: 'rifle', isBot: true },
       ],
     });
 
@@ -580,11 +576,58 @@ describe('v1.0.0 BotController & MatchEngine Simülasyonu', () => {
     }
     const elapsedMs = performance.now() - t0;
 
-    // 10 saniyelik 4v4 60Hz simülasyonu (600 tick) makul CPU bütçesinde (< 2000 ms) bitmeli
+    // 10 saniyelik 2v2 60Hz simülasyonu (600 tick) makul CPU bütçesinde (< 2000 ms) bitmeli
     expect(elapsedMs).toBeLessThan(2000);
     const snap = engine.getSnapshot();
-    expect(snap.players).toHaveLength(8);
-    expect(snap.players.filter((p) => p.isBot)).toHaveLength(7);
+    expect(snap.players).toHaveLength(4);
+    expect(snap.players.filter((p) => p.isBot)).toHaveLength(3);
+  });
+
+  it('v1.1.0 Yıkıcı Mod (shotgun_only) bot maçında botlar yalnızca shotgun/knife/heal kullanır, asla tabanca veya bomba kullanmaz', () => {
+    let grenadeExplosions = 0;
+    const shotWeapons = new Set<string>();
+    const engine = new MatchEngine({
+      format: '2v2',
+      endCondition: 'kills_25',
+      gameMode: 'shotgun_only',
+      botDifficulty: 'hard',
+      rng: createSeededRng(777),
+      nowMs: 200_000,
+      players: [
+        { id: 'h1', nickname: 'Oyuncu', team: 'red', weaponId: 'rifle', isBot: false },
+        { id: 'b1', nickname: 'Kaya', team: 'red', weaponId: 'smg', isBot: true },
+        { id: 'b2', nickname: 'Mert', team: 'blue', weaponId: 'rifle', isBot: true },
+        { id: 'b3', nickname: 'Bora', team: 'blue', weaponId: 'smg', isBot: true },
+      ],
+      hooks: {
+        onShot: (ev) => {
+          shotWeapons.add(ev.weaponId);
+        },
+        onGrenadeExplode: () => {
+          grenadeExplosions += 1;
+        },
+      },
+    });
+
+    let now = 200_000;
+    for (let i = 0; i < 420; i += 1) {
+      now += Math.round(SERVER_TICK_DT * 1000);
+      engine.step(SERVER_TICK_DT, now);
+      const snap = engine.getSnapshot(now);
+      expect(snap.gameMode).toBe('shotgun_only');
+      expect(snap.grenades).toHaveLength(0);
+      for (const p of snap.players) {
+        expect(p.weaponId).toBe('shotgun');
+        expect(p.grenades).toBe(0);
+        expect(p.pistolAmmo).toBe(0);
+        expect(p.activeSlot === 'primary' || p.activeSlot === 'knife').toBe(true);
+      }
+    }
+
+    expect(grenadeExplosions).toBe(0);
+    for (const w of shotWeapons) {
+      expect(w).toBe('shotgun');
+    }
   });
 });
 
@@ -597,7 +640,7 @@ describe('v1.0.0 RoomManager Bot Yönetimi, Gerçek Oyuncu Değişimi, Anti-Zomb
     const rm = new RoomManager({ enableGameLoop: false });
     const res = rm.createBotMatch('h1', {
       nickname: 'Kaptan',
-      format: '4v4',
+      format: '2v2',
       endCondition: 'kills_25',
       botDifficulty: 'hard',
       weaponId: 'rifle',
@@ -610,20 +653,19 @@ describe('v1.0.0 RoomManager Bot Yönetimi, Gerçek Oyuncu Değişimi, Anti-Zomb
     expect(room.hasPassword).toBe(false);
     expect(room.status).toBe('playing');
     expect(room.botDifficulty).toBe('hard');
-    expect(room.players).toHaveLength(8);
+    expect(room.gameMode).toBe('standard');
+    expect(room.players).toHaveLength(4);
     expect(room.players.filter((p) => !p.isBot)).toHaveLength(1);
-    expect(room.players.filter((p) => p.isBot)).toHaveLength(7);
+    expect(room.players.filter((p) => p.isBot)).toHaveLength(3);
 
     const redPlayers = room.players.filter((p) => p.role === 'red');
     const bluePlayers = room.players.filter((p) => p.role === 'blue');
-    expect(redPlayers).toHaveLength(4);
-    expect(bluePlayers).toHaveLength(4);
+    expect(redPlayers).toHaveLength(2);
+    expect(bluePlayers).toHaveLength(2);
 
-    // Dengeli silah dağılımı (mavi takımda 3 silah tipi de temsil edilir)
+    // Dengeli silah dağılımı (mavi takımda farklı silahlar atanır)
     const blueWeapons = new Set(bluePlayers.map((p) => p.weaponId));
-    expect(blueWeapons.has('rifle')).toBe(true);
-    expect(blueWeapons.has('smg')).toBe(true);
-    expect(blueWeapons.has('shotgun')).toBe(true);
+    expect(blueWeapons.size).toBe(2);
 
     // Botlar asla host değil ve ping=0, isimlerinde [BOT] yok
     for (const bot of room.players.filter((p) => p.isBot)) {
@@ -634,13 +676,13 @@ describe('v1.0.0 RoomManager Bot Yönetimi, Gerçek Oyuncu Değişimi, Anti-Zomb
 
     // RoomSummary alanları tutarlı
     const summary = rm.getRoomSummary(room.code)!;
-    expect(summary.playerCount).toBe(8);
+    expect(summary.playerCount).toBe(4);
     expect(summary.humanCount).toBe(1);
-    expect(summary.botCount).toBe(7);
+    expect(summary.botCount).toBe(3);
     expect(summary.botDifficulty).toBe('hard');
 
-    expect(snapshot.players).toHaveLength(8);
-    expect(snapshot.players.filter((p) => p.isBot)).toHaveLength(7);
+    expect(snapshot.players).toHaveLength(4);
+    expect(snapshot.players.filter((p) => p.isBot)).toHaveLength(3);
   });
 
   it('lobide addBot/removeBot/fillBots/clearBots, zorluk güncelleme, bot takım taşıma ve format küçültmede önce bot çıkarma çalışır', () => {
@@ -648,7 +690,7 @@ describe('v1.0.0 RoomManager Bot Yönetimi, Gerçek Oyuncu Değişimi, Anti-Zomb
     const created = rm.createRoom('h1', {
       nickname: 'Host',
       roomName: 'Bot Lobi',
-      format: '4v4',
+      format: '2v2',
       endCondition: 'kills_10',
     });
     expect(created.ok).toBe(true);
@@ -679,25 +721,27 @@ describe('v1.0.0 RoomManager Bot Yönetimi, Gerçek Oyuncu Değişimi, Anti-Zomb
     expect(botMove.ok).toBe(true);
     expect(rm.getRoomState(code)!.players.find((p) => p.id === botId)?.role).toBe('blue');
 
-    // Kalan tüm boş yerleri doldur (4v4 = 8 slot, mevcut 3 kişi -> +5 bot)
+    // Kalan tüm boş yerleri doldur (2v2 = 4 slot, mevcut 3 kişi -> +1 bot)
     const filled = rm.fillBots('h1');
     expect(filled.ok).toBe(true);
-    if (filled.ok) expect(filled.data.addedCount).toBe(5);
+    if (filled.ok) expect(filled.data.addedCount).toBe(1);
 
-    // Zorluğu güncelle ve formatı 4v4 -> 2v2 küçült: ÖNCE botlar çıkarılır, gerçek oyuncular takımda korunur!
-    const updated = rm.updateSettings('h1', { format: '2v2', botDifficulty: 'hard' });
+    // Zorluğu güncelle ve formatı 2v2 -> 1v1 küçült: ÖNCE botlar çıkarılır, gerçek oyuncular takımda korunur!
+    const updated = rm.updateSettings('h1', { format: '1v1', botDifficulty: 'hard' });
     expect(updated.ok).toBe(true);
 
     const stateAfterShrink = rm.getRoomState(code)!;
     expect(stateAfterShrink.botDifficulty).toBe('hard');
     expect(stateAfterShrink.players.find((p) => p.id === 'h1')?.role).toBe('red');
     expect(stateAfterShrink.players.find((p) => p.id === 'h2')?.role).toBe('blue');
-    expect(stateAfterShrink.players.filter((p) => p.role === 'red')).toHaveLength(2);
-    expect(stateAfterShrink.players.filter((p) => p.role === 'blue')).toHaveLength(2);
+    expect(stateAfterShrink.players.filter((p) => p.role === 'red')).toHaveLength(1);
+    expect(stateAfterShrink.players.filter((p) => p.role === 'blue')).toHaveLength(1);
     expect(stateAfterShrink.players.filter((p) => p.role === 'spectator')).toHaveLength(0);
 
-    // Tekil bot çıkarma ve tümünü temizleme
-    const oneBot = stateAfterShrink.players.find((p) => p.isBot)!;
+    // Tekrar 2v2'ye genişletip tekil bot çıkarma ve tümünü temizlemeyi doğrula
+    expect(rm.updateSettings('h1', { format: '2v2' }).ok).toBe(true);
+    expect(rm.fillBots('h1').ok).toBe(true);
+    const oneBot = rm.getRoomState(code)!.players.find((p) => p.isBot)!;
     const removed = rm.removeBot('h1', oneBot.id);
     expect(removed.ok).toBe(true);
 

@@ -459,19 +459,15 @@ describe('v0.9.1 Silah Dengesi (Bölgesel Hasar, 6/30 Beretta DT11, 25/125 MPT-7
     expect(engine.getPlayerState('r1')!.stamina).toBe(PLAYER_PHYSICS.maxStamina);
   });
 
-  it('4v4 maçta 8 oyuncu 8 benzersiz doğuş noktasına çakışmasız yerleşir', () => {
+  it('2v2 maçta 4 oyuncu 4 benzersiz doğuş noktasına çakışmasız yerleşir', () => {
     const players = [
       { id: 'r1', nickname: 'Red1', team: 'red' as const, weaponId: 'rifle' as const },
       { id: 'r2', nickname: 'Red2', team: 'red' as const, weaponId: 'shotgun' as const },
-      { id: 'r3', nickname: 'Red3', team: 'red' as const, weaponId: 'smg' as const },
-      { id: 'r4', nickname: 'Red4', team: 'red' as const, weaponId: 'rifle' as const },
-      { id: 'b1', nickname: 'Blue1', team: 'blue' as const, weaponId: 'rifle' as const },
-      { id: 'b2', nickname: 'Blue2', team: 'blue' as const, weaponId: 'shotgun' as const },
-      { id: 'b3', nickname: 'Blue3', team: 'blue' as const, weaponId: 'smg' as const },
-      { id: 'b4', nickname: 'Blue4', team: 'blue' as const, weaponId: 'rifle' as const },
+      { id: 'b1', nickname: 'Blue1', team: 'blue' as const, weaponId: 'smg' as const },
+      { id: 'b2', nickname: 'Blue2', team: 'blue' as const, weaponId: 'rifle' as const },
     ];
     const engine = new MatchEngine({
-      format: '4v4',
+      format: '2v2',
       endCondition: 'kills_25',
       players,
       spawnPoints: SPAWN_POINTS,
@@ -483,9 +479,9 @@ describe('v0.9.1 Silah Dengesi (Bölgesel Hasar, 6/30 Beretta DT11, 25/125 MPT-7
     }
 
     const snap = engine.getSnapshot();
-    expect(snap.players).toHaveLength(8);
+    expect(snap.players).toHaveLength(4);
     const coords = new Set(snap.players.map((p) => `${p.x},${p.z}`));
-    expect(coords.size).toBe(8);
+    expect(coords.size).toBe(4);
     for (const net of snap.players) {
       expect(net.isAlive).toBe(true);
       expect(net.stamina).toBe(PLAYER_PHYSICS.maxStamina);
@@ -836,14 +832,25 @@ describe('Maç Bitiş Koşulları (10/25 Öldürme, 3/5 Dakika ve Son Vuruş Uza
     runKillLimitMatch('kills_25', 25);
   });
 
-  it('time_180 (3 dk) eşitlikte Son Vuruş uzatmasına geçer ve ilk öldürmede maçı bitirir', () => {
+  it('time_300 (5 dk) eşitlikte Son Vuruş uzatmasına geçer ve ilk öldürmede maçı bitirir; time_600 600 sn ile başlar', () => {
     let now = 1_000;
     let overtimeEvent: MatchOvertimeEvent | null = null;
     let ended: MatchEndedEvent | null = null;
 
+    const tenMinEngine = new MatchEngine({
+      format: '1v1',
+      endCondition: 'time_600',
+      players: [
+        { id: 'r1', nickname: 'Kirmizi', team: 'red', weaponId: 'shotgun' },
+        { id: 'b1', nickname: 'Mavi', team: 'blue', weaponId: 'shotgun' },
+      ],
+      nowMs: now,
+    });
+    expect(tenMinEngine.getSnapshot(now).remainingSeconds).toBe(600);
+
     const engine = new MatchEngine({
       format: '1v1',
-      endCondition: 'time_180',
+      endCondition: 'time_300',
       players: [
         { id: 'r1', nickname: 'Kirmizi', team: 'red', weaponId: 'shotgun' },
         { id: 'b1', nickname: 'Mavi', team: 'blue', weaponId: 'shotgun' },
@@ -865,7 +872,7 @@ describe('Maç Bitiş Koşulları (10/25 Öldürme, 3/5 Dakika ve Son Vuruş Uza
     engine.deploy('r1');
     engine.deploy('b1');
 
-    for (let sec = 0; sec < 180; sec += 1) {
+    for (let sec = 0; sec < 300; sec += 1) {
       now += 1000;
       engine.step(1.0, now);
     }
@@ -1481,7 +1488,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     let otEnded: MatchEndedEvent | null = null;
     const otEngine = new MatchEngine({
       format: '2v2',
-      endCondition: 'time_180',
+      endCondition: 'time_300',
       players: [
         { id: 'r1', nickname: 'K1', team: 'red', weaponId: 'shotgun' },
         { id: 'b1', nickname: 'M1', team: 'blue', weaponId: 'rifle' },
@@ -1515,8 +1522,8 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     expect(otEngine.getPlayerState('b1')!.hp).toBe(20);
     expect(otEngine.getPlayerState('b2')!.hp).toBe(20);
 
-    // 180 sn tamamlayıp 0-0 Son Vuruş uzatmasına gir
-    for (let s = 0; s < 177; s += 1) {
+    // 300 sn tamamlayıp 0-0 Son Vuruş uzatmasına gir
+    for (let s = 0; s < 297; s += 1) {
       otNow += 1000;
       otEngine.step(1.0, otNow);
     }
@@ -1586,8 +1593,8 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     // b_alive: 0 kill, 0 damage, 0 deaths (loser blue, 'Bora') -> #5 (deaths=0 < deaths=1)
     // b_dead:  0 kill, 0 damage, 1 death (loser blue, 'Can') -> #6
     const engine = new MatchEngine({
-      format: '3v3',
-      endCondition: 'time_180',
+      format: '2v2',
+      endCondition: 'time_300',
       players: [
         { id: 'r_top', nickname: 'Kaptan', team: 'red', weaponId: 'rifle' },
         { id: 'r_z', nickname: 'Zeynep', team: 'red', weaponId: 'rifle' },
@@ -1634,8 +1641,8 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     engine.step(SERVER_TICK_DT, now);
     engine.handleMelee('r_top', { seq: 2, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now);
 
-    // Maçı 180 sn süreyle bitir (Kırmızı 1 - 0 Mavi kazanır)
-    for (let sec = 0; sec < 178; sec += 1) {
+    // Maçı 300 sn süreyle bitir (Kırmızı 1 - 0 Mavi kazanır)
+    for (let sec = 0; sec < 298; sec += 1) {
       if (engine.isFinished()) break;
       now += 1000;
       engine.step(1.0, now);
@@ -1678,7 +1685,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     let tieEnded: MatchEndedEvent | null = null;
     const tieEngine = new MatchEngine({
       format: '2v2',
-      endCondition: 'time_180',
+      endCondition: 'time_300',
       players: [
         { id: 'r1', nickname: 'Killer', team: 'red', weaponId: 'rifle' },
         { id: 'b_dead', nickname: 'Ada', team: 'blue', weaponId: 'rifle' },
@@ -1706,7 +1713,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     tieNow += KNIFE_CONFIG.cooldownMs;
     tieEngine.step(SERVER_TICK_DT, tieNow);
     tieEngine.handleMelee('r1', { seq: 2, clientTimeMs: tieNow, yaw: Math.PI, pitch: 0 }, tieNow);
-    for (let sec = 0; sec < 178; sec += 1) {
+    for (let sec = 0; sec < 298; sec += 1) {
       if (tieEngine.isFinished()) break;
       tieNow += 1000;
       tieEngine.step(1.0, tieNow);
@@ -3043,5 +3050,90 @@ describe('v0.9.1 MPT-76 Denge (25/125, 9.0/sn) ve Sunucu Tarafı Hareketli Ateş
     ).toBe(true);
     const smgMovingAngle = shotAngleRad(shots[shots.length - 1], Math.PI, 0);
     expect(smgMovingAngle).toBeCloseTo(WEAPONS.smg.baseSpreadRad, 3);
+  });
+
+  it('v1.1.0 Yıkıcı Mod (shotgun_only) sunucu otoritesi: shotgun zorunlu, tabanca/bomba kilitli, bıçak ve can iğnesi aktif', () => {
+    let now = 10_000;
+    const engine = new MatchEngine({
+      format: '1v1',
+      endCondition: 'kills_10',
+      gameMode: 'shotgun_only',
+      players: [
+        { id: 'r1', nickname: 'Kirmizi', team: 'red', weaponId: 'rifle' },
+        { id: 'b1', nickname: 'Mavi', team: 'blue', weaponId: 'smg' },
+      ],
+      colliders: OPEN_ARENA_COLLIDERS,
+      spawnPoints: makeFaceToFaceSpawns(2.0),
+      nowMs: now,
+      rng: () => 0.5,
+    });
+
+    // Başlangıçta rifle/smg verilse bile zorunlu shotgun, bomba 0, tabanca mermi 0
+    const initialSnap = engine.getSnapshot(now);
+    expect(initialSnap.gameMode).toBe('shotgun_only');
+    for (const p of initialSnap.players) {
+      expect(p.weaponId).toBe('shotgun');
+      expect(p.grenades).toBe(0);
+      expect(p.pistolAmmo).toBe(0);
+      expect(p.pistolReserveAmmo).toBe(0);
+    }
+
+    // awaitingDeploy iken rifle/smg seçimi ve deploy reddedilir; shotgun kabul edilir
+    const badSelect = engine.selectWeapon('r1', 'rifle');
+    expect(badSelect.ok).toBe(false);
+    if (!badSelect.ok) expect(badSelect.error.code).toBe('INVALID_WEAPON');
+
+    const badDeploy = engine.deploy('r1', 'smg');
+    expect(badDeploy.ok).toBe(false);
+    if (!badDeploy.ok) expect(badDeploy.error.code).toBe('INVALID_WEAPON');
+
+    expect(engine.deploy('r1', 'shotgun').ok).toBe(true);
+    expect(engine.deploy('b1').ok).toBe(true);
+
+    // Tabanca ve el bombası slot geçişi reddedilir
+    const toPistol = engine.switchSlot('r1', 'pistol', now);
+    expect(toPistol.ok).toBe(false);
+    if (!toPistol.ok) expect(toPistol.error.code).toBe('INVALID_SLOT');
+
+    const toGrenade = engine.switchSlot('r1', 'grenade', now);
+    expect(toGrenade.ok).toBe(false);
+    if (!toGrenade.ok) expect(toGrenade.error.code).toBe('INVALID_SLOT');
+
+    // Bomba fırlatma doğrudan reddedilir
+    expect(
+      engine.handleThrowGrenade('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now)
+    ).toBe(false);
+
+    // Doğuş koruması bitsin -> Bıçak (slot 3) ve Can İğnesi (Q) çalışır
+    now = stepSeconds(engine, 3.2, now);
+    expect(engine.switchSlot('r1', 'knife', now).ok).toBe(true);
+    expect(
+      engine.handleMelee('r1', { seq: 2, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now)
+    ).toBe(true);
+    expect(engine.getPlayerState('b1')!.hp).toBe(50);
+
+    // Mavi oyuncu Can İğnesi (Q) ile +30 HP yeniler
+    expect(engine.handleHeal('b1', now).ok).toBe(true);
+    now = stepSeconds(engine, 0.7, now);
+    expect(engine.getPlayerState('b1')!.hp).toBe(80);
+
+    // Kırmızı tekrar primary (shotgun) slotuna geçip Mavi'yi öldürür; Mavi yeniden doğduğunda yine shotgun + 0 bomba + 0 tabanca
+    expect(engine.switchSlot('r1', 'primary', now).ok).toBe(true);
+    expect(
+      engine.handleShoot('r1', { seq: 3, clientTimeMs: now, yaw: Math.PI, pitch: -0.1 }, now)
+    ).toBe(true);
+    expect(engine.getPlayerState('b1')!.isAlive).toBe(false);
+
+    // Ölüyken de rifle seçilemez
+    expect(engine.selectWeapon('b1', 'rifle').ok).toBe(false);
+
+    now = stepSeconds(engine, 5.2, now);
+    const respawned = engine.getPlayerState('b1')!;
+    expect(respawned.isAlive).toBe(true);
+    expect(respawned.weaponId).toBe('shotgun');
+    expect(respawned.grenades).toBe(0);
+    expect(respawned.pistolAmmo).toBe(0);
+    expect(respawned.pistolReserveAmmo).toBe(0);
+    expect(respawned.healCharges).toBe(1);
   });
 });

@@ -3,12 +3,16 @@ import {
   BOT_DIFFICULTIES,
   BOT_DIFFICULTY_CONFIG,
   FORMAT_TEAM_CAPACITY,
+  GAME_MODES,
+  GAME_MODE_DESCRIPTIONS,
+  GAME_MODE_LABELS,
   MATCH_END_CONDITIONS,
   MATCH_END_CONFIG,
   MATCH_FORMATS,
   VALIDATION,
   WEAPONS,
   type BotDifficulty,
+  type GameMode,
   type LobbyRole,
   type MatchEndCondition,
   type MatchFormat,
@@ -50,6 +54,11 @@ interface WaitingLobbyViewProps {
 }
 
 const FORMAT_OPTIONS = MATCH_FORMATS.map((f) => ({ value: f, label: f }));
+const GAME_MODE_OPTIONS = GAME_MODES.map((m) => ({
+  value: m,
+  label: GAME_MODE_LABELS[m],
+  title: GAME_MODE_DESCRIPTIONS[m],
+}));
 const END_CONDITION_OPTIONS = MATCH_END_CONDITIONS.map((id) => ({
   value: id,
   label: MATCH_END_CONFIG[id].shortLabel,
@@ -162,6 +171,7 @@ export function WaitingLobbyView({
   const handleSettingUpdate = async (payload: {
     format?: MatchFormat;
     endCondition?: MatchEndCondition;
+    gameMode?: GameMode;
     botDifficulty?: BotDifficulty;
   }) => {
     const res = await updateRoomSettings(payload);
@@ -409,6 +419,14 @@ export function WaitingLobbyView({
 
           <span className="badge badge-format">{room.format}</span>
           <span className="badge badge-muted">{endCfg.label}</span>
+          {room.gameMode === 'shotgun_only' && (
+            <span
+              className="badge-destructive-mode"
+              title="Yıkıcı Mod · Sadece Pompalı"
+            >
+              Yıkıcı Mod
+            </span>
+          )}
           {botCount > 0 && (
             <BotDifficultyBadge difficulty={room.botDifficulty} prefix="Bot: " />
           )}
@@ -625,6 +643,7 @@ export function WaitingLobbyView({
             </div>
             <WeaponCardGrid
               selectedWeaponId={activeWeapon}
+              gameMode={room.gameMode}
               onSelect={(w) => void handleSelectWeapon(w)}
             />
           </section>
@@ -712,6 +731,17 @@ export function WaitingLobbyView({
               </div>
 
               <div className="lobby-setting-item">
+                <span className="lobby-setting-label">Oyun Modu</span>
+                <SegmentedControl
+                  ariaLabel="Oyun Modu"
+                  compact
+                  options={GAME_MODE_OPTIONS}
+                  value={room.gameMode}
+                  onChange={(gameMode) => void handleSettingUpdate({ gameMode })}
+                />
+              </div>
+
+              <div className="lobby-setting-item">
                 <span className="lobby-setting-label">Bitiş</span>
                 <SegmentedControl
                   ariaLabel="Maç Bitiş Koşulu"
@@ -738,6 +768,19 @@ export function WaitingLobbyView({
               <div className="lobby-setting-item">
                 <span className="lobby-setting-label">Format</span>
                 <span className="badge badge-format">{room.format}</span>
+              </div>
+              <div className="lobby-setting-item">
+                <span className="lobby-setting-label">Oyun Modu</span>
+                {room.gameMode === 'shotgun_only' ? (
+                  <span
+                    className="badge-destructive-mode"
+                    title="Yıkıcı Mod · Sadece Pompalı"
+                  >
+                    Yıkıcı Mod
+                  </span>
+                ) : (
+                  <span className="badge badge-muted">Standart</span>
+                )}
               </div>
               <div className="lobby-setting-item">
                 <span className="lobby-setting-label">Bitiş Koşulu</span>

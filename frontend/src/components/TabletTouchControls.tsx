@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { PISTOL_CONFIG, type EquipmentSlot } from '@breakshooter/shared';
-import type { GameMode } from '../game/GameEngine.ts';
+import { PISTOL_CONFIG, type EquipmentSlot, type GameMode } from '@breakshooter/shared';
+import type { EngineSessionMode } from '../game/GameEngine.ts';
 import { PixelSyringeGlyph } from './Icons.tsx';
 
 interface TabletTouchControlsProps {
   visible: boolean;
-  mode: GameMode;
+  mode: EngineSessionMode;
+  gameMode?: GameMode;
   isSpectator: boolean;
   isCrouching: boolean;
   activeSlot: EquipmentSlot;
@@ -59,6 +60,7 @@ function safeReleasePointerCapture(el: Element, pointerId: number): void {
 export function TabletTouchControls({
   visible,
   mode,
+  gameMode = 'standard',
   isSpectator,
   isCrouching,
   activeSlot,
@@ -101,6 +103,7 @@ export function TabletTouchControls({
   const [adsActive, setAdsActive] = useState(false);
   const [jumpActive, setJumpActive] = useState(false);
 
+  const isShotgunOnly = mode === 'multiplayer' && gameMode === 'shotgun_only';
   const isFirearmSlot = activeSlot === 'primary' || activeSlot === 'pistol';
   const canAds = isFirearmSlot && !isReloading;
 
@@ -471,7 +474,7 @@ export function TabletTouchControls({
         </div>
       </div>
 
-      {/* Sağ alt 4'lü keskin piksel dokunmatik ekipman slot şeridi (Silah / M1911 / Bıçak / Bomba ×1) */}
+      {/* Sağ alt keskin piksel dokunmatik ekipman slot şeridi (Yıkıcı Mod'da yalnızca Silah + Bıçak) */}
       <div className="touch-slot-strip" role="group" aria-label="Dokunmatik ekipman seçici">
         <button
           type="button"
@@ -484,17 +487,19 @@ export function TabletTouchControls({
         >
           Silah
         </button>
-        <button
-          type="button"
-          className={`touch-slot-btn${activeSlot === 'pistol' ? ' active' : ''}`}
-          onPointerDown={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onSelectSlot('pistol');
-          }}
-        >
-          {PISTOL_CONFIG.shortName}
-        </button>
+        {!isShotgunOnly && (
+          <button
+            type="button"
+            className={`touch-slot-btn${activeSlot === 'pistol' ? ' active' : ''}`}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onSelectSlot('pistol');
+            }}
+          >
+            {PISTOL_CONFIG.shortName}
+          </button>
+        )}
         <button
           type="button"
           className={`touch-slot-btn${activeSlot === 'knife' ? ' active' : ''}`}
@@ -506,20 +511,22 @@ export function TabletTouchControls({
         >
           Bıçak
         </button>
-        <button
-          type="button"
-          className={`touch-slot-btn${activeSlot === 'grenade' ? ' active' : ''}${
-            grenades === 0 ? ' dimmed' : ''
-          }`}
-          disabled={grenades === 0}
-          onPointerDown={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (grenades > 0) onSelectSlot('grenade');
-          }}
-        >
-          💣 ×{grenades}
-        </button>
+        {!isShotgunOnly && (
+          <button
+            type="button"
+            className={`touch-slot-btn${activeSlot === 'grenade' ? ' active' : ''}${
+              grenades === 0 ? ' dimmed' : ''
+            }`}
+            disabled={grenades === 0}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (grenades > 0) onSelectSlot('grenade');
+            }}
+          >
+            💣 ×{grenades}
+          </button>
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   AVM_MAP_COLLIDERS,
+  DEFAULT_GAME_MODE,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
   KNIFE_CONFIG,
@@ -30,6 +31,7 @@ import {
   type AABB,
   type EquipmentSlot,
   type FirearmId,
+  type GameMode,
   type GrenadeNetState,
   type GrenadePhysicsState,
   type HitZone,
@@ -70,7 +72,6 @@ import {
   formatHitZoneLabel,
   getSlotMoveSpeedMultiplier,
   resolveDesktopCrouchInput,
-  resolveQuickToggleSlot,
   shouldPlayFootstep,
   type WalkCameraBobStance,
 } from './equipment.ts';
@@ -99,7 +100,7 @@ import {
   type GrenadeBuildResult,
 } from './WeaponModels.ts';
 
-export type GameMode = 'multiplayer' | 'poligon';
+export type EngineSessionMode = 'multiplayer' | 'poligon';
 
 export interface FloatingDamageEvent {
   id: number;
@@ -111,7 +112,8 @@ export interface FloatingDamageEvent {
 }
 
 export interface HudTelemetry {
-  mode: GameMode;
+  mode: EngineSessionMode;
+  gameMode: GameMode;
   fps: number;
   hp: number;
   maxHp: number;
@@ -188,7 +190,8 @@ export interface GameEngineCallbacks {
 
 export interface GameEngineOptions {
   container: HTMLElement;
-  mode: GameMode;
+  mode: EngineSessionMode;
+  gameMode?: GameMode;
   localPlayerId: string;
   initialWeaponId: WeaponId;
   settings: GameSettings;
@@ -240,7 +243,8 @@ const HEAL_CORNER_RISE_SEC = 0.08;
  */
 export class GameEngine {
   private readonly container: HTMLElement;
-  private readonly mode: GameMode;
+  private readonly mode: EngineSessionMode;
+  private mpGameMode: GameMode = DEFAULT_GAME_MODE;
   private readonly localPlayerId: string;
   private readonly audio: AudioEngine;
   private readonly callbacks: GameEngineCallbacks;
@@ -364,7 +368,6 @@ export class GameEngine {
   private healToastAmount = 0;
 
   // Ortak ekipman & animasyon zamanlayıcıları
-  private previousSlot: EquipmentSlot = 'pistol';
   private grenadeThrowAnimRemSec = 0;
   private meleeSwingHudRemSec = 0;
   private lastWheelSwitchAtMs = 0;
@@ -472,6 +475,8 @@ export class GameEngine {
   constructor(options: GameEngineOptions) {
     this.container = options.container;
     this.mode = options.mode;
+    this.mpGameMode =
+      options.gameMode ?? options.initialSnapshot?.gameMode ?? DEFAULT_GAME_MODE;
     this.localPlayerId = options.localPlayerId;
     this.settings = { ...options.settings };
     this.audio = options.audio;
@@ -735,9 +740,6 @@ export class GameEngine {
   public setPoligonWeapon(weaponId: WeaponId): void {
     if (this.mode !== 'poligon') return;
     const cfg = WEAPONS[weaponId];
-    if (this.poligonActiveSlot !== 'primary') {
-      this.previousSlot = this.poligonActiveSlot;
-    }
     this.poligonWeaponId = weaponId;
     this.poligonActiveSlot = 'primary';
     this.poligonAmmo = cfg.magazineSize;
@@ -770,7 +772,6 @@ export class GameEngine {
       }
       if (this.poligonActiveSlot === slot) return;
 
-      this.previousSlot = this.poligonActiveSlot;
       this.poligonActiveSlot = slot;
       this.poligonIsReloading = false;
       this.poligonReloadRemSec = 0;
@@ -791,6 +792,10 @@ export class GameEngine {
       return;
     }
 
+    if (this.mpGameMode === 'shotgun_only' && (slot === 'pistol' || slot === 'grenade')) {
+      return;
+    }
+
     const localNet = this.getLocalNetPlayer();
     if (!localNet || !localNet.isAlive || localNet.awaitingDeploy) return;
     const availableGrenades = this.getEffectiveMpGrenades(localNet);
@@ -799,7 +804,6 @@ export class GameEngine {
     const currentSlot = this.getEffectiveMpActiveSlot(localNet);
     if (currentSlot === slot) return;
 
-    this.previousSlot = currentSlot;
     this.mpLocalActiveSlot = slot;
     this.mpSlotGraceUntilMs = performance.now() + 240;
     this.semiAutoShotConsumed = false;
@@ -1021,6 +1025,9 @@ export class GameEngine {
     if (this.mode !== 'multiplayer' || this.disposed) return;
 
     this.latestSnapshot = snapshot;
+    if (snapshot.gameMode) {
+      this.mpGameMode = snapshot.gameMode;
+    }
     this.interpolator.pushSnapshot(snapshot.serverTimeMs, snapshot.players);
     this.syncRemoteGrenadesFromSnapshot(snapshot.grenades ?? []);
 
@@ -1118,7 +1125,6 @@ export class GameEngine {
           this.mpSlotGraceUntilMs = 0;
           this.mpGrenadeThrowLockUntilMs = 0;
           this.grenadeThrowAnimRemSec = 0;
-          this.previousSlot = 'pistol';
           this.prediction.reset({
             x: localNet.x,
             y: localNet.y,
@@ -1609,7 +1615,12 @@ export class GameEngine {
       grenades = this.getEffectiveMpGrenades(localNet);
     }
 
-    const nextSlot = cycleEquipmentSlot(currentSlot, dir, grenades);
+    const nextSlot = cycleEquipmentSlot(
+      currentSlot,
+      dir,
+      grenades,
+      this.mode === 'multiplayer' ? this.mpGameMode : 'standard'
+    );
     if (nextSlot !== currentSlot) {
       this.lastWheelSwitchAtMs = nowMs;
       this.switchSlot(nextSlot);
@@ -1623,7 +1634,7 @@ export class GameEngine {
       return;
     }
 
-    // Poligon Antrenman kısayolları: 1-3 ana silah + primary, 4 M1911, 5 Bıçak, 6 Bomba, Q hızlı geçiş
+    // Poligon Antrenman kısayolları: 1-3 ana silah + primary, 4 M1911, 5 Bıçak, 6 Bomba, Q Can İğnesi (E boş)
     if (this.mode === 'poligon') {
       if (e.code === 'Digit1' || e.key === '1') {
         this.setPoligonWeapon('shotgun');
@@ -1650,15 +1661,6 @@ export class GameEngine {
         return;
       }
       if (e.code === 'KeyQ' && !e.repeat) {
-        const next = resolveQuickToggleSlot(
-          this.poligonActiveSlot,
-          this.previousSlot,
-          this.poligonGrenadeStock
-        );
-        this.switchSlot(next);
-        return;
-      }
-      if (e.code === 'KeyE' && !e.repeat) {
         this.triggerHeal();
         return;
       }
@@ -1685,8 +1687,8 @@ export class GameEngine {
       return;
     }
 
-    // v0.7 #6: E tuşu Can Yenileme İğnesi (+30 HP, her doğuşta 1 kez)
-    if (e.code === 'KeyE' && !e.repeat && !this.isSpectator && !this.deathFallActive) {
+    // v1.1.0: Q tuşu Can Yenileme İğnesi (+30 HP, her doğuşta 1 kez); E tuşu tamamen boştur
+    if (e.code === 'KeyQ' && !e.repeat && !this.isSpectator && !this.deathFallActive) {
       this.triggerHeal();
       return;
     }
@@ -1699,7 +1701,9 @@ export class GameEngine {
           return;
         }
         if (e.code === 'Digit2' || e.key === '2') {
-          this.switchSlot('pistol');
+          if (this.mpGameMode !== 'shotgun_only') {
+            this.switchSlot('pistol');
+          }
           return;
         }
         if (e.code === 'Digit3' || e.key === '3') {
@@ -1707,17 +1711,9 @@ export class GameEngine {
           return;
         }
         if (e.code === 'Digit4' || e.key === '4') {
-          this.switchSlot('grenade');
-          return;
-        }
-        if (e.code === 'KeyQ') {
-          const cur = this.getEffectiveMpActiveSlot(localNet);
-          const next = resolveQuickToggleSlot(
-            cur,
-            this.previousSlot,
-            this.getEffectiveMpGrenades(localNet)
-          );
-          this.switchSlot(next);
+          if (this.mpGameMode !== 'shotgun_only') {
+            this.switchSlot('grenade');
+          }
           return;
         }
       }
@@ -3330,6 +3326,7 @@ export class GameEngine {
 
       this.callbacks.onHudUpdate({
         mode: 'poligon',
+        gameMode: 'standard',
         fps: this.currentFps,
         hp: PLAYER_PHYSICS.maxHp,
         maxHp: PLAYER_PHYSICS.maxHp,
@@ -3433,6 +3430,7 @@ export class GameEngine {
 
     this.callbacks.onHudUpdate({
       mode: 'multiplayer',
+      gameMode: snap?.gameMode ?? this.mpGameMode,
       fps: this.currentFps,
       hp: localNet?.hp ?? PLAYER_PHYSICS.maxHp,
       maxHp: PLAYER_PHYSICS.maxHp,

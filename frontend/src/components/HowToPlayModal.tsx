@@ -117,7 +117,7 @@ export function HowToPlayModal({ open, onClose }: HowToPlayModalProps) {
               <span className="how-to-play-note">+30 HP · Her doğuşta 1 kez</span>
             </div>
             <span className="control-keys">
-              <kbd>E</kbd>
+              <kbd>Q</kbd>
             </span>
           </div>
         </div>
@@ -131,10 +131,6 @@ export function HowToPlayModal({ open, onClose }: HowToPlayModalProps) {
               <kbd>4</kbd>
             </span>
             <span>Slot</span>
-          </span>
-          <span className="how-to-play-shortcut">
-            <kbd>Q</kbd>
-            <span>Hızlı Geçiş</span>
           </span>
           <span className="how-to-play-shortcut">
             <kbd>Tab</kbd>

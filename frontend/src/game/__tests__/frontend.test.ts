@@ -7,13 +7,14 @@ import { DeployOverlay } from '../../components/DeployOverlay.tsx';
 import { EscSettingsModal } from '../../components/EscSettingsModal.tsx';
 import { pickMidMatchJoinTeam, resolveGameEscapeAction } from '../../components/GameView.tsx';
 import { HowToPlayModal } from '../../components/HowToPlayModal.tsx';
-import { HelpCircleIcon, PixelPlusGlyph } from '../../components/Icons.tsx';
+import { HelpCircleIcon, PixelPlusGlyph, SettingsIcon } from '../../components/Icons.tsx';
 import { MatchEndOverlay } from '../../components/MatchEndOverlay.tsx';
 import { MinimapRadar } from '../../components/MinimapRadar.tsx';
 import { Modal, shouldModalHandleEscape } from '../../components/Modal.tsx';
 import { PasswordPromptModal } from '../../components/PasswordPromptModal.tsx';
 import { QuickNicknameModal } from '../../components/QuickNicknameModal.tsx';
 import { ScoreboardOverlay } from '../../components/ScoreboardOverlay.tsx';
+import { TabletTouchControls } from '../../components/TabletTouchControls.tsx';
 import { WeaponCardGrid } from '../../components/WeaponCardGrid.tsx';
 import { WeaponPixelSprite } from '../../components/WeaponPixelSprite.tsx';
 import { getRoomJoinActionState } from '../../pages/HomePage.tsx';
@@ -29,12 +30,20 @@ import {
   BOT_DIFFICULTY_CONFIG,
   COMBAT_SOURCE_IDS,
   DEFAULT_BOT_DIFFICULTY,
+  DEFAULT_GAME_MODE,
+  DEFAULT_MATCH_END_CONDITION,
+  DEFAULT_MATCH_FORMAT,
   EQUIPMENT_SLOTS,
   FORMAT_TEAM_CAPACITY,
+  GAME_MODES,
+  GAME_MODE_DESCRIPTIONS,
+  GAME_MODE_LABELS,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
   KNIFE_CONFIG,
   MAP_MATERIAL_IDS,
+  MATCH_END_CONDITIONS,
+  MATCH_END_CONFIG,
   MATCH_FORMATS,
   PISTOL_CONFIG,
   PLAYER_HIT_ZONES,
@@ -91,9 +100,9 @@ import {
   formatHitZoneLabel,
   getAdsCameraFovDeg,
   getAdsSensitivityMultiplier,
+  getAvailableEquipmentSlots,
   getSlotMoveSpeedMultiplier,
   resolveDesktopCrouchInput,
-  resolveQuickToggleSlot,
   shouldPlayFootstep,
   sortMatchStatsAndPickMvp,
 } from '../equipment.ts';
@@ -629,10 +638,11 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     expect(cycleEquipmentSlot('knife', 1, 0)).toBe('primary');
     expect(cycleEquipmentSlot('primary', -1, 0)).toBe('knife');
 
-    // Q hızlı geçişi boş bombaya dönemez
-    expect(resolveQuickToggleSlot('primary', 'grenade', 0)).toBe('pistol');
-    expect(resolveQuickToggleSlot('primary', 'grenade', 1)).toBe('grenade');
-    expect(resolveQuickToggleSlot('pistol', 'primary', 0)).toBe('primary');
+    // v1.1.0 Yıkıcı Mod (shotgun_only) yalnızca primary <-> knife arasında döner
+    expect(getAvailableEquipmentSlots(1, 'shotgun_only')).toEqual(['primary', 'knife']);
+    expect(cycleEquipmentSlot('primary', 1, 1, 'shotgun_only')).toBe('knife');
+    expect(cycleEquipmentSlot('knife', 1, 1, 'shotgun_only')).toBe('primary');
+    expect(cycleEquipmentSlot('primary', -1, 1, 'shotgun_only')).toBe('knife');
   });
 
   it('Silah bazlı ADS yakınlaştırma (1.10x / 1.15x / 1.20x / 1.25x), FOV ve hassasiyeti doğru hesaplar', () => {
@@ -1217,13 +1227,13 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v1.0.0 Paylaşımlı sözleşme uyumu (Bot Sistemi, Silah dengesi, RADAR_CONFIG, Can İğnesi, doğuşta bomba, Shift -%30 & korunan kurallar)', () => {
-  it('v1.0.0 sürümünü, bot sabitlerini, RADAR_CONFIG sabitlerini, korunan silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
+describe('v1.1.0 Paylaşımlı sözleşme uyumu (AVM 1v1/2v2, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi, Silah dengesi & korunan kurallar)', () => {
+  it('v1.1.0 sürümünü, AVM format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
     const frontendPkg = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
-    expect(APP_VERSION).toBe('v1.0.0');
-    expect(frontendPkg.version).toBe('1.0.0');
+    expect(APP_VERSION).toBe('v1.1.0');
+    expect(frontendPkg.version).toBe('1.1.0');
     expect(BOT_DIFFICULTIES).toEqual(['easy', 'medium', 'hard']);
     expect(DEFAULT_BOT_DIFFICULTY).toBe('medium');
     expect(BOT_DIFFICULTY_CONFIG.easy.label).toBe('Kolay');
@@ -1235,8 +1245,17 @@ describe('v1.0.0 Paylaşımlı sözleşme uyumu (Bot Sistemi, Silah dengesi, RAD
       grenadePingDurationMs: 1200,
     });
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
-    expect(MATCH_FORMATS).toContain('4v4');
-    expect(FORMAT_TEAM_CAPACITY['4v4']).toBe(4);
+    expect(MATCH_FORMATS).toEqual(['1v1', '2v2']);
+    expect(DEFAULT_MATCH_FORMAT).toBe('2v2');
+    expect(FORMAT_TEAM_CAPACITY).toEqual({ '1v1': 1, '2v2': 2 });
+    expect(MATCH_END_CONDITIONS).toEqual(['kills_10', 'kills_25', 'time_300', 'time_600']);
+    expect(DEFAULT_MATCH_END_CONDITION).toBe('kills_25');
+    expect(MATCH_END_CONFIG.time_600.label).toBe('10 Dakika');
+    expect(GAME_MODES).toEqual(['standard', 'shotgun_only']);
+    expect(DEFAULT_GAME_MODE).toBe('standard');
+    expect(GAME_MODE_LABELS.standard).toBe('Standart');
+    expect(GAME_MODE_LABELS.shotgun_only).toBe('Yıkıcı Mod');
+    expect(GAME_MODE_DESCRIPTIONS.shotgun_only).toContain('Sadece Pompalı');
 
     expect(PLAYER_PHYSICS.walkSpeed).toBe(5.5);
     expect(PLAYER_PHYSICS.slowWalkSpeedMultiplier).toBe(0.7);
@@ -1356,7 +1375,7 @@ describe('v1.0.0 Paylaşımlı sözleşme uyumu (Bot Sistemi, Silah dengesi, RAD
 
 function makeTestHud(overrides: Partial<HudTelemetry> = {}): HudTelemetry {
   return {
-    mode: 'poligon', fps: 60, hp: 42, maxHp: 100, isAlive: true,
+    mode: 'poligon', gameMode: 'standard', fps: 60, hp: 42, maxHp: 100, isAlive: true,
     awaitingDeploy: false, deployRemainingMs: 0, respawnRemainingMs: 0,
     isCrouching: false, isGrounded: true, isSlowWalking: false,
     isSpectator: false, spectatingName: null, spectatingIsBot: false, weaponId: 'rifle', pendingWeaponId: 'rifle',
@@ -1680,7 +1699,7 @@ describe('v0.7.4 arkaplansız yeşil + ve çapraz şırınga HUD yapısı', () =
     expect(depletedSvg).toContain('fill="#39404B"');
   });
 
-  it('.hud-heal-syringe-wrap içinde yeşil + şırınganın üstünde, E sağda ve sağlık satırının üstünde yer alır', () => {
+  it('.hud-heal-syringe-wrap içinde yeşil + şırınganın üstünde, Q sağda ve sağlık satırının üstünde yer alır', () => {
     const markup = renderToStaticMarkup(createElement(MatchHud, {
       hud: makeTestHud({ hp: 42, healCharges: 1, isHealing: true, healProgress: 0.5 }),
       pingMs: null, showPerformanceHud: false, killFeed: [], floatingDamages: [],
@@ -1695,7 +1714,7 @@ describe('v0.7.4 arkaplansız yeşil + ve çapraz şırınga HUD yapısı', () =
     const wrapIdx = markup.indexOf('hud-heal-syringe-wrap');
     const plusIdx = markup.indexOf('hud-heal-plus');
     const iconIdx = markup.indexOf('hud-heal-icon');
-    const keyIdx = markup.indexOf('>E</span>');
+    const keyIdx = markup.indexOf('>Q</span>');
     const hpIdx = markup.indexOf('hud-pixel-hp');
 
     expect(toastIdx).toBeGreaterThan(-1);
@@ -1713,7 +1732,9 @@ describe('v0.7.4 arkaplansız yeşil + ve çapraz şırınga HUD yapısı', () =
     expect(markup).toContain('hud-heal-progress-bar');
     expect(markup).toContain('Kwc M11 Uzi');
     expect(markup).not.toContain(['K', 'W', 'C'].join(''));
+    expect(markup).not.toContain('[Q]');
     expect(markup).not.toContain('[E]');
+    expect(markup).not.toContain('>E</span>');
     expect(markup).not.toContain('hud-heal-qty');
     expect(markup).not.toContain('hud-heal-amount');
     expect(markup).not.toContain('hud-heal-meta');
@@ -1775,14 +1796,15 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     expect(openMarkup).toContain('how-to-play-item-heal');
     expect(openMarkup).toContain('Can İğnesi');
     expect(openMarkup).toContain('+30 HP · Her doğuşta 1 kez');
-    expect(openMarkup).toContain('<kbd>E</kbd>');
+    expect(openMarkup).toContain('<kbd>Q</kbd>');
+    expect(openMarkup).not.toContain('<kbd>E</kbd>');
 
-    // 6 kısayol
+    // 5 kısayol (eski [Q] Hızlı Geçiş kaldırıldı)
     const shortcuts = openMarkup.match(/class="how-to-play-shortcut"/g) ?? [];
-    expect(shortcuts.length).toBe(6);
+    expect(shortcuts.length).toBe(5);
     expect(openMarkup).toContain('<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd>');
     expect(openMarkup).toContain('Slot');
-    expect(openMarkup).toContain('<kbd>Q</kbd><span>Hızlı Geçiş</span>');
+    expect(openMarkup).not.toContain('Hızlı Geçiş');
     expect(openMarkup).toContain('<kbd>Tab</kbd><span>Skor</span>');
     expect(openMarkup).toContain('<kbd>F</kbd><span>Tam Ekran</span>');
     expect(openMarkup).toContain('<kbd>M</kbd><span>Ses</span>');
@@ -1905,8 +1927,9 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v1.0.0');
+    expect(escPoligonMarkup).toContain('v1.1.0');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/125');
+    expect(escPoligonMarkup).toContain('Q iğne');
     expect(escPoligonMarkup).not.toContain('/sn');
 
     // DeployOverlay & DeathOverlay karbon dış kabuk, .is-death, .combat-info-bar
@@ -1951,6 +1974,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
           name: 'AVM Kapışma',
           format: '1v1',
           endCondition: 'kills_10',
+          gameMode: 'standard',
           botDifficulty: 'medium',
           status: 'playing',
           hasPassword: false,
@@ -1970,6 +1994,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
           isOvertime: false,
           targetKills: 10,
           endCondition: 'kills_10',
+          gameMode: 'standard',
           players: [makeNetPlayer({ id: 'p1', team: 'red' })],
           grenades: [],
         },
@@ -2411,6 +2436,7 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
       name: 'Kaptan Bot Maçı',
       format: '2v2',
       endCondition: 'kills_25',
+      gameMode: 'standard',
       status: 'playing',
       hasPassword: false,
       hostName: 'Kaptan',
@@ -2456,6 +2482,7 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
       name: 'Bot Maçı',
       format: '2v2',
       endCondition: 'kills_25',
+      gameMode: 'standard',
       botDifficulty: 'medium',
       status: 'playing',
       hasPassword: false,
@@ -2503,6 +2530,7 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
           name: 'Bot Maçı',
           format: '2v2',
           endCondition: 'kills_25',
+          gameMode: 'standard',
           botDifficulty: 'medium',
           status: 'playing',
           hasPassword: false,
@@ -2522,6 +2550,7 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
           isOvertime: false,
           targetKills: 25,
           endCondition: 'kills_25',
+          gameMode: 'standard',
           players: [
             makeNetPlayer({ id: 'p1', nickname: 'Kaptan', team: 'red', isBot: false, ping: 22 }),
             makeNetPlayer({ id: 'bot_1', nickname: 'Kaya', team: 'blue', isBot: true, ping: 0 }),
@@ -2670,5 +2699,224 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
     expect(globalCss).toContain('.badge-bot-diff.is-hard');
     expect(globalCss).toContain('.scoreboard-ping-bot');
     expect(globalCss).toContain('.kill-feed-name');
+  });
+});
+
+describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı Mod UI & Ana Sayfa Ayarlar Modalı', () => {
+  it('CreateLobbyModal yalnızca 1v1/2v2, Standart/Yıkıcı Mod ve 10/25 Öldürme + 5/10 Dakika seçeneklerini sunar', () => {
+    const markup = renderToStaticMarkup(
+      createElement(CreateLobbyModal, {
+        open: true,
+        nickname: 'Kaptan',
+        onClose: () => undefined,
+        onSubmit: async () => ({ ok: true }),
+      })
+    );
+    expect(markup).toContain('1v1');
+    expect(markup).toContain('2v2');
+    expect(markup).not.toContain('3v3');
+    expect(markup).not.toContain('4v4');
+    expect(markup).toContain('Standart');
+    expect(markup).toContain('Yıkıcı Mod');
+    expect(markup).toContain('10 Öldürme');
+    expect(markup).toContain('25 Öldürme');
+    expect(markup).toContain('5 Dakika');
+    expect(markup).toContain('10 Dakika');
+    expect(markup).not.toContain('3 Dakika');
+  });
+
+  it('WeaponCardGrid Yıkıcı Modda yalnızca Beretta DT11 seçilebilir, MPT-76 ve Kwc M11 Uzi kilitli/devre dışı görünür', () => {
+    const markup = renderToStaticMarkup(
+      createElement(WeaponCardGrid, {
+        selectedWeaponId: 'rifle',
+        gameMode: 'shotgun_only',
+        onSelect: () => undefined,
+        showHotkeys: true,
+      })
+    );
+    expect(markup).toContain('weapon-mode-notice');
+    expect(markup).toContain('Yıkıcı Mod (Sadece Pompalı)');
+    expect(markup).toContain('Can İğnesi (Q)');
+    const lockedMatches = markup.match(/is-mode-locked/g) ?? [];
+    expect(lockedMatches.length).toBe(2);
+    const kilitliMatches = markup.match(/>Kilitli</g) ?? [];
+    expect(kilitliMatches.length).toBe(2);
+    // Seçili kart Beretta DT11 olur
+    const selectedIdx = markup.indexOf('✓ SEÇİLİ');
+    const shotgunIdx = markup.indexOf('weapon-card-name">Beretta DT11');
+    expect(selectedIdx).toBeGreaterThan(-1);
+    expect(selectedIdx).toBeLessThan(shotgunIdx);
+  });
+
+  it('MatchHud ve TabletTouchControls Yıkıcı Modda Slot 2 (Tabanca) ve Slot 4 (El Bombası) gizler; yalnızca Pompalı, Bıçak ve Q İğne gösterir', () => {
+    const hudMarkup = renderToStaticMarkup(
+      createElement(MatchHud, {
+        hud: makeTestHud({
+          mode: 'multiplayer',
+          gameMode: 'shotgun_only',
+          weaponId: 'shotgun',
+          pendingWeaponId: 'shotgun',
+          activeSlot: 'primary',
+          grenades: 0,
+        }),
+        pingMs: 18,
+        showPerformanceHud: false,
+        killFeed: [],
+        floatingDamages: [],
+        healToast: null,
+        localPlayerId: 'p1',
+        overtimeBannerVisible: false,
+        isFullscreen: false,
+        isTablet: false,
+        isPhone: false,
+        scoreboardOpen: false,
+        onToggleFullscreen: () => undefined,
+        onOpenMenu: () => undefined,
+        onToggleScoreboard: () => undefined,
+      })
+    );
+    expect(hudMarkup).toContain('[1]');
+    expect(hudMarkup).toContain('[3]');
+    expect(hudMarkup).not.toContain('[2]');
+    expect(hudMarkup).not.toContain('[4]');
+    expect(hudMarkup).toContain('>Q</span>');
+    expect(hudMarkup).not.toContain('>E</span>');
+
+    const touchMarkup = renderToStaticMarkup(
+      createElement(TabletTouchControls, {
+        visible: true,
+        mode: 'multiplayer',
+        gameMode: 'shotgun_only',
+        isSpectator: false,
+        isCrouching: false,
+        activeSlot: 'primary',
+        grenades: 0,
+        hp: 80,
+        maxHp: 100,
+        healCharges: 1,
+        isHealing: false,
+        canReload: true,
+        isReloading: false,
+        onMoveChange: () => undefined,
+        onLookDelta: () => undefined,
+        onFireChange: () => undefined,
+        onAdsChange: () => undefined,
+        onJumpChange: () => undefined,
+        onToggleCrouch: () => undefined,
+        onReload: () => undefined,
+        onHeal: () => undefined,
+        onSelectSlot: () => undefined,
+        onSpectatePrev: () => undefined,
+        onSpectateNext: () => undefined,
+      })
+    );
+    expect(touchMarkup).toContain('>Silah<');
+    expect(touchMarkup).toContain('>Bıçak<');
+    expect(touchMarkup).not.toContain('M1911');
+    expect(touchMarkup).not.toContain('💣');
+  });
+
+  it('ScoreboardOverlay ve MatchEndOverlay Yıkıcı Mod odalarında .badge-destructive-mode rozeti gösterir', () => {
+    const sbMarkup = renderToStaticMarkup(
+      createElement(ScoreboardOverlay, {
+        visible: true,
+        room: {
+          code: 'DM0001',
+          name: 'Pompalı Arena',
+          format: '2v2',
+          endCondition: 'kills_25',
+          gameMode: 'shotgun_only',
+          botDifficulty: 'medium',
+          status: 'playing',
+          hasPassword: false,
+          hostId: 'p1',
+          maxTeamSize: 2,
+          players: [],
+          chat: [],
+          createdAt: 1000,
+        },
+        snapshot: {
+          serverTimeMs: 1000,
+          status: 'playing',
+          scoreRed: 12,
+          scoreBlue: 10,
+          remainingSeconds: null,
+          elapsedSeconds: 80,
+          isOvertime: false,
+          targetKills: 25,
+          endCondition: 'kills_25',
+          gameMode: 'shotgun_only',
+          players: [makeNetPlayer({ id: 'p1', weaponId: 'shotgun' })],
+          grenades: [],
+        },
+        localPlayerId: 'p1',
+      })
+    );
+    expect(sbMarkup).toContain('badge-destructive-mode');
+    expect(sbMarkup).toContain('Yıkıcı Mod');
+
+    const endMarkup = renderToStaticMarkup(
+      createElement(MatchEndOverlay, {
+        ended: {
+          winnerTeam: 'red',
+          isOvertimeWin: false,
+          scoreRed: 25,
+          scoreBlue: 19,
+          durationSeconds: 180,
+          format: '2v2',
+          endCondition: 'kills_25',
+          gameMode: 'shotgun_only',
+          mvp: null,
+          stats: [],
+          afkHostTimeoutSeconds: 15,
+        },
+        localPlayerId: 'p1',
+        hostId: 'p1',
+        returning: false,
+        onReturnToLobby: () => undefined,
+        onLeaveRoom: () => undefined,
+      })
+    );
+    expect(endMarkup).toContain('badge-destructive-mode');
+    expect(endMarkup).toContain('Yıkıcı Mod');
+  });
+
+  it('EscSettingsModal mode="home" ile closeOnEscape=true, ortak ayarlar, güncel Q tuş özeti ve Kapat alt çubuğu sunar', () => {
+    const homeEl = EscSettingsModal({
+      open: true,
+      mode: 'home',
+      settings: DEFAULT_GAME_SETTINGS,
+      onUpdateSettings: () => undefined,
+      onResume: () => undefined,
+    });
+    expect(homeEl.type).toBe(Modal);
+    expect((homeEl.props as { variant?: string; closeOnEscape?: boolean }).variant).toBe('carbon');
+    expect((homeEl.props as { closeOnEscape?: boolean }).closeOnEscape).toBe(true);
+
+    const markup = renderToStaticMarkup(homeEl);
+    expect(markup).toContain('AYARLAR');
+    expect(markup).toContain('v1.1.0');
+    expect(markup).toContain('Fare / Dokunmatik Hassasiyeti');
+    expect(markup).toContain('Ses Düzeyi');
+    expect(markup).toContain('Grafik Ölçeği');
+    expect(markup).toContain('FPS + Ping Göstergesi');
+    expect(markup).toContain('settings-keybinds-summary');
+    expect(markup).toContain('Can İğnesi (+30 HP)');
+    expect(markup).toContain('<kbd>Q</kbd>');
+    expect(markup).toContain('Ayarlar otomatik kaydedilir.');
+    expect(markup).toContain('>Kapat<');
+    expect(markup).not.toContain('Oyuna Dön');
+    expect(markup).not.toContain('Lobiye Dön');
+
+    const iconMarkup = renderToStaticMarkup(createElement(SettingsIcon, { size: 14 }));
+    expect(iconMarkup).toContain('width="14"');
+    expect(iconMarkup).toContain('height="14"');
+
+    const tokensCss = readFileSync(new URL('../../styles/tokens.css', import.meta.url), 'utf8');
+    const globalCss = readFileSync(new URL('../../styles/global.css', import.meta.url), 'utf8');
+    expect(tokensCss).toContain('--carbon-destructive-bg');
+    expect(globalCss).toContain('.badge-destructive-mode');
+    expect(globalCss).toContain('.carbon-shell .btn-settings');
+    expect(globalCss).toContain('.weapon-card.is-mode-locked');
   });
 });

@@ -1,7 +1,8 @@
 export type TeamId = 'red' | 'blue';
 export type LobbyRole = TeamId | 'spectator';
-export type MatchFormat = '1v1' | '2v2' | '3v3' | '4v4';
-export type MatchEndCondition = 'kills_10' | 'kills_25' | 'time_180' | 'time_300';
+export type MatchFormat = '1v1' | '2v2';
+export type MatchEndCondition = 'kills_10' | 'kills_25' | 'time_300' | 'time_600';
+export type GameMode = 'standard' | 'shotgun_only';
 export type RoomStatus = 'waiting' | 'playing' | 'overtime' | 'finished';
 export type WeaponId = 'shotgun' | 'rifle' | 'smg';
 export type FirearmId = WeaponId | 'pistol';
@@ -330,6 +331,7 @@ export interface RoomSummary {
   name: string;
   format: MatchFormat;
   endCondition: MatchEndCondition;
+  gameMode: GameMode;
   status: RoomStatus;
   hasPassword: boolean;
   hostName: string;
@@ -349,6 +351,7 @@ export interface RoomState {
   name: string;
   format: MatchFormat;
   endCondition: MatchEndCondition;
+  gameMode: GameMode;
   botDifficulty: BotDifficulty;
   status: RoomStatus;
   hasPassword: boolean;
@@ -445,6 +448,7 @@ export interface MatchSnapshot {
   isOvertime: boolean;
   targetKills: number | null;
   endCondition: MatchEndCondition;
+  gameMode: GameMode;
   players: PlayerNetState[];
   grenades: GrenadeNetState[];
 }
@@ -551,6 +555,7 @@ export interface MatchEndedEvent {
   durationSeconds: number;
   format: MatchFormat;
   endCondition: MatchEndCondition;
+  gameMode?: GameMode;
   mvp: MatchMvpInfo | null;
   stats: PlayerMatchStat[];
   afkHostTimeoutSeconds: number;

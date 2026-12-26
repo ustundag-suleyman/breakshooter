@@ -1,104 +1,112 @@
-# breakshooter — Geliştirici Teslimat ve Sorumluluk Ayrımı (`v1.0.0` · Bot Sistemi)
+# breakshooter — Geliştirici Teslimat ve Sorumluluk Ayrımı (`v1.1.0` · Tuş Düzeni, AVM Format/Bitiş, `Yıkıcı Mod` & Ana Sayfa Ayarlar)
 
-Bu belge, `v1.0.0` kullanıcı onaylı **Bot Sistemi** kapsamının (**Ana Sayfa tek tıkla "Botlarla Oyna"**, **Oda Listesi bot/gerçek oyuncu ayrımı ve aktif "Katıl"**, **Bekleme Lobisi Host bot yönetimi** ve **Maç İçi / Maç Sonu / İzleyici `BOT` rozet standardı**) `shared/`, `backend/` ve `frontend/` sorumluluklarına ayrımını, ortak sözleşmeyi ve QA kabul ölçütlerini tanımlar. Tüm mevcut `v0.9.1` ve `v0.9.0` özellikleri (koyu modern karbon tema, 3 karakterli statik 3D AVM arka planı `avm-hero-bg.webp`, sol üst kare taktik mini harita `MinimapRadar`, `48×18` / `36×14 px` Kill Feed silah simgeleri, `+%25` normal yürüme ayak sesi, `E` Can İğnesi, 1 El Bombası ve çekirdek HUD/oynanış temelleri) eksiksiz korunur. Bu teslimat tasarım kapsamındadır; kod, commit ve yayın adımları bu belgenin dışında kalır.
+Bu belge, `v1.1.0` kullanıcı onaylı kapsamının (**Tuş Düzeni `Q` Can İğnesi / `E` Boş**, **AVM Haritası `1v1` & `2v2` Formatları**, **`10/25 Öldürme` & `5/10 Dakika` Bitiş Koşulları**, **`Yıkıcı Mod` — Sadece Pompalı** ve **Ana Sayfa Ayarlar Menüsü**) `shared/`, `backend/` ve `frontend/` sorumluluklarına ayrımını, ortak protokol/tip sözleşmesini ve QA kabul ölçütlerini tanımlar. Tüm mevcut `v1.0.0` (Bot Sistemi) ve `v0.9.0`–`v0.9.1` özellikleri (koyu modern karbon tema, 3 karakterli statik 3D AVM arka planı `avm-hero-bg.webp`, sol üst kare taktik mini harita `MinimapRadar`, `48×18` / `36×14 px` Kill Feed silah simgeleri, `+%25` normal yürüme ayak sesi, 1 El Bombası ve çekirdek HUD/oynanış temelleri) eksiksiz korunur. Bu teslimat tasarım kapsamındadır; kod, commit ve yayın adımları bu belgenin dışında kalır.
+
+> **Yol Haritası Notu (`v1.2.0` Büyük Harita)**: `4v4, 6v6, 8v8` takım formatları ile `50 / 75 / 100 Öldürme` ve `15 / 20 Dakika` bitiş koşulları gelecek `v1.2.0` büyük harita sürümüne ayrılmıştır; **`v1.1.0` arayüzünde ve aktif AVM doğrulamalarında yer almaz**.
 
 ---
 
-## 1. Paket ve Sorumluluk Matrisi (`v1.0.0`)
+## 1. Paket ve Sorumluluk Matrisi (`v1.1.0`)
 
-| Paket | Sorumlu | `v1.0.0` Teslimat Sınırı |
+| Paket | Sorumlu | `v1.1.0` Teslimat Sınırı |
 | :--- | :--- | :--- |
-| **`shared/` (`@breakshooter/shared`)** | **Backend** (tanım & test) · **Frontend** (tüketir) | 1) `APP_VERSION = 'v1.0.0'` ve paket sürümü `1.0.0`.<br>2) `BotDifficulty = 'easy' | 'medium' | 'hard'`, `DEFAULT_BOT_DIFFICULTY = 'medium'`, Türkçe etiket eşlemesi (`Kolay` / `Orta` / `Zor`).<br>3) Ortak tip ekleri: `RoomPlayer.isBot`, `PlayerNetState.isBot`, `RoomState.botDifficulty`, `RoomSummary.{botCount, humanCount, botDifficulty}`, `MatchKillFeedEvent.{killerIsBot, victimIsBot}`, `PlayerDeathInfo.killerIsBot`, `PlayerMatchStat.isBot`, `MatchMvpInfo.isBot`.<br>4) Yeni istemci olay sözleşmeleri: `room:create_bot_match`, `lobby:add_bot`, `lobby:remove_bot`, `lobby:fill_bots`, `lobby:clear_bots` ve `lobby:update_settings` içinde `botDifficulty`.<br>5) `RADAR_CONFIG`, `AVM_MAP_COLLIDERS` (58 AABB), `POLIGON_TARGETS` (12 hedef) ve tüm silah/hasar/fizik sabitleri **değişmeden korunur**. |
-| **`backend/` (`@breakshooter/backend`)** | **Backend** | 1) Kök ve paket sürümleri `1.0.0` uyumu; `APP_VERSION === 'v1.0.0'`.<br>2) `room:create_bot_match` (şifresiz oda + boş slotları seçili zorlukta botlarla doldurup doğrudan maça alma), `lobby:add_bot`, `lobby:remove_bot`, `lobby:fill_bots`, `lobby:clear_bots` ve `lobby:update_settings({ botDifficulty })` host yetki/doğrulama kuralları.<br>3) Bot isim havuzu temiz Türkçe kısa adlardan (`Kaya`, `Mert`, `Bora`, `Ege`… — isim stringinde `[BOT]` tekrarı **yok**), host yetkisi asla bota geçmez, bot izleyici olmaz.<br>4) Gerçek oyuncu katılımında (`room:join` veya maç ortası takıma geçiş) otomatik bir botun çıkarılıp yerini bırakması ve sistem sohbet mesajı üretimi (ör. `"Kaya (BOT) yerine Ali maça katıldı."`).<br>5) Bot AI hareket/nişan/ateş simülasyonu (`easy`/`medium`/`hard`), 60 Hz simülasyon, güvenlik kuralları ve otomatik birim/entegrasyon testleri. |
-| **`frontend/` (`@breakshooter/frontend`)** | **Frontend** | 1) **Tasarım Tokenları & Paylaşımlı Rozetler (`tokens.css`, `global.css`, `BotBadge`)**: `--carbon-bot-*`, `--carbon-diff-*` tokenları; `.bot-badge` (varsayılan / `.is-compact` / `.is-micro`), `.badge-bot-diff` (`Kolay` / `Orta` / `Zor`), `.scoreboard-ping-bot` (`BOT`) bileşenleri (`DESIGN_SYSTEM.md §2.10`).<br>2) **Ana Sayfa (`HomePage.tsx`)**: Sol panel (`.identity-card`) yalnızca `Oyuncu Kimliği`, `Kullanıcı Adı`, `HIZLI MAÇ` ve tek tıkla **"Botlarla Oyna"** (`.bot-match-box`: `1v1–4v4`, `Kolay/Orta/Zor`, varsayılan `2v2`+`Orta`, `room:create_bot_match` akışı, 1 satır davet/değişim notu) kutularını içerecek biçimde kompakt tutulur. Sağ sütunda (`.home-right-col`) üstte ince koyu karbon yatay aksiyon çubuğu (`.panel.home-utility-bar`: `+ Lobi Oluştur`, `Poligon Antrenman` ve `Oda Kodu ile Katıl` — `A7K9P2` + `Katıl` + kısa ipucu/hata), altında ise önceki haline göre ~`100px` uzatılmış `Açık Odalar` paneli (`.panel.rooms-panel`: masaüstünde `min-height: 290px`, `max-height: clamp(310px, calc(100vh - 410px), 400px)`, mobilde `max-height: none`) yer alır; aksiyon çubuğu masaüstünde (`1280×800`) tek ince yatay satırda kalır, tablet (`1024×768`) ve telefonda (`390×844`) sıfır taşmayla 2 satıra/dikey yığına kırılır. Oda listesinde `botCount > 0` iken `{humanCount}+{botCount} BOT / {maxPlayers}`, `.badge-bot-diff` zorluk etiketi, `humanCount < maxPlayers` olduğu sürece aktif kırmızı **`Katıl`** butonu ve maçtaki botlu odada `Bot yerine katılınabilir` vurgusu.<br>3) **Bekleme Lobisi (`WaitingLobbyView.tsx`)**: Takım ızgarası üstünde `.lobby-bot-toolbar` (herkese 1 satır sakin bot değişim notu + Host için `Boşları Doldur` / `Botları Temizle`), Kırmızı/Mavi `.team-col-foot` içinde Host için `+ Bot Ekle`, bot satırlarında (`.player-row.is-bot`) `.bot-badge` + silah adı + karşı takıma alma + tek tık kaldırma (`×`, onay çubuğu yok; host tacı, ping ms ve `İzle` yok), alt `.lobby-footer` içinde `Bot Zorluğu` (`Kolay/Orta/Zor`, host düzenler, diğerleri salt okunur).<br>4) **Maç İçi & Maç Sonu (`ScoreboardOverlay.tsx`, `MatchEndOverlay.tsx`, `MatchHud.tsx`, `DeathOverlay.tsx`, `GameView.tsx`, `CharacterRig.ts`)**: `ScoreboardOverlay` ve `MatchEndOverlay` içinde isim yanında `.bot-badge.is-compact` (+ MVP kartında `mvp.isBot` için `.bot-badge`), `Ping` sütununda `0 ms` yerine `BOT`; Kill Feed'de `killerIsBot`/`victimIsBot` için `.bot-badge.is-micro` + mevcut `48×18`/`36×14` silah ikonu + `KAFA` + `390×844` `.kill-feed-name { max-width: 72px; }` ile `0 px` mini harita çakışmasızlığı; `DeathOverlay` içinde `killerIsBot` için `.bot-badge`; İzleyici çubuğunda (`.hud-spectator-pill`) karbon stil + bot izlerken `.bot-badge` + varsa maç ortası **`Maça Katıl`** aksiyonu; maç içi bot yerine katılım sistem sohbet mesajı için karbon `info` toast; 3D `CharacterRig` ve `MinimapRadar`'da gerçek oyuncularla aynı görsel dil.<br>5) `SocketContext.tsx` yeni olay aksiyonları, `frontend/package.json` (`1.0.0`) ve ilgili frontend birim testleri. |
+| **`shared/` (`@breakshooter/shared`)** | **Backend** (tanım & test) · **Frontend** (tüketir) | 1) `APP_VERSION = 'v1.1.0'` ve paket sürümü `1.1.0`.<br>2) **Format sadeleştirmesi**: `MatchFormat = '1v1' | '2v2'`, `MATCH_FORMATS = ['1v1', '2v2']`, `FORMAT_TEAM_CAPACITY = { '1v1': 1, '2v2': 2 }`, `DEFAULT_MATCH_FORMAT = '2v2'` (`3v3` ve `4v4` çıkarılır).<br>3) **Bitiş koşulları**: `MatchEndCondition = 'kills_10' | 'kills_25' | 'time_300' | 'time_600'`, `MATCH_END_CONDITIONS = ['kills_10', 'kills_25', 'time_300', 'time_600']`, `DEFAULT_MATCH_END_CONDITION = 'kills_25'`; `time_180` (`3 Dakika`) tamamen kaldırılır, `time_600` (`10 Dakika`, `shortLabel: '10 dk'`, `durationSeconds: 600`) eklenir.<br>4) **Yeni Oyun Modu sözleşmesi**: `GameMode = 'standard' | 'shotgun_only'`, `GAME_MODES = ['standard', 'shotgun_only']`, `DEFAULT_GAME_MODE = 'standard'`, `GAME_MODE_LABELS` (`Standart` / `Yıkıcı Mod`) ve kısa alt etiket (`Sadece Pompalı`).<br>5) **Model & protokol ekleri**: `RoomState.gameMode: GameMode`, `RoomSummary.gameMode: GameMode`, `MatchSnapshot.gameMode: GameMode` (veya `RoomState` üzerinden senkron), `CreateRoomPayload.gameMode?: GameMode`, `CreateBotMatchPayload.gameMode?: GameMode`, `UpdateRoomSettingsPayload.gameMode?: GameMode`.<br>6) Doğrulama (`shared/src/validation.ts`): `isValidMatchFormat`, `isValidMatchEndCondition`, `isValidGameMode` güncellenir (`3v3`, `4v4`, `time_180` reddedilir). Silah hasar/fizik/harita sabitleri değişmeden korunur. |
+| **`backend/` (`@breakshooter/backend`)** | **Backend** | 1) Kök ve paket sürümleri `1.1.0` uyumu; `APP_VERSION === 'v1.1.0'`.<br>2) `room:create`, `room:create_bot_match`, `room:quick_match` ve `lobby:update_settings` yalnızca `1v1`/`2v2` ve `kills_10`/`kills_25`/`time_300`/`time_600` kabul eder; `gameMode` varsayılan `'standard'`, geçersiz format/bitiş/mod istekleri reddedilir.<br>3) **Sunucu otoriteli `Yıkıcı Mod` (`shotgun_only`) zorunlulukları**:<br>   - Oda `shotgun_only` iken (veya host lobide modu `shotgun_only`'ye çevirdiğinde) tüm mevcut oyuncular, yeni katılanlar ve tüm botlar zorunlu `weaponId = 'shotgun'` (`Beretta DT11`) alır.<br>   - `lobby:select_weapon`, `player:select_weapon` ve `player:deploy` içinde `shotgun` dışı silah istekleri reddedilir veya `shotgun`'a zorlanır.<br>   - Maç sırasında `player:switch_slot` ile `'pistol'` veya `'grenade'` slotuna geçiş **sunucu tarafından reddedilir**; `player:throw_grenade` engellenir; başlangıç/yeniden doğuşta `grenades = 0` (veya kilitli), yalnızca `primary` (`Beretta DT11`) + `knife` (`Taktik Bıçak`) + `player:heal` (`Q`, 1 adet `+30 HP`) aktiftir.<br>   - Bot AI `shotgun_only` modda yalnızca `shotgun` ve yakın menzil `knife` + `heal` kullanır; bomba atmaz ve tabancaya geçmez.<br>4) Tüm birim ve entegrasyon testlerinin güncellenmesi (`3v3`/`4v4`/`time_180` testleri `1v1`/`2v2`/`time_600` ve `shotgun_only` senaryolarına güncellenir). |
+| **`frontend/` (`@breakshooter/frontend`)** | **Frontend** | 1) **Tuş Düzeni (`GameEngine.ts`, `MatchHud.tsx`, `GameView.tsx`, `HowToPlayModal.tsx`, `DeployOverlay.tsx`, `DeathOverlay.tsx`, `EscSettingsModal.tsx`)**:<br>   - Can İğnesi `KeyE` → **`KeyQ`** (`Q`).<br>   - Eski `Q` hızlı silah geçişi (toggle) **tamamen kaldırılır**; **`E` tuşu boş kalır** (hiçbir aksiyon tetiklemez).<br>   - Sol alt `.hud-heal-key` sade **`Q`** harfi gösterir (aynı `36/30/26 px` ölçü); tüm HUD, Poligon, `HowToPlayModal`, `DeployOverlay`, `DeathOverlay`, pointer-lock ve `EscSettingsModal` ipuçları `Q` olarak güncellenir.<br>2) **AVM Format & Bitiş Seçicileri (`HomePage.tsx`, `CreateLobbyModal.tsx`, `WaitingLobbyView.tsx`)**:<br>   - `Hızlı Maç`, `Botlarla Oyna`, `CreateLobbyModal` ve `WaitingLobbyView` yalnızca **`1v1` / `2v2`** (varsayılan `2v2`) gösterir.<br>   - `CreateLobbyModal` ve `WaitingLobbyView` bitiş koşulları yalnızca **`10 Öldürme` / `25 Öldürme` (varsayılan) / `5 Dakika` / `10 Dakika`** gösterir (`3 Dakika` kaldırılır).<br>3) **`Yıkıcı Mod` UI & HUD (`tokens.css`, `global.css`, `HomePage.tsx`, `CreateLobbyModal.tsx`, `WaitingLobbyView.tsx`, `WeaponCardGrid.tsx`, `MatchHud.tsx`, `TabletTouchControls.tsx`, `ScoreboardOverlay.tsx`, `MatchEndOverlay.tsx`)**:<br>   - `--carbon-destructive-*` tokenları ve `.badge-destructive-mode` (`Yıkıcı Mod`) rozeti (`DESIGN_SYSTEM.md §2.1 & §2.11`).<br>   - `Botlarla Oyna`, `CreateLobbyModal` ve `WaitingLobbyView` (host düzenler, diğerleri salt okunur rozet) içinde **`Standart` / `Yıkıcı Mod`** (`Sadece Pompalı`) seçimi.<br>   - Açık Odalar satırında, Lobi başlığında, `ScoreboardOverlay` başlığında ve `MatchEndOverlay` meta satırında kompakt **`Yıkıcı Mod`** rozeti.<br>   - `WeaponCardGrid`: `gameMode === 'shotgun_only'` iken `Beretta DT11` seçili/aktif, `MPT-76` ve `Kwc M11 Uzi` kilitli/devre dışı (`.is-mode-locked`).<br>   - `MatchHud` & `TabletTouchControls`: `gameMode === 'shotgun_only'` iken **Slot `2` (Tabanca) ve Slot `4` (El Bombası) DOM'dan gizlenir**, scroll ve tuşlar yalnızca `1` (Pompalı) ve `3` (Bıçak) arasında döner; Can İğnesi (`Q`) aktiftir.<br>   - **Tip Adı Çakışma Notu**: `frontend/src/game/GameEngine.ts` içindeki mevcut yerel `type GameMode = 'multiplayer' | 'poligon'` tipi `@breakshooter/shared`'dan gelecek `GameMode` (`'standard' | 'shotgun_only'`) ile ad çakışmasına düşmemesi için `EngineSessionMode` (veya benzeri) olarak ayrıştırılır.<br>4) **Ana Sayfa Ayarlar Menüsü (`HomePage.tsx`, `EscSettingsModal.tsx`, `Icons.tsx`)**:<br>   - Ana sayfa üst çubuğuna (`.top-header-right`, `"Nasıl Oynanır"` yanına) kompakt karbon **`Ayarlar`** butonu (`.btn-settings`, `<SettingsIcon size={14} />` + `Ayarlar`) eklenir; sol panel, `.home-utility-bar`, `Açık Odalar` ve 3 AVM karakteri yerleşimi hiç değişmez.<br>   - `EscSettingsModal` `mode: 'home' | 'multiplayer' | 'poligon'` destekler; `mode="home"` iken `closeOnEscape={true}`, aynı 4 ayar (`0.2–3.0` hassasiyet, `0–100` ses + sessiz, `Standart`/`Performans` grafik, `FPS + Ping` toggle) + yeni kompakt **Güncel Tuş Özeti** (`.settings-keybinds-summary`) ve `Ayarlar otomatik kaydedilir.` + `Kapat` alt çubuğuyla açılır. |
 
 ---
 
-## 2. `v1.0.0` Özellik Bazlı Net İş Ayrımı Tablosu
+## 2. `v1.1.0` Özellik Bazlı Net İş Ayrımı Tablosu
 
 | # | Özellik | `shared/` & `backend/` Sorumluluğu | `frontend/` Sorumluluğu |
 | :---: | :--- | :--- | :--- |
-| **1** | **Ana Sayfa "Botlarla Oyna" & Kompakt Yerleşim** | `BotDifficulty`, `room:create_bot_match` olayı; şifresiz oda + boş slotlara bot dolumu + maç başlatma. | `HomePage.tsx`: Kompakt `.identity-card` (yalnızca `Oyuncu Kimliği`, `Kullanıcı Adı`, `Hızlı Maç`, `.bot-match-box`: `1v1–4v4`, `Kolay/Orta/Zor`, varsayılan `2v2`+`Orta`, tek tık gönderim ve `/room/:code` yönlendirmesi); sağ sütunda (`.home-right-col`) üstte ince koyu karbon yatay aksiyon çubuğu (`.panel.home-utility-bar`: `+ Lobi Oluştur`, `Poligon Antrenman`, `Oda Kodu ile Katıl` `A7K9P2` + `Katıl` + kısa ipucu/hata; masaüstünde tek ince yatay satır, tablet/telefonda 2 satır/dikey yığın), altında önceki haline göre ~`100px` uzatılmış `Açık Odalar` paneli (`.panel.rooms-panel`: `min-height: 290px`, `max-height: clamp(310px, calc(100vh - 410px), 400px)`, mobilde `max-height: none`). |
-| **2** | **Oda Listesi Bot & Katılım Gösterimi** | `RoomSummary.{botCount, humanCount, botDifficulty}` alanlarının her oda güncellemesinde doğru yayınlanması. | `HomePage.tsx`: `botCount > 0` iken `{humanCount}+{botCount} BOT / {maxPlayers}` + `.badge-bot-diff`; `humanCount < maxPlayers` iken kırmızı `Katıl` aktif kalır (`Bot yerine katılınabilir`); yalnızca `humanCount >= maxPlayers` iken `İzle`. |
-| **3** | **Bekleme Lobisi Host Bot Yönetimi** | `lobby:add_bot`, `lobby:remove_bot`, `lobby:fill_bots`, `lobby:clear_bots`, `lobby:update_settings({ botDifficulty })`; host yetkisi doğrulaması, temiz Türkçe kısa bot adları, botun host/izleyici olmaması. | `WaitingLobbyView.tsx`: `.lobby-bot-toolbar` (1 satır bilgi + `Boşları Doldur` / `Botları Temizle`), Kırmızı/Mavi `.btn-bot-add` (`+ Bot Ekle`), `.player-row.is-bot` (`.bot-badge`, tek tık `×`, host tacı/ping/`İzle` yok), `.lobby-footer` `Bot Zorluğu` segmented / salt okunur rozet. |
-| **4** | **Maç İçi & Maç Sonu `BOT` Rozet Standardı** | `PlayerNetState.isBot`, `MatchKillFeedEvent.{killerIsBot, victimIsBot}`, `PlayerDeathInfo.killerIsBot`, `PlayerMatchStat.isBot`, `MatchMvpInfo.isBot` alanlarının eksiksiz doldurulması. | Tek paylaşımlı `BotBadge`: `ScoreboardOverlay` & `MatchEndOverlay` (`.bot-badge.is-compact`, `Ping: BOT`, MVP `.bot-badge`), Kill Feed (`.bot-badge.is-micro`, `48×18`/`36×14` ikon, `390×844` `0 px` çakışma), `DeathOverlay` (`.bot-badge`), İzleyici çubuğu (karbon + `.bot-badge` + varsa `Maça Katıl`), maç içi sistem toast'ı. |
-| **5** | **3D Sahne, Mini Harita & `v0.9.1` Koruma** | `APP_VERSION = 'v1.0.0'`, paketler `1.0.0`; botların `match:shot`, 3 bölgeli hitbox, 3 sn koruma ve fizik kurallarına tam uyumu. | `CharacterRig` (takım arkadaşı botlarda opsiyonel `BOT` etiketi / temiz ad, düşmanda etiket yok), `MinimapRadar` (botlar gerçek oyuncularla aynı radar kuralları); tüm `v0.9.1`/`v0.9.0` özelliklerinde sıfır regresyon. |
+| **1** | **Tuş Düzeni (`Q` Can İğnesi, `E` Boş, `Q` Hızlı Geçiş Kaldırıldı)** | `player:heal` sunucu sözleşmesi değişmeden korunur (`protocol.ts` yorumu `Q` olarak güncellenir). | `GameEngine.ts`: `KeyQ` → `onHealTrigger`, eski `KeyQ` quick-switch kaldırılır, `KeyE` boş bırakılır. `.hud-heal-key` → `Q`; tüm HUD/Poligon/modal/pointer-lock ipuçları güncellenir. |
+| **2** | **AVM Formatları (`1v1` & `2v2`)** | `MatchFormat = '1v1' | '2v2'`, `FORMAT_TEAM_CAPACITY`, `validation.ts` (`3v3`/`4v4` reddedilir). | `HomePage` (`Hızlı Maç` & `Botlarla Oyna`), `CreateLobbyModal`, `WaitingLobbyView` yalnızca `1v1` ve `2v2` (varsayılan `2v2`) gösterir. |
+| **3** | **AVM Bitiş Koşulları (`10/25 Öld`, `5/10 dk`)** | `MatchEndCondition = 'kills_10' | 'kills_25' | 'time_300' | 'time_600'`, `MATCH_END_CONFIG` (`time_180` kaldırılır, `time_600` eklenir). | `CreateLobbyModal` ve `WaitingLobbyView` bitiş seçicileri yalnızca 4 seçeneği (`10 Öldürme`, `25 Öldürme`, `5 Dakika`, `10 Dakika`) gösterir. |
+| **4** | **`Yıkıcı Mod` (`shotgun_only` — Sadece Pompalı)** | `GameMode`, `RoomState`/`RoomSummary` `gameMode` alanı; sunucuda zorunlu `shotgun`, `pistol`/`grenade` slot ve bomba kilidi, botların yalnızca `shotgun`+`knife`+`heal` kullanması. | `Botlarla Oyna`, `CreateLobbyModal`, `WaitingLobbyView` mod seçici; Açık Odalar/Lobi/`ScoreboardOverlay`/`MatchEndOverlay` `.badge-destructive-mode` rozeti; `WeaponCardGrid` kilitli `MPT-76`/`Uzi`; `MatchHud` & `TabletTouchControls` Slot `2` & `4` gizleme. |
+| **5** | **Ana Sayfa Ayarlar Menüsü** | Değişiklik gerektirmez (ayarlar istemci tarafında `localStorage` üzerinden anında saklanır). | `.top-header-right` içine `.btn-settings` (`Ayarlar`); `EscSettingsModal` `mode="home"` desteği + ortak kompakt **Tuş Özeti** (`.settings-keybinds-summary`); `1280×800`, `1024×768`, `390×844` `0 px` taşmasızlık. |
 
 ---
 
-## 3. Ortak Sözleşme & Türkçe Mikro Metin Özeti (`v1.0.0`)
+## 3. Ortak Sözleşme & Türkçe Mikro Metin Özeti (`v1.1.0`)
 
-### 3.1 `shared/` Sözleşmesi (`shared/src/types.ts` & `shared/src/constants.ts`)
+### 3.1 `shared/` Sözleşmesi (`shared/src/types.ts`, `constants.ts` & `protocol.ts`)
 
 ```ts
-export const APP_VERSION = 'v1.0.0' as const;
+export const APP_VERSION = 'v1.1.0' as const;
 
-export type BotDifficulty = 'easy' | 'medium' | 'hard';
-export const DEFAULT_BOT_DIFFICULTY: BotDifficulty = 'medium';
+export type MatchFormat = '1v1' | '2v2';
+export type MatchEndCondition = 'kills_10' | 'kills_25' | 'time_300' | 'time_600';
+export type GameMode = 'standard' | 'shotgun_only';
 
-export const BOT_DIFFICULTY_LABELS: Record<BotDifficulty, string> = {
-  easy: 'Kolay',
-  medium: 'Orta',
-  hard: 'Zor',
-};
+export const MATCH_FORMATS: readonly MatchFormat[] = ['1v1', '2v2'] as const;
+export const MATCH_END_CONDITIONS: readonly MatchEndCondition[] = [
+  'kills_10',
+  'kills_25',
+  'time_300',
+  'time_600',
+] as const;
+export const GAME_MODES: readonly GameMode[] = ['standard', 'shotgun_only'] as const;
+
+export const DEFAULT_MATCH_FORMAT: MatchFormat = '2v2';
+export const DEFAULT_MATCH_END_CONDITION: MatchEndCondition = 'kills_25';
+export const DEFAULT_GAME_MODE: GameMode = 'standard';
+
+export const GAME_MODE_LABELS: Readonly<Record<GameMode, string>> = {
+  standard: 'Standart',
+  shotgun_only: 'Yıkıcı Mod',
+} as const;
+
+export const GAME_MODE_DESCRIPTIONS: Readonly<Record<GameMode, string>> = {
+  standard: 'Tüm silahlar ve ekipmanlar açık',
+  shotgun_only: 'Sadece Pompalı · Beretta DT11 + Bıçak + Q İğne',
+} as const;
 ```
 
 - **Genişletilen Model Alanları**:
-  - `RoomPlayer.isBot: boolean`
-  - `PlayerNetState.isBot: boolean`
-  - `RoomState.botDifficulty: BotDifficulty`
-  - `RoomSummary`: `botCount: number`, `humanCount: number`, `botDifficulty: BotDifficulty`
-  - `MatchKillFeedEvent`: `killerIsBot?: boolean`, `victimIsBot?: boolean`
-  - `PlayerDeathInfo`: `killerIsBot?: boolean`
-  - `PlayerMatchStat.isBot: boolean`
-  - `MatchMvpInfo.isBot: boolean`
-- **Yeni / Genişletilen İstemci Olayları**:
-  - `room:create_bot_match`: `{ nickname: string; format: MatchFormat; botDifficulty: BotDifficulty; weaponId: WeaponId }`
-  - `lobby:add_bot`: `{ team: TeamId }`
-  - `lobby:remove_bot`: `{ botId: string }`
-  - `lobby:fill_bots`: `{}`
-  - `lobby:clear_bots`: `{}`
-  - `lobby:update_settings`: `{ format?: MatchFormat; endCondition?: MatchEndCondition; botDifficulty?: BotDifficulty }`
+  - `RoomState.gameMode: GameMode`
+  - `RoomSummary.gameMode: GameMode`
+  - `MatchSnapshot.gameMode: GameMode`
+- **Genişletilen İstemci Olay Yükleri (`shared/src/protocol.ts`)**:
+  - `CreateRoomPayload`: `gameMode?: GameMode` (varsayılan `'standard'`)
+  - `CreateBotMatchPayload`: `gameMode?: GameMode` (varsayılan `'standard'`)
+  - `UpdateRoomSettingsPayload`: `gameMode?: GameMode`
 
 ### 3.2 Standart Türkçe Mikro Metinler (`frontend/`)
 
-| Yüzey | Kesin Metin / Kalıp |
+| Yüzey | Kesin Metin / Kalıp (`v1.1.0`) |
 | :--- | :--- |
-| Ana Sayfa kutu başlığı & CTA | `Botlarla Oyna` · alt ipucu `Tek tıkla hemen maça gir` · yüklenirken `Bot maçı hazırlanıyor...` |
-| Ana Sayfa bot kutusu sakin notu | `Şifresiz açılır · Davet linkiyle gelen arkadaşın bir botun yerini alır.` |
-| Oda Listesi kapasite & katılım | `{humanCount}+{botCount} BOT / {maxPlayers}` · maçtaki botlu odada `Bot yerine katılınabilir` · buton `Katıl` (gerçek oyuncuyla tam doluysa `İzle`) |
-| Lobi bilgilendirme notu (1 satır) | `Gerçek bir oyuncu katıldığında bir bot otomatik çıkarılıp yerini bırakır.` |
-| Lobi toplu & takım aksiyonları | `+ Bot Ekle` · `Boşları Doldur` · `Botları Temizle` · ayar etiketi `Bot Zorluğu` (`Kolay` / `Orta` / `Zor`) |
-| Bot rozeti & Ping hücresi | Rozet: `BOT` (`aria-label="Bot oyuncu"`) · Ping hücresi: `BOT` (`0 ms` asla yazılmaz) |
-| İzleyici çubuğu & maç ortası giriş | `İzleyici Modu · İzlenen: {ad}` + `[BOT]` (bot ise) · varsa aksiyon `Maça Katıl` |
-| Sistem sohbet / maç içi toast | Backend mesajı birebir gösterilir (ör. `"Kaya (BOT) yerine Ali maça katıldı."`) |
+| Üst çubuk Ayarlar butonu | `Ayarlar` (`aria-haspopup="dialog"`, `aria-expanded={settingsOpen}`) |
+| Oyun Modu seçenekleri & alt etiket | `Standart` · `Yıkıcı Mod` (kısa alt etiket: `Sadece Pompalı` / detaylı not: `Sadece Pompalı · Beretta DT11 + Bıçak + Q İğne`) |
+| Kompakt mod rozeti (`.badge-destructive-mode`) | `Yıkıcı Mod` (`title="Yıkıcı Mod · Sadece Pompalı"`) — `Standart` modda gösterilmez |
+| Bitiş koşulları | `10 Öldürme` (`10 Öld`) · `25 Öldürme` (`25 Öld`) · `5 Dakika` (`5 dk`) · `10 Dakika` (`10 dk`) |
+| Can İğnesi tuş ipucu (HUD & Modallar) | Sol alt HUD: sade **`Q`** · `HowToPlayModal`: `Can İğnesi · +30 HP · Her doğuşta 1 kez · [Q]` · `DeployOverlay`/`DeathOverlay`: `([Q] +30 HP)` |
+| `WeaponCardGrid` Yıkıcı Mod başlık notu | `Yıkıcı Mod (Sadece Pompalı): Yalnızca Beretta DT11, Taktik Bıçak ve Can İğnesi (Q) aktiftir.` |
+| `EscSettingsModal` Ana Sayfa alt notu & CTA | Sol: `Ayarlar otomatik kaydedilir.` · Sağ: `Kapat` |
 
 ---
 
-## 4. `v1.0.0` Kabul ve QA Doğrulama Kontrol Listesi
+## 4. `v1.1.0` Kabul ve QA Doğrulama Kontrol Listesi
 
 ### A. Derleme, Tip, Test & Sürüm Tutarlılığı (`npm run typecheck`, `npm test`, `npm run build`)
 - Kökten `npm run typecheck`, `npm test` ve `npm run build` sıfır hatayla geçer.
-- `APP_VERSION === 'v1.0.0'`, kök ve tüm çalışma alanı paket sürümleri (`shared`, `backend`, `frontend`) `1.0.0` ile uyumludur; üst çubuk ve karbon `EscSettingsModal` üzerinde `[v1.0.0]` görünür.
+- `APP_VERSION === 'v1.1.0'`, kök ve tüm çalışma alanı paket sürümleri (`shared`, `backend`, `frontend`) `1.1.0` ile uyumludur; üst çubuk ve karbon `EscSettingsModal` üzerinde `[v1.1.0]` görünür.
 
-### B. Ana Sayfa "Botlarla Oyna", Kompakt Sol Panel, `.home-utility-bar` & Oda Listesi Kabul Ölçütleri
-- Sol panel (`.identity-card`) yalnızca `Oyuncu Kimliği`, `Kullanıcı Adı`, `HIZLI MAÇ` ve `BOTLARLA OYNA` kutularını içerir ve masaüstünde (`1280×800`) kompakt kalır; **Botlarla Oyna** kutusu varsayılan **`2v2`** + **`Orta`** ile açılır, format (`1v1–4v4`) ve zorluk (`Kolay / Orta / Zor`) seçilebilir.
-- Sağ sütunda (`.home-right-col`) üstte ince koyu karbon yatay aksiyon çubuğu (`.panel.home-utility-bar`: `+ Lobi Oluştur`, `Poligon Antrenman`, `Oda Kodu ile Katıl` `A7K9P2` + `Katıl` + kısa ipucu/hata), altında ise önceki haline göre ~`100px` uzatılmış `Açık Odalar` paneli (`.panel.rooms-panel`: `min-height: 290px`, `max-height: clamp(310px, calc(100vh - 410px), 400px)`, mobilde `max-height: none`) bulunur; masaüstünde (`1280×800`) aksiyon çubuğu tek yatay satırda ve dikeyde ince durur, 3 karakterli 3D AVM arka planı korunur.
-- Tek tıkla `Botlarla Oyna` basıldığında şifresiz oda açılır, boş slotlar botlarla dolar ve kullanıcı doğrudan `DeployOverlay` → canlı maça geçer.
-- Açık Odalar listesinde bot içeren odalarda `{humanCount}+{botCount} BOT / {maxPlayers}` ve zorluk rozeti (`Kolay`/`Orta`/`Zor`) görünür; içi botla dolu (`playerCount === maxPlayers && botCount > 0`) bir oda gerçek oyunculara "Dolu" görünmez, **`Katıl`** butonu aktiftir.
-- Tablet (`1024×768`) ve telefonda (`390×844`) `.home-utility-bar` sıfır taşmayla 2 satıra/dikey yığına kırılır, mobilde `.rooms-panel` `max-height: none` ile serbest açılır; `1280×800`, `1024×768` ve `390×844` ekranlarının tamamında 3 karakterli 3D AVM arka planı korunur ve yatay taşma **`0 px`** olur.
+### B. Tuş Düzeni (`Q` Can İğnesi, `E` Boş, `Q` Hızlı Geçiş Kaldırıldı)
+- Canlı maçta ve Poligon'da **`Q`** tuşu Can İğnesini (`+30 HP`, `600 ms`) tetikler; **`E`** tuşu hiçbir aksiyon tetiklemez; eski `Q` hızlı silah geçişi tamamen kapalıdır.
+- Sol alt arkaplansız şırınga HUD'unda sade **`Q`** harfi (`36/30/26 px`) görünür; `HowToPlayModal`, `DeployOverlay`, `DeathOverlay`, `EscSettingsModal` (Ana Sayfa + Oyun İçi) ve pointer-lock ipuçlarının tamamında `Q` yazar, `[Q] Hızlı Geçiş` veya `[E]` kalıntısı yoktur.
 
-### C. Bekleme Lobisi Host Bot Yönetimi Kabul Ölçütleri
-- Host için alt çubukta `Bot Zorluğu` (`Kolay` / `Orta` / `Zor`) seçicisi çalışır; host olmayan oyuncular yalnızca salt okunur rozeti görür.
-- Host için Kırmızı ve Mavi takım sütunlarında `+ Bot Ekle` (takım doluyken `disabled`; İzleyici sütununda yok), üst şeritte `Boşları Doldur` (boş yer yokken `disabled`) ve `Botları Temizle` (`botCount === 0` iken `disabled`) çalışır.
-- Bot satırlarında temiz Türkçe kısa isim (stringde `[BOT]` tekrarı yok) + `.bot-badge` + silah adı + karşı takıma alma + tek tık kaldırma (`×`, onay çubuğu açmadan) bulunur; host tacı, `0 ms` ping ve `İzle` butonu asla bota gelmez.
-- Gerçek oyuncu katılımında botun otomatik yerini bırakacağını açıklayan 1 satırlık sakin bilgi notu lobide görünür.
+### C. AVM Formatları (`1v1`/`2v2`) & Bitiş Koşulları (`10/25 Öld`, `5/10 dk`)
+- Ana sayfa `Hızlı Maç` & `Botlarla Oyna`, `CreateLobbyModal` ve `WaitingLobbyView` yalnızca **`1v1`** ve **`2v2`** (varsayılan `2v2`) gösterir; `3v3` ve `4v4` UI'da yoktur ve sunucu tarafından reddedilir.
+- `CreateLobbyModal` ve `WaitingLobbyView` bitiş koşulları yalnızca **`10 Öldürme`**, **`25 Öldürme`** (varsayılan), **`5 Dakika`**, **`10 Dakika`** gösterir; `3 Dakika` (`time_180`) UI'da yoktur ve sunucu tarafından reddedilir.
 
-### D. Maç İçi, Maç Sonu, İzleyici & Responsive Kabul Ölçütleri
-- **`ScoreboardOverlay` (`Tab`) ve `MatchEndOverlay`**: Botlarda isim yanında `.bot-badge.is-compact` (`BOT`), `Ping` sütununda `0 ms` yerine sade `BOT`, MVP bot ise MVP kartında `.bot-badge` görünür; `1280×800`, `1024×768` (yan yana 2 panel, 7 sütun) ve `390×844` (dikey) ekranlarında **`0 px`** yatay taşma doğrulanır.
-- **Kill Feed & `DeathOverlay`**: Bot öldüren/ölen durumunda `.bot-badge.is-micro` (Kill Feed) ve `.bot-badge` (`DeathOverlay`) görünür; mevcut `48×18 px` (masaüstü/tablet) / `36×14 px` (telefon) silah simgesi, `KAFA` rozeti ve `390×844` telefonda sol üst `96×96 px` `MinimapRadar` ile **`0 px` çakışmasızlık** korunur.
-- **İzleyici Modu & Sistem Bildirimi**: Bot izlenirken karbon `.hud-spectator-pill` üzerinde `BOT` rozeti görünür; maç ortasında gerçek oyuncu bot yerine katıldığında sistem sohbet mesajı (`"Kaya (BOT) yerine Ali maça katıldı."`) lobide sohbet satırı, canlı maçta karbon `info` toast olarak oynanışı kapatmadan görünür.
-- **3D Sahne & Mini Harita**: Botlar 3D sahnede ve sol üst `MinimapRadar` üzerinde gerçek oyuncularla aynı görsel dilde (takım rengi, ateş edince `2.5 sn` düşman radar sinyali) çalışır.
+### D. `Yıkıcı Mod` (`shotgun_only` — Sadece Pompalı)
+- `Botlarla Oyna`, `CreateLobbyModal` ve `WaitingLobbyView` (host) üzerinden `Standart` / `Yıkıcı Mod` seçilebilir.
+- `Yıkıcı Mod` odalarında Açık Odalar satırında, Lobi başlığında, `ScoreboardOverlay` başlığında ve `MatchEndOverlay` meta satırında kompakt `.badge-destructive-mode` (`Yıkıcı Mod`) taşma yapmadan görünür.
+- Tüm oyuncular ve botlar zorunlu `Beretta DT11` ile oynar; `WeaponCardGrid`'de `MPT-76` ve `Kwc M11 Uzi` kilitli/devre dışı görünür.
+- Maç içi HUD (`.hud-slot-strip`) ve `TabletTouchControls` içinde **Slot `2` (Tisaş M1911) ve Slot `4` (El Bombası) gizlidir/kapalıdır**; yalnızca Slot `1` (`Beretta DT11`), Slot `3` (`Taktik Bıçak`) ve Can İğnesi (`Q`) aktiftir; sunucu `pistol`/`grenade` slot geçişini ve bomba atımını reddeder.
 
-### E. `v0.9.1` & `v0.9.0` Sıfır Regresyon Kontrolü
-- Koyu modern karbon tema (`EscSettingsModal` tek kaynaklı `Esc` kapanışı, `DeployOverlay`, `DeathOverlay`, `ScoreboardOverlay`, `MatchEndOverlay`, `WeaponCardGrid` seçili hover koruması), 3 karakterli `avm-hero-bg.webp`, sol üst kare `MinimapRadar`, `48×18`/`36×14` Kill Feed silah simgesi, `+%25` normal yürüme ayak sesi (`0.09375` / `0.11875`, `Shift` ve `C/Ctrl` sessiz), `E` Can İğnesi (`+30 HP`, `600 ms`), 1 El Bombası (`~17.0 m`) ve `TabletTouchControls` sıfır regresyonla çalışır.
+### E. Ana Sayfa Ayarlar Menüsü & Responsive Sıfır Taşma (`1280×800`, `1024×768`, `390×844`)
+- Ana sayfa üst çubuğundaki **`Ayarlar`** butonuna tıklandığında oyun içi ESC menüsüyle birebir aynı karbon `EscSettingsModal` (`mode="home"`) açılır (hassasiyet `0.20–3.00`, ana ses `0–100` + sessiz, grafik kalitesi `Standart`/`Performans`, `FPS + Ping` toggle ve güncel tuş özeti); yapılan değişiklikler `localStorage`'a anında kaydedilir ve Poligon/maç açıldığında geçerlidir.
+- Masaüstü (`1280×800`), tablet (`1024×768`) ve telefon (`390×844`) ekranlarının tamamında mevcut ana sayfa yerleşimi (kompakt sol kart, sağ üst `.home-utility-bar`, uzatılmış `Açık Odalar`, 3 AVM karakteri) bozulmaz ve yatay taşma **`0 px`** olur.
+- Tüm `v1.0.0` (Bot Sistemi, `BOT` rozeti, `Ping: BOT`) ve `v0.9.0`–`v0.9.1` (3 karakterli AVM arka plan, sol üst kare `MinimapRadar`, `48×18`/`36×14` Kill Feed, `+%25` normal yürüme ayak sesi, tek kaynaklı oyun içi `Esc` kapanışı) özellikleri sıfır regresyonla korunur.

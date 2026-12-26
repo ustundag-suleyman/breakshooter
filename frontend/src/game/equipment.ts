@@ -10,6 +10,7 @@ import {
   getFirearmConfig,
   type EquipmentSlot,
   type FirearmId,
+  type GameMode,
   type HitZone,
   type MatchMvpInfo,
   type PlayerMatchStat,
@@ -240,10 +241,17 @@ export function getAdsSensitivityMultiplier(
 }
 
 /**
- * Mevcut bomba stoğuna göre geçerli ekipman slotlarını sırayla döndürür.
- * Bomba stoğu 0 ise `grenade` atlanır (`primary -> pistol -> knife`).
+ * Mevcut oyun modu ve bomba stoğuna göre geçerli ekipman slotlarını sırayla döndürür.
+ * Yıkıcı Mod'da (`shotgun_only`) yalnızca `primary` (Beretta DT11) ve `knife` aktiftir.
+ * Standart modda bomba stoğu 0 ise `grenade` atlanır (`primary -> pistol -> knife`).
  */
-export function getAvailableEquipmentSlots(grenades: number): EquipmentSlot[] {
+export function getAvailableEquipmentSlots(
+  grenades: number,
+  gameMode: GameMode = 'standard'
+): EquipmentSlot[] {
+  if (gameMode === 'shotgun_only') {
+    return ['primary', 'knife'];
+  }
   if (grenades > 0) {
     return [...EQUIPMENT_SLOTS];
   }
@@ -256,29 +264,16 @@ export function getAvailableEquipmentSlots(grenades: number): EquipmentSlot[] {
 export function cycleEquipmentSlot(
   current: EquipmentSlot,
   direction: 1 | -1,
-  grenades: number
+  grenades: number,
+  gameMode: GameMode = 'standard'
 ): EquipmentSlot {
-  const available = getAvailableEquipmentSlots(grenades);
+  const available = getAvailableEquipmentSlots(grenades, gameMode);
   const idx = available.indexOf(current);
   if (idx === -1) {
     return available[0];
   }
   const nextIdx = (idx + direction + available.length) % available.length;
   return available[nextIdx];
-}
-
-/**
- * Q tuşu ile önceki geçerli slota hızlı geçiş.
- */
-export function resolveQuickToggleSlot(
-  current: EquipmentSlot,
-  previous: EquipmentSlot,
-  grenades: number
-): EquipmentSlot {
-  if (previous !== current && (previous !== 'grenade' || grenades > 0)) {
-    return previous;
-  }
-  return current === 'primary' ? 'pistol' : 'primary';
 }
 
 /**

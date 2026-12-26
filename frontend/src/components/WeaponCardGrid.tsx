@@ -1,10 +1,16 @@
 import { getWeaponDisplayName } from '../game/equipment.ts';
-import { WEAPON_LIST, type WeaponConfig, type WeaponId } from '@breakshooter/shared';
+import {
+  WEAPON_LIST,
+  type GameMode,
+  type WeaponConfig,
+  type WeaponId,
+} from '@breakshooter/shared';
 import { WeaponPixelSprite } from './WeaponPixelSprite.tsx';
 
 interface WeaponCardGridProps {
   selectedWeaponId: WeaponId;
   onSelect: (weaponId: WeaponId) => void;
+  gameMode?: GameMode;
   disabled?: boolean;
   showHotkeys?: boolean;
   compact?: boolean;
@@ -50,61 +56,86 @@ function formatRateAmmoLine(weapon: WeaponConfig): string {
 export function WeaponCardGrid({
   selectedWeaponId,
   onSelect,
+  gameMode = 'standard',
   disabled = false,
   showHotkeys = false,
   compact = false,
 }: WeaponCardGridProps) {
-  return (
-    <div
-      className={`weapon-card-grid${compact ? ' compact' : ''}`}
-      role="radiogroup"
-      aria-label="Silah seçimi"
-    >
-      {WEAPON_LIST.map((weapon) => {
-        const selected = weapon.id === selectedWeaponId;
-        const meta = WEAPON_META[weapon.id];
-        return (
-          <button
-            key={weapon.id}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            className={`weapon-card${selected ? ' selected' : ''}${compact ? ' compact' : ''}`}
-            disabled={disabled}
-            onClick={() => onSelect(weapon.id)}
-          >
-            {/* Üst siyah bant: tüfek tipi */}
-            <div className="weapon-card-band">
-              <span className="weapon-card-type">{weapon.typeLabel}</span>
-              <span className="weapon-card-band-right">
-                {showHotkeys && <span className="weapon-card-key">[{meta.keyLabel}]</span>}
-                {selected && <span className="weapon-card-selected-pill">✓ SEÇİLİ</span>}
-              </span>
-            </div>
+  const isShotgunOnly = gameMode === 'shotgun_only';
+  const effectiveSelectedId: WeaponId = isShotgunOnly ? 'shotgun' : selectedWeaponId;
 
-            {/* Gövde: piksel önizleme + silah modeli + istatistik */}
-            <div className="weapon-card-body">
-              {!compact && (
-                <div className="weapon-card-preview">
-                  <WeaponPixelSprite weaponId={weapon.id} width={104} height={39} />
-                </div>
-              )}
-              <div className="weapon-card-name">{getWeaponDisplayName(weapon.id)}</div>
-              {!compact && <div className="weapon-card-role">{meta.role}</div>}
-              {compact ? (
-                <div className="weapon-card-stats tabular-nums">
-                  {formatCompactWeaponStats(weapon)}
-                </div>
-              ) : (
-                <div className="weapon-card-stats tabular-nums">
-                  <span className="weapon-card-stats-line">{formatDamageLine(weapon)}</span>
-                  <span className="weapon-card-stats-line">{formatRateAmmoLine(weapon)}</span>
-                </div>
-              )}
-            </div>
-          </button>
-        );
-      })}
+  return (
+    <div className="weapon-card-grid-wrap">
+      {isShotgunOnly && (
+        <div className="weapon-mode-notice" role="note">
+          Yıkıcı Mod (Sadece Pompalı): Yalnızca Beretta DT11, Taktik Bıçak ve Can İğnesi (Q)
+          aktiftir.
+        </div>
+      )}
+      <div
+        className={`weapon-card-grid${compact ? ' compact' : ''}`}
+        role="radiogroup"
+        aria-label="Silah seçimi"
+      >
+        {WEAPON_LIST.map((weapon) => {
+          const isModeLocked = isShotgunOnly && weapon.id !== 'shotgun';
+          const selected = weapon.id === effectiveSelectedId;
+          const isDisabled = disabled || isModeLocked;
+          const meta = WEAPON_META[weapon.id];
+          return (
+            <button
+              key={weapon.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-disabled={isDisabled || undefined}
+              className={`weapon-card${selected ? ' selected' : ''}${compact ? ' compact' : ''}${
+                isModeLocked ? ' is-mode-locked' : ''
+              }`}
+              disabled={isDisabled}
+              onClick={() => {
+                if (!isDisabled) onSelect(weapon.id);
+              }}
+            >
+              {/* Üst siyah bant: tüfek tipi */}
+              <div className="weapon-card-band">
+                <span className="weapon-card-type">{weapon.typeLabel}</span>
+                <span className="weapon-card-band-right">
+                  {showHotkeys && !isModeLocked && (
+                    <span className="weapon-card-key">[{meta.keyLabel}]</span>
+                  )}
+                  {isModeLocked ? (
+                    <span className="badge-destructive-mode is-compact">Kilitli</span>
+                  ) : (
+                    selected && <span className="weapon-card-selected-pill">✓ SEÇİLİ</span>
+                  )}
+                </span>
+              </div>
+
+              {/* Gövde: piksel önizleme + silah modeli + istatistik */}
+              <div className="weapon-card-body">
+                {!compact && (
+                  <div className="weapon-card-preview">
+                    <WeaponPixelSprite weaponId={weapon.id} width={104} height={39} />
+                  </div>
+                )}
+                <div className="weapon-card-name">{getWeaponDisplayName(weapon.id)}</div>
+                {!compact && <div className="weapon-card-role">{meta.role}</div>}
+                {compact ? (
+                  <div className="weapon-card-stats tabular-nums">
+                    {formatCompactWeaponStats(weapon)}
+                  </div>
+                ) : (
+                  <div className="weapon-card-stats tabular-nums">
+                    <span className="weapon-card-stats-line">{formatDamageLine(weapon)}</span>
+                    <span className="weapon-card-stats-line">{formatRateAmmoLine(weapon)}</span>
+                  </div>
+                )}
+              </div>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -1,14 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
+  DEFAULT_GAME_MODE,
   DEFAULT_MATCH_END_CONDITION,
   DEFAULT_MATCH_FORMAT,
   FORMAT_TEAM_CAPACITY,
+  GAME_MODES,
+  GAME_MODE_DESCRIPTIONS,
+  GAME_MODE_LABELS,
   MATCH_END_CONDITIONS,
   MATCH_END_CONFIG,
   MATCH_FORMATS,
   VALIDATION,
   validateRoomName,
   validateRoomPassword,
+  type GameMode,
   type MatchEndCondition,
   type MatchFormat,
 } from '@breakshooter/shared';
@@ -24,11 +29,17 @@ interface CreateLobbyModalProps {
     roomName: string;
     format: MatchFormat;
     endCondition: MatchEndCondition;
+    gameMode: GameMode;
     password?: string;
   }) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const FORMAT_OPTIONS = MATCH_FORMATS.map((f) => ({ value: f, label: f }));
+const GAME_MODE_OPTIONS = GAME_MODES.map((m) => ({
+  value: m,
+  label: GAME_MODE_LABELS[m],
+  title: GAME_MODE_DESCRIPTIONS[m],
+}));
 const END_CONDITION_OPTIONS = MATCH_END_CONDITIONS.map((id) => ({
   value: id,
   label: MATCH_END_CONFIG[id].label,
@@ -42,6 +53,7 @@ export function CreateLobbyModal({
 }: CreateLobbyModalProps) {
   const [roomName, setRoomName] = useState('');
   const [format, setFormat] = useState<MatchFormat>(DEFAULT_MATCH_FORMAT);
+  const [gameMode, setGameMode] = useState<GameMode>(DEFAULT_GAME_MODE);
   const [endCondition, setEndCondition] = useState<MatchEndCondition>(
     DEFAULT_MATCH_END_CONDITION
   );
@@ -55,6 +67,7 @@ export function CreateLobbyModal({
       const base = nickname.trim();
       setRoomName(base ? `${base} · AVM Kapışma`.slice(0, VALIDATION.roomNameMaxLength) : 'AVM Kapışma #1');
       setFormat(DEFAULT_MATCH_FORMAT);
+      setGameMode(DEFAULT_GAME_MODE);
       setEndCondition(DEFAULT_MATCH_END_CONDITION);
       setPassword('');
       setShowPassword(false);
@@ -87,6 +100,7 @@ export function CreateLobbyModal({
       roomName: nameCheck.value,
       format,
       endCondition,
+      gameMode,
       password: passCheck.value ?? undefined,
     });
     setSubmitting(false);
@@ -159,6 +173,20 @@ export function CreateLobbyModal({
           />
           <span className="field-hint">
             {format} · Toplam {totalPlayers} oyuncu (Kırmızı vs Mavi)
+          </span>
+        </div>
+
+        <div className="field">
+          <span className="field-label">Oyun Modu</span>
+          <SegmentedControl
+            ariaLabel="Oyun Modu"
+            options={GAME_MODE_OPTIONS}
+            value={gameMode}
+            onChange={setGameMode}
+            disabled={submitting}
+          />
+          <span className={`field-hint${gameMode === 'shotgun_only' ? ' mode-desc-hint' : ''}`}>
+            {GAME_MODE_DESCRIPTIONS[gameMode]}
           </span>
         </div>
 

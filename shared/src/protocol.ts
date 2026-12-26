@@ -3,6 +3,7 @@ import type {
   BotDifficulty,
   ChatMessage,
   EquipmentSlot,
+  GameMode,
   LobbyRole,
   MatchDamageTakenEvent,
   MatchEndCondition,
@@ -30,6 +31,7 @@ export interface CreateRoomPayload {
   roomName: string;
   format: MatchFormat;
   endCondition: MatchEndCondition;
+  gameMode?: GameMode;
   botDifficulty?: BotDifficulty;
   password?: string;
   weaponId?: WeaponId;
@@ -39,6 +41,7 @@ export interface CreateBotMatchPayload {
   nickname: string;
   format: MatchFormat;
   endCondition?: MatchEndCondition;
+  gameMode?: GameMode;
   botDifficulty?: BotDifficulty;
   weaponId?: WeaponId;
 }
@@ -65,6 +68,7 @@ export interface UpdateRoomSettingsPayload {
   roomName?: string;
   format?: MatchFormat;
   endCondition?: MatchEndCondition;
+  gameMode?: GameMode;
   botDifficulty?: BotDifficulty;
 }
 
@@ -184,7 +188,7 @@ export interface ClientToServerEvents {
   /** El bombası fırlatma (sunucu bomba stoğu ve güvenli fırlatma noktasını doğrular) */
   'player:throw_grenade': (payload: PlayerShootPacket) => void;
 
-  /** Can yenileme iğnesi (E): her doğuşta tek seferlik +30 HP, 600 ms kullanım */
+  /** Can yenileme iğnesi (Q): her doğuşta tek seferlik +30 HP, 600 ms kullanım */
   'player:heal': (ack?: AckCallback<{ ok: true }>) => void;
 
   /** Maçta yalnızca doğmadan önce (awaitingDeploy) veya ölüyken (isAlive === false) silah seçimi */

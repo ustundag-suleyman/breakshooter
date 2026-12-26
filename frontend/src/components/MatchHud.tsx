@@ -420,10 +420,12 @@ export function MatchHud({
         : 'is-ready-full'
       : 'is-depleted';
 
+  const isShotgunOnly = hud.mode === 'multiplayer' && hud.gameMode === 'shotgun_only';
+
   const healSlotAria = hud.isHealing
     ? 'Can İğnesi uygulanıyor'
     : hud.healCharges > 0
-      ? `Can İğnesi hazır, ${hud.healCharges} adet, +${HEAL_INJECTOR_CONFIG.healAmount} HP, E tuşu`
+      ? `Can İğnesi hazır, ${hud.healCharges} adet, +${HEAL_INJECTOR_CONFIG.healAmount} HP, Q tuşu`
       : 'Can İğnesi tükendi, sonraki doğuşta yenilenir';
 
   return (
@@ -865,7 +867,7 @@ export function MatchHud({
         </div>
       )}
 
-      {/* Sol Alt: Kutusuz Pixel-Art Can + Pixel-Art Can Yenileme İğnesi Slotu ([E] +30 HP) */}
+      {/* Sol Alt: Kutusuz Pixel-Art Can + Pixel-Art Can Yenileme İğnesi Slotu ([Q] +30 HP) */}
       {showCombatPanels && (
         <div className="hud-vitals-cluster">
           {healToast && (
@@ -877,7 +879,7 @@ export function MatchHud({
           <div
             className={`hud-heal-slot ${healSlotStateClass}`}
             aria-label={healSlotAria}
-            title="Can İğnesi · E · Her doğuşta 1 kez"
+            title="Can İğnesi · Q · Her doğuşta 1 kez"
           >
             <span className="hud-heal-syringe-wrap">
               <PixelPlusGlyph
@@ -893,7 +895,7 @@ export function MatchHud({
                 className="hud-heal-icon"
               />
             </span>
-            <span className="hud-heal-key">E</span>
+            <span className="hud-heal-key">Q</span>
             {hud.isHealing && (
               <span className="hud-heal-progress-bar" aria-hidden="true">
                 <span
@@ -954,7 +956,7 @@ export function MatchHud({
             </div>
           )}
 
-          {/* 4 Slotlu Kompakt Ekipman Şeridi (Tablette yerine .touch-slot-strip gösterilir) */}
+          {/* Kompakt Ekipman Şeridi (Yıkıcı Mod'da yalnızca Slot 1 Pompalı + Slot 3 Bıçak; Tablette yerine .touch-slot-strip gösterilir) */}
           {!isTablet && (
             <>
               <div className="hud-slot-strip" aria-label="Ekipman slotları">
@@ -967,14 +969,16 @@ export function MatchHud({
                   <WeaponPixelSprite weaponId={hud.weaponId} width={26} height={11} />
                 </div>
 
-                <div
-                  className={`hud-slot-item${hud.activeSlot === 'pistol' ? ' active' : ''}`}
-                >
-                  <span className="hud-slot-key">
-                    {hud.mode === 'poligon' ? '[4]' : '[2]'}
-                  </span>
-                  <WeaponPixelSprite weaponId="pistol" width={22} height={11} />
-                </div>
+                {!isShotgunOnly && (
+                  <div
+                    className={`hud-slot-item${hud.activeSlot === 'pistol' ? ' active' : ''}`}
+                  >
+                    <span className="hud-slot-key">
+                      {hud.mode === 'poligon' ? '[4]' : '[2]'}
+                    </span>
+                    <WeaponPixelSprite weaponId="pistol" width={22} height={11} />
+                  </div>
+                )}
 
                 <div
                   className={`hud-slot-item${hud.activeSlot === 'knife' ? ' active' : ''}`}
@@ -985,23 +989,25 @@ export function MatchHud({
                   <WeaponPixelSprite weaponId="knife" width={20} height={11} />
                 </div>
 
-                <div
-                  className={`hud-slot-item${hud.activeSlot === 'grenade' ? ' active' : ''}${
-                    hud.grenades === 0 ? ' depleted' : ''
-                  }`}
-                >
-                  <span className="hud-slot-key">
-                    {hud.mode === 'poligon' ? '[6]' : '[4]'}
-                  </span>
-                  <WeaponPixelSprite weaponId="grenade" width={15} height={11} />
-                  <span
-                    className={`hud-slot-qty tabular-nums${
-                      hud.grenades === 0 ? ' empty' : ''
+                {!isShotgunOnly && (
+                  <div
+                    className={`hud-slot-item${hud.activeSlot === 'grenade' ? ' active' : ''}${
+                      hud.grenades === 0 ? ' depleted' : ''
                     }`}
                   >
-                    ×{hud.grenades}
-                  </span>
-                </div>
+                    <span className="hud-slot-key">
+                      {hud.mode === 'poligon' ? '[6]' : '[4]'}
+                    </span>
+                    <WeaponPixelSprite weaponId="grenade" width={15} height={11} />
+                    <span
+                      className={`hud-slot-qty tabular-nums${
+                        hud.grenades === 0 ? ' empty' : ''
+                      }`}
+                    >
+                      ×{hud.grenades}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {!isPhone && <div className="hud-scroll-hint">↕ Scroll</div>}

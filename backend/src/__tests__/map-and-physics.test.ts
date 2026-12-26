@@ -6,10 +6,17 @@ import {
   COMBAT_SOURCES,
   EQUIPMENT_SLOTS,
   FIREARM_IDS,
+  FORMAT_TEAM_CAPACITY,
+  GAME_MODES,
+  GAME_MODE_DESCRIPTIONS,
+  GAME_MODE_LABELS,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
   KNIFE_CONFIG,
   MAP_MATERIAL_IDS,
+  MATCH_END_CONDITIONS,
+  MATCH_END_CONFIG,
+  MATCH_FORMATS,
   PISTOL_CONFIG,
   PLAYER_HIT_ZONES,
   PLAYER_PHYSICS,
@@ -38,6 +45,9 @@ import {
   isValidCombatSourceId,
   isValidEquipmentSlot,
   isValidFirearmId,
+  isValidGameMode,
+  isValidMatchEndCondition,
+  isValidMatchFormat,
   raycastAABB,
   raycastMap,
   raycastPlayerBox,
@@ -77,7 +87,29 @@ function makeStandingState(
 
 describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
   it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.9.1 sabitleri içerir', () => {
-    expect(APP_VERSION).toBe('v1.0.0');
+    expect(APP_VERSION).toBe('v1.1.0');
+    expect(MATCH_FORMATS).toEqual(['1v1', '2v2']);
+    expect(FORMAT_TEAM_CAPACITY).toEqual({ '1v1': 1, '2v2': 2 });
+    expect(MATCH_END_CONDITIONS).toEqual([
+      'kills_10',
+      'kills_25',
+      'time_300',
+      'time_600',
+    ]);
+    expect(MATCH_END_CONFIG.time_600.durationSeconds).toBe(600);
+    expect(MATCH_END_CONFIG.time_600.label).toBe('10 Dakika');
+    expect(GAME_MODES).toEqual(['standard', 'shotgun_only']);
+    expect(GAME_MODE_LABELS.shotgun_only).toBe('Yıkıcı Mod');
+    expect(GAME_MODE_DESCRIPTIONS.shotgun_only).toContain('Beretta DT11');
+    expect(isValidMatchFormat('1v1')).toBe(true);
+    expect(isValidMatchFormat('2v2')).toBe(true);
+    expect(isValidMatchFormat('3v3')).toBe(false);
+    expect(isValidMatchFormat('4v4')).toBe(false);
+    expect(isValidMatchEndCondition('time_600')).toBe(true);
+    expect(isValidMatchEndCondition('time_180')).toBe(false);
+    expect(isValidGameMode('standard')).toBe(true);
+    expect(isValidGameMode('shotgun_only')).toBe(true);
+    expect(isValidGameMode('sniper_only')).toBe(false);
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(EQUIPMENT_SLOTS).toEqual(['primary', 'pistol', 'knife', 'grenade']);
     expect(FIREARM_IDS).toEqual(['shotgun', 'rifle', 'smg', 'pistol']);

@@ -35,6 +35,8 @@ export function ScoreboardOverlay({
   const bluePlayers = sortTeamPlayers(snapshot.players.filter((p) => p.team === 'blue'));
   const spectators = room.players.filter((p) => p.role === 'spectator');
   const endCfg = MATCH_END_CONFIG[room.endCondition];
+  const isShotgunOnly =
+    room.gameMode === 'shotgun_only' || snapshot.gameMode === 'shotgun_only';
 
   const renderRows = (list: PlayerNetState[]) =>
     list.map((p) => {
@@ -80,7 +82,17 @@ export function ScoreboardOverlay({
       <div className="scoreboard-card">
         <div className="scoreboard-head">
           <span className="scoreboard-head-title">
-            {room.name} · {room.format} · {endCfg.label}
+            <span>
+              {room.name} · {room.format} · {endCfg.label}
+            </span>
+            {isShotgunOnly && (
+              <span
+                className="badge-destructive-mode is-compact"
+                title="Yıkıcı Mod · Sadece Pompalı"
+              >
+                Yıkıcı Mod
+              </span>
+            )}
           </span>
           <span
             className={`scoreboard-head-clock tabular-nums${

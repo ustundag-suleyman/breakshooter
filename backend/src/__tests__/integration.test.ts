@@ -125,7 +125,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     };
     expect(healthJson.service).toBe('breakshooter');
     expect(healthJson.version).toBe(APP_VERSION);
-    expect(healthJson.version).toBe('v1.0.0');
+    expect(healthJson.version).toBe('v1.1.0');
     expect(healthJson.status).toBe('ok');
 
     const host = await connectClient(baseUrl);
@@ -325,7 +325,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     expect(returnRes.ok).toBe(true);
   });
 
-  it('room:quick_match, aktif maçta host match:return_lobby ve Socket.IO üzerinden 4v4 akışı çalışır', async () => {
+  it('room:quick_match, aktif maçta host match:return_lobby ve Socket.IO üzerinden 2v2 akışı çalışır', async () => {
     server = createBreakshooterServer({ enableGameLoop: false });
     const port = await server.start(0);
     const baseUrl = `http://127.0.0.1:${port}`;
@@ -339,7 +339,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
       (resolve) => {
         quickJoiner.emit(
           'room:quick_match',
-          { nickname: 'Hizli1', format: '4v4' },
+          { nickname: 'Hizli1', format: '2v2' },
           resolve
         );
       }
@@ -348,16 +348,16 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     if (!noRoom.ok) expect(noRoom.error.code).toBe('NO_AVAILABLE_ROOM');
     expect(server.roomManager.getRoomCount()).toBe(0);
 
-    // Host açık 4v4 oda kurar
+    // Host açık 2v2 oda kurar
     const created = await new Promise<
       AckResponse<{ room: RoomState; playerId: string }>
     >((resolve) => {
       host.emit(
         'room:create',
         {
-          nickname: 'Host4',
-          roomName: 'AVM 4v4',
-          format: '4v4',
+          nickname: 'Host2',
+          roomName: 'AVM 2v2',
+          format: '2v2',
           endCondition: 'kills_25',
         },
         resolve
@@ -366,20 +366,20 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
-    // quickJoiner room:quick_match ile 4v4 odaya katılır
+    // quickJoiner room:quick_match ile 2v2 odaya katılır
     const quickJoined = await new Promise<
       AckResponse<{ room: RoomState; playerId: string }>
     >((resolve) => {
       quickJoiner.emit(
         'room:quick_match',
-        { nickname: 'Hizli1', format: '4v4', weaponId: 'rifle' },
+        { nickname: 'Hizli1', format: '2v2', weaponId: 'rifle' },
         resolve
       );
     });
     expect(quickJoined.ok).toBe(true);
     if (!quickJoined.ok) return;
     expect(quickJoined.data.room.code).toBe(created.data.room.code);
-    expect(quickJoined.data.room.maxTeamSize).toBe(4);
+    expect(quickJoined.data.room.maxTeamSize).toBe(2);
 
     // Maçı başlat -> aktif maçta non-host return_lobby reddedilir, Host return_lobby ile odayı waiting'e döndürür
     const startRes = await new Promise<AckResponse<{ ok: true }>>((resolve) => {
@@ -943,7 +943,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
           nickname: 'Yonetici',
           roomName: 'Lobi Test',
           format: '2v2',
-          endCondition: 'time_180',
+          endCondition: 'time_300',
         },
         resolve
       );
@@ -963,7 +963,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     const updateRes = await new Promise<AckResponse<{ ok: true }>>((resolve) => {
       host.emit(
         'lobby:update_settings',
-        { format: '4v4', endCondition: 'time_300' },
+        { format: '1v1', endCondition: 'time_600' },
         resolve
       );
     });
@@ -1657,5 +1657,126 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     const lastRes = burstResults[burstResults.length - 1];
     expect(lastRes.ok).toBe(false);
     if (!lastRes.ok) expect(lastRes.error.code).toBe('RATE_LIMITED');
+  });
+
+  it('v1.1.0 Socket.IO üzerinden 3v3/4v4/time_180 reddi, time_600 kabulü ve Yıkıcı Mod (shotgun_only) zorlaması çalışır', async () => {
+    server = createBreakshooterServer({ enableGameLoop: false });
+    const port = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const host = await connectClient(baseUrl);
+    const guest = await connectClient(baseUrl);
+    sockets.push(host, guest);
+
+    // Kaldırılan format ve süreler reddedilir
+    const badFormat = await new Promise<AckResponse<{ room: RoomState; playerId: string }>>(
+      (resolve) => {
+        host.emit(
+          'room:create',
+          {
+            nickname: 'HostV11',
+            roomName: 'Gecersiz',
+            format: '4v4' as never,
+            endCondition: 'kills_25',
+          },
+          resolve
+        );
+      }
+    );
+    expect(badFormat.ok).toBe(false);
+    if (!badFormat.ok) expect(badFormat.error.code).toBe('INVALID_SETTINGS');
+
+    const badEnd = await new Promise<AckResponse<{ room: RoomState; playerId: string }>>(
+      (resolve) => {
+        host.emit(
+          'room:create',
+          {
+            nickname: 'HostV11',
+            roomName: 'Gecersiz Sure',
+            format: '2v2',
+            endCondition: 'time_180' as never,
+          },
+          resolve
+        );
+      }
+    );
+    expect(badEnd.ok).toBe(false);
+    if (!badEnd.ok) expect(badEnd.error.code).toBe('INVALID_SETTINGS');
+
+    // Yıkıcı Mod + 10 Dakika (time_600) oda oluşturma
+    const created = await new Promise<AckResponse<{ room: RoomState; playerId: string }>>(
+      (resolve) => {
+        host.emit(
+          'room:create',
+          {
+            nickname: 'HostV11',
+            roomName: 'Yikici AVM',
+            format: '2v2',
+            endCondition: 'time_600',
+            gameMode: 'shotgun_only',
+            weaponId: 'rifle',
+          },
+          resolve
+        );
+      }
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.data.room.gameMode).toBe('shotgun_only');
+    expect(created.data.room.endCondition).toBe('time_600');
+    expect(created.data.room.players[0].weaponId).toBe('shotgun');
+
+    // Misafir katılır ve lobide rifle seçmeye çalışırsa reddedilir
+    const joined = await new Promise<AckResponse<{ room: RoomState; playerId: string }>>(
+      (resolve) => {
+        guest.emit(
+          'room:join',
+          { nickname: 'GuestV11', code: created.data.room.code, weaponId: 'smg' },
+          resolve
+        );
+      }
+    );
+    expect(joined.ok).toBe(true);
+    if (!joined.ok) return;
+    expect(
+      joined.data.room.players.find((p) => p.id === joined.data.playerId)?.weaponId
+    ).toBe('shotgun');
+
+    const lobbyRifle = await new Promise<AckResponse<{ weaponId: string }>>((resolve) => {
+      guest.emit('lobby:select_weapon', { weaponId: 'rifle' }, resolve);
+    });
+    expect(lobbyRifle.ok).toBe(false);
+    if (!lobbyRifle.ok) expect(lobbyRifle.error.code).toBe('INVALID_WEAPON');
+
+    // Maçı başlat ve deploy et -> tabanca ve bomba slotları reddedilir, bıçak kabul edilir
+    const snapPromise = waitForEvent(host, 'match:snapshot');
+    const started = await new Promise<AckResponse<{ ok: true }>>((resolve) => {
+      host.emit('match:start', resolve);
+    });
+    expect(started.ok).toBe(true);
+    const snap = (await snapPromise) as MatchSnapshot;
+    expect(snap.gameMode).toBe('shotgun_only');
+    expect(snap.remainingSeconds).toBe(600);
+
+    await new Promise<AckResponse<{ ok: true }>>((resolve) => {
+      host.emit('player:deploy', resolve);
+    });
+
+    const pistolSwitch = await new Promise<AckResponse<{ slot: string }>>((resolve) => {
+      host.emit('player:switch_slot', { slot: 'pistol' }, resolve);
+    });
+    expect(pistolSwitch.ok).toBe(false);
+    if (!pistolSwitch.ok) expect(pistolSwitch.error.code).toBe('INVALID_SLOT');
+
+    const grenadeSwitch = await new Promise<AckResponse<{ slot: string }>>((resolve) => {
+      host.emit('player:switch_slot', { slot: 'grenade' }, resolve);
+    });
+    expect(grenadeSwitch.ok).toBe(false);
+    if (!grenadeSwitch.ok) expect(grenadeSwitch.error.code).toBe('INVALID_SLOT');
+
+    const knifeSwitch = await new Promise<AckResponse<{ slot: string }>>((resolve) => {
+      host.emit('player:switch_slot', { slot: 'knife' }, resolve);
+    });
+    expect(knifeSwitch.ok).toBe(true);
   });
 });

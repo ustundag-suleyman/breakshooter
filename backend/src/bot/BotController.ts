@@ -2,6 +2,8 @@ import {
   AVM_MAP_COLLIDERS,
   BOT_DIFFICULTY_CONFIG,
   DEFAULT_BOT_DIFFICULTY,
+  DEFAULT_GAME_MODE,
+  KNIFE_CONFIG,
   RADAR_CONFIG,
   VALIDATION,
   WEAPONS,
@@ -12,6 +14,7 @@ import {
   type BotDifficulty,
   type BotDifficultyConfig,
   type EquipmentSlot,
+  type GameMode,
   type MapCollider,
   type PlayerInputPacket,
   type PlayerShootPacket,
@@ -64,6 +67,7 @@ export interface BotActionBridge {
   deploy: (botId: string) => void;
   enqueueInput: (botId: string, input: PlayerInputPacket) => void;
   shoot: (botId: string, packet: PlayerShootPacket, nowMs: number) => boolean;
+  melee?: (botId: string, packet: PlayerShootPacket, nowMs: number) => boolean;
   reload: (botId: string, nowMs: number) => void;
   switchSlot: (botId: string, slot: EquipmentSlot, nowMs: number) => boolean;
   throwGrenade: (botId: string, packet: PlayerShootPacket, nowMs: number) => boolean;
@@ -72,6 +76,7 @@ export interface BotActionBridge {
 
 export interface BotControllerOptions {
   difficulty?: BotDifficulty;
+  gameMode?: GameMode;
   colliders?: readonly MapCollider[];
   navGrid?: NavGrid;
   rng?: () => number;
@@ -160,6 +165,7 @@ function approachValue(current: number, target: number, maxStep: number): number
  */
 export class BotController {
   private readonly difficulty: BotDifficulty;
+  private readonly gameMode: GameMode;
   private readonly config: BotDifficultyConfig;
   private readonly colliders: readonly MapCollider[];
   private readonly navGrid: NavGrid;
@@ -169,6 +175,7 @@ export class BotController {
 
   constructor(options: BotControllerOptions = {}) {
     this.difficulty = options.difficulty ?? DEFAULT_BOT_DIFFICULTY;
+    this.gameMode = options.gameMode ?? DEFAULT_GAME_MODE;
     this.config = BOT_DIFFICULTY_CONFIG[this.difficulty];
     this.colliders = options.colliders ?? AVM_MAP_COLLIDERS;
     this.navGrid =
@@ -516,8 +523,9 @@ export class BotController {
     // 3. Silah / şarjör / tabanca yönetimi
     this.manageWeaponsAndReload(bot, visibleEnemy, bridge, nowMs);
 
-    // 4. El Bombası fırsatı (7–18 m arası düşman veya taze son konum)
+    // 4. El Bombası fırsatı (7–18 m arası düşman veya taze son konum; Yıkıcı Modda kapalı)
     if (
+      this.gameMode !== 'shotgun_only' &&
       bot.grenades > 0 &&
       !bot.isHealing &&
       nowMs >= bot.actionLockUntilMs &&
@@ -573,7 +581,10 @@ export class BotController {
     if (visibleEnemy) {
       brain.state = 'ENGAGE';
       const dist = Math.hypot(visibleEnemy.x - bot.x, visibleEnemy.z - bot.z);
-      const range = WEAPON_COMBAT_RANGES[bot.weaponId];
+      const range =
+        bot.activeSlot === 'knife'
+          ? { minDist: 0.7, idealDist: 1.4, maxDist: 2.0 }
+          : WEAPON_COMBAT_RANGES[bot.weaponId];
 
       // Strafe yönünü periyodik olarak yenile
       if (brain.strafeTimerMs <= 0) {
@@ -659,9 +670,18 @@ export class BotController {
     if (bot.isHealing || nowMs < bot.actionLockUntilMs) return;
 
     const primaryCfg = WEAPONS[bot.weaponId];
+    const isShotgunOnly = this.gameMode === 'shotgun_only';
 
     if (bot.activeSlot === 'primary') {
       if (bot.ammo <= 0) {
+        if (isShotgunOnly) {
+          if (!bot.isReloading && bot.reserveAmmo > 0) {
+            bridge.reload(bot.id, nowMs);
+          } else if (bot.reserveAmmo <= 0) {
+            bridge.switchSlot(bot.id, 'knife', nowMs);
+          }
+          return;
+        }
         const enemyDist = visibleEnemy
           ? Math.hypot(visibleEnemy.x - bot.x, visibleEnemy.z - bot.z)
           : Infinity;
@@ -690,6 +710,10 @@ export class BotController {
     }
 
     if (bot.activeSlot === 'pistol') {
+      if (isShotgunOnly) {
+        bridge.switchSlot(bot.id, 'primary', nowMs);
+        return;
+      }
       // Güvenli anlarda ana silaha dön
       if (!visibleEnemy && (bot.ammo > 0 || bot.reserveAmmo > 0)) {
         if (bridge.switchSlot(bot.id, 'primary', nowMs) && bot.ammo === 0 && bot.reserveAmmo > 0) {
@@ -707,8 +731,16 @@ export class BotController {
       return;
     }
 
-    // Bomba veya bıçak slotunda kaldıysa ana silaha dön
-    if (bot.activeSlot === 'grenade' || bot.activeSlot === 'knife') {
+    // Yıkıcı Modda mermi tamamen bittiyse bıçak slotunda kal; aksi halde ana silaha dön
+    if (bot.activeSlot === 'knife') {
+      if (bot.ammo > 0 || bot.reserveAmmo > 0) {
+        bridge.switchSlot(bot.id, 'primary', nowMs);
+      }
+      return;
+    }
+
+    // Bomba slotunda kaldıysa ana silaha dön
+    if (bot.activeSlot === 'grenade') {
       bridge.switchSlot(bot.id, 'primary', nowMs);
     }
   }
@@ -722,7 +754,32 @@ export class BotController {
     bridge: BotActionBridge,
     nowMs: number
   ): void {
+    if (bot.activeSlot === 'knife') {
+      const dist = Math.hypot(enemy.x - bot.x, enemy.z - bot.z);
+      if (
+        dist <= KNIFE_CONFIG.rangeMeters &&
+        nowMs - brain.targetFirstSeenMs >= this.config.reactionTimeMs
+      ) {
+        const yawErr = Math.abs(normalizeYaw(brain.desiredYaw - currentYaw));
+        if (yawErr <= KNIFE_CONFIG.coneHalfAngleRad * 1.1) {
+          brain.shootSeq += 1;
+          bridge.melee?.(
+            bot.id,
+            {
+              seq: brain.shootSeq,
+              clientTimeMs: nowMs,
+              yaw: currentYaw,
+              pitch: currentPitch,
+            },
+            nowMs
+          );
+        }
+      }
+      return;
+    }
+
     if (bot.activeSlot !== 'primary' && bot.activeSlot !== 'pistol') return;
+    if (this.gameMode === 'shotgun_only' && bot.activeSlot === 'pistol') return;
     if (bot.isReloading) return;
     if (nowMs < bot.nextShotAllowedAtMs) return;
 
@@ -809,7 +866,10 @@ export class BotController {
       const dist = Math.hypot(toX, toZ) || 1;
       const dirX = toX / dist;
       const dirZ = toZ / dist;
-      const range = WEAPON_COMBAT_RANGES[bot.weaponId];
+      const range =
+        bot.activeSlot === 'knife'
+          ? { minDist: 0.7, idealDist: 1.4, maxDist: 2.0 }
+          : WEAPON_COMBAT_RANGES[bot.weaponId];
 
       // İdeal mesafeye göre ileri/geri yaklaşma
       if (dist > range.maxDist && brain.pathIndex < brain.path.length) {

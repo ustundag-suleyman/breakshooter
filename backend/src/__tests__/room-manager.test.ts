@@ -431,48 +431,87 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     ).toBe('127.0.0.1');
   });
 
-  it('4v4 (8 oyuncu) dahil tüm format kapasitelerini, izleyici limitini ve takım dolu kontrollerini uygular', () => {
-    expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '3v3', '4v4']);
-    expect(FORMAT_TEAM_CAPACITY['4v4']).toBe(4);
+  it('2v2 (4 oyuncu) dahil tüm AVM format kapasitelerini, izleyici limitini, takım dolu kontrollerini ve eski format/süre reddini uygular', () => {
+    expect(MATCH_FORMATS).toEqual(['1v1', '2v2']);
+    expect(FORMAT_TEAM_CAPACITY['2v2']).toBe(2);
 
     const rm = new RoomManager({ enableGameLoop: false });
-    const created4v4 = rm.createRoom('h1', {
-      nickname: 'Host4v4',
-      roomName: 'Büyük AVM',
-      format: '4v4',
-      endCondition: 'kills_25',
-    });
-    expect(created4v4.ok).toBe(true);
-    if (!created4v4.ok) return;
-    const code4v4 = created4v4.data.room.code;
 
-    // 7 oyuncu daha katılır -> 4 Kırmızı + 4 Mavi = 8 aktif oyuncu
-    for (let i = 2; i <= 8; i += 1) {
-      const res = rm.joinRoom(`p${i}`, { nickname: `Player${i}`, code: code4v4 });
+    // Kaldırılan 3v3, 4v4, time_180 ve geçersiz gameMode reddedilir
+    expect(
+      rm.createRoom('bad1', {
+        nickname: 'Bad1',
+        roomName: 'Eski Format',
+        format: '3v3' as never,
+        endCondition: 'kills_25',
+      }).ok
+    ).toBe(false);
+    expect(
+      rm.createRoom('bad2', {
+        nickname: 'Bad2',
+        roomName: 'Eski Format 4',
+        format: '4v4' as never,
+        endCondition: 'kills_25',
+      }).ok
+    ).toBe(false);
+    expect(
+      rm.createRoom('bad3', {
+        nickname: 'Bad3',
+        roomName: 'Eski Sure',
+        format: '2v2',
+        endCondition: 'time_180' as never,
+      }).ok
+    ).toBe(false);
+    expect(
+      rm.createRoom('bad4', {
+        nickname: 'Bad4',
+        roomName: 'Gecersiz Mod',
+        format: '2v2',
+        endCondition: 'time_600',
+        gameMode: 'invalid_mode' as never,
+      }).ok
+    ).toBe(false);
+
+    const created2v2 = rm.createRoom('h1', {
+      nickname: 'Host2v2',
+      roomName: 'AVM 2v2',
+      format: '2v2',
+      endCondition: 'time_600',
+    });
+    expect(created2v2.ok).toBe(true);
+    if (!created2v2.ok) return;
+    expect(created2v2.data.room.endCondition).toBe('time_600');
+    expect(created2v2.data.room.gameMode).toBe('standard');
+    const code2v2 = created2v2.data.room.code;
+
+    // 3 oyuncu daha katılır -> 2 Kırmızı + 2 Mavi = 4 aktif oyuncu
+    for (let i = 2; i <= 4; i += 1) {
+      const res = rm.joinRoom(`p${i}`, { nickname: `Player${i}`, code: code2v2 });
       expect(res.ok).toBe(true);
     }
 
-    const summary4v4 = rm.getRoomSummary(code4v4)!;
-    expect(summary4v4.maxPlayers).toBe(8);
-    expect(summary4v4.playerCount).toBe(8);
-    expect(summary4v4.redCount).toBe(4);
-    expect(summary4v4.blueCount).toBe(4);
+    const summary2v2 = rm.getRoomSummary(code2v2)!;
+    expect(summary2v2.maxPlayers).toBe(4);
+    expect(summary2v2.playerCount).toBe(4);
+    expect(summary2v2.redCount).toBe(2);
+    expect(summary2v2.blueCount).toBe(2);
+    expect(summary2v2.gameMode).toBe('standard');
 
-    // 9. kişi izleyici olur ve dolu takıma geçemez -> TEAM_FULL
-    const p9 = rm.joinRoom('p9', { nickname: 'Izleyici1', code: code4v4 });
-    expect(p9.ok).toBe(true);
-    if (p9.ok) {
-      expect(p9.data.room.players.find((p) => p.id === 'p9')?.role).toBe('spectator');
+    // 5. kişi izleyici olur ve dolu takıma geçemez -> TEAM_FULL
+    const p5 = rm.joinRoom('p5', { nickname: 'Izleyici1', code: code2v2 });
+    expect(p5.ok).toBe(true);
+    if (p5.ok) {
+      expect(p5.data.room.players.find((p) => p.id === 'p5')?.role).toBe('spectator');
     }
-    const switchRes = rm.setRole('p9', 'red');
+    const switchRes = rm.setRole('p5', 'red');
     expect(switchRes.ok).toBe(false);
     if (!switchRes.ok) expect(switchRes.error.code).toBe('TEAM_FULL');
 
     // İzleyici kotası dolunca ROOM_FULL döner
     for (let i = 2; i <= VALIDATION.maxSpectatorsPerRoom; i += 1) {
-      expect(rm.joinRoom(`spec_${i}`, { nickname: `Spec_${i}`, code: code4v4 }).ok).toBe(true);
+      expect(rm.joinRoom(`spec_${i}`, { nickname: `Spec_${i}`, code: code2v2 }).ok).toBe(true);
     }
-    const overflow = rm.joinRoom('extra', { nickname: 'Fazla', code: code4v4 });
+    const overflow = rm.joinRoom('extra', { nickname: 'Fazla', code: code2v2 });
     expect(overflow.ok).toBe(false);
     if (!overflow.ok) expect(overflow.error.code).toBe('ROOM_FULL');
   });
@@ -495,11 +534,11 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
       password: '123',
     });
 
-    // Farklı format (4v4) oda (elenmeli)
-    rm.createRoom('h_4v4', {
-      nickname: 'Host4',
-      roomName: 'DortDort',
-      format: '4v4',
+    // Farklı format (1v1) oda (elenmeli)
+    rm.createRoom('h_1v1', {
+      nickname: 'Host1',
+      roomName: 'BirBir',
+      format: '1v1',
       endCondition: 'kills_25',
     });
 
@@ -596,7 +635,7 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
       nickname: 'Host',
       roomName: 'Lobi Dönüş Test',
       format: '1v1',
-      endCondition: 'time_180',
+      endCondition: 'time_300',
     });
     if (!created.ok) throw new Error('create failed');
     const code = created.data.room.code;
@@ -632,7 +671,7 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     engine.deploy('h1');
     engine.deploy('p2');
     let now = Date.now();
-    for (let sec = 0; sec < 180; sec += 1) {
+    for (let sec = 0; sec < 300; sec += 1) {
       now += 1000;
       engine.step(1.0, now);
     }
@@ -660,7 +699,7 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
       nickname: 'HostAFK',
       roomName: 'AFK Test',
       format: '1v1',
-      endCondition: 'time_180',
+      endCondition: 'time_300',
     });
     if (!created.ok) throw new Error('create failed');
     const code = created.data.room.code;
@@ -758,7 +797,7 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     rm.joinRoom('p2', { nickname: 'PlayerTwo', code });
     rm.joinRoom('p3', { nickname: 'PlayerThree', code });
 
-    expect(rm.updateSettings('p2', { format: '3v3' }).ok).toBe(false);
+    expect(rm.updateSettings('p2', { format: '1v1' }).ok).toBe(false);
     expect(rm.setRole('p2', 'spectator', 'p3').ok).toBe(false);
     expect(rm.kickPlayer('p2', 'p3').ok).toBe(false);
 
@@ -778,6 +817,90 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     expect(rm.getRoomState(code)?.hostId).toBe('p2');
     rm.leaveRoom('p2');
     expect(rm.getRoomCount()).toBe(0);
+  });
+
+  it('v1.1.0 Yıkıcı Mod (shotgun_only) oda oluşturma, lobi geçişi, bot ekleme ve silah zorlama kurallarını uygular', () => {
+    const rm = new RoomManager({ enableGameLoop: false });
+
+    // 1. Doğrudan shotgun_only oda kurulduğunda rifle istense bile host shotgun alır
+    const created = rm.createRoom('h1', {
+      nickname: 'HostYikici',
+      roomName: 'Yıkıcı AVM',
+      format: '2v2',
+      endCondition: 'time_600',
+      gameMode: 'shotgun_only',
+      weaponId: 'rifle',
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const code = created.data.room.code;
+    expect(created.data.room.gameMode).toBe('shotgun_only');
+    expect(created.data.room.players[0].weaponId).toBe('shotgun');
+    expect(rm.getRoomSummary(code)?.gameMode).toBe('shotgun_only');
+
+    // 2. Yeni katılan oyuncu smg istese de shotgun alır
+    const joined = rm.joinRoom('p2', { nickname: 'Misafir', code, weaponId: 'smg' });
+    expect(joined.ok).toBe(true);
+    if (joined.ok) {
+      expect(joined.data.room.players.find((p) => p.id === 'p2')?.weaponId).toBe('shotgun');
+    }
+
+    // 3. Lobide rifle/smg seçimi reddedilir, shotgun kabul edilir
+    const badSelect = rm.selectLobbyWeapon('p2', 'rifle');
+    expect(badSelect.ok).toBe(false);
+    if (!badSelect.ok) expect(badSelect.error.code).toBe('INVALID_WEAPON');
+    expect(rm.selectLobbyWeapon('p2', 'shotgun').ok).toBe(true);
+
+    // 4. Bot eklemede rifle reddedilir, silah verilmezse shotgun atanır
+    const badBot = rm.addBot('h1', { team: 'red', weaponId: 'smg' });
+    expect(badBot.ok).toBe(false);
+    if (!badBot.ok) expect(badBot.error.code).toBe('INVALID_WEAPON');
+    const goodBot = rm.addBot('h1', { team: 'red' });
+    expect(goodBot.ok).toBe(true);
+    if (goodBot.ok) expect(goodBot.data.bot.weaponId).toBe('shotgun');
+
+    // 5. Standart odadan Yıkıcı Moda geçildiğinde mevcut tüm oyuncular ve botlar shotgun'a zorlanır
+    const std = rm.createRoom('s1', {
+      nickname: 'StdHost',
+      roomName: 'Std Oda',
+      format: '2v2',
+      endCondition: 'kills_25',
+      weaponId: 'rifle',
+    });
+    expect(std.ok).toBe(true);
+    if (!std.ok) return;
+    const stdCode = std.data.room.code;
+    rm.joinRoom('s2', { nickname: 'StdGuest', code: stdCode, weaponId: 'smg' });
+    rm.addBot('s1', { team: 'red', weaponId: 'rifle' });
+
+    const toDestructive = rm.updateSettings('s1', { gameMode: 'shotgun_only' });
+    expect(toDestructive.ok).toBe(true);
+    const updatedState = rm.getRoomState(stdCode)!;
+    expect(updatedState.gameMode).toBe('shotgun_only');
+    for (const p of updatedState.players) {
+      expect(p.weaponId).toBe('shotgun');
+    }
+
+    // 6. createBotMatch shotgun_only modda tüm oyuncuları ve botları shotgun ile başlatır
+    const botMatch = rm.createBotMatch('bm1', {
+      nickname: 'SoloPompa',
+      format: '2v2',
+      endCondition: 'kills_10',
+      gameMode: 'shotgun_only',
+      weaponId: 'smg',
+    });
+    expect(botMatch.ok).toBe(true);
+    if (!botMatch.ok) return;
+    expect(botMatch.data.room.gameMode).toBe('shotgun_only');
+    expect(botMatch.data.snapshot.gameMode).toBe('shotgun_only');
+    for (const p of botMatch.data.snapshot.players) {
+      expect(p.weaponId).toBe('shotgun');
+      expect(p.grenades).toBe(0);
+      expect(p.pistolAmmo).toBe(0);
+      expect(p.pistolReserveAmmo).toBe(0);
+    }
+
+    rm.dispose();
   });
 
   it('resolveCorsOrigin production ortamında CORS_ORIGIN tanımsızken false, tekil/çoklu origin tanımlıysa string[] allowlist, dev ortamında true döner', () => {

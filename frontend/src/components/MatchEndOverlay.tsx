@@ -210,8 +210,18 @@ export function MatchEndOverlay({
               <span className="match-end-score-sep">—</span>
               <span className="kf-blue">{ended.scoreBlue}</span>
             </div>
-            <div className="field-hint tabular-nums">
-              Maç Süresi: {formatClock(ended.durationSeconds)} · {ended.format}
+            <div className="field-hint tabular-nums match-end-meta-line">
+              <span>
+                Maç Süresi: {formatClock(ended.durationSeconds)} · {ended.format}
+              </span>
+              {ended.gameMode === 'shotgun_only' && (
+                <span
+                  className="badge-destructive-mode is-compact"
+                  title="Yıkıcı Mod · Sadece Pompalı"
+                >
+                  Yıkıcı Mod
+                </span>
+              )}
             </div>
           </div>
 

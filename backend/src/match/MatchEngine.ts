@@ -2,6 +2,7 @@ import {
   AFK_HOST_TIMEOUT_SECONDS,
   AVM_MAP_COLLIDERS,
   DEFAULT_BOT_DIFFICULTY,
+  DEFAULT_GAME_MODE,
   DEPLOY_TIMEOUT_SECONDS,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
@@ -37,6 +38,7 @@ import {
   type CombatSourceId,
   type EquipmentSlot,
   type FirearmId,
+  type GameMode,
   type GrenadeNetState,
   type HitZone,
   type MapCollider,
@@ -95,6 +97,7 @@ export interface MatchEngineHooks {
 export interface MatchEngineOptions {
   format: MatchFormat;
   endCondition: MatchEndCondition;
+  gameMode?: GameMode;
   players: readonly MatchPlayerInit[];
   botDifficulty?: BotDifficulty;
   navGrid?: NavGrid;
@@ -200,6 +203,7 @@ function round3(value: number): number {
 export class MatchEngine {
   private readonly format: MatchFormat;
   private readonly endCondition: MatchEndCondition;
+  private readonly gameMode: GameMode;
   private readonly targetKills: number | null;
   private readonly colliders: readonly MapCollider[];
   private readonly spawnPoints: readonly SpawnPoint[];
@@ -227,6 +231,7 @@ export class MatchEngine {
   constructor(options: MatchEngineOptions) {
     this.format = options.format;
     this.endCondition = options.endCondition;
+    this.gameMode = options.gameMode ?? DEFAULT_GAME_MODE;
     const endCfg = MATCH_END_CONFIG[options.endCondition];
     this.targetKills = endCfg.targetKills;
     this.remainingSeconds = endCfg.durationSeconds;
@@ -237,6 +242,7 @@ export class MatchEngine {
     this.currentTimeMs = options.nowMs ?? Date.now();
     this.botController = new BotController({
       difficulty: options.botDifficulty ?? DEFAULT_BOT_DIFFICULTY,
+      gameMode: this.gameMode,
       colliders: this.colliders,
       navGrid: options.navGrid,
       rng: this.rng,
@@ -250,6 +256,7 @@ export class MatchEngine {
         this.enqueueInput(botId, input);
       },
       shoot: (botId, packet, nowMs) => this.handleShoot(botId, packet, nowMs),
+      melee: (botId, packet, nowMs) => this.handleMelee(botId, packet, nowMs),
       reload: (botId, nowMs) => {
         this.handleReload(botId, nowMs);
       },
@@ -290,11 +297,17 @@ export class MatchEngine {
     return this.botController;
   }
 
+  public getGameMode(): GameMode {
+    return this.gameMode;
+  }
+
   private createInternalPlayer(
     init: MatchPlayerInit,
     previewSpawn: { x: number; y: number; z: number; yaw: number }
   ): InternalPlayer {
-    const weapon = WEAPONS[init.weaponId];
+    const isShotgunOnly = this.gameMode === 'shotgun_only';
+    const effectiveWeaponId: WeaponId = isShotgunOnly ? 'shotgun' : init.weaponId;
+    const weapon = WEAPONS[effectiveWeaponId];
     return {
       id: init.id,
       nickname: init.nickname,
@@ -314,17 +327,17 @@ export class MatchEngine {
       deployRemainingMs: DEPLOY_TIMEOUT_SECONDS * 1000,
       isCrouching: false,
       isGrounded: true,
-      weaponId: init.weaponId,
-      pendingWeaponId: init.weaponId,
+      weaponId: effectiveWeaponId,
+      pendingWeaponId: effectiveWeaponId,
       activeSlot: 'primary',
-      grenades: GRENADE_CONFIG.maxCarry,
+      grenades: isShotgunOnly ? 0 : GRENADE_CONFIG.maxCarry,
       healCharges: HEAL_INJECTOR_CONFIG.maxCarry,
       isHealing: false,
       healRemainingMs: 0,
       ammo: weapon.magazineSize,
       reserveAmmo: weapon.reserveAmmo,
-      pistolAmmo: PISTOL_CONFIG.magazineSize,
-      pistolReserveAmmo: PISTOL_CONFIG.reserveAmmo,
+      pistolAmmo: isShotgunOnly ? 0 : PISTOL_CONFIG.magazineSize,
+      pistolReserveAmmo: isShotgunOnly ? 0 : PISTOL_CONFIG.reserveAmmo,
       isAds: false,
       isReloading: false,
       reloadRemainingMs: 0,
@@ -457,6 +470,16 @@ export class MatchEngine {
       };
     }
 
+    if (this.gameMode === 'shotgun_only' && weaponId !== 'shotgun') {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_WEAPON',
+          message: 'Yıkıcı Modda yalnızca Beretta DT11 (pompalı) seçilebilir.',
+        },
+      };
+    }
+
     if (player.isAlive) {
       return {
         ok: false,
@@ -515,6 +538,15 @@ export class MatchEngine {
         return {
           ok: false,
           error: { code: 'INVALID_WEAPON', message: 'Geçersiz silah seçimi.' },
+        };
+      }
+      if (this.gameMode === 'shotgun_only' && weaponId !== 'shotgun') {
+        return {
+          ok: false,
+          error: {
+            code: 'INVALID_WEAPON',
+            message: 'Yıkıcı Modda yalnızca Beretta DT11 (pompalı) kullanılabilir.',
+          },
         };
       }
       player.pendingWeaponId = weaponId;
@@ -585,6 +617,19 @@ export class MatchEngine {
       return {
         ok: false,
         error: { code: 'INVALID_SLOT', message: 'Geçersiz ekipman slotu.' },
+      };
+    }
+
+    if (
+      this.gameMode === 'shotgun_only' &&
+      (slot === 'pistol' || slot === 'grenade')
+    ) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_SLOT',
+          message: 'Yıkıcı Modda tabanca ve el bombası kapalıdır.',
+        },
       };
     }
 
@@ -700,6 +745,10 @@ export class MatchEngine {
     }
 
     if (shooter.activeSlot !== 'primary' && shooter.activeSlot !== 'pistol') {
+      return false;
+    }
+
+    if (this.gameMode === 'shotgun_only' && shooter.activeSlot === 'pistol') {
       return false;
     }
 
@@ -1067,6 +1116,10 @@ export class MatchEngine {
       return false;
     }
 
+    if (this.gameMode === 'shotgun_only') {
+      return false;
+    }
+
     const packet = sanitizeShootPacket(rawPacket);
     if (!packet) return false;
 
@@ -1132,7 +1185,7 @@ export class MatchEngine {
   }
 
   /**
-   * Can yenileme iğnesi (E): her doğuşta tek seferlik, hasarlıyken +30 HP (max 100), 600 ms aksiyon kilidi.
+   * Can yenileme iğnesi (Q): her doğuşta tek seferlik, hasarlıyken +30 HP (max 100), 600 ms aksiyon kilidi.
    */
   public handleHeal(
     playerId: string,
@@ -1533,6 +1586,7 @@ export class MatchEngine {
       isOvertime: this.isOvertime,
       targetKills: this.targetKills,
       endCondition: this.endCondition,
+      gameMode: this.gameMode,
       players,
       grenades,
     };
@@ -1925,6 +1979,7 @@ export class MatchEngine {
       durationSeconds: Math.max(0, Math.round(this.elapsedSeconds)),
       format: this.format,
       endCondition: this.endCondition,
+      gameMode: this.gameMode,
       mvp,
       stats,
       afkHostTimeoutSeconds: AFK_HOST_TIMEOUT_SECONDS,
@@ -1936,7 +1991,10 @@ export class MatchEngine {
     const spawn = keepInitialSlot
       ? { x: player.x, y: player.y, z: player.z, yaw: player.yaw }
       : this.pickSpawnPoint(player.team, player.id);
-    const chosenWeapon = player.pendingWeaponId;
+    const isShotgunOnly = this.gameMode === 'shotgun_only';
+    const chosenWeapon: WeaponId = isShotgunOnly
+      ? 'shotgun'
+      : player.pendingWeaponId;
     const weaponCfg = WEAPONS[chosenWeapon];
 
     player.x = spawn.x;
@@ -1955,9 +2013,12 @@ export class MatchEngine {
     player.isCrouching = false;
     player.isGrounded = true;
     player.weaponId = chosenWeapon;
+    player.pendingWeaponId = chosenWeapon;
     player.activeSlot = 'primary';
-    // Her spawn'da stok maxCarry'a kurulur; kullanılmamış bomba da birikmez.
-    if (GRENADE_CONFIG.refillOnRespawn) {
+    // Her spawn'da stok maxCarry'a kurulur; Yıkıcı Modda el bombası kapalıdır (0).
+    if (isShotgunOnly) {
+      player.grenades = 0;
+    } else if (GRENADE_CONFIG.refillOnRespawn) {
       player.grenades = GRENADE_CONFIG.maxCarry;
     }
     if (HEAL_INJECTOR_CONFIG.refillOnRespawn) {
@@ -1967,8 +2028,8 @@ export class MatchEngine {
     player.healRemainingMs = 0;
     player.ammo = weaponCfg.magazineSize;
     player.reserveAmmo = weaponCfg.reserveAmmo;
-    player.pistolAmmo = PISTOL_CONFIG.magazineSize;
-    player.pistolReserveAmmo = PISTOL_CONFIG.reserveAmmo;
+    player.pistolAmmo = isShotgunOnly ? 0 : PISTOL_CONFIG.magazineSize;
+    player.pistolReserveAmmo = isShotgunOnly ? 0 : PISTOL_CONFIG.reserveAmmo;
     player.isAds = false;
     player.isReloading = false;
     player.reloadRemainingMs = 0;

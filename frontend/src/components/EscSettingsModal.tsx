@@ -1,14 +1,16 @@
 import { APP_VERSION, type WeaponId } from '@breakshooter/shared';
-import type { GameMode } from '../game/GameEngine.ts';
+import type { EngineSessionMode } from '../game/GameEngine.ts';
 import type { GameSettings, GraphicsQuality } from '../game/settings.ts';
 import { ArrowLeftIcon, PlayIcon, VolumeOffIcon, VolumeOnIcon } from './Icons.tsx';
 import { Modal } from './Modal.tsx';
 import { SegmentedControl } from './SegmentedControl.tsx';
 import { WeaponCardGrid } from './WeaponCardGrid.tsx';
 
+export type SettingsModalMode = EngineSessionMode | 'home';
+
 interface EscSettingsModalProps {
   open: boolean;
-  mode: GameMode;
+  mode: SettingsModalMode;
   isHost?: boolean;
   returningToLobby?: boolean;
   settings: GameSettings;
@@ -17,12 +19,25 @@ interface EscSettingsModalProps {
   onSelectPoligonWeapon?: (weaponId: WeaponId) => void;
   onResume: () => void;
   onReturnToLobby?: () => void;
-  onExit: () => void;
+  onExit?: () => void;
 }
 
 const QUALITY_OPTIONS: readonly { value: GraphicsQuality; label: string }[] = [
   { value: 'standard', label: 'Standart (Net)' },
   { value: 'performance', label: 'Performans (Maks. FPS)' },
+];
+
+const KEYBIND_SUMMARY_ITEMS: readonly { label: string; keys: readonly string[] }[] = [
+  { label: 'Hareket', keys: ['WASD'] },
+  { label: 'Yavaş Yürü', keys: ['Shift'] },
+  { label: 'Zıpla', keys: ['Space'] },
+  { label: 'Eğil', keys: ['C', 'Ctrl'] },
+  { label: 'Ateş / Nişan', keys: ['Sol', 'Sağ Tık'] },
+  { label: 'Şarjör', keys: ['R'] },
+  { label: 'Can İğnesi (+30 HP)', keys: ['Q'] },
+  { label: 'Ekipman', keys: ['1-4', 'Scroll'] },
+  { label: 'Skor / Tam Ekran', keys: ['Tab', 'F'] },
+  { label: 'Ses / Menü', keys: ['M', 'Esc'] },
 ];
 
 export function EscSettingsModal({
@@ -38,6 +53,7 @@ export function EscSettingsModal({
   onReturnToLobby,
   onExit,
 }: EscSettingsModalProps) {
+  const isHome = mode === 'home';
   const showHostReturnLobby = mode === 'multiplayer' && isHost && Boolean(onReturnToLobby);
 
   return (
@@ -46,48 +62,57 @@ export function EscSettingsModal({
       title="AYARLAR"
       size={mode === 'poligon' ? 'wide' : 'default'}
       variant="carbon"
-      closeOnEscape={false}
+      closeOnEscape={isHome}
       headerRight={<span className="brand-version">{APP_VERSION}</span>}
       onClose={onResume}
       footer={
-        <div className="esc-footer-actions">
-          {showHostReturnLobby ? (
-            <>
-              <button
-                type="button"
-                className="btn btn-danger"
-                disabled={returningToLobby}
-                onClick={onExit}
-              >
-                Odadan Çık
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={returningToLobby}
-                onClick={onReturnToLobby}
-                title="Tüm odayı bekleme lobisine döndürür"
-              >
-                {returningToLobby ? (
-                  <span className="spinner" aria-hidden="true" />
-                ) : (
-                  <ArrowLeftIcon size={14} />
-                )}
+        isHome ? (
+          <div className="esc-home-footer">
+            <span className="esc-home-note">Ayarlar otomatik kaydedilir.</span>
+            <button type="button" className="btn btn-primary" onClick={onResume}>
+              Kapat
+            </button>
+          </div>
+        ) : (
+          <div className="esc-footer-actions">
+            {showHostReturnLobby ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={returningToLobby}
+                  onClick={onExit}
+                >
+                  Odadan Çık
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={returningToLobby}
+                  onClick={onReturnToLobby}
+                  title="Tüm odayı bekleme lobisine döndürür"
+                >
+                  {returningToLobby ? (
+                    <span className="spinner" aria-hidden="true" />
+                  ) : (
+                    <ArrowLeftIcon size={14} />
+                  )}
+                  Lobiye Dön
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn btn-danger" onClick={onExit}>
+                <ArrowLeftIcon size={14} />
                 Lobiye Dön
               </button>
-            </>
-          ) : (
-            <button type="button" className="btn btn-danger" onClick={onExit}>
-              <ArrowLeftIcon size={14} />
-              Lobiye Dön
-            </button>
-          )}
+            )}
 
-          <button type="button" className="btn btn-primary" onClick={onResume}>
-            <PlayIcon size={14} />
-            Oyuna Dön
-          </button>
-        </div>
+            <button type="button" className="btn btn-primary" onClick={onResume}>
+              <PlayIcon size={14} />
+              Oyuna Dön
+            </button>
+          </div>
+        )
       }
     >
       {/* Fare / Dokunmatik Hassasiyeti */}
@@ -187,11 +212,28 @@ export function EscSettingsModal({
         </button>
       </div>
 
+      {/* Güncel Tuş Özeti (v1.1.0: Q Can İğnesi, E boş) */}
+      <div className="settings-keybinds-summary" aria-label="Güncel tuş özeti">
+        <span className="field-label">Tuş Özeti</span>
+        <div className="settings-keybinds-grid">
+          {KEYBIND_SUMMARY_ITEMS.map((item) => (
+            <div key={item.label} className="settings-keybind-item">
+              <span className="settings-keybind-label">{item.label}</span>
+              <span className="settings-keybind-keys">
+                {item.keys.map((k) => (
+                  <kbd key={k}>{k}</kbd>
+                ))}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Poligon Antrenman iki katmanlı hızlı silah seçimi */}
       {mode === 'poligon' && poligonWeaponId && onSelectPoligonWeapon && (
         <div className="settings-row">
           <span className="field-label">
-            Poligon Silahı (1-3 ana silah · 4 M1911 · 5 bıçak · 6 bomba · E iğne · Scroll)
+            Poligon Silahı (1-3 ana silah · 4 M1911 · 5 bıçak · 6 bomba · Q iğne · Scroll)
           </span>
           <WeaponCardGrid
             selectedWeaponId={poligonWeaponId}

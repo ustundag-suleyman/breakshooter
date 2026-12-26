@@ -3,6 +3,7 @@ import {
   AFK_HOST_TIMEOUT_SECONDS,
   BOT_NAME_POOL,
   DEFAULT_BOT_DIFFICULTY,
+  DEFAULT_GAME_MODE,
   DEFAULT_MATCH_END_CONDITION,
   DEFAULT_MATCH_FORMAT,
   DEFAULT_WEAPON_ID,
@@ -13,6 +14,7 @@ import {
   VALIDATION,
   WEAPON_IDS,
   isValidBotDifficulty,
+  isValidGameMode,
   isValidLobbyRole,
   isValidMatchEndCondition,
   isValidMatchFormat,
@@ -30,6 +32,7 @@ import {
   type CreateRoomPayload,
   type EquipmentSlot,
   type ErrorCode,
+  type GameMode,
   type JoinRoomPayload,
   type LobbyRole,
   type MatchDamageTakenEvent,
@@ -104,6 +107,7 @@ interface InternalRoom {
   passwordHash: PasswordHash | null;
   format: MatchFormat;
   endCondition: MatchEndCondition;
+  gameMode: GameMode;
   botDifficulty: BotDifficulty;
   status: RoomStatus;
   hostId: string;
@@ -208,6 +212,11 @@ export class RoomManager {
       return fail('INVALID_SETTINGS', 'Geçersiz maç bitiş koşulu.');
     }
 
+    const gameMode = payload?.gameMode ?? DEFAULT_GAME_MODE;
+    if (!isValidGameMode(gameMode)) {
+      return fail('INVALID_SETTINGS', 'Geçersiz oyun modu.');
+    }
+
     const botDifficulty = payload?.botDifficulty ?? DEFAULT_BOT_DIFFICULTY;
     if (!isValidBotDifficulty(botDifficulty)) {
       return fail('INVALID_SETTINGS', 'Geçersiz bot zorluk seviyesi.');
@@ -218,9 +227,12 @@ export class RoomManager {
       return fail('INVALID_PASSWORD', passwordCheck.error ?? 'Geçersiz oda şifresi.');
     }
 
-    const weaponId: WeaponId = isValidWeaponId(payload?.weaponId)
-      ? payload.weaponId
-      : DEFAULT_WEAPON_ID;
+    const weaponId: WeaponId =
+      gameMode === 'shotgun_only'
+        ? 'shotgun'
+        : isValidWeaponId(payload?.weaponId)
+          ? payload.weaponId
+          : DEFAULT_WEAPON_ID;
 
     if (this.playerToRoom.has(playerId)) {
       this.leaveRoom(playerId);
@@ -245,6 +257,7 @@ export class RoomManager {
       passwordHash: passwordCheck.value ? hashRoomPassword(passwordCheck.value) : null,
       format,
       endCondition,
+      gameMode,
       botDifficulty,
       status: 'waiting',
       hostId: playerId,
@@ -293,14 +306,22 @@ export class RoomManager {
       return fail('INVALID_SETTINGS', 'Geçersiz maç bitiş koşulu.');
     }
 
+    const gameMode = payload?.gameMode ?? DEFAULT_GAME_MODE;
+    if (!isValidGameMode(gameMode)) {
+      return fail('INVALID_SETTINGS', 'Geçersiz oyun modu.');
+    }
+
     const botDifficulty = payload?.botDifficulty ?? DEFAULT_BOT_DIFFICULTY;
     if (!isValidBotDifficulty(botDifficulty)) {
       return fail('INVALID_SETTINGS', 'Geçersiz bot zorluk seviyesi.');
     }
 
-    const weaponId: WeaponId = isValidWeaponId(payload?.weaponId)
-      ? payload.weaponId
-      : DEFAULT_WEAPON_ID;
+    const weaponId: WeaponId =
+      gameMode === 'shotgun_only'
+        ? 'shotgun'
+        : isValidWeaponId(payload?.weaponId)
+          ? payload.weaponId
+          : DEFAULT_WEAPON_ID;
 
     if (this.playerToRoom.has(playerId)) {
       this.leaveRoom(playerId);
@@ -331,6 +352,7 @@ export class RoomManager {
       passwordHash: null,
       format,
       endCondition,
+      gameMode,
       botDifficulty,
       status: 'waiting',
       hostId: playerId,
@@ -419,9 +441,12 @@ export class RoomManager {
       this.leaveRoom(playerId);
     }
 
-    const weaponId: WeaponId = isValidWeaponId(payload?.weaponId)
-      ? payload.weaponId
-      : DEFAULT_WEAPON_ID;
+    const weaponId: WeaponId =
+      room.gameMode === 'shotgun_only'
+        ? 'shotgun'
+        : isValidWeaponId(payload?.weaponId)
+          ? payload.weaponId
+          : DEFAULT_WEAPON_ID;
 
     const player: RoomPlayer = {
       id: playerId,
@@ -561,9 +586,12 @@ export class RoomManager {
       );
     }
 
-    const weaponId: WeaponId = isValidWeaponId(payload?.weaponId)
-      ? payload.weaponId
-      : DEFAULT_WEAPON_ID;
+    const weaponId: WeaponId =
+      targetRoom.gameMode === 'shotgun_only'
+        ? 'shotgun'
+        : isValidWeaponId(payload?.weaponId)
+          ? payload.weaponId
+          : DEFAULT_WEAPON_ID;
 
     if (slotPlan.replacedBot) {
       targetRoom.players.delete(slotPlan.replacedBot.id);
@@ -795,12 +823,26 @@ export class RoomManager {
       return fail('INVALID_WEAPON', 'Geçersiz silah seçimi.');
     }
 
+    if (
+      room.gameMode === 'shotgun_only' &&
+      payload?.weaponId !== undefined &&
+      payload.weaponId !== 'shotgun'
+    ) {
+      return fail(
+        'INVALID_WEAPON',
+        'Yıkıcı Modda yalnızca Beretta DT11 (pompalı) kullanılabilir.'
+      );
+    }
+
     const cap = FORMAT_TEAM_CAPACITY[room.format];
     if (this.countRole(room, team) >= cap) {
       return fail('TEAM_FULL', 'Bu takımda bot için boş yer yok.');
     }
 
-    const weaponId = payload?.weaponId ?? this.pickBalancedBotWeapon(room, team);
+    const weaponId =
+      room.gameMode === 'shotgun_only'
+        ? 'shotgun'
+        : (payload?.weaponId ?? this.pickBalancedBotWeapon(room, team));
     const bot = this.createBotPlayer(room, team, weaponId);
     room.players.set(bot.id, bot);
 
@@ -913,6 +955,13 @@ export class RoomManager {
       return fail('INVALID_WEAPON', 'Geçersiz silah seçimi.');
     }
 
+    if (room.gameMode === 'shotgun_only' && weaponId !== 'shotgun') {
+      return fail(
+        'INVALID_WEAPON',
+        'Yıkıcı Modda yalnızca Beretta DT11 (pompalı) seçilebilir.'
+      );
+    }
+
     const player = room.players.get(playerId);
     if (!player) {
       return fail('PLAYER_NOT_FOUND', 'Oyuncu odada bulunamadı.');
@@ -965,6 +1014,14 @@ export class RoomManager {
       nextEndCondition = payload.endCondition;
     }
 
+    let nextGameMode = room.gameMode;
+    if (payload.gameMode !== undefined) {
+      if (!isValidGameMode(payload.gameMode)) {
+        return fail('INVALID_SETTINGS', 'Geçersiz oyun modu.');
+      }
+      nextGameMode = payload.gameMode;
+    }
+
     let nextBotDifficulty = room.botDifficulty;
     if (payload.botDifficulty !== undefined) {
       if (!isValidBotDifficulty(payload.botDifficulty)) {
@@ -976,7 +1033,15 @@ export class RoomManager {
     room.name = nextName;
     room.format = nextFormat;
     room.endCondition = nextEndCondition;
+    room.gameMode = nextGameMode;
     room.botDifficulty = nextBotDifficulty;
+
+    // Yıkıcı Moda geçildiyse odadaki tüm mevcut oyuncuların ve botların silahı pompalıya zorlanır
+    if (room.gameMode === 'shotgun_only') {
+      for (const p of room.players.values()) {
+        p.weaponId = 'shotgun';
+      }
+    }
 
     // Format küçüldüyse taşan takımlarda ÖNCE botları çıkar, gerçek oyuncuları mümkün olduğunca koru
     const cap = FORMAT_TEAM_CAPACITY[room.format];
@@ -1148,7 +1213,7 @@ export class RoomManager {
           id: p.id,
           nickname: p.nickname,
           team: p.role,
-          weaponId: p.weaponId,
+          weaponId: room.gameMode === 'shotgun_only' ? 'shotgun' : p.weaponId,
           ping: p.isBot ? 0 : p.ping,
           isBot: p.isBot,
         });
@@ -1162,6 +1227,7 @@ export class RoomManager {
     room.engine = new MatchEngine({
       format: room.format,
       endCondition: room.endCondition,
+      gameMode: room.gameMode,
       botDifficulty: room.botDifficulty,
       players: activePlayers,
       hooks: {
@@ -1576,6 +1642,9 @@ export class RoomManager {
   }
 
   private pickBalancedBotWeapon(room: InternalRoom, team: TeamId): WeaponId {
+    if (room.gameMode === 'shotgun_only') {
+      return 'shotgun';
+    }
     const counts: Record<WeaponId, number> = { rifle: 0, smg: 0, shotgun: 0 };
     for (const p of room.players.values()) {
       if (p.role === team) {
@@ -1807,6 +1876,7 @@ export class RoomManager {
       name: room.name,
       format: room.format,
       endCondition: room.endCondition,
+      gameMode: room.gameMode,
       status: room.status,
       hasPassword: room.passwordHash !== null,
       hostName: host?.nickname ?? '',
@@ -1832,6 +1902,7 @@ export class RoomManager {
       name: room.name,
       format: room.format,
       endCondition: room.endCondition,
+      gameMode: room.gameMode,
       botDifficulty: room.botDifficulty,
       status: room.status,
       hasPassword: room.passwordHash !== null,

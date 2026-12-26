@@ -3,6 +3,7 @@ import {
   COMBAT_SOURCE_IDS,
   EQUIPMENT_SLOTS,
   FIREARM_IDS,
+  GAME_MODES,
   LOBBY_ROLES,
   MATCH_END_CONDITIONS,
   MATCH_FORMATS,
@@ -17,6 +18,7 @@ import type {
   CombatSourceId,
   EquipmentSlot,
   FirearmId,
+  GameMode,
   LobbyRole,
   MatchEndCondition,
   MatchFormat,
@@ -177,6 +179,10 @@ export function isValidMatchEndCondition(value: unknown): value is MatchEndCondi
   return (
     typeof value === 'string' && (MATCH_END_CONDITIONS as readonly string[]).includes(value)
   );
+}
+
+export function isValidGameMode(value: unknown): value is GameMode {
+  return typeof value === 'string' && (GAME_MODES as readonly string[]).includes(value);
 }
 
 export function isValidWeaponId(value: unknown): value is WeaponId {

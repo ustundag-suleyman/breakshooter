@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AFK_HOST_TIMEOUT_SECONDS,
+  DEFAULT_GAME_MODE,
   FORMAT_TEAM_CAPACITY,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
@@ -9,6 +10,7 @@ import {
   WEAPONS,
   getFirearmAdsZoomFactor,
   type EquipmentSlot,
+  type GameMode,
   type MatchEndedEvent,
   type MatchKillFeedEvent,
   type MatchSnapshot,
@@ -22,8 +24,8 @@ import { useSocket } from '../context/SocketContext.tsx';
 import { useToast } from '../context/ToastContext.tsx';
 import {
   GameEngine,
+  type EngineSessionMode,
   type FloatingDamageEvent,
-  type GameMode,
   type HudTelemetry,
 } from '../game/GameEngine.ts';
 import { computeKdRatio, sortMatchStatsAndPickMvp } from '../game/equipment.ts';
@@ -37,7 +39,7 @@ import { ScoreboardOverlay } from './ScoreboardOverlay.tsx';
 import { TabletTouchControls } from './TabletTouchControls.tsx';
 
 interface GameViewProps {
-  mode: GameMode;
+  mode: EngineSessionMode;
   room?: RoomState;
   localPlayerId: string;
   initialWeaponId: WeaponId;
@@ -84,10 +86,17 @@ export function pickMidMatchJoinTeam(room: RoomState | undefined): TeamId | null
   return redHumans <= blueHumans ? 'red' : 'blue';
 }
 
-function createInitialHud(mode: GameMode, weaponId: WeaponId): HudTelemetry {
-  const cfg = WEAPONS[weaponId];
+function createInitialHud(
+  mode: EngineSessionMode,
+  weaponId: WeaponId,
+  gameMode: GameMode = DEFAULT_GAME_MODE
+): HudTelemetry {
+  const effectiveWeaponId: WeaponId =
+    mode === 'multiplayer' && gameMode === 'shotgun_only' ? 'shotgun' : weaponId;
+  const cfg = WEAPONS[effectiveWeaponId];
   return {
     mode,
+    gameMode: mode === 'multiplayer' ? gameMode : 'standard',
     fps: 60,
     hp: PLAYER_PHYSICS.maxHp,
     maxHp: PLAYER_PHYSICS.maxHp,
@@ -101,10 +110,10 @@ function createInitialHud(mode: GameMode, weaponId: WeaponId): HudTelemetry {
     isSpectator: false,
     spectatingName: null,
     spectatingIsBot: false,
-    weaponId,
-    pendingWeaponId: weaponId,
+    weaponId: effectiveWeaponId,
+    pendingWeaponId: effectiveWeaponId,
     activeSlot: 'primary',
-    grenades: GRENADE_CONFIG.maxCarry,
+    grenades: mode === 'multiplayer' && gameMode === 'shotgun_only' ? 0 : GRENADE_CONFIG.maxCarry,
     healCharges: HEAL_INJECTOR_CONFIG.maxCarry,
     isHealing: false,
     healProgress: 0,
@@ -112,7 +121,7 @@ function createInitialHud(mode: GameMode, weaponId: WeaponId): HudTelemetry {
     healToastSeq: 0,
     healToastAmount: 0,
     adsBlend: 0,
-    activeAdsZoomFactor: getFirearmAdsZoomFactor(weaponId, 'primary'),
+    activeAdsZoomFactor: getFirearmAdsZoomFactor(effectiveWeaponId, 'primary'),
     meleeSwingActive: false,
     ammo: cfg.magazineSize,
     maxAmmo: cfg.magazineSize,
@@ -192,8 +201,11 @@ export function GameView({
   const activeTimersRef = useRef<Set<number>>(new Set());
   const lastHealToastSeqRef = useRef(0);
 
+  const initialGameMode: GameMode =
+    mode === 'multiplayer' ? (room?.gameMode ?? DEFAULT_GAME_MODE) : 'standard';
+
   const [hud, setHud] = useState<HudTelemetry>(() =>
-    createInitialHud(mode, initialWeaponId)
+    createInitialHud(mode, initialWeaponId, initialGameMode)
   );
   const [healToast, setHealToast] = useState<{ id: number; amount: number } | null>(null);
   const [pointerLocked, setPointerLocked] = useState(false);
@@ -300,6 +312,7 @@ export function GameView({
         durationSeconds: Math.round(snap?.elapsedSeconds ?? 0),
         format: room.format,
         endCondition: room.endCondition,
+        gameMode: room.gameMode,
         mvp,
         afkHostTimeoutSeconds: AFK_HOST_TIMEOUT_SECONDS,
         stats: sorted,
@@ -351,8 +364,12 @@ export function GameView({
     const engine = new GameEngine({
       container: host,
       mode,
+      gameMode: initialGameMode,
       localPlayerId,
-      initialWeaponId,
+      initialWeaponId:
+        initialGameMode === 'shotgun_only' && mode === 'multiplayer'
+          ? 'shotgun'
+          : initialWeaponId,
       settings,
       audio: audioEngine,
       initialSnapshot: mode === 'multiplayer' ? latestSnapshotRef.current : null,
@@ -513,10 +530,16 @@ export function GameView({
     scheduleTimeout,
   ]);
 
+  const effectiveGameMode: GameMode =
+    mode === 'multiplayer' ? (room?.gameMode ?? hud.gameMode ?? DEFAULT_GAME_MODE) : 'standard';
+
   const handleSelectWeapon = useCallback(
     async (weaponId: WeaponId) => {
       if (mode === 'poligon') {
         engineRef.current?.setPoligonWeapon(weaponId);
+        return;
+      }
+      if (effectiveGameMode === 'shotgun_only' && weaponId !== 'shotgun') {
         return;
       }
       const res = await selectMatchWeapon(weaponId);
@@ -524,7 +547,7 @@ export function GameView({
         pushToast(res.error.message, 'warning');
       }
     },
-    [mode, selectMatchWeapon, pushToast]
+    [mode, effectiveGameMode, selectMatchWeapon, pushToast]
   );
 
   const handleSelectSlot = useCallback((slot: EquipmentSlot) => {
@@ -588,9 +611,9 @@ export function GameView({
       if ((showDeployOverlay || showDeathOverlay) && !escOpen) {
         if (e.code === 'Digit1' || e.key === '1') {
           void handleSelectWeapon('shotgun');
-        } else if (e.code === 'Digit2' || e.key === '2') {
+        } else if ((e.code === 'Digit2' || e.key === '2') && effectiveGameMode !== 'shotgun_only') {
           void handleSelectWeapon('rifle');
-        } else if (e.code === 'Digit3' || e.key === '3') {
+        } else if ((e.code === 'Digit3' || e.key === '3') && effectiveGameMode !== 'shotgun_only') {
           void handleSelectWeapon('smg');
         } else if ((e.code === 'Enter' || e.key === 'Enter') && showDeployOverlay) {
           void handleDeploy();
@@ -623,6 +646,7 @@ export function GameView({
     showDeployOverlay,
     showDeathOverlay,
     escOpen,
+    effectiveGameMode,
     handleResume,
     handleSelectWeapon,
     handleDeploy,
@@ -759,6 +783,7 @@ export function GameView({
         <TabletTouchControls
           visible={showTabletTouchControls}
           mode={mode}
+          gameMode={effectiveGameMode}
           isSpectator={hud.mode === 'multiplayer' && hud.isSpectator}
           isCrouching={tabletCrouching}
           activeSlot={hud.activeSlot}
@@ -807,10 +832,10 @@ export function GameView({
             <div className="pointer-lock-title">Nişan almak için ekrana tıkla</div>
             <div className="pointer-lock-sub">
               {mode === 'poligon'
-                ? 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · E can iğnesi (+30 HP) · Sağ tık yakınlaştır · Scroll ekipman · 1-3 silah · 4 M1911 · 5 bıçak · 6 bomba · ESC menü'
+                ? 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · Q can iğnesi (+30 HP) · Sağ tık yakınlaştır · Scroll ekipman · 1-3 silah · 4 M1911 · 5 bıçak · 6 bomba · ESC menü'
                 : hud.isSpectator
                   ? 'Sol/Sağ tık oyuncu değiştir · Tab skor · F tam ekran · ESC menü'
-                  : 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · E can iğnesi (+30 HP) · Sağ tık yakınlaştır · Scroll ekipman · R şarjör · Tab skor · ESC menü'}
+                  : 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · Q can iğnesi (+30 HP) · Sağ tık yakınlaştır · Scroll ekipman · R şarjör · Tab skor · ESC menü'}
             </div>
           </div>
         </div>
@@ -820,6 +845,7 @@ export function GameView({
       {showDeployOverlay && !escOpen && (
         <DeployOverlay
           selectedWeaponId={hud.pendingWeaponId}
+          gameMode={effectiveGameMode}
           deployRemainingMs={hud.deployRemainingMs}
           deploying={deploying}
           onSelectWeapon={(w) => void handleSelectWeapon(w)}
@@ -833,6 +859,7 @@ export function GameView({
           respawnRemainingMs={hud.respawnRemainingMs}
           lastDeath={hud.lastDeath}
           selectedWeaponId={hud.pendingWeaponId}
+          gameMode={effectiveGameMode}
           onSelectWeapon={(w) => void handleSelectWeapon(w)}
         />
       )}

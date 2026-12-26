@@ -6,6 +6,7 @@ import type {
   EquipmentSlot,
   FirearmConfig,
   FirearmId,
+  GameMode,
   GrenadeConfig,
   HealInjectorConfig,
   KnifeConfig,
@@ -21,7 +22,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v1.0.0' as const;
+export const APP_VERSION = 'v1.1.0' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -36,13 +37,14 @@ export const AFK_HOST_TIMEOUT_SECONDS = 15;
 
 export const TEAM_IDS: readonly TeamId[] = ['red', 'blue'] as const;
 export const LOBBY_ROLES: readonly LobbyRole[] = ['red', 'blue', 'spectator'] as const;
-export const MATCH_FORMATS: readonly MatchFormat[] = ['1v1', '2v2', '3v3', '4v4'] as const;
+export const MATCH_FORMATS: readonly MatchFormat[] = ['1v1', '2v2'] as const;
 export const MATCH_END_CONDITIONS: readonly MatchEndCondition[] = [
   'kills_10',
   'kills_25',
-  'time_180',
   'time_300',
+  'time_600',
 ] as const;
+export const GAME_MODES: readonly GameMode[] = ['standard', 'shotgun_only'] as const;
 export const WEAPON_IDS: readonly WeaponId[] = ['shotgun', 'rifle', 'smg'] as const;
 export const FIREARM_IDS: readonly FirearmId[] = [
   'shotgun',
@@ -68,8 +70,6 @@ export const COMBAT_SOURCE_IDS: readonly CombatSourceId[] = [
 export const FORMAT_TEAM_CAPACITY: Readonly<Record<MatchFormat, number>> = {
   '1v1': 1,
   '2v2': 2,
-  '3v3': 3,
-  '4v4': 4,
 } as const;
 
 export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig>> = {
@@ -89,14 +89,6 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
     label: '25 Öldürme',
     shortLabel: '25 Öld',
   },
-  time_180: {
-    id: 'time_180',
-    mode: 'time',
-    targetKills: null,
-    durationSeconds: 180,
-    label: '3 Dakika',
-    shortLabel: '3 dk',
-  },
   time_300: {
     id: 'time_300',
     mode: 'time',
@@ -105,11 +97,30 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
     label: '5 Dakika',
     shortLabel: '5 dk',
   },
+  time_600: {
+    id: 'time_600',
+    mode: 'time',
+    targetKills: null,
+    durationSeconds: 600,
+    label: '10 Dakika',
+    shortLabel: '10 dk',
+  },
 } as const;
 
 export const DEFAULT_MATCH_FORMAT: MatchFormat = '2v2';
 export const DEFAULT_MATCH_END_CONDITION: MatchEndCondition = 'kills_25';
+export const DEFAULT_GAME_MODE: GameMode = 'standard';
 export const DEFAULT_WEAPON_ID: WeaponId = 'rifle';
+
+export const GAME_MODE_LABELS: Readonly<Record<GameMode, string>> = {
+  standard: 'Standart',
+  shotgun_only: 'Yıkıcı Mod',
+} as const;
+
+export const GAME_MODE_DESCRIPTIONS: Readonly<Record<GameMode, string>> = {
+  standard: 'Tüm silahlar ve ekipmanlar açık',
+  shotgun_only: 'Sadece Pompalı · Beretta DT11 + Bıçak + Q İğne',
+} as const;
 
 export const BOT_DIFFICULTIES: readonly BotDifficulty[] = [
   'easy',

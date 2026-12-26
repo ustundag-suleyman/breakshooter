@@ -250,4 +250,9 @@
   --carbon-diff-hard-bg: rgba(251, 191, 36, 0.14);
   --carbon-diff-hard-border: rgba(251, 191, 36, 0.45);
   --carbon-diff-hard-text: #FDE68A;
+
+  /* === v1.1.0 Yıkıcı Mod (shotgun_only) Rozet Tokenları === */
+  --carbon-destructive-bg: rgba(218, 70, 62, 0.16);
+  --carbon-destructive-border: rgba(218, 70, 62, 0.52);
+  --carbon-destructive-text: #FF9A94;
 }
