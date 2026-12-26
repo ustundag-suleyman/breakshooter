@@ -1,0 +1,61 @@
+import type { MatchFormat } from '@breakshooter/shared';
+
+export interface GameModeSpecItem {
+  label: string;
+  value: string;
+}
+
+export interface ActiveGameModeCatalogItem {
+  id: string;
+  name: string;
+  statusLabel: string;
+  formats: readonly MatchFormat[];
+  summary: string;
+  specs: readonly GameModeSpecItem[];
+}
+
+export interface UpcomingGameModeCatalogItem {
+  id: string;
+  badge: string;
+  name: string;
+  description: string;
+}
+
+export const ACTIVE_GAME_MODES: readonly ActiveGameModeCatalogItem[] = [
+  {
+    id: 'team_deathmatch',
+    name: 'Takımlı Ölüm Maçı',
+    statusLabel: 'AKTİF MOD',
+    formats: ['1v1', '2v2'],
+    summary: 'Kırmızı vs Mavi · Hedefe ilk ulaşan takım kazanır',
+    specs: [
+      {
+        label: 'HEDEF',
+        value: 'Öldürme hedefine ulaşan veya süre sonunda önde olan takım kazanır',
+      },
+      {
+        label: 'MAÇ BİTİŞİ',
+        value: '10 / 25 Öldürme · 5 / 10 Dakika',
+      },
+      {
+        label: 'VARYANTLAR',
+        value: 'Standart Mod ve Yıkıcı Mod (Sadece Pompalı)',
+      },
+    ],
+  },
+];
+
+export const UPCOMING_GAME_MODES: readonly UpcomingGameModeCatalogItem[] = [
+  {
+    id: 'capture_the_flag',
+    badge: 'Çok yakında',
+    name: 'Bayrak Taşıma',
+    description: 'Rakip bayrağını ele geçirip kendi üssüne taşı.',
+  },
+  {
+    id: 'bomb_defusal',
+    badge: 'Çok yakında',
+    name: 'Bomba Kurma',
+    description: 'Bomba noktasını kur veya süre dolmadan imha et.',
+  },
+];

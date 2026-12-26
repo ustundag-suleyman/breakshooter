@@ -54,6 +54,7 @@ import { WeaponPixelSprite } from '../components/WeaponPixelSprite.tsx';
 import { useSettings } from '../context/SettingsContext.tsx';
 import { useSocket } from '../context/SocketContext.tsx';
 import { useToast } from '../context/ToastContext.tsx';
+import { ACTIVE_GAME_MODES, UPCOMING_GAME_MODES } from '../data/gameModes.ts';
 import { MAP_CATALOG } from '../data/maps.ts';
 import { extractRoomCodeInput } from '../utils/format.ts';
 
@@ -63,6 +64,7 @@ export type HomeTab =
   | 'rooms'
   | 'weapons'
   | 'operators'
+  | 'modes'
   | 'maps'
   | 'leaderboard';
 
@@ -553,11 +555,13 @@ export function HomePage({
         ? ' home-stage--subview home-stage--rooms'
         : activeTab === 'operators'
           ? ' home-stage--subview home-stage--operators'
-          : activeTab === 'maps'
-            ? ' home-stage--subview home-stage--maps'
-            : activeTab === 'leaderboard'
-              ? ' home-stage--subview home-stage--soon'
-              : ' home-stage--subview';
+          : activeTab === 'modes'
+            ? ' home-stage--subview home-stage--modes'
+            : activeTab === 'maps'
+              ? ' home-stage--subview home-stage--maps'
+              : activeTab === 'leaderboard'
+                ? ' home-stage--subview home-stage--soon'
+                : ' home-stage--subview';
 
   return (
     <div className="app-shell carbon-shell carbon-shell--home">
@@ -678,6 +682,15 @@ export function HomePage({
             onClick={() => setActiveTab('operators')}
           >
             OPERATÖRLER
+          </button>
+
+          <button
+            type="button"
+            className={`home-subnav-item${activeTab === 'modes' ? ' is-active' : ''}`}
+            aria-current={activeTab === 'modes' ? 'page' : undefined}
+            onClick={() => setActiveTab('modes')}
+          >
+            OYUN MODLARI
           </button>
 
           <button
@@ -1353,6 +1366,211 @@ export function HomePage({
                 selectedOperatorId={preferredOperator}
                 onSelect={(next) => onOperatorChange?.(next)}
               />
+            </section>
+
+            <aside className="home-col-hero" aria-hidden="true" />
+          </>
+        )}
+
+        {activeTab === 'modes' && (
+          <>
+            <section
+              className="tactical-card home-subview-main home-maps-panel home-modes-panel"
+              aria-label="Oyun modları"
+            >
+              <div className="home-subview-head">
+                <div className="home-subview-heading">
+                  <p className="tactical-card-eyebrow">MOD REHBERİ</p>
+                  <h1 className="home-subview-title">OYUN MODLARI</h1>
+                  <p className="home-subview-desc">
+                    Aktif oynanabilir oyun modu, maç hedefleri ve yakında eklenecek yeni modlar.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="home-subview-back"
+                  onClick={() => setActiveTab('play')}
+                >
+                  <ArrowLeftIcon size={13} />
+                  <span>OYNA</span>
+                </button>
+              </div>
+
+              <div className="home-maps-grid">
+                {ACTIVE_GAME_MODES.map((mode) => (
+                  <article
+                    key={mode.id}
+                    className="home-map-card"
+                    aria-label={`${mode.name} oyun modu`}
+                  >
+                    <div className="home-map-cover home-mode-cover home-mode-cover--tdm">
+                      <svg
+                        viewBox="0 0 320 140"
+                        preserveAspectRatio="xMidYMid slice"
+                        className="home-mode-cover-svg"
+                        aria-hidden="true"
+                      >
+                        <defs>
+                          <linearGradient id="tdm-split-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#3B1116" />
+                            <stop offset="48%" stopColor="#121620" />
+                            <stop offset="52%" stopColor="#121620" />
+                            <stop offset="100%" stopColor="#0E2442" />
+                          </linearGradient>
+                          <radialGradient id="tdm-red-glow" cx="22%" cy="52%" r="48%">
+                            <stop offset="0%" stopColor="#EF4444" stopOpacity="0.46" />
+                            <stop offset="100%" stopColor="#EF4444" stopOpacity="0" />
+                          </radialGradient>
+                          <radialGradient id="tdm-blue-glow" cx="78%" cy="52%" r="48%">
+                            <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.44" />
+                            <stop offset="100%" stopColor="#3B82F6" stopOpacity="0" />
+                          </radialGradient>
+                        </defs>
+                        <rect width="320" height="140" fill="url(#tdm-split-bg)" />
+                        <rect width="320" height="140" fill="url(#tdm-red-glow)" />
+                        <rect width="320" height="140" fill="url(#tdm-blue-glow)" />
+                        <g stroke="rgba(226, 232, 240, 0.08)" strokeWidth="1">
+                          <path d="M0 35H320M0 70H320M0 105H320M64 0V140M128 0V140M192 0V140M256 0V140" />
+                        </g>
+                        <path
+                          d="M178 0L142 140"
+                          stroke="rgba(226, 232, 240, 0.22)"
+                          strokeWidth="1.5"
+                          strokeDasharray="4 4"
+                        />
+                        <g transform="translate(66 74)">
+                          <polygon
+                            points="0,-24 22,-14 22,8 0,24 -22,8 -22,-14"
+                            fill="rgba(218, 70, 62, 0.22)"
+                            stroke="#F87171"
+                            strokeWidth="1.6"
+                          />
+                          <path
+                            d="M-8 6L0 -10L8 6M-5 1H5"
+                            fill="none"
+                            stroke="#FEE2E2"
+                            strokeWidth="2"
+                            strokeLinecap="square"
+                          />
+                        </g>
+                        <g transform="translate(254 74)">
+                          <polygon
+                            points="0,-24 22,-14 22,8 0,24 -22,8 -22,-14"
+                            fill="rgba(59, 130, 246, 0.22)"
+                            stroke="#60A5FA"
+                            strokeWidth="1.6"
+                          />
+                          <path
+                            d="M-7 -8H7M0 -8V10M-6 10H6"
+                            fill="none"
+                            stroke="#DBEAFE"
+                            strokeWidth="2"
+                            strokeLinecap="square"
+                          />
+                        </g>
+                        <g transform="translate(160 74)">
+                          <circle
+                            r="20"
+                            fill="rgba(11, 14, 20, 0.86)"
+                            stroke="rgba(226, 232, 240, 0.28)"
+                            strokeWidth="1.5"
+                          />
+                          <path
+                            d="M0 -27V-18M0 18V27M-27 0H-18M18 0H27"
+                            stroke="rgba(226, 232, 240, 0.35)"
+                            strokeWidth="1.5"
+                            strokeLinecap="square"
+                          />
+                          <text
+                            x="0"
+                            y="5"
+                            textAnchor="middle"
+                            fill="#F8FAFC"
+                            fontSize="13"
+                            fontWeight="800"
+                            fontFamily="monospace"
+                            letterSpacing="1.5"
+                          >
+                            VS
+                          </text>
+                        </g>
+                      </svg>
+                      <div className="home-map-cover-scrim" aria-hidden="true" />
+                      <span className="home-map-status-badge">
+                        <span className="status-dot" aria-hidden="true" />
+                        <span>{mode.statusLabel}</span>
+                      </span>
+                    </div>
+
+                    <div className="home-map-body">
+                      <div className="home-map-header">
+                        <h2 className="home-map-title">{mode.name}</h2>
+                        <div className="home-map-formats" aria-label="Uygun maç formatları">
+                          {mode.formats.map((fmt) => (
+                            <span key={fmt} className="home-map-format-badge">
+                              {fmt}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <p className="home-map-format-summary">
+                        <UsersIcon size={14} className="home-map-summary-icon" />
+                        <span>{mode.summary}</span>
+                      </p>
+
+                      <div className="home-map-specs">
+                        {mode.specs.map((spec) => (
+                          <div key={spec.label} className="home-map-spec">
+                            <span className="home-map-spec-label">{spec.label}</span>
+                            <span className="home-map-spec-value">{spec.value}</span>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="home-map-actions">
+                        <button
+                          type="button"
+                          className="btn btn-primary home-map-play-btn"
+                          onClick={() => setActiveTab('play')}
+                        >
+                          <PlayIcon size={14} />
+                          <span>Hemen Oyna</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary home-mode-create-btn"
+                          disabled={isBusyAction}
+                          onClick={handleOpenCreateModal}
+                        >
+                          <PlusIcon size={14} />
+                          <span>Lobi Oluştur</span>
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+
+                {UPCOMING_GAME_MODES.map((mode) => (
+                  <article
+                    key={mode.id}
+                    className="home-map-card home-map-card--soon home-mode-card--soon"
+                    aria-label={`${mode.name} — ${mode.badge}`}
+                  >
+                    <div className="home-map-soon-inner">
+                      <span className="home-map-soon-eyebrow home-mode-soon-badge">
+                        {mode.badge}
+                      </span>
+                      <h2 className="home-map-soon-title home-mode-soon-title">{mode.name}</h2>
+                      <p className="home-mode-soon-desc">{mode.description}</p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+
+              <p className="home-maps-upcoming-note">
+                Bayrak Taşıma ve Bomba Kurma modları sonraki güncellemelerde oynanabilir olacak.
+              </p>
             </section>
 
             <aside className="home-col-hero" aria-hidden="true" />

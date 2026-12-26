@@ -2967,7 +2967,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('src="/assets/home-hero-bg.jpg"');
     expect(markup).not.toContain('<canvas');
 
-    // 2 katmanlı üst navigasyon (8 öğe, soldan sağa tam sıra)
+    // 2 katmanlı üst navigasyon (9 öğe, soldan sağa tam sıra)
     expect(markup).toContain('home-topbar');
     expect(markup).toContain('home-topbar-left');
     expect(markup).toContain('home-brand-tagline');
@@ -2988,6 +2988,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       'LOBİLER',
       'SİLAHLAR',
       'OPERATÖRLER',
+      'OYUN MODLARI',
       'HARİTALAR',
       'POLİGON',
       'SIRALAMA',
@@ -3043,7 +3044,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).not.toContain('CREATE LOBBY');
   });
 
-  it('HomePage SİLAHLAR, LOBİLER, OPERATÖRLER, HARİTALAR ve SIRALAMA alt sekmelerini doğru render eder', () => {
+  it('HomePage SİLAHLAR, LOBİLER, OPERATÖRLER, OYUN MODLARI, HARİTALAR ve SIRALAMA alt sekmelerini doğru render eder', () => {
     const baseProps = {
       nickname: 'Kaptan',
       preferredWeapon: 'rifle' as const,
@@ -3075,6 +3076,30 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(operatorsMarkup).toContain('Şahin');
     expect(operatorsMarkup).toContain('operator-card-portrait');
     expect(operatorsMarkup).toContain('aria-label="Operatör seçimi"');
+
+    const modesMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'modes' });
+    expect(modesMarkup).toContain('home-stage--modes');
+    expect(modesMarkup).toContain('home-modes-panel');
+    expect(modesMarkup).toContain('home-maps-grid');
+    expect(modesMarkup).toContain('home-col-hero');
+    expect(modesMarkup).toContain('MOD REHBERİ');
+    expect(modesMarkup).toContain('OYUN MODLARI');
+    expect(modesMarkup).toContain('AKTİF MOD');
+    expect(modesMarkup).toContain('Takımlı Ölüm Maçı');
+    expect(modesMarkup).toContain('Kırmızı vs Mavi · Hedefe ilk ulaşan takım kazanır');
+    expect(modesMarkup).toContain('10 / 25 Öldürme · 5 / 10 Dakika');
+    expect(modesMarkup).toContain('Standart Mod ve Yıkıcı Mod (Sadece Pompalı)');
+    expect(modesMarkup).toContain('Hemen Oyna');
+    expect(modesMarkup).toContain('Lobi Oluştur');
+    expect((modesMarkup.match(/home-map-card--soon/g) ?? []).length).toBe(2);
+    expect(modesMarkup).toContain('Çok yakında');
+    expect(modesMarkup).toContain('Bayrak Taşıma');
+    expect(modesMarkup).toContain('Rakip bayrağını ele geçirip kendi üssüne taşı.');
+    expect(modesMarkup).toContain('Bomba Kurma');
+    expect(modesMarkup).toContain('Bomba noktasını kur veya süre dolmadan imha et.');
+    expect(modesMarkup).toContain(
+      'Bayrak Taşıma ve Bomba Kurma modları sonraki güncellemelerde oynanabilir olacak.'
+    );
 
     const mapsMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'maps' });
     expect(mapsMarkup).toContain('home-stage--maps');
@@ -3118,6 +3143,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     const homeStageBlock = globalCss.match(/\.home-stage\s*\{[^}]*\}/)?.[0] ?? '';
     expect(homeStageBlock).toContain('max-width: none;');
     expect(homeStageBlock).not.toContain('max-width: 1400px');
+    expect(globalCss).toContain('.home-stage--modes');
     const homeStageMapsBlock = globalCss.match(/\.home-stage--maps\s*\{[^}]*\}/)?.[0] ?? '';
     expect(homeStageMapsBlock).toContain('minmax(260px, 1fr)');
     expect(homeStageMapsBlock).not.toContain('grid-template-columns: minmax(0, 1fr)');
