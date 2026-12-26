@@ -1,5 +1,5 @@
 import { OPERATOR_LIST, type OperatorId } from '@breakshooter/shared';
-import { PixelOperatorAvatar } from './PixelOperatorAvatar.tsx';
+import { PixelOperatorPortrait } from './PixelOperatorPortrait.tsx';
 
 interface OperatorCardGridProps {
   selectedOperatorId: OperatorId;
@@ -9,7 +9,7 @@ interface OperatorCardGridProps {
 
 /**
  * HANDOFF_SPLIT.md §3.1 & DESIGN_SYSTEM.md §2.10 C — Canlı OPERATÖRLER sekmesi:
- * Yalnızca 4 detaylı piksel-art portre kartı (Kaplan, Tilki, Kurt, Şahin; 2×2 ızgara, mobilde 1fr).
+ * 2 üstte 2 altta (2×2 ızgara, mobilde 1fr) büyük DİKEY (portrait) piksel-art karakter kartları.
  * 3D WebGL önizleme yoktur.
  */
 export function OperatorCardGrid({
@@ -43,7 +43,7 @@ export function OperatorCardGrid({
             </div>
 
             <div className="operator-card-portrait">
-              <PixelOperatorAvatar operatorId={op.id} team="red" size={96} />
+              <PixelOperatorPortrait operatorId={op.id} team="red" />
             </div>
 
             <div className="operator-card-body">

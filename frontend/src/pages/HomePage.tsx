@@ -539,9 +539,11 @@ export function HomePage({
       ? ''
       : activeTab === 'rooms'
         ? ' home-stage--subview home-stage--rooms'
-        : activeTab === 'store'
-          ? ' home-stage--subview home-stage--soon'
-          : ' home-stage--subview';
+        : activeTab === 'operators'
+          ? ' home-stage--subview home-stage--operators'
+          : activeTab === 'store'
+            ? ' home-stage--subview home-stage--soon'
+            : ' home-stage--subview';
 
   return (
     <div className="app-shell carbon-shell carbon-shell--home">

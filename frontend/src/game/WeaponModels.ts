@@ -1,12 +1,9 @@
 import * as THREE from 'three';
 import {
-  DEFAULT_OPERATOR_ID,
   GRENADE_CONFIG,
   WEAPONS,
   type EquipmentSlot,
   type FirearmId,
-  type OperatorId,
-  type TeamId,
   type WeaponId,
 } from '@breakshooter/shared';
 import { createShotgunShellTexture } from './TextureAtlas.ts';
@@ -717,16 +714,6 @@ export class ViewmodelController {
   private readonly shotgunShell: ShotgunShellBuildResult;
   private readonly healInjector: HealInjectorBuildResult;
 
-  // v1.3.0 1P el/kol görünümü (seçili operatöre ve takıma göre güncellenir)
-  private readonly fpArmsGroup = new THREE.Group();
-  private readonly fpLeftSleeveMat = new THREE.MeshLambertMaterial({ color: 0x2a313d });
-  private readonly fpRightSleeveMat = new THREE.MeshLambertMaterial({ color: 0x2a313d });
-  private readonly fpWristMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
-  private readonly fpGloveMat = new THREE.MeshLambertMaterial({ color: 0x171a21 });
-  private readonly fpFingerMat = new THREE.MeshLambertMaterial({ color: 0x171a21 });
-  private readonly fpAccentMat = new THREE.MeshLambertMaterial({ color: 0xda463e });
-  private operatorId: OperatorId = DEFAULT_OPERATOR_ID;
-  private team: TeamId = 'red';
   private scopeHidden = false;
   private sniperBoltCycleElapsed = 99;
 
@@ -849,128 +836,7 @@ export class ViewmodelController {
 
     this.root.add(this.healInjector.group);
 
-    // v1.3.0 1P el/kol grubu (sağ tutuş eli + sol destek önkolu, operatöre göre renklenir)
-    this.buildFirstPersonArms();
-    this.setOperatorAppearance(this.operatorId, this.team);
-    this.root.add(this.fpArmsGroup);
-
     this.applyTransform(0, 0, false, false);
-  }
-
-  private buildFirstPersonArms(): void {
-    this.fpArmsGroup.name = 'fp_operator_arms';
-    this.fpArmsGroup.scale.setScalar(VIEWMODEL_SCALE);
-
-    const rightForearm = new THREE.Mesh(
-      new THREE.BoxGeometry(0.11, 0.1, 0.32),
-      this.fpRightSleeveMat
-    );
-    rightForearm.position.set(0.055, -0.145, 0.27);
-    rightForearm.rotation.set(0.18, -0.16, 0.08);
-
-    const rightWrist = new THREE.Mesh(
-      new THREE.BoxGeometry(0.118, 0.106, 0.055),
-      this.fpWristMat
-    );
-    rightWrist.position.set(0.032, -0.115, 0.13);
-    rightWrist.rotation.set(0.15, -0.12, 0.08);
-
-    const rightStripe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.122, 0.108, 0.035),
-      this.fpAccentMat
-    );
-    rightStripe.position.set(0.048, -0.135, 0.21);
-    rightStripe.rotation.set(0.18, -0.16, 0.08);
-
-    const rightHand = new THREE.Mesh(
-      new THREE.BoxGeometry(0.088, 0.085, 0.1),
-      this.fpGloveMat
-    );
-    rightHand.position.set(0.015, -0.095, 0.075);
-
-    const rightFingers = new THREE.Mesh(
-      new THREE.BoxGeometry(0.078, 0.045, 0.055),
-      this.fpFingerMat
-    );
-    rightFingers.position.set(0.005, -0.095, 0.028);
-
-    const leftForearm = new THREE.Mesh(
-      new THREE.BoxGeometry(0.105, 0.095, 0.34),
-      this.fpLeftSleeveMat
-    );
-    leftForearm.position.set(-0.22, -0.175, 0.04);
-    leftForearm.rotation.set(0.24, 0.56, -0.22);
-
-    const leftWrist = new THREE.Mesh(
-      new THREE.BoxGeometry(0.112, 0.1, 0.05),
-      this.fpWristMat
-    );
-    leftWrist.position.set(-0.11, -0.115, -0.1);
-    leftWrist.rotation.set(0.22, 0.5, -0.18);
-
-    const leftHand = new THREE.Mesh(
-      new THREE.BoxGeometry(0.086, 0.074, 0.096),
-      this.fpGloveMat
-    );
-    leftHand.position.set(-0.04, -0.078, -0.175);
-
-    const leftFingers = new THREE.Mesh(
-      new THREE.BoxGeometry(0.08, 0.04, 0.056),
-      this.fpFingerMat
-    );
-    leftFingers.position.set(-0.015, -0.072, -0.215);
-
-    this.fpArmsGroup.add(
-      rightForearm,
-      rightWrist,
-      rightStripe,
-      rightHand,
-      rightFingers,
-      leftForearm,
-      leftWrist,
-      leftHand,
-      leftFingers
-    );
-  }
-
-  /**
-   * v1.3.0 1P el ve kol görünümünü seçili operatöre ve takım rengine uyarlar (DESIGN_SYSTEM.md §5.3 B).
-   */
-  public setOperatorAppearance(operatorId: OperatorId, team: TeamId): void {
-    this.operatorId = operatorId;
-    this.team = team;
-    const isBlue = team === 'blue';
-    const accentHex = isBlue ? 0x3b82f6 : 0xda463e;
-    const camoHex = isBlue ? 0x2f4146 : 0x2b323f;
-    const skinHex = 0xe3a373;
-
-    this.fpAccentMat.color.setHex(accentHex);
-
-    if (operatorId === 'kurt') {
-      this.fpLeftSleeveMat.color.setHex(skinHex);
-      this.fpRightSleeveMat.color.setHex(skinHex);
-      this.fpWristMat.color.setHex(accentHex);
-      this.fpGloveMat.color.setHex(0x1d2129);
-      this.fpFingerMat.color.setHex(skinHex);
-    } else if (operatorId === 'tilki') {
-      this.fpLeftSleeveMat.color.setHex(skinHex);
-      this.fpRightSleeveMat.color.setHex(camoHex);
-      this.fpWristMat.color.setHex(0x1f242d);
-      this.fpGloveMat.color.setHex(0x282f3a);
-      this.fpFingerMat.color.setHex(skinHex);
-    } else if (operatorId === 'sahin') {
-      this.fpLeftSleeveMat.color.setHex(camoHex);
-      this.fpRightSleeveMat.color.setHex(camoHex);
-      this.fpWristMat.color.setHex(0x475569);
-      this.fpGloveMat.color.setHex(0x14171e);
-      this.fpFingerMat.color.setHex(0x262c38);
-    } else {
-      this.fpLeftSleeveMat.color.setHex(camoHex);
-      this.fpRightSleeveMat.color.setHex(camoHex);
-      this.fpWristMat.color.setHex(0x3b4454);
-      this.fpGloveMat.color.setHex(0x15181f);
-      this.fpFingerMat.color.setHex(0x15181f);
-    }
   }
 
   public setScopeHidden(hidden: boolean): void {
@@ -1020,7 +886,6 @@ export class ViewmodelController {
     }
     this.knifeModel.group.visible = canShow && displaySlot === 'knife';
     this.grenadeModel.group.visible = canShow && displaySlot === 'grenade';
-    this.fpArmsGroup.visible = canShow && !this.healAnimActive;
     if (!canShow) {
       this.healInjector.group.visible = false;
     }
@@ -1416,20 +1281,14 @@ export class ViewmodelController {
     };
 
     this.applyHealInjectorTransform();
-    this.fpArmsGroup.visible =
-      this.deathDropVisible && !this.scopeHidden && !this.healAnimActive;
 
     if (displaySlot === 'knife') {
       this.applyKnifeTransform(speedFactor, isCrouching, isSlowWalking, motionScale, draw);
-      this.fpArmsGroup.position.copy(this.knifeModel.group.position);
-      this.fpArmsGroup.rotation.copy(this.knifeModel.group.rotation);
       return;
     }
 
     if (displaySlot === 'grenade') {
       this.applyGrenadeTransform(speedFactor, isCrouching, isSlowWalking, motionScale, draw);
-      this.fpArmsGroup.position.copy(this.grenadeModel.group.position);
-      this.fpArmsGroup.rotation.copy(this.grenadeModel.group.rotation);
       return;
     }
 
@@ -1442,8 +1301,6 @@ export class ViewmodelController {
       motionScale,
       draw
     );
-    this.fpArmsGroup.position.copy(this.models[activeFirearmId].group.position);
-    this.fpArmsGroup.rotation.copy(this.models[activeFirearmId].group.rotation);
   }
 
   private applyKnifeTransform(

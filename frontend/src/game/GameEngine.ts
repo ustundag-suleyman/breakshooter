@@ -264,8 +264,6 @@ export class GameEngine {
   private readonly accentPointLights: THREE.PointLight[] = [];
   private readonly worldGrenadePool: GrenadeBuildResult[] = [];
   private localOperatorId: OperatorId;
-  private lastAppliedFpOperator: OperatorId | null = null;
-  private lastAppliedFpTeam: TeamId | null = null;
   private prevSniperScopeActive = false;
   private readonly minimapRenderer = new MinimapRenderer();
   private minimapCanvas: HTMLCanvasElement | null = null;
@@ -516,10 +514,10 @@ export class GameEngine {
     );
     this.container.appendChild(this.renderer.domElement);
 
-    // 2. Sahne & Kamera (v1.3.0 endüstriyel arena atmosferi + hafif sis)
+    // 2. Sahne & Kamera (v1.3.0 aydınlık ve okunabilir endüstriyel arena atmosferi + hafif sis)
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x13161d);
-    this.scene.fog = new THREE.FogExp2(0x181c24, 0.0115);
+    this.scene.background = new THREE.Color(0x262d38);
+    this.scene.fog = new THREE.FogExp2(0x28303c, 0.0052);
 
     const aspect =
       Math.max(1, this.container.clientWidth) /
@@ -528,19 +526,19 @@ export class GameEngine {
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
-    // 3. v1.3.0 3 Noktalı Endüstriyel Taktik Işık Dengesi (DESIGN_SYSTEM.md §5.4)
-    const hemi = new THREE.HemisphereLight(0xdce6f5, 0x3b3330, 0.95);
-    const dirKey = new THREE.DirectionalLight(0xffcfa3, 0.85);
+    // 3. v1.3.0 Aydınlatılmış 3 Noktalı Endüstriyel Taktik Işık Dengesi
+    const hemi = new THREE.HemisphereLight(0xf2f6fc, 0x6f6964, 1.48);
+    const dirKey = new THREE.DirectionalLight(0xffe6c7, 1.18);
     dirKey.position.set(14, 24, 12);
     dirKey.castShadow = false;
-    const dirRim = new THREE.DirectionalLight(0x8bb8e8, 0.42);
+    const dirRim = new THREE.DirectionalLight(0xb4d4f7, 0.65);
     dirRim.position.set(-16, 16, -18);
     dirRim.castShadow = false;
     this.scene.add(hemi, dirKey, dirRim);
 
-    const warmAtriumN = new THREE.PointLight(0xff6b3d, 0.65, 18);
+    const warmAtriumN = new THREE.PointLight(0xff8c5a, 0.92, 28);
     warmAtriumN.position.set(0, 4.2, -10);
-    const warmAtriumS = new THREE.PointLight(0xff6b3d, 0.65, 18);
+    const warmAtriumS = new THREE.PointLight(0xff8c5a, 0.92, 28);
     warmAtriumS.position.set(0, 4.2, 10);
     const showAccentLights = this.settings.graphicsQuality !== 'performance';
     warmAtriumN.visible = showAccentLights;
@@ -557,9 +555,6 @@ export class GameEngine {
     this.viewmodel = new ViewmodelController(this.atlas.getShotgunShellTexture());
     this.viewmodel.setReducedMotion(this.reducedMotion);
     this.viewmodel.setWeapon(options.initialWeaponId);
-    this.viewmodel.setOperatorAppearance(this.localOperatorId, 'red');
-    this.lastAppliedFpOperator = this.localOperatorId;
-    this.lastAppliedFpTeam = 'red';
     this.camera.add(this.viewmodel.root);
 
     this.effects = new EffectsPool();
@@ -1087,14 +1082,8 @@ export class GameEngine {
       this.isSpectator = false;
       this.localTeam = localNet.team;
       const netOpId: OperatorId = localNet.operatorId ?? this.localOperatorId;
-      if (
-        this.lastAppliedFpOperator !== netOpId ||
-        this.lastAppliedFpTeam !== localNet.team
-      ) {
+      if (this.localOperatorId !== netOpId) {
         this.localOperatorId = netOpId;
-        this.lastAppliedFpOperator = netOpId;
-        this.lastAppliedFpTeam = localNet.team;
-        this.viewmodel.setOperatorAppearance(netOpId, localNet.team);
       }
 
       const wasInitialized = this.prediction.isInitialized();
