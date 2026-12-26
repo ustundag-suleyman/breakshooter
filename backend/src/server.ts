@@ -237,7 +237,7 @@ export function createBreakshooterServer(
       res.status(404).json({
         error: {
           code: 'ROOM_NOT_FOUND',
-          message: 'Bu oda bulunamadı veya kapatıldı.',
+          message: 'Bu lobi bulunamadı veya kapatıldı.',
         },
       });
       return;
@@ -278,7 +278,7 @@ export function createBreakshooterServer(
             ok: false,
             error: {
               code: 'ROOM_NOT_FOUND',
-              message: 'Bu oda bulunamadı veya kapatıldı.',
+              message: 'Bu lobi bulunamadı veya kapatıldı.',
             },
           });
           return;

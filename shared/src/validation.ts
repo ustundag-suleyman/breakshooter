@@ -104,7 +104,7 @@ export function validateRoomName(raw: unknown): ValidationResult<string> {
     return {
       valid: false,
       value: cleaned,
-      error: `Oda adı ${VALIDATION.roomNameMinLength}–${VALIDATION.roomNameMaxLength} karakter arasında olmalıdır.`,
+      error: `Lobi adı ${VALIDATION.roomNameMinLength}–${VALIDATION.roomNameMaxLength} karakter arasında olmalıdır.`,
     };
   }
 
@@ -116,7 +116,7 @@ export function validateRoomPassword(raw: unknown): ValidationResult<string | nu
     return { valid: true, value: null };
   }
   if (typeof raw !== 'string') {
-    return { valid: false, value: null, error: 'Geçersiz oda şifresi.' };
+    return { valid: false, value: null, error: 'Geçersiz lobi şifresi.' };
   }
 
   const trimmed = raw.replace(UNSAFE_CONTROL_CHARS_RE, '').trim();
@@ -127,7 +127,7 @@ export function validateRoomPassword(raw: unknown): ValidationResult<string | nu
     return {
       valid: false,
       value: null,
-      error: `Oda şifresi en fazla ${VALIDATION.roomPasswordMaxLength} karakter olabilir.`,
+      error: `Lobi şifresi en fazla ${VALIDATION.roomPasswordMaxLength} karakter olabilir.`,
     };
   }
   return { valid: true, value: trimmed };

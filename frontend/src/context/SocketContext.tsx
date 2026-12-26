@@ -171,7 +171,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       const wasActiveMatch = prevStatus === 'playing' || prevStatus === 'overtime';
 
       if (sameRoom && prevHost && prevHost !== room.hostId && myId && room.hostId === myId) {
-        pushToast('Artık odanın yöneticisi (Host) sensin.', 'info');
+        pushToast('Artık lobinin yöneticisi (Host) sensin.', 'info');
       }
 
       if (sameRoom) {
@@ -296,7 +296,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
     socket.on('room:kicked', ({ reason }) => {
       clearRoomClientState();
-      const msg = reason || 'Oda yöneticisi tarafından odadan çıkarıldın.';
+      const msg = reason || 'Lobi yöneticisi tarafından lobiden çıkarıldın.';
       setKickedReason(msg);
       pushToast(msg, 'danger');
     });

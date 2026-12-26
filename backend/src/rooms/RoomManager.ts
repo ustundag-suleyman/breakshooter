@@ -203,7 +203,7 @@ export class RoomManager {
 
     const nameCheck = validateRoomName(payload?.roomName);
     if (!nameCheck.valid) {
-      return fail('INVALID_ROOM_NAME', nameCheck.error ?? 'Geçersiz oda adı.');
+      return fail('INVALID_ROOM_NAME', nameCheck.error ?? 'Geçersiz lobi adı.');
     }
 
     const format = payload?.format ?? DEFAULT_MATCH_FORMAT;
@@ -228,7 +228,7 @@ export class RoomManager {
 
     const passwordCheck = validateRoomPassword(payload?.password);
     if (!passwordCheck.valid) {
-      return fail('INVALID_PASSWORD', passwordCheck.error ?? 'Geçersiz oda şifresi.');
+      return fail('INVALID_PASSWORD', passwordCheck.error ?? 'Geçersiz lobi şifresi.');
     }
 
     const operatorCheck = validateOperatorId(payload?.operatorId);
@@ -287,7 +287,7 @@ export class RoomManager {
     this.rooms.set(code, room);
     this.playerToRoom.set(playerId, code);
 
-    this.pushSystemMessage(room, `${hostPlayer.nickname} odayı oluşturdu.`);
+    this.pushSystemMessage(room, `${hostPlayer.nickname} lobiyi oluşturdu.`);
     this.emitRoomsChanged();
 
     return ok({ room: this.toRoomState(room), playerId });
@@ -425,7 +425,7 @@ export class RoomManager {
     const code = normalizeRoomCode(payload?.code);
     const room = this.rooms.get(code);
     if (!room) {
-      return fail('ROOM_NOT_FOUND', 'Bu oda bulunamadı veya kapatıldı.');
+      return fail('ROOM_NOT_FOUND', 'Bu lobi bulunamadı veya kapatıldı.');
     }
 
     if (room.players.has(playerId)) {
@@ -447,7 +447,7 @@ export class RoomManager {
       const validPassword = verifyRoomPassword(payload?.password, room.passwordHash);
       if (!validPassword) {
         this.rateLimiter.recordPasswordFailure(rateLimitKey, code, nowMs);
-        return fail('INVALID_PASSWORD', 'Oda şifresi hatalı, lütfen tekrar dene.');
+        return fail('INVALID_PASSWORD', 'Lobi şifresi hatalı, lütfen tekrar dene.');
       }
 
       this.rateLimiter.clearPasswordFailures(rateLimitKey, code);
@@ -455,7 +455,7 @@ export class RoomManager {
 
     const joinPlan = this.planHumanJoin(room);
     if (!joinPlan) {
-      return fail('ROOM_FULL', 'Bu oda dolu.');
+      return fail('ROOM_FULL', 'Bu lobi dolu.');
     }
 
     if (this.playerToRoom.has(playerId)) {
@@ -583,7 +583,7 @@ export class RoomManager {
     if (candidates.length === 0) {
       return fail(
         'NO_AVAILABLE_ROOM',
-        `${format} için şu an uygun açık oda bulunamadı. Yeni bir lobi oluşturabilirsin.`
+        `${format} için şu an uygun açık lobi bulunamadı. Yeni bir lobi oluşturabilirsin.`
       );
     }
 
@@ -606,7 +606,7 @@ export class RoomManager {
     if (!slotPlan) {
       return fail(
         'NO_AVAILABLE_ROOM',
-        `${format} için şu an uygun açık oda bulunamadı. Yeni bir lobi oluşturabilirsin.`
+        `${format} için şu an uygun açık lobi bulunamadı. Yeni bir lobi oluşturabilirsin.`
       );
     }
 
@@ -675,7 +675,7 @@ export class RoomManager {
       return;
     }
 
-    this.pushSystemMessage(room, `${leaving.nickname} odadan ayrıldı.`);
+    this.pushSystemMessage(room, `${leaving.nickname} lobiden ayrıldı.`);
 
     if (room.hostId === playerId) {
       this.transferHost(room);
@@ -703,7 +703,7 @@ export class RoomManager {
   ): AckResponse<{ ok: true }> {
     const room = this.getRoomForPlayer(actorId);
     if (!room) {
-      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+      return fail('NOT_IN_ROOM', 'Bir lobide değilsin.');
     }
 
     if (!isValidLobbyRole(role)) {
@@ -712,12 +712,12 @@ export class RoomManager {
 
     const effectiveTargetId = targetPlayerId ?? actorId;
     if (effectiveTargetId !== actorId && room.hostId !== actorId) {
-      return fail('NOT_HOST', 'Başka oyuncuların takımını yalnızca oda yöneticisi değiştirebilir.');
+      return fail('NOT_HOST', 'Başka oyuncuların takımını yalnızca lobi yöneticisi değiştirebilir.');
     }
 
     const target = room.players.get(effectiveTargetId);
     if (!target) {
-      return fail('PLAYER_NOT_FOUND', 'Oyuncu odada bulunamadı.');
+      return fail('PLAYER_NOT_FOUND', 'Oyuncu lobide bulunamadı.');
     }
 
     if (room.status !== 'waiting') {
@@ -766,10 +766,10 @@ export class RoomManager {
   ): AckResponse<{ bot: RoomPlayer }> {
     const room = this.getRoomForPlayer(actorId);
     if (!room) {
-      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+      return fail('NOT_IN_ROOM', 'Bir lobide değilsin.');
     }
     if (room.hostId !== actorId) {
-      return fail('NOT_HOST', 'Bot ekleme yetkisi yalnızca oda yöneticisindedir.');
+      return fail('NOT_HOST', 'Bot ekleme yetkisi yalnızca lobi yöneticisindedir.');
     }
     if (room.status !== 'waiting') {
       return fail('INVALID_STATE', 'Botlar yalnızca bekleme lobisinde eklenebilir.');
@@ -821,10 +821,10 @@ export class RoomManager {
   ): AckResponse<{ ok: true }> {
     const room = this.getRoomForPlayer(actorId);
     if (!room) {
-      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+      return fail('NOT_IN_ROOM', 'Bir lobide değilsin.');
     }
     if (room.hostId !== actorId) {
-      return fail('NOT_HOST', 'Bot çıkarma yetkisi yalnızca oda yöneticisindedir.');
+      return fail('NOT_HOST', 'Bot çıkarma yetkisi yalnızca lobi yöneticisindedir.');
     }
     if (room.status !== 'waiting') {
       return fail('INVALID_STATE', 'Botlar yalnızca bekleme lobisinde çıkarılabilir.');
@@ -832,11 +832,11 @@ export class RoomManager {
 
     const bot = room.players.get(botId);
     if (!bot || !bot.isBot) {
-      return fail('BOT_NOT_FOUND', 'Belirtilen bot odada bulunamadı.');
+      return fail('BOT_NOT_FOUND', 'Belirtilen bot lobide bulunamadı.');
     }
 
     room.players.delete(botId);
-    this.pushSystemMessage(room, `${bot.nickname} (BOT) odadan çıkarıldı.`);
+    this.pushSystemMessage(room, `${bot.nickname} (BOT) lobiden çıkarıldı.`);
     this.emitRoomState(room);
     this.emitRoomsChanged();
     return ok({ ok: true });
@@ -845,10 +845,10 @@ export class RoomManager {
   public fillBots(actorId: string): AckResponse<{ addedCount: number }> {
     const room = this.getRoomForPlayer(actorId);
     if (!room) {
-      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+      return fail('NOT_IN_ROOM', 'Bir lobide değilsin.');
     }
     if (room.hostId !== actorId) {
-      return fail('NOT_HOST', 'Bot doldurma yetkisi yalnızca oda yöneticisindedir.');
+      return fail('NOT_HOST', 'Bot doldurma yetkisi yalnızca lobi yöneticisindedir.');
     }
     if (room.status !== 'waiting') {
       return fail('INVALID_STATE', 'Botlar yalnızca bekleme lobisinde eklenebilir.');
@@ -870,10 +870,10 @@ export class RoomManager {
   public clearBots(actorId: string): AckResponse<{ removedCount: number }> {
     const room = this.getRoomForPlayer(actorId);
     if (!room) {
-      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+      return fail('NOT_IN_ROOM', 'Bir lobide değilsin.');
     }
     if (room.hostId !== actorId) {
-      return fail('NOT_HOST', 'Bot temizleme yetkisi yalnızca oda yöneticisindedir.');
+      return fail('NOT_HOST', 'Bot temizleme yetkisi yalnızca lobi yöneticisindedir.');
     }
     if (room.status !== 'waiting') {
       return fail('INVALID_STATE', 'Botlar yalnızca bekleme lobisinde temizlenebilir.');
@@ -888,7 +888,7 @@ export class RoomManager {
     }
 
     if (removedCount > 0) {
-      this.pushSystemMessage(room, `${removedCount} bot odadan temizlendi.`);
+      this.pushSystemMessage(room, `${removedCount} bot lobiden temizlendi.`);
       this.emitRoomState(room);
       this.emitRoomsChanged();
     }
@@ -902,7 +902,7 @@ export class RoomManager {
   ): AckResponse<{ weaponId: WeaponId }> {
     const room = this.getRoomForPlayer(playerId);
     if (!room) {
-      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+      return fail('NOT_IN_ROOM', 'Bir lobide değilsin.');
     }
 
     if (room.status !== 'waiting') {
@@ -925,7 +925,7 @@ export class RoomManager {
 
     const player = room.players.get(playerId);
     if (!player) {
-      return fail('PLAYER_NOT_FOUND', 'Oyuncu odada bulunamadı.');
+      return fail('PLAYER_NOT_FOUND', 'Oyuncu lobide bulunamadı.');
     }
 
     player.weaponId = weaponId;
@@ -939,7 +939,7 @@ export class RoomManager {
   ): AckResponse<{ operatorId: OperatorId }> {
     const room = this.getRoomForPlayer(playerId);
     if (!room) {
-      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+      return fail('NOT_IN_ROOM', 'Bir lobide değilsin.');
     }
 
     if (!isValidOperatorId(operatorId)) {
@@ -948,7 +948,7 @@ export class RoomManager {
 
     const player = room.players.get(playerId);
     if (!player) {
-      return fail('PLAYER_NOT_FOUND', 'Oyuncu odada bulunamadı.');
+      return fail('PLAYER_NOT_FOUND', 'Oyuncu lobide bulunamadı.');
     }
 
     player.operatorId = operatorId;
@@ -967,22 +967,22 @@ export class RoomManager {
   ): AckResponse<{ ok: true }> {
     const room = this.getRoomForPlayer(actorId);
     if (!room) {
-      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+      return fail('NOT_IN_ROOM', 'Bir lobide değilsin.');
     }
 
     if (room.hostId !== actorId) {
-      return fail('NOT_HOST', 'Oda ayarlarını yalnızca oda yöneticisi değiştirebilir.');
+      return fail('NOT_HOST', 'Lobi ayarlarını yalnızca lobi yöneticisi değiştirebilir.');
     }
 
     if (room.status !== 'waiting') {
-      return fail('INVALID_STATE', 'Maç devam ederken oda ayarları değiştirilemez.');
+      return fail('INVALID_STATE', 'Maç devam ederken lobi ayarları değiştirilemez.');
     }
 
     let nextName = room.name;
     if (payload.roomName !== undefined) {
       const check = validateRoomName(payload.roomName);
       if (!check.valid) {
-        return fail('INVALID_ROOM_NAME', check.error ?? 'Geçersiz oda adı.');
+        return fail('INVALID_ROOM_NAME', check.error ?? 'Geçersiz lobi adı.');
       }
       nextName = check.value;
     }
@@ -1023,7 +1023,7 @@ export class RoomManager {
     if (this.countHumans(room) > nextCap * 2) {
       return fail(
         'INVALID_STATE',
-        'Bu format için odada çok fazla oyuncu var. Önce oyuncu sayısını azaltın.'
+        'Bu format için lobide çok fazla oyuncu var. Önce oyuncu sayısını azaltın.'
       );
     }
 
@@ -1097,7 +1097,7 @@ export class RoomManager {
       }
     }
 
-    this.pushSystemMessage(room, 'Oda ayarları güncellendi.');
+    this.pushSystemMessage(room, 'Lobi ayarları güncellendi.');
     this.emitRoomState(room);
     this.emitRoomsChanged();
     return ok({ ok: true });
@@ -1109,20 +1109,20 @@ export class RoomManager {
   ): AckResponse<{ ok: true }> {
     const room = this.getRoomForPlayer(actorId);
     if (!room) {
-      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+      return fail('NOT_IN_ROOM', 'Bir lobide değilsin.');
     }
 
     if (room.hostId !== actorId) {
-      return fail('NOT_HOST', 'Oyuncu çıkarma yetkisi yalnızca oda yöneticisindedir.');
+      return fail('NOT_HOST', 'Oyuncu çıkarma yetkisi yalnızca lobi yöneticisindedir.');
     }
 
     if (actorId === targetPlayerId) {
-      return fail('INVALID_STATE', 'Kendini odadan çıkaramazsın.');
+      return fail('INVALID_STATE', 'Kendini lobiden çıkaramazsın.');
     }
 
     const target = room.players.get(targetPlayerId);
     if (!target) {
-      return fail('PLAYER_NOT_FOUND', 'Oyuncu odada bulunamadı.');
+      return fail('PLAYER_NOT_FOUND', 'Oyuncu lobide bulunamadı.');
     }
 
     room.players.delete(targetPlayerId);
@@ -1144,9 +1144,9 @@ export class RoomManager {
       }
     }
 
-    const reason = 'Oda yöneticisi tarafından odadan çıkarıldın.';
+    const reason = 'Lobi yöneticisi tarafından lobiden çıkarıldın.';
     const displayName = target.isBot ? `${target.nickname} (BOT)` : target.nickname;
-    this.pushSystemMessage(room, `${displayName} odadan çıkarıldı.`);
+    this.pushSystemMessage(room, `${displayName} lobiden çıkarıldı.`);
     if (!target.isBot) {
       this.hooks.onPlayerKicked?.(targetPlayerId, room.code, reason);
     }
@@ -1162,12 +1162,12 @@ export class RoomManager {
   ): AckResponse<{ chatMessage: ChatMessage }> {
     const room = this.getRoomForPlayer(playerId);
     if (!room) {
-      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+      return fail('NOT_IN_ROOM', 'Bir lobide değilsin.');
     }
 
     const player = room.players.get(playerId);
     if (!player) {
-      return fail('PLAYER_NOT_FOUND', 'Oyuncu odada bulunamadı.');
+      return fail('PLAYER_NOT_FOUND', 'Oyuncu lobide bulunamadı.');
     }
 
     const check = validateChatMessage(rawMessage);
@@ -1197,11 +1197,11 @@ export class RoomManager {
   public startMatch(actorId: string): AckResponse<{ ok: true }> {
     const room = this.getRoomForPlayer(actorId);
     if (!room) {
-      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+      return fail('NOT_IN_ROOM', 'Bir lobide değilsin.');
     }
 
     if (room.hostId !== actorId) {
-      return fail('NOT_HOST', 'Maçı yalnızca oda yöneticisi başlatabilir.');
+      return fail('NOT_HOST', 'Maçı yalnızca lobi yöneticisi başlatabilir.');
     }
 
     if (room.status !== 'waiting') {
@@ -1321,11 +1321,11 @@ export class RoomManager {
   public returnToLobby(actorId: string): AckResponse<{ ok: true }> {
     const room = this.getRoomForPlayer(actorId);
     if (!room) {
-      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+      return fail('NOT_IN_ROOM', 'Bir lobide değilsin.');
     }
 
     if (room.hostId !== actorId) {
-      return fail('NOT_HOST', 'Lobiye dönüşü yalnızca oda yöneticisi başlatabilir.');
+      return fail('NOT_HOST', 'Lobiye dönüşü yalnızca lobi yöneticisi başlatabilir.');
     }
 
     if (
@@ -1333,15 +1333,15 @@ export class RoomManager {
       room.status !== 'overtime' &&
       room.status !== 'finished'
     ) {
-      return fail('INVALID_STATE', 'Oda zaten bekleme lobisinde.');
+      return fail('INVALID_STATE', 'Lobi zaten bekleme durumunda.');
     }
 
     const wasActiveMatch = room.status === 'playing' || room.status === 'overtime';
     this.transitionRoomToLobby(
       room,
       wasActiveMatch
-        ? 'Oda yöneticisi maçı sonlandırıp odayı bekleme lobisine döndürdü.'
-        : 'Oda bekleme lobisine döndü.'
+        ? 'Lobi yöneticisi maçı sonlandırıp bekleme lobisine döndü.'
+        : 'Maç bekleme lobisine döndü.'
     );
     return ok({ ok: true });
   }
@@ -1575,7 +1575,7 @@ export class RoomManager {
 
     this.transitionRoomToLobby(
       room,
-      `Host ${AFK_HOST_TIMEOUT_SECONDS} sn içinde işlem yapmadığı için oda otomatik bekleme lobisine döndü.`
+      `Host ${AFK_HOST_TIMEOUT_SECONDS} sn içinde işlem yapmadığı için maç otomatik olarak bekleme lobisine döndü.`
     );
   }
 
@@ -1883,7 +1883,7 @@ export class RoomManager {
         return code;
       }
     }
-    throw new Error('Benzersiz oda kodu üretilemedi.');
+    throw new Error('Benzersiz lobi kodu üretilemedi.');
   }
 
   private toRoomSummary(room: InternalRoom): RoomSummary {

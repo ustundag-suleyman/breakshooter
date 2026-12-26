@@ -230,7 +230,7 @@ export function HomePage({
     setQuickMatching(false);
 
     if (res.ok) {
-      pushToast('Uygun açık odaya katıldın!', 'success');
+      pushToast('Uygun açık lobiye katıldın!', 'success');
       onNavigateRoom(res.data.room.code);
       return;
     }
@@ -238,7 +238,7 @@ export function HomePage({
     if (res.error.code === 'NO_AVAILABLE_ROOM') {
       const msg =
         res.error.message ||
-        `${quickMatchFormat} için şu an uygun açık oda bulunamadı. Yeni bir lobi oluşturabilirsin.`;
+        `${quickMatchFormat} için şu an uygun açık lobi bulunamadı. Yeni bir lobi oluşturabilirsin.`;
       setQuickMatchNotice(msg);
       pushToast(msg, 'warning');
       return;
@@ -337,8 +337,8 @@ export function HomePage({
       if (!checkRes.ok) {
         setJoiningCode(null);
         if (checkRes.error.code === 'ROOM_NOT_FOUND') {
-          setCodeError('Bu oda bulunamadı veya kapatıldı.');
-          pushToast('Bu oda bulunamadı veya kapatıldı.', 'danger');
+          setCodeError('Bu lobi bulunamadı veya kapatıldı.');
+          pushToast('Bu lobi bulunamadı veya kapatıldı.', 'danger');
         } else {
           pushToast(checkRes.error.message, 'danger');
         }
@@ -369,10 +369,10 @@ export function HomePage({
     if (res.error.code === 'INVALID_PASSWORD') {
       setPasswordTarget({ code: summary.code, room: summary });
     } else if (res.error.code === 'ROOM_NOT_FOUND') {
-      pushToast('Bu oda bulunamadı veya kapatıldı.', 'danger');
+      pushToast('Bu lobi bulunamadı veya kapatıldı.', 'danger');
       void refreshRooms();
     } else if (res.error.code === 'ROOM_FULL') {
-      pushToast(res.error.message || 'Bu oda dolu.', 'warning');
+      pushToast(res.error.message || 'Bu lobi dolu.', 'warning');
       void refreshRooms();
     } else if (res.error.code === 'TEAM_FULL') {
       pushToast(res.error.message || 'Bu takım dolu.', 'warning');
@@ -385,7 +385,7 @@ export function HomePage({
     e.preventDefault();
     const extracted = extractRoomCodeInput(codeInput);
     if (extracted.length !== VALIDATION.roomCodeLength) {
-      setCodeError(`Oda kodu ${VALIDATION.roomCodeLength} karakter olmalıdır.`);
+      setCodeError(`Lobi kodu ${VALIDATION.roomCodeLength} karakter olmalıdır.`);
       return;
     }
     setCodeError(null);
@@ -416,7 +416,7 @@ export function HomePage({
 
     if (res.error.code === 'ROOM_NOT_FOUND') {
       setPasswordTarget(null);
-      pushToast('Bu oda bulunamadı veya kapatıldı.', 'danger');
+      pushToast('Bu lobi bulunamadı veya kapatıldı.', 'danger');
       void refreshRooms();
     }
 
@@ -450,7 +450,7 @@ export function HomePage({
       ) : filteredRooms.length === 0 ? (
         <div className="open-rooms-empty">
           <h3 className="open-rooms-empty-title">
-            {rooms.length === 0 ? 'AÇIK ODA BULUNAMADI' : 'BU FİLTREYE UYGUN ODA YOK'}
+            {rooms.length === 0 ? 'AÇIK LOBİ BULUNAMADI' : 'BU FİLTREYE UYGUN LOBİ YOK'}
           </h3>
           <p className="open-rooms-empty-sub">BAŞLAMAK İÇİN LOBİ OLUŞTUR</p>
           <button
@@ -482,7 +482,7 @@ export function HomePage({
                   <span className="open-room-name">{room.name}</span>
                   {room.hasPassword && (
                     <span
-                      title="Şifreli oda"
+                      title="Şifreli lobi"
                       style={{ color: 'var(--status-warning)', display: 'inline-flex' }}
                     >
                       <LockIcon size={13} />
@@ -526,7 +526,7 @@ export function HomePage({
                 className={`open-room-action-btn ${isFull ? 'is-full' : 'is-join'}`}
                 title={
                   isFull
-                    ? 'Bu oda dolu.'
+                    ? 'Bu lobi dolu.'
                     : showBotJoinableHint
                       ? 'Bir botun yerine doğrudan maça katıl'
                       : undefined
@@ -659,7 +659,7 @@ export function HomePage({
             aria-current={activeTab === 'rooms' ? 'page' : undefined}
             onClick={() => setActiveTab('rooms')}
           >
-            ODALAR
+            LOBİLER
           </button>
 
           <button
@@ -889,23 +889,23 @@ export function HomePage({
                     <span>{quickMatchNotice}</span>
                   </div>
                 ) : (
-                  <div className="quick-match-subhint">Uygun açık odaya anında gir</div>
+                  <div className="quick-match-subhint">Uygun açık lobiye anında gir</div>
                 )}
               </section>
 
-              {/* 3. Kırmızı Taktik Çerçeveli ÖZEL LOBİLER / ODA KODU */}
+              {/* 3. Kırmızı Taktik Çerçeveli ÖZEL LOBİLER / LOBİ KODU */}
               <section
                 className="tactical-card custom-lobby-tile"
-                aria-label="Özel lobiler ve oda kodu"
+                aria-label="Özel lobiler ve lobi kodu"
               >
                 <span className="tactical-corner tactical-corner--tl" aria-hidden="true" />
                 <span className="tactical-corner tactical-corner--br" aria-hidden="true" />
 
-                <h2 className="tactical-card-title">ÖZEL LOBİLER / ODA KODU</h2>
+                <h2 className="tactical-card-title">ÖZEL LOBİLER / LOBİ KODU</h2>
 
                 <form onSubmit={handleJoinByCode} className="tactical-code-form">
                   <label htmlFor="join-code-input" className="tactical-field-label">
-                    ODA KODU GİR:
+                    LOBİ KODU GİR:
                   </label>
                   <div className="tactical-code-row">
                     <input
@@ -961,26 +961,26 @@ export function HomePage({
               </section>
             </div>
 
-            {/* 2. Sütun (Satır 1, Sütun 2): AÇIK ODALAR (Üstü Kimlik, Altı Özel Lobiler ile tam eşit) */}
+            {/* 2. Sütun (Satır 1, Sütun 2): AÇIK LOBİLER (Üstü Kimlik, Altı Özel Lobiler ile tam eşit) */}
             <div className="home-col-mid">
-              <section className="tactical-card open-rooms-tile" aria-label="Açık odalar">
+              <section className="tactical-card open-rooms-tile" aria-label="Açık lobiler">
                 <div className="tactical-card-head">
                   <h2 className="tactical-card-title">
-                    <span>AÇIK ODALAR</span>
+                    <span>AÇIK LOBİLER</span>
                     <span className="open-rooms-count tabular-nums">{rooms.length}</span>
                   </h2>
                   <button
                     type="button"
                     className="open-rooms-refresh-btn"
                     onClick={() => void refreshRooms()}
-                    aria-label="Açık odaları yenile"
-                    title="Odaları yenile"
+                    aria-label="Açık lobileri yenile"
+                    title="Lobileri yenile"
                   >
                     <RefreshIcon size={13} />
                   </button>
                 </div>
 
-                <div className="open-rooms-filters" role="tablist" aria-label="Oda filtresi">
+                <div className="open-rooms-filters" role="tablist" aria-label="Lobi filtresi">
                   {FILTER_OPTIONS.map((item) => (
                     <button
                       key={item.id}
@@ -1218,17 +1218,17 @@ export function HomePage({
           <>
             <section
               className="tactical-card home-subview-main home-rooms-browser"
-              aria-label="Genişletilmiş açık odalar tarayıcısı"
+              aria-label="Genişletilmiş açık lobiler tarayıcısı"
             >
               <div className="home-subview-head">
                 <div className="home-subview-heading">
-                  <p className="tactical-card-eyebrow">ODA TARAYICISI</p>
+                  <p className="tactical-card-eyebrow">LOBİ TARAYICISI</p>
                   <h1 className="home-subview-title">
-                    AÇIK ODALAR{' '}
+                    AÇIK LOBİLER{' '}
                     <span className="open-rooms-count tabular-nums">{rooms.length}</span>
                   </h1>
                   <p className="home-subview-desc">
-                    Kodla doğrudan katıl, açık lobileri filtrele veya kendi AVM odanı kur.
+                    Kodla doğrudan katıl, açık lobileri filtrele veya kendi AVM lobini kur.
                   </p>
                 </div>
                 <button
@@ -1247,7 +1247,7 @@ export function HomePage({
                   className="tactical-code-form home-rooms-toolbar-code"
                 >
                   <label htmlFor="rooms-tab-code-input" className="tactical-field-label">
-                    ODA KODU GİR:
+                    LOBİ KODU GİR:
                   </label>
                   <div className="tactical-code-row">
                     <input
@@ -1287,8 +1287,8 @@ export function HomePage({
                     className="open-rooms-refresh-btn"
                     style={{ width: 36, height: 36 }}
                     onClick={() => void refreshRooms()}
-                    aria-label="Odaları yenile"
-                    title="Odaları yenile"
+                    aria-label="Lobileri yenile"
+                    title="Lobileri yenile"
                   >
                     <RefreshIcon size={14} />
                   </button>
@@ -1302,7 +1302,7 @@ export function HomePage({
                 </div>
               )}
 
-              <div className="open-rooms-filters" role="tablist" aria-label="Oda filtresi">
+              <div className="open-rooms-filters" role="tablist" aria-label="Lobi filtresi">
                 {FILTER_OPTIONS.map((item) => (
                   <button
                     key={item.id}
@@ -1360,101 +1360,105 @@ export function HomePage({
         )}
 
         {activeTab === 'maps' && (
-          <section
-            className="tactical-card home-subview-main home-maps-panel"
-            aria-label="Haritalar"
-          >
-            <div className="home-subview-head">
-              <div className="home-subview-heading">
-                <p className="tactical-card-eyebrow">ARENA REHBERİ</p>
-                <h1 className="home-subview-title">HARİTALAR</h1>
-                <p className="home-subview-desc">
-                  Aktif oynanabilir arena, uygun maç formatları ve taktik hat yapısı.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="home-subview-back"
-                onClick={() => setActiveTab('play')}
-              >
-                <ArrowLeftIcon size={13} />
-                <span>OYNA</span>
-              </button>
-            </div>
-
-            <div className="home-maps-grid">
-              {MAP_CATALOG.map((map) => (
-                <article
-                  key={map.id}
-                  className="home-map-card"
-                  aria-label={`${map.name} haritası`}
+          <>
+            <section
+              className="tactical-card home-subview-main home-maps-panel"
+              aria-label="Haritalar"
+            >
+              <div className="home-subview-head">
+                <div className="home-subview-heading">
+                  <p className="tactical-card-eyebrow">ARENA REHBERİ</p>
+                  <h1 className="home-subview-title">HARİTALAR</h1>
+                  <p className="home-subview-desc">
+                    Aktif oynanabilir arena, uygun maç formatları ve taktik hat yapısı.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="home-subview-back"
+                  onClick={() => setActiveTab('play')}
                 >
-                  <div className="home-map-cover">
-                    <img
-                      src={map.coverImage}
-                      alt={map.coverAlt}
-                      className="home-map-cover-img"
-                    />
-                    <div className="home-map-cover-scrim" aria-hidden="true" />
-                    <span className="home-map-status-badge">
-                      <span className="status-dot" aria-hidden="true" />
-                      <span>{map.statusLabel}</span>
-                    </span>
-                  </div>
+                  <ArrowLeftIcon size={13} />
+                  <span>OYNA</span>
+                </button>
+              </div>
 
-                  <div className="home-map-body">
-                    <div className="home-map-header">
-                      <h2 className="home-map-title">{map.name}</h2>
-                      <div className="home-map-formats" aria-label="Uygun maç formatları">
-                        {map.formats.map((fmt) => (
-                          <span key={fmt} className="home-map-format-badge">
-                            {fmt}
-                          </span>
+              <div className="home-maps-grid">
+                {MAP_CATALOG.map((map) => (
+                  <article
+                    key={map.id}
+                    className="home-map-card"
+                    aria-label={`${map.name} haritası`}
+                  >
+                    <div className="home-map-cover">
+                      <img
+                        src={map.coverImage}
+                        alt={map.coverAlt}
+                        className="home-map-cover-img"
+                      />
+                      <div className="home-map-cover-scrim" aria-hidden="true" />
+                      <span className="home-map-status-badge">
+                        <span className="status-dot" aria-hidden="true" />
+                        <span>{map.statusLabel}</span>
+                      </span>
+                    </div>
+
+                    <div className="home-map-body">
+                      <div className="home-map-header">
+                        <h2 className="home-map-title">{map.name}</h2>
+                        <div className="home-map-formats" aria-label="Uygun maç formatları">
+                          {map.formats.map((fmt) => (
+                            <span key={fmt} className="home-map-format-badge">
+                              {fmt}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <p className="home-map-format-summary">
+                        <UsersIcon size={14} className="home-map-summary-icon" />
+                        <span>{map.playerSummary}</span>
+                      </p>
+
+                      <div className="home-map-specs">
+                        {map.specs.map((spec) => (
+                          <div key={spec.label} className="home-map-spec">
+                            <span className="home-map-spec-label">{spec.label}</span>
+                            <span className="home-map-spec-value">{spec.value}</span>
+                          </div>
                         ))}
                       </div>
+
+                      <div className="home-map-actions">
+                        <button
+                          type="button"
+                          className="btn btn-primary home-map-play-btn"
+                          onClick={() => setActiveTab('play')}
+                        >
+                          <PlayIcon size={14} />
+                          <span>Hemen Oyna</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary home-map-poligon-btn"
+                          onClick={onNavigatePoligon}
+                        >
+                          <TargetIcon size={15} />
+                          <span>Poligonda Dene</span>
+                        </button>
+                      </div>
                     </div>
+                  </article>
+                ))}
+              </div>
 
-                    <p className="home-map-format-summary">
-                      <UsersIcon size={14} className="home-map-summary-icon" />
-                      <span>{map.playerSummary}</span>
-                    </p>
+              <p className="home-maps-upcoming-note">
+                Yeni haritalar ve daha geniş maç formatları sonraki güncellemelerde eklenecek.
+              </p>
+            </section>
 
-                    <div className="home-map-specs">
-                      {map.specs.map((spec) => (
-                        <div key={spec.label} className="home-map-spec">
-                          <span className="home-map-spec-label">{spec.label}</span>
-                          <span className="home-map-spec-value">{spec.value}</span>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="home-map-actions">
-                      <button
-                        type="button"
-                        className="btn btn-primary home-map-play-btn"
-                        onClick={() => setActiveTab('play')}
-                      >
-                        <PlayIcon size={14} />
-                        <span>Hemen Oyna</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary home-map-poligon-btn"
-                        onClick={onNavigatePoligon}
-                      >
-                        <TargetIcon size={15} />
-                        <span>Poligonda Dene</span>
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-
-            <p className="home-maps-upcoming-note">
-              Yeni haritalar ve daha geniş maç formatları sonraki güncellemelerde eklenecek.
-            </p>
-          </section>
+            <aside className="home-col-hero" aria-hidden="true" />
+          </>
         )}
 
         {activeTab === 'leaderboard' && (

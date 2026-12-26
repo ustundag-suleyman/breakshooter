@@ -46,14 +46,21 @@ const END_CONDITION_OPTIONS = MATCH_END_CONDITIONS.map((id) => ({
   label: MATCH_END_CONFIG[id].label,
 }));
 
+const DEFAULT_MAP =
+  MAP_CATALOG.find((item) => item.id === DEFAULT_MAP_ID) ?? MAP_CATALOG[0];
+
+function getDefaultRoomName(mapName: string): string {
+  return mapName.slice(0, VALIDATION.roomNameMaxLength);
+}
+
 export function CreateLobbyModal({
   open,
-  nickname,
   onClose,
   onSubmit,
 }: CreateLobbyModalProps) {
-  const [roomName, setRoomName] = useState('');
-  const [selectedMapId, setSelectedMapId] = useState<string>(DEFAULT_MAP_ID);
+  const [selectedMapId, setSelectedMapId] = useState<string>(DEFAULT_MAP.id);
+  const [roomName, setRoomName] = useState(() => getDefaultRoomName(DEFAULT_MAP.name));
+  const [roomNameCustomized, setRoomNameCustomized] = useState(false);
   const [format, setFormat] = useState<MatchFormat>(DEFAULT_MATCH_FORMAT);
   const [gameMode, setGameMode] = useState<GameMode>(DEFAULT_GAME_MODE);
   const [endCondition, setEndCondition] = useState<MatchEndCondition>(
@@ -66,9 +73,9 @@ export function CreateLobbyModal({
 
   useEffect(() => {
     if (open) {
-      const base = nickname.trim();
-      setRoomName(base ? `${base} · AVM Kapışma`.slice(0, VALIDATION.roomNameMaxLength) : 'AVM Kapışma #1');
-      setSelectedMapId(DEFAULT_MAP_ID);
+      setSelectedMapId(DEFAULT_MAP.id);
+      setRoomName(getDefaultRoomName(DEFAULT_MAP.name));
+      setRoomNameCustomized(false);
       setFormat(DEFAULT_MATCH_FORMAT);
       setGameMode(DEFAULT_GAME_MODE);
       setEndCondition(DEFAULT_MATCH_END_CONDITION);
@@ -77,10 +84,27 @@ export function CreateLobbyModal({
       setError(null);
       setSubmitting(false);
     }
-  }, [open, nickname]);
+  }, [open]);
 
   const totalPlayers = FORMAT_TEAM_CAPACITY[format] * 2;
-  const selectedMap = MAP_CATALOG.find((item) => item.id === selectedMapId) ?? MAP_CATALOG[0];
+  const selectedMap = MAP_CATALOG.find((item) => item.id === selectedMapId) ?? DEFAULT_MAP;
+
+  const handleSelectMap = (nextMapId: string) => {
+    const prevDefaultName = getDefaultRoomName(selectedMap.name);
+    const nextMap = MAP_CATALOG.find((item) => item.id === nextMapId) ?? DEFAULT_MAP;
+    const nextDefaultName = getDefaultRoomName(nextMap.name);
+    setSelectedMapId(nextMap.id);
+
+    const trimmedCurrent = roomName.trim();
+    if (
+      !roomNameCustomized ||
+      trimmedCurrent.length === 0 ||
+      trimmedCurrent === prevDefaultName
+    ) {
+      setRoomName(nextDefaultName);
+      setRoomNameCustomized(false);
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -88,13 +112,13 @@ export function CreateLobbyModal({
 
     const nameCheck = validateRoomName(roomName);
     if (!nameCheck.valid) {
-      setError(nameCheck.error ?? 'Geçersiz oda adı.');
+      setError(nameCheck.error ?? 'Geçersiz lobi adı.');
       return;
     }
 
     const passCheck = validateRoomPassword(password);
     if (!passCheck.valid) {
-      setError(passCheck.error ?? 'Geçersiz oda şifresi.');
+      setError(passCheck.error ?? 'Geçersiz lobi şifresi.');
       return;
     }
 
@@ -147,7 +171,7 @@ export function CreateLobbyModal({
           <div className="field">
             <div className="field-label-row">
               <label htmlFor="create-room-name" className="field-label">
-                Oda Adı *
+                Lobi Adı *
               </label>
               <span className="field-optional tabular-nums">
                 {roomName.trim().length}/{VALIDATION.roomNameMaxLength}
@@ -160,10 +184,15 @@ export function CreateLobbyModal({
               maxLength={VALIDATION.roomNameMaxLength}
               value={roomName}
               onChange={(e) => {
-                setRoomName(e.target.value);
+                const nextValue = e.target.value;
+                setRoomName(nextValue);
+                const trimmed = nextValue.trim();
+                setRoomNameCustomized(
+                  trimmed.length > 0 && trimmed !== getDefaultRoomName(selectedMap.name)
+                );
                 if (error) setError(null);
               }}
-              placeholder="AVM Kapışma #1"
+              placeholder={selectedMap.name}
               autoFocus
             />
           </div>
@@ -171,7 +200,7 @@ export function CreateLobbyModal({
           <div className="field">
             <div className="field-label-row">
               <label htmlFor="create-room-password" className="field-label">
-                Oda Şifresi
+                Lobi Şifresi
               </label>
               <span className="field-optional">(İsteğe bağlı)</span>
             </div>
@@ -183,7 +212,7 @@ export function CreateLobbyModal({
                 maxLength={VALIDATION.roomPasswordMaxLength}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Herkese açık oda için boş bırak"
+                placeholder="Herkese açık lobi için boş bırak"
                 autoComplete="new-password"
               />
               <button
@@ -196,7 +225,7 @@ export function CreateLobbyModal({
               </button>
             </div>
             <span className="field-hint">
-              Boş bırakırsan oda herkese açık listelenir.
+              Boş bırakırsan lobi herkese açık listelenir.
             </span>
           </div>
         </div>
@@ -218,7 +247,7 @@ export function CreateLobbyModal({
                   aria-checked={selected}
                   disabled={submitting}
                   className={`create-lobby-map-card${selected ? ' is-selected' : ''}`}
-                  onClick={() => setSelectedMapId(map.id)}
+                  onClick={() => handleSelectMap(map.id)}
                 >
                   <div className="create-lobby-map-thumb">
                     <img

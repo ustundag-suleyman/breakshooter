@@ -306,7 +306,7 @@ export function MatchEndOverlay({
 
         <div className="modal-foot match-end-foot">
           <button type="button" className="btn btn-secondary" onClick={onLeaveRoom}>
-            Odadan Çık
+            Lobiden Çık
           </button>
 
           {isHost ? (

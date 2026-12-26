@@ -65,7 +65,7 @@ export function RoomPage({
     if (isInThisRoom && currentRoom) {
       document.title = `${currentRoom.name} · breakshooter`;
     } else {
-      document.title = `Oda #${code} · breakshooter`;
+      document.title = `Lobi #${code} · breakshooter`;
     }
     return () => {
       document.title = 'breakshooter';
@@ -105,7 +105,7 @@ export function RoomPage({
       }
 
       if (res.error.code === 'ROOM_NOT_FOUND') {
-        setFlow({ kind: 'error', message: 'Bu oda bulunamadı veya kapatıldı.' });
+        setFlow({ kind: 'error', message: 'Bu lobi bulunamadı veya kapatıldı.' });
         return { ok: false as const, errorCode: res.error.code, message: res.error.message };
       }
 
@@ -135,7 +135,7 @@ export function RoomPage({
           kind: 'error',
           message:
             checkRes.error.code === 'ROOM_NOT_FOUND'
-              ? 'Bu oda bulunamadı veya kapatıldı.'
+              ? 'Bu lobi bulunamadı veya kapatıldı.'
               : checkRes.error.message,
         });
         return;
@@ -199,8 +199,8 @@ export function RoomPage({
     }
 
     if (res.error.code === 'ROOM_NOT_FOUND') {
-      setFlow({ kind: 'error', message: 'Bu oda bulunamadı veya kapatıldı.' });
-      pushToast('Bu oda bulunamadı veya kapatıldı.', 'danger');
+      setFlow({ kind: 'error', message: 'Bu lobi bulunamadı veya kapatıldı.' });
+      pushToast('Bu lobi bulunamadı veya kapatıldı.', 'danger');
     }
 
     return { ok: false, errorCode: res.error.code, message: res.error.message };
@@ -252,7 +252,7 @@ export function RoomPage({
               <div className="empty-state-icon" style={{ color: 'var(--status-danger)' }}>
                 <AlertIcon size={24} />
               </div>
-              <h2 className="room-status-title">Odaya Katılınamadı</h2>
+              <h2 className="room-status-title">Lobiye Katılınamadı</h2>
               <p className="room-status-desc">{flow.message}</p>
               <button
                 type="button"
@@ -273,8 +273,8 @@ export function RoomPage({
                 {connectionStatus !== 'connected'
                   ? 'Sunucuya bağlanılıyor...'
                   : flow.kind === 'joining'
-                    ? `Odaya katılınıyor (#${code})...`
-                    : `Oda kontrol ediliyor (#${code})...`}
+                    ? `Lobiye katılınıyor (#${code})...`
+                    : `Lobi kontrol ediliyor (#${code})...`}
               </h2>
               <p className="room-status-desc">
                 Bağlantı kurulduğunda doğrudan bekleme lobisine yönlendirileceksin.

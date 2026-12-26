@@ -45,7 +45,7 @@ export function PasswordPromptModal({
     e.preventDefault();
     if (submitting) return;
     if (!password.trim()) {
-      setError('Lütfen oda şifresini gir.');
+      setError('Lütfen lobi şifresini gir.');
       return;
     }
 
@@ -55,7 +55,7 @@ export function PasswordPromptModal({
     setSubmitting(false);
 
     if (!res.ok) {
-      setError(res.message ?? 'Oda şifresi hatalı, lütfen tekrar dene.');
+      setError(res.message ?? 'Lobi şifresi hatalı, lütfen tekrar dene.');
       if (res.errorCode === 'INVALID_PASSWORD') {
         setShake(false);
         window.requestAnimationFrame(() => setShake(true));
@@ -66,7 +66,7 @@ export function PasswordPromptModal({
   return (
     <Modal
       open={open}
-      title="Şifreli Odaya Giriş"
+      title="Şifreli Lobiye Giriş"
       size="compact"
       variant="carbon"
       shake={shake}
@@ -88,7 +88,7 @@ export function PasswordPromptModal({
             disabled={submitting}
           >
             {submitting && <span className="spinner" aria-hidden="true" />}
-            Odaya Gir
+            Lobiye Gir
           </button>
         </>
       }
@@ -104,7 +104,7 @@ export function PasswordPromptModal({
               whiteSpace: 'nowrap',
             }}
           >
-            {room?.name ?? `Oda #${code}`}
+            {room?.name ?? `Lobi #${code}`}
           </span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
@@ -120,7 +120,7 @@ export function PasswordPromptModal({
 
       <form id="password-join-form" onSubmit={handleSubmit} className="field">
         <label htmlFor="room-password-input" className="field-label">
-          Oda Şifresi
+          Lobi Şifresi
         </label>
         <div className="input-with-addon">
           <input

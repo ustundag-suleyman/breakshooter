@@ -44,7 +44,7 @@ export function QuickNicknameModal({
   return (
     <Modal
       open={open}
-      title={`Odaya Katıl (#${roomCode})`}
+      title={`Lobiye Katıl (#${roomCode})`}
       size="compact"
       variant="carbon"
       onClose={onCancel}
@@ -61,7 +61,7 @@ export function QuickNicknameModal({
     >
       {roomName && (
         <div className="quick-nick-intro">
-          <strong>{roomName}</strong> odasına katılmak için bir kullanıcı adı belirle.
+          <strong>{roomName}</strong> lobisine katılmak için bir kullanıcı adı belirle.
         </div>
       )}
 

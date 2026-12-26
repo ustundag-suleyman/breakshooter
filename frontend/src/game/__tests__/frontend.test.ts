@@ -2666,6 +2666,9 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     expect(markup).toContain('create-lobby-row-2');
     expect(markup).toContain('create-lobby-map-grid');
     expect(markup).toContain('aria-label="Harita Seçimi"');
+    expect(markup).toContain('value="AVM FOOD COURT"');
+    expect(markup).toContain('placeholder="AVM FOOD COURT"');
+    expect(markup).not.toContain('AVM Kapışma');
     expect(markup).toContain('AVM FOOD COURT');
     expect(markup).toContain('SEÇİLİ');
     expect(markup).toContain('AVM FOOD COURT · 1v1 ve 2v2 için uygun (2–4 oyuncu)');
@@ -2982,7 +2985,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     const subnavHtml = markup.match(/<nav[^>]*class="home-subnav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
     const expectedNavLabels = [
       'OYNA',
-      'ODALAR',
+      'LOBİLER',
       'SİLAHLAR',
       'OPERATÖRLER',
       'HARİTALAR',
@@ -3015,11 +3018,11 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('ORTA');
     expect(markup).toContain('ZOR');
     expect(markup).toContain('BOT MAÇI BAŞLAT');
-    expect(markup).toContain('ÖZEL LOBİLER / ODA KODU');
-    expect(markup).toContain('ODA KODU GİR:');
+    expect(markup).toContain('ÖZEL LOBİLER / LOBİ KODU');
+    expect(markup).toContain('LOBİ KODU GİR:');
     expect(markup).toContain('LOBİ OLUŞTUR');
     expect(markup).not.toContain('POLİGON ANTRENMAN');
-    expect(markup).toContain('AÇIK ODALAR');
+    expect(markup).toContain('AÇIK LOBİLER');
     expect(markup).toContain('TÜMÜ');
     expect(markup).toContain('BEKLEYEN');
     expect(markup).toContain('ŞİFRESİZ');
@@ -3040,7 +3043,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).not.toContain('CREATE LOBBY');
   });
 
-  it('HomePage SİLAHLAR, ODALAR, OPERATÖRLER, HARİTALAR ve SIRALAMA alt sekmelerini doğru render eder', () => {
+  it('HomePage SİLAHLAR, LOBİLER, OPERATÖRLER, HARİTALAR ve SIRALAMA alt sekmelerini doğru render eder', () => {
     const baseProps = {
       nickname: 'Kaptan',
       preferredWeapon: 'rifle' as const,
@@ -3062,8 +3065,8 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
 
     const roomsMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'rooms' });
     expect(roomsMarkup).toContain('home-rooms-browser');
-    expect(roomsMarkup).toContain('ODA TARAYICISI');
-    expect(roomsMarkup).toContain('ODA KODU GİR:');
+    expect(roomsMarkup).toContain('LOBİ TARAYICISI');
+    expect(roomsMarkup).toContain('LOBİ KODU GİR:');
 
     const operatorsMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'operators' });
     expect(operatorsMarkup).toContain('Kaplan');
@@ -3077,7 +3080,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(mapsMarkup).toContain('home-stage--maps');
     expect(mapsMarkup).toContain('home-maps-panel');
     expect(mapsMarkup).toContain('home-maps-grid');
-    expect(mapsMarkup).not.toContain('home-col-hero');
+    expect(mapsMarkup).toContain('home-col-hero');
     expect(mapsMarkup).toContain('HARİTALAR');
     expect(mapsMarkup).toContain('AVM FOOD COURT');
     expect(mapsMarkup).toContain('AKTİF HARİTA');
@@ -3113,6 +3116,9 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     const homeStageBlock = globalCss.match(/\.home-stage\s*\{[^}]*\}/)?.[0] ?? '';
     expect(homeStageBlock).toContain('max-width: none;');
     expect(homeStageBlock).not.toContain('max-width: 1400px');
+    const homeStageMapsBlock = globalCss.match(/\.home-stage--maps\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(homeStageMapsBlock).toContain('minmax(260px, 1fr)');
+    expect(homeStageMapsBlock).not.toContain('grid-template-columns: minmax(0, 1fr)');
     expect(globalCss).toContain('@media (min-width: 1680px)');
   });
 });

@@ -83,14 +83,14 @@ export function EscSettingsModal({
                   disabled={returningToLobby}
                   onClick={onExit}
                 >
-                  Odadan Çık
+                  Lobiden Çık
                 </button>
                 <button
                   type="button"
                   className="btn btn-secondary"
                   disabled={returningToLobby}
                   onClick={onReturnToLobby}
-                  title="Tüm odayı bekleme lobisine döndürür"
+                  title="Tüm oyuncuları bekleme lobisine döndürür"
                 >
                   {returningToLobby ? (
                     <span className="spinner" aria-hidden="true" />
@@ -247,7 +247,7 @@ export function EscSettingsModal({
       {mode === 'multiplayer' && (
         <p className="esc-bg-note">
           {showHostReturnLobby
-            ? 'Çok oyunculu maç arka planda devam ediyor. Host olarak Lobiye Dön tüm odayı bekleme lobisine alır.'
+            ? 'Çok oyunculu maç arka planda devam ediyor. Host olarak Lobiye Dön tüm oyuncuları bekleme lobisine alır.'
             : 'Çok oyunculu maç arka planda devam ediyor.'}
         </p>
       )}

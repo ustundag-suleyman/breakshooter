@@ -209,7 +209,7 @@ export function WaitingLobbyView({
     const ok = await copyToClipboard(room.code);
     if (ok) {
       setCopiedCode(true);
-      pushToast(`Oda kodu (#${room.code}) kopyalandı.`, 'success');
+      pushToast(`Lobi kodu (#${room.code}) kopyalandı.`, 'success');
       window.setTimeout(() => setCopiedCode(false), 2000);
     }
   };
@@ -364,7 +364,7 @@ export function WaitingLobbyView({
                 {isBot && <BotBadge variant="compact" />}
                 {isSelf && <span className="self-tag">(Sen)</span>}
                 {player.isHost && !isBot && (
-                  <span className="host-badge" title="Oda Yöneticisi">
+                  <span className="host-badge" title="Lobi Yöneticisi">
                     <CrownIcon size={10} />
                     Host
                   </span>
@@ -442,8 +442,8 @@ export function WaitingLobbyView({
                           type="button"
                           className="mini-action-btn danger"
                           onClick={() => setKickConfirmId(player.id)}
-                          aria-label={`${player.nickname} oyuncusunu odadan çıkar`}
-                          title="Odadan çıkar"
+                          aria-label={`${player.nickname} oyuncusunu lobiden çıkar`}
+                          title="Lobiden çıkar"
                         >
                           ✕
                         </button>
@@ -497,7 +497,7 @@ export function WaitingLobbyView({
             <span>{room.name}</span>
             {room.hasPassword && (
               <span
-                title="Şifreli oda"
+                title="Şifreli lobi"
                 style={{ color: 'var(--status-warning)', display: 'inline-flex' }}
               >
                 <LockIcon size={14} />
@@ -552,7 +552,7 @@ export function WaitingLobbyView({
             type="button"
             className="home-nav-pill lobby-code-pill tabular-nums"
             onClick={() => void handleCopyCode()}
-            title="Oda kodunu kopyala"
+            title="Lobi kodunu kopyala"
           >
             <span>#{room.code}</span>
             {copiedCode ? (
@@ -918,7 +918,7 @@ export function WaitingLobbyView({
               </div>
             </div>
           ) : (
-            <div className="lobby-readonly-grid" aria-label="Oda ayarları özeti">
+            <div className="lobby-readonly-grid" aria-label="Lobi ayarları özeti">
               <div className="lobby-readonly-item">
                 <span className="tactical-field-label">FORMAT</span>
                 <span className="lobby-readonly-value">{room.format}</span>
@@ -1002,7 +1002,7 @@ export function WaitingLobbyView({
               </>
             ) : (
               <div className="lobby-wait-box" role="status">
-                Oda yöneticisinin maçı başlatması bekleniyor...
+                Lobi yöneticisinin maçı başlatması bekleniyor...
               </div>
             )}
           </div>

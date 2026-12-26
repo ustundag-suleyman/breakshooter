@@ -6688,8 +6688,7 @@ kbd {
 }
 
 .home-stage--maps {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: minmax(0, 760px) minmax(260px, 1fr);
 }
 
 .home-stage--soon {
@@ -7799,22 +7798,23 @@ kbd {
   height: 36px;
 }
 
-/* HARİTALAR Sekmesi — Yan Yana 3 Harita Kartı Düzeni */
+/* HARİTALAR Sekmesi — 2 Sütunlu Sol Panel İçinde Yan Yana 3 Kompakt Harita Kartı */
 .home-maps-panel {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .home-maps-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: 12px;
   align-items: stretch;
 }
 
 .home-map-card {
   height: 100%;
+  min-width: 0;
   border-radius: var(--carbon-radius-md);
   border: 1px solid var(--carbon-border-default);
   background: rgba(11, 14, 20, 0.90);
@@ -7826,7 +7826,7 @@ kbd {
 
 .home-map-cover {
   position: relative;
-  height: 168px;
+  height: 120px;
   background: #0B0E14;
   overflow: hidden;
   border-bottom: 1px solid var(--carbon-border-subtle);
@@ -7855,21 +7855,21 @@ kbd {
 
 .home-map-status-badge {
   position: absolute;
-  top: 12px;
-  left: 12px;
-  height: 24px;
-  padding: 0 10px;
+  top: 8px;
+  left: 8px;
+  height: 21px;
+  padding: 0 8px;
   border-radius: var(--carbon-radius-xs);
   background: rgba(11, 20, 16, 0.88);
   border: 1px solid var(--carbon-status-ok-border);
   color: var(--carbon-status-ok-text);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   backdrop-filter: blur(6px);
 }
 
@@ -7883,56 +7883,60 @@ kbd {
 
 .home-map-body {
   flex: 1;
-  padding: 14px 16px 16px;
+  min-width: 0;
+  padding: 11px 12px 12px;
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 8px;
 }
 
 .home-map-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .home-map-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 17px;
+  font-size: 14.5px;
   font-weight: 800;
-  letter-spacing: 0.05em;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
   color: var(--carbon-text-primary);
 }
 
 .home-map-formats {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .home-map-format-badge {
-  height: 24px;
-  padding: 0 10px;
+  height: 20px;
+  padding: 0 7px;
   border-radius: var(--carbon-radius-xs);
   background: var(--carbon-accent-tint);
   border: 1px solid var(--carbon-border-accent);
   color: var(--carbon-accent-text);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 10px;
   font-weight: 800;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   display: inline-flex;
   align-items: center;
 }
 
 .home-map-format-summary {
   margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12.5px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1.35;
   font-weight: 600;
   color: var(--carbon-text-primary);
 }
@@ -7940,54 +7944,55 @@ kbd {
 .home-map-summary-icon {
   color: var(--carbon-accent-text);
   flex-shrink: 0;
+  margin-top: 1px;
 }
 
 .home-map-specs {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
 }
 
 .home-map-spec {
-  padding: 8px 10px;
+  padding: 6px 8px;
   border-radius: var(--carbon-radius-sm);
   background: rgba(17, 21, 30, 0.86);
   border: 1px solid var(--carbon-border-subtle);
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
 .home-map-spec-label {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--carbon-text-muted);
 }
 
 .home-map-spec-value {
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: 11px;
+  line-height: 1.35;
   color: var(--carbon-text-secondary);
 }
 
 .home-map-actions {
   margin-top: auto;
-  padding-top: 6px;
+  padding-top: 4px;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .home-map-play-btn,
 .home-map-poligon-btn {
-  flex: 1 1 132px;
+  width: 100%;
   min-width: 0;
-  padding: 0 12px;
-  font-size: 13px;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 12px;
 }
 
 .home-map-poligon-btn {
@@ -8221,7 +8226,7 @@ kbd {
   }
 
   .home-stage--maps {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, clamp(780px, 46vw, 940px)) minmax(300px, 1fr);
   }
 
   .home-stage--soon {
@@ -8265,7 +8270,7 @@ kbd {
   }
 
   .home-stage--maps {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 680px) minmax(240px, 1fr);
   }
 
   .home-stage--soon {
@@ -8426,11 +8431,17 @@ kbd {
   }
 
   .home-map-cover {
-    height: 168px;
+    height: 152px;
+  }
+
+  .home-map-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
   }
 
   .home-map-actions .btn {
     flex: 1 1 140px;
+    width: auto;
   }
 
   .home-holo-main {
