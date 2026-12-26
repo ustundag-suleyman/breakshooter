@@ -997,6 +997,7 @@ button:disabled {
   flex-direction: column;
   gap: var(--space-2);
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
 }
 
@@ -5593,9 +5594,29 @@ kbd {
   background: var(--carbon-border-subtle);
 }
 
+.carbon-shell .home-utility-bar {
+  padding-top: 10px;
+}
+
+.carbon-shell .home-utility-bar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--carbon-accent) 0%,
+    rgba(226, 232, 240, 0.22) 26%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
 .carbon-shell .rooms-panel {
-  min-height: 190px;
-  max-height: clamp(210px, calc(100vh - 510px), 300px);
+  min-height: 290px;
+  max-height: clamp(310px, calc(100vh - 410px), 400px);
 }
 
 .carbon-shell--home .rooms-panel .panel-header {
@@ -5603,17 +5624,17 @@ kbd {
 }
 
 .carbon-shell--home .rooms-panel .rooms-list-body {
-  padding: 10px 14px;
+  padding: 12px 14px;
 }
 
 .carbon-shell--home .rooms-panel .empty-state {
-  padding: 10px 12px;
-  gap: 6px;
+  padding: 18px 16px;
+  gap: 8px;
 }
 
 .carbon-shell--home .rooms-panel .empty-state-icon {
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
 }
 
 .carbon-shell--home .rooms-panel .empty-state h3 {
@@ -5639,11 +5660,11 @@ kbd {
   top: 0;
   left: 0;
   right: 0;
-  height: 2px;
+  height: 1px;
   background: linear-gradient(
     90deg,
-    var(--carbon-accent) 0%,
-    rgba(226, 232, 240, 0.22) 26%,
+    rgba(226, 232, 240, 0.18) 0%,
+    rgba(226, 232, 240, 0.06) 35%,
     transparent 100%
   );
   pointer-events: none;

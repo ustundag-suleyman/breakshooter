@@ -32,7 +32,7 @@
 | :--- | :--- | :--- | :--- |
 | `--carbon-bg-base` | `#0D0F13` | — | `html, body, #root` temel koyu karbon zemin, `<meta name="theme-color">`, görsel yüklenmeden önceki fallback zemin |
 | `--carbon-bg-deep` | `#090B0F` | `#F3F5F8` ile **`17.69:1` (AAA)** | Form input dolguları, segmented/slider rayı, oda kodu kutusu, sohbet kuyusu, silah kartı üst bandı (`#0B0E14`), Maç Sonu karbon takım kutuları, mini harita dış zemini |
-| `--carbon-surface` | `rgba(17, 20, 27, 0.84)` | Efektif `#141820` üstünde metin **`16.28:1`** | Ana sayfa buzlu karbon panelleri (`.identity-card`, `.rooms-panel`, `.home-utility-bar`) + `backdrop-filter: blur(12px)` |
+| `--carbon-surface` | `rgba(17, 20, 27, 0.84)` | Efektif `#141820` üstünde metin **`16.28:1`** | Ana sayfa buzlu karbon panelleri (`.identity-card`, `.home-utility-bar`, `.rooms-panel`) + `backdrop-filter: blur(12px)` |
 | `--carbon-surface-lobby` | `rgba(17, 20, 27, 0.88)` | Efektif `#141820` üstünde metin **`16.28:1`** | Bekleme lobisi takım sütunları, silah seçim şeridi, sohbet paneli + `backdrop-filter: blur(12px)` |
 | `--carbon-surface-solid` | `rgba(18, 22, 30, 0.96)` (`#141820`) | `#F3F5F8` **`16.28:1`**, `#C1C8D4` **`10.56:1`**, `#919BAA` **`6.33:1`** | Tüm modallar (`HowToPlayModal`, `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal`, **`EscSettingsModal`**), **`DeployOverlay`**, **`DeathOverlay`**, **`MatchEndOverlay`** ve `RoomPage` kartı |
 | `--carbon-surface-hud` | `rgba(14, 17, 24, 0.90)` | `#F3F5F8` **`16.65:1`**, `#C1C8D4` **`10.80:1`** | **`ScoreboardOverlay`** (`0.94`), **`pointer-lock-card`**, **`hud-poligon-capsule`**, **`phone-info-banner`**, **`hud-spawn-shield`**, **`MinimapRadar`** dış çerçevesi |
@@ -65,7 +65,7 @@
 
 | Alan / Bileşen | `v1.0.0` Durumu | Uygulama / Koruma Kuralı |
 | :--- | :---: | :--- |
-| **`HomePage`** (Botlarla Oyna + Oda Listesi + Yatay Aksiyon Çubuğu) | **GÜNCELLENİR (`v1.0.0` #1)** | `.carbon-shell` ve 3 karakterli `/avm-hero-bg.webp` korunur; `APP_VERSION = 'v1.0.0'`. Sol panel (`.identity-card`) yalnızca `Oyuncu Kimliği`, `Kullanıcı Adı`, `HIZLI MAÇ` ve tek tıkla **"Botlarla Oyna"** (`1v1–4v4`, `Kolay/Orta/Zor`, varsayılan `2v2`+`Orta`) kutularını içerecek biçimde kompakt tutulur. Sağ sütunda (`.home-right-col`) üstte `Açık Odalar` (`.rooms-panel`), hemen altında koyu karbon yatay aksiyon çubuğu (`.home-utility-bar`: `+ Lobi Oluştur`, `Poligon Antrenman`, `Oda Kodu ile Katıl`) yer alır; masaüstünde (`1280×800`) tek ince yatay satırda kalarak altındaki 3 karakterli AVM arka planını kapatmaz, tablet/telefonda 2 satıra/dikey yığına kırılır. Oda satırlarında `humanCount+botCount BOT / maxPlayers`, zorluk etiketi ve `humanCount < maxPlayers` iken aktif **`Katıl`** butonu gösterilir (§2.10 C). |
+| **`HomePage`** (Botlarla Oyna + Yatay Aksiyon Çubuğu + Oda Listesi) | **GÜNCELLENİR (`v1.0.0` #1)** | `.carbon-shell` ve 3 karakterli `/avm-hero-bg.webp` korunur; `APP_VERSION = 'v1.0.0'`. Sol panel (`.identity-card`) yalnızca `Oyuncu Kimliği`, `Kullanıcı Adı`, `HIZLI MAÇ` ve tek tıkla **"Botlarla Oyna"** (`1v1–4v4`, `Kolay/Orta/Zor`, varsayılan `2v2`+`Orta`) kutularını içerecek biçimde kompakt tutulur. Sağ sütunda (`.home-right-col`) üstte ince koyu karbon yatay aksiyon çubuğu (`.panel.home-utility-bar`: `+ Lobi Oluştur`, `Poligon Antrenman`, `Oda Kodu ile Katıl`), altında önceki haline göre ~`100px` uzatılmış `Açık Odalar` paneli (`.panel.rooms-panel`: masaüstünde `min-height: 290px`, `max-height: clamp(310px, calc(100vh - 410px), 400px)`, mobilde `max-height: none`) yer alır; aksiyon çubuğu masaüstünde (`1280×800`) tek ince yatay satırda kalır, tablet/telefonda 2 satıra/dikey yığına kırılır ve 3 karakterli AVM arka planı nefes almaya devam eder. Oda satırlarında `humanCount+botCount BOT / maxPlayers`, zorluk etiketi ve `humanCount < maxPlayers` iken aktif **`Katıl`** butonu gösterilir (§2.10 C). |
 | **`WaitingLobbyView`** (Host Bot Yönetimi) | **GÜNCELLENİR (`v1.0.0` #2)** | Alt ayar çubuğuna **Bot Zorluğu** (`Kolay / Orta / Zor`, host düzenler, diğerleri salt okunur), takım ızgarası üstüne 1 satır sakin bot bilgilendirmesi + host **`Boşları Doldur`** / **`Botları Temizle`**, Kırmızı/Mavi sütun altlarına host **`+ Bot Ekle`** ve bot satırlarına `.bot-badge` + tek tık `×` kaldırma eklenir (host tacı ve `İzle` bota gelmez) (§2.10 D). |
 | **`ScoreboardOverlay`**, **`MatchEndOverlay`**, **`DeathOverlay`**, **Kill Feed**, **İzleyici Çubuğu** | **GÜNCELLENİR (`v1.0.0` #3)** | Tüm yüzeylerde tek paylaşımlı `.bot-badge` (`BOT`) standardı uygulanır; `ScoreboardOverlay` ve `MatchEndOverlay` `Ping` sütununda `0 ms` yerine sade `BOT` yazar. Kill Feed'de mevcut `48×18` / `36×14` silah ikonu, `KAFA` rozeti ve `390×844` sol üst `96×96` mini haritayla `0 px` çakışmasızlık korunur. İzleyici çubuğu karbon stille `İzlenen: Kaya [BOT]` ve varsa maç ortası katılım aksiyonunu destekler (§2.10 E). |
 | **`RoomPage`**, menü modalları (`HowToPlayModal`, `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal`), **`EscSettingsModal`**, **`DeployOverlay`**, **`WeaponCardGrid`** | **KARBON (Korunur)** | Koyu modern karbon stil, `EscSettingsModal` tek kaynaklı `Esc` kapanışı, `WeaponCardGrid` seçili hover koruması ve `390×844` dikey denge bozulmadan korunur. |
@@ -94,7 +94,7 @@ Tüm 3 karakter gerçek `CharacterRig` (`new CharacterRig(atlas, team, '', false
 | Karakter ID | Takım | Silah (`primary`) | Duruş (`isCrouching`) | Kesin Dünya Konumu `(x, y, z)` | Yönelim `yaw` / `pitch` (`rad`) | Namlu Parıltısı | 58 AABB Açıklığı (`hw = 0.35 m`) | Ham `1920×1080` Kadrajı (`u, v, boy`) | Ana Sayfa / Lobi Görünürlüğü |
 | :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
 | **`char_1_red_rifle`** | **`red`** (Kırmızı) | **`rifle`** (`Sarsılmaz MPT-76`) | **Ayakta** (`false`, `1.80 m`) | **`(2.20, 0.00, -3.40)`** | **`yaw: +2.000`** (`+114.6°`)<br>**`pitch: -0.035`** (`-2.0°`) | **Açık** (ince ateş anı; namlu ucu `(1.21, 1.20, -3.21)`) | **`0` çarpışma**<br>En yakın: `atrium_fountain_base` **`0.85 m`** (namlu **`2.22 m`**) | `u = 41.8%`<br>`v = 51.0%–62.8%`<br>`~127 px` boy (`12.5 m`) | 3/4 ön-sağ profil (sağ el & tam MPT-76 kameraya dönük). `1280×800`'de `x = 516 px, y = 408–502 px` (`.identity-card` sağında açıkta), `1024×768`'de `x = 384 px`, `390×844`'de kadraj içi (`x = 28 px`). |
-| **`char_2_red_smg`** | **`red`** (Kırmızı) | **`smg`** (`Kwc M11 Uzi`) | **Eğilmiş** (`true`, `1.25 m`) | **`(-2.80, 0.00, -5.00)`** | **`yaw: +2.747`** (`+157.4°`)<br>**`pitch: +0.056`** (`+3.2°`) | Kapalı | **`0` çarpışma**<br>En yakın: `atrium_planter_c_n` **`0.96 m`** (namlu **`1.99 m`**) | `u = 57.5%`<br>`v = 60.2%–71.7%`<br>`~124 px` boy (`8.8 m`) | Fıskiyenin (`v = 50.3%`) tam altında, fıskiyeyi kapatmayan ön plan eğilmiş destek pozisyonu. `1280×800`'de `x = 737 px, y = 481–573 px` (`.rooms-panel` ve ince `.home-utility-bar` altındaki nefes alan vitrinde tam ortada), `390×844`'de `x = 262 px`. |
+| **`char_2_red_smg`** | **`red`** (Kırmızı) | **`smg`** (`Kwc M11 Uzi`) | **Eğilmiş** (`true`, `1.25 m`) | **`(-2.80, 0.00, -5.00)`** | **`yaw: +2.747`** (`+157.4°`)<br>**`pitch: +0.056`** (`+3.2°`) | Kapalı | **`0` çarpışma**<br>En yakın: `atrium_planter_c_n` **`0.96 m`** (namlu **`1.99 m`**) | `u = 57.5%`<br>`v = 60.2%–71.7%`<br>`~124 px` boy (`8.8 m`) | Fıskiyenin (`v = 50.3%`) tam altında, fıskiyeyi kapatmayan ön plan eğilmiş destek pozisyonu. `1280×800`'de `x = 737 px, y = 481–573 px` (üstte ince `.home-utility-bar` ve altında yarı saydam `.rooms-panel` çerçevesinde nefes alan vitrinde tam ortada), `390×844`'de `x = 262 px`. |
 | **`char_3_blue_shotgun`** | **`blue`** (Mavi) | **`shotgun`** (`Beretta DT11`) | **Ayakta** (`false`, `1.80 m`) | **`(-4.80, 0.00, -0.20)`** | **`yaw: -1.142`** (`-65.4°`)<br>**`pitch: -0.029`** (`-1.7°`) | Kapalı | **`0` çarpışma**<br>En yakın: `atrium_fountain_base` **`2.25 m`** (namlu **`2.82 m`**) | `u = 71.6%`<br>`v = 51.5%–63.8%`<br>`~133 px` boy (`11.9 m`) | 3/4 ön cephe (mavi kask vizörü, mavi yelek ve çift namlulu Beretta DT11 öne uzanır). `1280×800`'de `x = 938 px, y = 412–511 px`, `1024×768`'de `x = 790 px` — sağ altın üçte bir vitrin odağı. |
 
 > **Doğrulama & Render Uygulama Notu (Frontend)**:
@@ -191,7 +191,7 @@ Tüm 3 karakter gerçek `CharacterRig` (`new CharacterRig(atlas, team, '', false
 
 | Ekran Boyutu | `object-position` | Görsel Odak & Okunurluk Garantisi |
 | :--- | :---: | :--- |
-| **Masaüstü (`1280×800`)** | **`56% 48%`** | Fıskiye ve 3 savaşçının tamamı (`.identity-card` `x <= 404 px` sağında: `516 px`, `737 px`, `938 px`) kompakt sol panelin sağındaki açık alanda, yarı saydam `Açık Odalar` camının ve dikeyde ince `.home-utility-bar` aksiyon çubuğunun altındaki nefes alan vitrinde net hissedilir. |
+| **Masaüstü (`1280×800`)** | **`56% 48%`** | Fıskiye ve 3 savaşçının tamamı (`.identity-card` `x <= 404 px` sağında: `516 px`, `737 px`, `938 px`) kompakt sol panelin sağındaki açık alanda, üstteki ince `.home-utility-bar` aksiyon çubuğu ve altındaki yarı saydam `Açık Odalar` camının etrafındaki nefes alan vitrinde net hissedilir. |
 | **Tablet (`1024×768`)** | **`55% 46%`** | İki sütunlu kompakt ana ekranda 3 karakterin tamamı (`.identity-card` `x <= 376 px` sağında: `384 px`, `597 px`, `790 px`) ve merkez fıskiye dengeli görünür. |
 | **Telefon (`390×844`)** | **`54% 40%`** | Dikey yığılmış kartların arkasında ön plandaki eğilmiş Kırmızı `Kwc M11 Uzi` (`x = 262 px`), Kırmızı `MPT-76` (`x = 28 px`) ve fıskiye kesilmeden seçilir; `0 px` taşma. |
 
@@ -369,7 +369,7 @@ Mevcut `:root` çekirdek HUD blokları korunur ve `--carbon-*` bloğu aşağıda
 
 - **Buzlu Karbon Paneller (`.carbon-shell .panel`)**:
   - `background: var(--carbon-surface); border: 1px solid var(--carbon-border-default); border-radius: var(--carbon-radius-lg); box-shadow: var(--carbon-shadow-panel); backdrop-filter: var(--carbon-blur-panel); position: relative; overflow: hidden;`
-  - **Taktik Üst Aksan Çizgisi**: `.identity-card` üstünde keskin `2px solid #DA463E` aksan şeridi; `.rooms-panel` üstünde `2px` ince taktik gradyan (`linear-gradient(90deg, #DA463E 0%, rgba(226, 232, 240, 0.22) 26%, transparent 100%)`); `.rooms-panel` hemen altındaki `.home-utility-bar` buzlu koyu karbon yatay çubuğu ince `1px solid var(--carbon-border-default)` çerçeveyle bütünleşir; `.quick-match-box` içinde `#1B202B` gövde + `border: 1px solid var(--carbon-border-accent)` + `border-left: 3px solid #DA463E` + güçlü `Hızlı Maç` kırmızı CTA (`--carbon-shadow-cta`).
+  - **Taktik Üst Aksan Çizgisi**: `.identity-card` üstünde keskin `2px solid #DA463E` aksan şeridi; sağ sütun üstündeki `.home-utility-bar` buzlu koyu karbon yatay aksiyon çubuğu ince `1px solid var(--carbon-border-default)` çerçeveyle bütünleşir; hemen altındaki `.rooms-panel` üstünde `2px` ince taktik gradyan (`linear-gradient(90deg, #DA463E 0%, rgba(226, 232, 240, 0.22) 26%, transparent 100%)`) yer alır; `.quick-match-box` içinde `#1B202B` gövde + `border: 1px solid var(--carbon-border-accent)` + `border-left: 3px solid #DA463E` + güçlü `Hızlı Maç` kırmızı CTA (`--carbon-shadow-cta`).
 - **Karbon Menü Modalları (`.carbon-shell .modal-backdrop` & `.carbon-shell .modal-card` / `.modal-card.carbon-modal`)**:
   - `backdrop`: `background: var(--carbon-backdrop); backdrop-filter: blur(8px);`
   - `card`: `background: var(--carbon-surface-solid); border: 1px solid var(--carbon-border-default); border-top: 2px solid var(--carbon-accent); border-radius: var(--carbon-radius-lg); box-shadow: var(--carbon-shadow-modal); max-height: calc(100vh - 32px);`
@@ -824,11 +824,13 @@ Botlar oyunun hiçbir yerinde isim stringi içine `[BOT]` eklenerek yazılmaz (`
   - Tek tık CTA butonu (`.btn-bot-play`): yüksek kontrastlı karbon/teknik mavi vurgulu taktik buton (`background: linear-gradient(180deg, #1E3A5F 0%, #162B47 100%); border: 1px solid var(--carbon-bot-accent); color: #F3F5F8; box-shadow: var(--carbon-bot-glow); height: 42px; font-weight: 700;`; hover `#244775` / `#67CEFF`; `#F3F5F8` on `#162B47` = **`12.4:1` AAA**). Kırmızı `#DA463E` `Hızlı Maç` butonuyla net görsel hiyerarşi kurar, iki buton birbiriyle yarışmaz.
   - Altında 1 satır sakin ipucu (`.bot-match-note`, `11px`, `--carbon-text-muted`): `Şifresiz açılır · Davet linkiyle gelen arkadaşın bir botun yerini alır.`
 - **Sağ Sütun (`.home-right-col`) & Koyu Karbon Yatay Aksiyon Çubuğu (`.home-utility-bar`)**:
-  - `.home-right-col` (`display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;`) üstte **`Açık Odalar`** panelini (`.rooms-panel`, masaüstünde `min-height: 220px; max-height: clamp(230px, calc(100vh - 490px), 330px);`), hemen altında ise koyu karbon yatay aksiyon çubuğunu (**`.panel.home-utility-bar`**) taşır.
+  - `.home-right-col` (`display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;`) içinde sıralama:
+    1. **Üstte**: İnce koyu karbon yatay aksiyon çubuğu (**`.panel.home-utility-bar`**).
+    2. **Altında**: Önceki haline göre ~`100px` uzatılmış **`Açık Odalar`** paneli (**`.panel.rooms-panel`**, masaüstünde `min-height: 290px; max-height: clamp(310px, calc(100vh - 410px), 400px);`, mobilde `max-height: none`).
   - `.home-utility-bar` içeriği (soldan sağa `.home-utility-main` içinde): **`+ Lobi Oluştur`** (`btn-secondary`), **`Poligon Antrenman`** (`btn-info`), ince ayırıcı (`.home-utility-vdivider`) ve **`Oda Kodu ile Katıl`** (`.home-utility-join`: `.home-utility-join-label` + `.home-utility-join-row` içinde `A7K9P2` giriş alanı + `Katıl` butonu); hemen altında kısa ipucu/hata satırı (`.home-utility-feedback`: `"6 haneli kodu yaz veya /room/KOD davet linkini yapıştır."` / `.field-error`).
-  - **Masaüstü (`1280×800`, `> 1140px`)**: Tek yatay satırda ve dikeyde ince durur (`padding: 10px 14px`, kontrol yüksekliği `36 px`, altında sağa hizalı tek satır kompakt ipucu/hata); böylece altındaki 3 karakterli AVM arka planını kapatmaz.
+  - **Masaüstü (`1280×800`, `> 1140px`)**: Üstte tek yatay satırda ve dikeyde ince durur (`padding: 10px 14px`, kontrol yüksekliği `36 px`, altında sağa hizalı tek satır kompakt ipucu/hata); altındaki `Açık Odalar` paneli ~`100px` daha ferah liste alanı sunarken 3 karakterli AVM arka planı görünürlüğünü korur.
   - **Tablet (`1024×768`, `<= 1140px`)**: Sıfır taşmayla **2 dengeli satıra** kırılır: üst satırda 2 sütunlu `+ Lobi Oluştur` & `Poligon Antrenman`, ortada `1px` yatay `.home-utility-vdivider`, alt satırda `Oda Kodu ile Katıl` (`A7K9P2` + `Katıl`) + sola hizalı kısa ipucu/hata.
-  - **Telefon (`390×844`, `<= 600px`)**: Dikey yığına kırılır: üstte `+ Lobi Oluştur` & `Poligon Antrenman` (2 sütun, `<= 360px` çok dar ekranda tek sütun), altta dikey hizalı `Oda Kodu ile Katıl` etiketi + `A7K9P2` (`flex: 1; min-width: 0`) + `Katıl` ve kısa ipucu/hata — **`0 px` yatay taşma**.
+  - **Telefon (`390×844`, `<= 600px`)**: Üstte dikey yığına kırılan `.home-utility-bar` (`+ Lobi Oluştur` & `Poligon Antrenman` 2 sütun, `<= 360px` çok dar ekranda tek sütun; altta dikey hizalı `Oda Kodu ile Katıl` etiketi + `A7K9P2` `flex: 1; min-width: 0` + `Katıl` ve kısa ipucu/hata), altında `max-height: none` ile serbest açılan `.rooms-panel` — **`0 px` yatay taşma**.
   ```css
   .home-right-col {
     display: flex;
@@ -839,8 +841,8 @@ Botlar oyunun hiçbir yerinde isim stringi içine `[BOT]` eklenerek yazılmaz (`
   }
 
   .carbon-shell .rooms-panel {
-    min-height: 220px;
-    max-height: clamp(230px, calc(100vh - 490px), 330px);
+    min-height: 290px;
+    max-height: clamp(310px, calc(100vh - 410px), 400px);
   }
 
   .home-utility-bar {
@@ -946,6 +948,12 @@ Botlar oyunun hiçbir yerinde isim stringi içine `[BOT]` eklenerek yazılmaz (`
 
     .home-utility-feedback {
       justify-content: flex-start;
+    }
+  }
+
+  @media (max-width: 960px) {
+    .carbon-shell .rooms-panel {
+      max-height: none;
     }
   }
 
