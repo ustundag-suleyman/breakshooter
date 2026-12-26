@@ -432,8 +432,8 @@ export function HomePage({
       </header>
 
       <main className="home-main">
-        {/* Sol Panel: Oyuncu Kimliği, Hızlı Maç ve Aksiyonlar */}
-        <section className="panel identity-card" aria-label="Oyuncu kimliği ve hızlı aksiyonlar">
+        {/* Sol Panel: Oyuncu Kimliği, Hızlı Maç ve Botlarla Oyna */}
+        <section className="panel identity-card" aria-label="Oyuncu kimliği ve hızlı maç">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <p className="section-eyebrow">Oyuncu Kimliği</p>
             <div className="identity-subtitle">
@@ -581,81 +581,9 @@ export function HomePage({
               Şifresiz açılır · Davet linkiyle gelen arkadaşın bir botun yerini alır.
             </span>
           </div>
-
-          <div className="home-secondary-actions">
-            <button
-              type="button"
-              className="btn btn-secondary btn-full"
-              disabled={isBusyAction}
-              onClick={handleOpenCreateModal}
-            >
-              <PlusIcon size={16} />
-              Lobi Oluştur
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-info btn-full"
-              onClick={onNavigatePoligon}
-            >
-              <TargetIcon size={16} />
-              Poligon Antrenman
-            </button>
-          </div>
-
-          <div className="divider-label">veya</div>
-
-          <form onSubmit={handleJoinByCode} className="field">
-            <label htmlFor="join-code-input" className="field-label">
-              Oda Kodu ile Katıl
-            </label>
-            <div className="join-code-row">
-              <input
-                id="join-code-input"
-                type="text"
-                className={`input input-code${codeError ? ' input-error' : ''}`}
-                placeholder="A7K9P2"
-                value={codeInput}
-                onChange={(e) => {
-                  setCodeInput(extractRoomCodeInput(e.target.value));
-                  if (codeError) setCodeError(null);
-                }}
-                onPaste={(e) => {
-                  const pasted = e.clipboardData.getData('text');
-                  if (pasted.includes('/room/')) {
-                    e.preventDefault();
-                    setCodeInput(extractRoomCodeInput(pasted));
-                    setCodeError(null);
-                  }
-                }}
-                maxLength={64}
-              />
-              <button
-                type="submit"
-                className="btn btn-secondary"
-                disabled={isBusyAction}
-              >
-                {joiningCode && joiningCode === codeInput ? (
-                  <span className="spinner" aria-hidden="true" />
-                ) : (
-                  'Katıl'
-                )}
-              </button>
-            </div>
-            {codeError ? (
-              <div className="field-error" role="alert">
-                <AlertIcon />
-                <span>{codeError}</span>
-              </div>
-            ) : (
-              <span className="field-hint">
-                6 haneli kodu yaz veya /room/KOD davet linkini yapıştır.
-              </span>
-            )}
-          </form>
         </section>
 
-        {/* Sağ Sütun: Açık Odalar (3D AVM sahnesi sağ altta nefes alır) */}
+        {/* Sağ Sütun: Açık Odalar ve İnce Aksiyon Çubuğu (3D AVM sahnesi altta nefes alır) */}
         <div className="home-right-col">
           <section className="panel rooms-panel" aria-label="Açık odalar listesi">
             <div className="panel-header" style={{ flexWrap: 'wrap' }}>
@@ -834,6 +762,89 @@ export function HomePage({
                     </div>
                   );
                 })
+              )}
+            </div>
+          </section>
+
+          <section
+            className="panel home-utility-bar"
+            aria-label="Lobi oluşturma, poligon ve oda kodu ile katılım"
+          >
+            <div className="home-utility-main">
+              <div className="home-utility-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={isBusyAction}
+                  onClick={handleOpenCreateModal}
+                >
+                  <PlusIcon size={15} />
+                  Lobi Oluştur
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-info"
+                  onClick={onNavigatePoligon}
+                >
+                  <TargetIcon size={15} />
+                  Poligon Antrenman
+                </button>
+              </div>
+
+              <div className="home-utility-vdivider" aria-hidden="true" />
+
+              <form onSubmit={handleJoinByCode} className="home-utility-join">
+                <label htmlFor="join-code-input" className="home-utility-join-label">
+                  Oda Kodu ile Katıl
+                </label>
+                <div className="join-code-row home-utility-join-row">
+                  <input
+                    id="join-code-input"
+                    type="text"
+                    className={`input input-code${codeError ? ' input-error' : ''}`}
+                    placeholder="A7K9P2"
+                    aria-describedby="join-code-feedback"
+                    value={codeInput}
+                    onChange={(e) => {
+                      setCodeInput(extractRoomCodeInput(e.target.value));
+                      if (codeError) setCodeError(null);
+                    }}
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData.getData('text');
+                      if (pasted.includes('/room/')) {
+                        e.preventDefault();
+                        setCodeInput(extractRoomCodeInput(pasted));
+                        setCodeError(null);
+                      }
+                    }}
+                    maxLength={64}
+                  />
+                  <button
+                    type="submit"
+                    className="btn btn-secondary"
+                    disabled={isBusyAction}
+                  >
+                    {joiningCode && joiningCode === codeInput ? (
+                      <span className="spinner" aria-hidden="true" />
+                    ) : (
+                      'Katıl'
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div id="join-code-feedback" className="home-utility-feedback">
+              {codeError ? (
+                <div className="field-error" role="alert">
+                  <AlertIcon size={14} />
+                  <span>{codeError}</span>
+                </div>
+              ) : (
+                <span className="field-hint">
+                  6 haneli kodu yaz veya /room/KOD davet linkini yapıştır.
+                </span>
               )}
             </div>
           </section>

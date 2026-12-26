@@ -75,7 +75,7 @@ flowchart TD
 
 ## 2. Ekran 1 — Ana Ekran (`/`) (3 Karakterli 3D AVM + Tek Tıkla "Botlarla Oyna" & Botlu Oda Listesi · `v1.0.0`)
 
-Ana ekran (`.app-shell.carbon-shell.carbon-shell--home`) arka planda oyunun gerçek 3D AVM haritası ve gerçek 3D `CharacterRig` karakterleriyle yakalanmış **3 savaşçılı** statik **`/avm-hero-bg.webp`** görselini (`DESIGN_SYSTEM.md §2.3 B`) ve koyu karbon vinyet katmanını korur. Sol panele tek tıkla maça giriş sunan **"Botlarla Oyna"** kutusu eklenir; `Lobi Oluştur` ve `Poligon Antrenman` iki sütunlu kompakt satıra alınarak sol sütun dengelenir, sağdaki 3D AVM çatışma vitrini nefes almaya devam eder.
+Ana ekran (`.app-shell.carbon-shell.carbon-shell--home`) arka planda oyunun gerçek 3D AVM haritası ve gerçek 3D `CharacterRig` karakterleriyle yakalanmış **3 savaşçılı** statik **`/avm-hero-bg.webp`** görselini (`DESIGN_SYSTEM.md §2.3 B`) ve koyu karbon vinyet katmanını korur. Sol panel (`.identity-card`) yalnızca `Oyuncu Kimliği`, `Kullanıcı Adı`, `HIZLI MAÇ` ve `BOTLARLA OYNA` kutularını içerecek biçimde kompakt tutulur; sağ sütunda (`.home-right-col`) üstte `Açık Odalar` (`.rooms-panel`), hemen altında ise `+ Lobi Oluştur`, `Poligon Antrenman` ve `Oda Kodu ile Katıl` kontrollerini tek ince yatay satırda toplayan koyu karbon aksiyon çubuğu (`.home-utility-bar`) yer alır. Böylece altındaki 3 karakterli 3D AVM çatışma vitrini kapanmadan nefes almaya devam eder.
 
 ### 2.1 Masaüstü Yerleşim İskeleti (`1280×800`, `max-width: 1240px`, `grid-template-columns: 380px minmax(0, 1fr)`, `align-items: start`)
 
@@ -104,23 +104,31 @@ Ana ekran (`.app-shell.carbon-shell.carbon-shell--home`) arka planda oyunun ger�
 ║  ┃ ▌ [Kolay][●Orta][Zor]           ┃     ┃ │ #M4P8Q1 · Host: Ege    Oyunda [İzle] │ ┃  ║
 ║  ┃ ▌ [    🤖 Botlarla Oyna       ] ┃     ┃ └──────────────────────────────────────┘ ┃  ║
 ║  ┃ ▌ Şifresiz açılır · Davetli     ┃     ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛  ║
-║  ┃ ▌ arkadaşın bir botun yerini    ┃                                                   ║
-║  ┃ ▌ alır.                         ┃      ░░░  NEFES ALAN 3D AVM ÇATIŞMA VİTRİNİ  ░░░  ║
-║  ┃                                 ┃      ░ [🔴MPT-76🔥]  💧Fıskiye   [🔵DT11]      ░  ║
-║  ┃ [+ Lobi Oluştur][🎯 Poligon   ] ┃      ░          [🔴Uzi eğilmiş]                ░  ║
-║  ┃ ----------- veya -------------- ┃                                                   ║
-║  ┃ Oda Kodu ile Katıl              ┃      (Sağdaki 3 savaşçı + fıskiye net görünür;    ║
-║  ┃ [ A7K9P2            ] [ Katıl ] ┃       botlu oda "Dolu" görünmez, Katıl aktiftir)  ║
-║  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                                   ║
+║  ┃ ▌ arkadaşın bir botun yerini    ┃     ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓  ║
+║  ┃ ▌ alır.                         ┃     ┃ [+ Lobi Oluştur][🎯 Poligon] │ Oda Kodu  ┃  ║
+║  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛     ┃               [ A7K9P2 ] [Katıl] · ipucu ┃  ║
+║   ^ Kompakt sol panel (.identity-card)   ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛  ║
+║     (Yalnızca Kimlik + Hızlı Maç +        ^ İnce koyu karbon .home-utility-bar         ║
+║      Botlarla Oyna)                                                                    ║
+║                                           ░░░  NEFES ALAN 3D AVM ÇATIŞMA VİTRİNİ  ░░░  ║
+║                                           ░ [🔴MPT-76🔥]  💧Fıskiye   [🔵DT11]      ░  ║
+║                                           ░          [🔴Uzi eğilmiş]                ░  ║
+║                                           (Sağdaki 3 savaşçı + fıskiye net görünür;    ║
+║                                            botlu oda "Dolu" görünmez, Katıl aktiftir)  ║
 ╚════════════════════════════════════════════════════════════════════════════════════════╝
 ```
 
-### 2.1.1 Tek Tıkla "Botlarla Oyna" ve Oda Listesi Etkileşim Kuralları (`v1.0.0`)
+### 2.1.1 Tek Tıkla "Botlarla Oyna", Yatay Aksiyon Çubuğu (`.home-utility-bar`) ve Oda Listesi Etkileşim Kuralları (`v1.0.0`)
 
+- **Kompakt Sol Panel (`.identity-card`)**: Yalnızca `Oyuncu Kimliği`, `Kullanıcı Adı`, `HIZLI MAÇ` ve `BOTLARLA OYNA` kutularını içerir; böylece masaüstünde (`1280×800`) kompakt kalır ve dikey taşma üretmez.
 - **"Botlarla Oyna" Kutusu (`.bot-match-box`)**:
   - **Varsayılan Seçimler**: Format **`2v2`** (`DEFAULT_MATCH_FORMAT`), Zorluk **`Orta`** (`DEFAULT_BOT_DIFFICULTY = 'medium'`).
   - **Tek Tıkla Akış**: Kullanıcı `Botlarla Oyna` butonuna bastığında önce `ensureValidNickname()` doğrulanır; geçerliyse `room:create_bot_match` (`{ nickname, format, botDifficulty, weaponId }`) gönderilir. Buton yüklenirken `Bot maçı hazırlanıyor...` spinner durumuna geçer (`isBusyAction` diğer aksiyonları kilitler). Sunucu şifresiz odayı açıp boş slotları botlarla doldurup maçı başlatır; istemci `/room/:code` rotasına geçer ve oyuncu doğrudan karbon `DeployOverlay` üzerinden maça girer.
   - **Davet & Gerçek Oyuncu Değişimi**: Oyuncu maç içindeyken oda kodunu/linkini arkadaşıyla paylaşabilir (veya `ESC` → `Lobiye Dön` yapabilir); gelen gerçek oyuncu otomatik olarak bir botun yerini alır.
+- **Sağ Sütun Koyu Karbon Yatay Aksiyon Çubuğu (`.home-right-col` > `.home-utility-bar`)**:
+  - `Açık Odalar` panelinin (`.rooms-panel`) hemen altında yer alır ve şu 3 ikincil aksiyonu tek çubukta toplar: **`+ Lobi Oluştur`**, **`Poligon Antrenman`** ve **`Oda Kodu ile Katıl`** (`A7K9P2` girişi + `Katıl` butonu + kısa ipucu/hata satırı).
+  - **Masaüstü (`1280×800`)**: Tek yatay satırda ve dikeyde ince durur; böylece altındaki 3 karakterli AVM arka planını kapatmaz.
+  - **Tablet (`1024×768`) & Telefon (`390×844`)**: Sıfır taşmayla (`0 px`) tablette 2 dengeli satıra (üstte `+ Lobi Oluştur` & `Poligon Antrenman`, altta `Oda Kodu ile Katıl`), telefonda dikey yığına kırılır.
 - **Oda Listesi Bot & Katılım Kuralları (`.room-row`)**:
   - **Kapasite Metni**: `room.botCount > 0` ise `{room.humanCount}+{room.botCount} BOT / {room.maxPlayers}` (ör. `1+3 BOT / 4`, `BOT` kısmı `--carbon-bot-text` `#93DBFF` vurgulu); `room.botCount === 0` ise mevcut sade `{room.playerCount}/{room.maxPlayers}`.
   - **Zorluk Etiketi**: `room.botCount > 0` ise `.badge-bot-diff` (`Kolay` / `Orta` / `Zor`) format ve bitiş koşulu rozetlerinin yanında görünür (`title="Bot zorluğu: {label}"`).
@@ -188,11 +196,11 @@ Ana sayfadaki sabit kart yerine üst çubuktaki `"Nasıl Oynanır"` butonundan a
 
 ### 2.4 Ana Sayfa Responsive Matrisi (`1280×800`, `1024×768`, `390×844` — `v1.0.0`)
 
-| Ekran | Izgara, Sol Panel & Oda Listesi Bot Yerleşimi | 3 Karakterli 3D AVM Görsel Odağı (`object-position`) | `HowToPlayModal` | Yatay Taşma |
+| Ekran | Izgara, Kompakt Sol Panel, Sağ Sütun & `.home-utility-bar` Yerleşimi | 3 Karakterli 3D AVM Görsel Odağı (`object-position`) | `HowToPlayModal` | Yatay Taşma |
 | :--- | :--- | :---: | :--- | :---: |
-| **Masaüstü (`1280×800`)** | `380px minmax(0, 1fr)`, `gap: 28px`, `padding: 24px 24px 36px`; sol panelde `Hızlı Maç` + `Botlarla Oyna` + yan yana `Lobi Oluştur / Poligon`; sağda botlu oda satırları tek bakışta `1+3 BOT / 4` + zorluk rozeti + `[Katıl]` | `56% 48%` — fıskiye ve 3 savaşçı (`x = 516 / 737 / 938 px`) sol panelin sağında nefes alır | `max-width: 640px`, 2×4 + 1 tam satır | **`0 px`** |
-| **Tablet (`1024×768`)** | `356px minmax(0, 1fr)`, `gap: 20px`, `padding: 18px 20px 28px`; `.bot-match-box` seçicileri tek satırda tam oturur, oda meta rozetleri `flex-wrap` ile taşmadan dizilir | `55% 46%` — 3 savaşçı (`x = 384 / 597 / 790 px`) sol panel sağında ve katlama üstünde net | `max-width: 640px`, 2×4 + 1 tam satır | **`0 px`** |
-| **Telefon (`390×844`)** | Tek sütun `1fr`, `gap: 14px`, `padding: 14px 12px 24px`; `Botlarla Oyna` kutusu ve `Lobi Oluştur / Poligon` 2 sütunlu (`<= 360px` tek sütun); oda satırında meta rozetleri (`format`, `endCondition`, `botDifficulty`, `1+3 BOT / 4`, durum) `flex-wrap: wrap` + tam erişilebilir `[Katıl]` (`min-height: 34px`) | `54% 40%` — ön plan eğilmiş Kırmızı savaşçı (`x = 262 px`) ve fıskiye seçilir | `calc(100vw - 24px)`, tek sütun liste + iç scroll | **`0 px`** |
+| **Masaüstü (`1280×800`)** | `380px minmax(0, 1fr)`, `gap: 24px`, `padding: 22px 24px 28px`; sol panel (`.identity-card`) yalnızca `Oyuncu Kimliği`, `Kullanıcı Adı`, `Hızlı Maç` ve `Botlarla Oyna` ile kompakt kalır; sağ sütunda (`.home-right-col`) üstte `Açık Odalar` (`1+3 BOT / 4` + zorluk rozeti + `[Katıl]`), hemen altında dikeyde ince tek yatay satırlı `.home-utility-bar` (`+ Lobi Oluştur`, `Poligon Antrenman`, `Oda Kodu ile Katıl` `A7K9P2` + `Katıl` + kısa ipucu/hata) | `56% 48%` — fıskiye ve 3 savaşçı (`x = 516 / 737 / 938 px`) kompakt sol panelin sağında ve ince `.home-utility-bar` altında nefes alır | `max-width: 640px`, 2×4 + 1 tam satır | **`0 px`** |
+| **Tablet (`1024×768`)** | `356px minmax(0, 1fr)`, `gap: 20px`, `padding: 18px 20px 28px`; sol panel kompakt (`Oyuncu Kimliği`, `Kullanıcı Adı`, `Hızlı Maç`, `Botlarla Oyna`); sağ sütunda `Açık Odalar` hemen altında `.home-utility-bar` sıfır taşmayla 2 dengeli satıra kırılır (üstte `+ Lobi Oluştur` + `Poligon Antrenman`, altta `Oda Kodu ile Katıl` `A7K9P2` + `Katıl` + kısa ipucu/hata) | `55% 46%` — 3 savaşçı (`x = 384 / 597 / 790 px`) sol panel sağında ve katlama üstünde net | `max-width: 640px`, 2×4 + 1 tam satır | **`0 px`** |
+| **Telefon (`390×844`)** | Tek sütun `1fr`, `gap: 14px`, `padding: 14px 12px 24px`; üstte kompakt `.identity-card` (`Oyuncu Kimliği`, `Kullanıcı Adı`, `Hızlı Maç`, `Botlarla Oyna`), altında `.home-right-col` içinde `Açık Odalar` ve hemen altında dikey yığına kırılan `.home-utility-bar` (`+ Lobi Oluştur` / `Poligon Antrenman` 2 sütun, `<= 360px` tek sütun; altta `Oda Kodu ile Katıl` `A7K9P2` + `Katıl` + kısa ipucu/hata); oda satırında meta rozetleri `flex-wrap: wrap` + tam erişilebilir `[Katıl]` (`min-height: 34px`) | `54% 40%` — ön plan eğilmiş Kırmızı savaşçı (`x = 262 px`) ve fıskiye seçilir | `calc(100vw - 24px)`, tek sütun liste + iç scroll | **`0 px`** |
 
 ---
 
