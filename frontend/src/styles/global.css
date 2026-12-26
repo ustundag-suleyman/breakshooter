@@ -6425,6 +6425,31 @@ kbd {
   gap: 12px;
 }
 
+.home-topbar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.home-brand-tagline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--carbon-text-secondary);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  line-height: 1;
+  min-width: 0;
+}
+
+.home-brand-tagline-sep {
+  color: var(--carbon-border-strong);
+  font-weight: 400;
+}
+
 .home-topbar-right {
   display: flex;
   align-items: center;
@@ -8263,6 +8288,12 @@ kbd {
   .home-holo-weapon-sprite {
     width: 176px;
     height: 66px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .home-brand-tagline {
+    display: none;
   }
 }
 

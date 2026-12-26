@@ -2966,6 +2966,15 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
 
     // 2 katmanlı üst navigasyon (8 öğe, soldan sağa tam sıra)
     expect(markup).toContain('home-topbar');
+    expect(markup).toContain('home-topbar-left');
+    expect(markup).toContain('home-brand-tagline');
+    expect(markup).toContain('Piksel-Art Temalı Online FPS Oyunu');
+    expect(markup).toContain('Tarayıcı Tabanlı, İndirme Yok');
+    const taglineHtml =
+      markup.match(/<span[^>]*class="home-brand-tagline"[^>]*>([\s\S]*?)<\/span><\/div>/)?.[1] ?? '';
+    expect(taglineHtml.replace(/<[^>]+>/g, '')).toBe(
+      '| Piksel-Art Temalı Online FPS Oyunu | Tarayıcı Tabanlı, İndirme Yok |'
+    );
     expect(markup).toContain('home-subnav');
     expect(markup).toContain('v1.3.3');
     expect(markup).toContain('NASIL OYNANIR');
@@ -3091,6 +3100,9 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(tokensCss).toContain('--carbon-steel-bg');
     expect(tokensCss).toContain('--carbon-holo-bg');
     expect(globalCss).toContain('.home-topbar');
+    expect(globalCss).toContain('.home-topbar-left');
+    expect(globalCss).toContain('.home-brand-tagline');
+    expect(globalCss).toContain('@media (max-width: 1180px)');
     expect(globalCss).toContain('.home-subnav');
     expect(globalCss).toContain('.home-stage');
     expect(globalCss).toContain('.home-holo-weapon-card');

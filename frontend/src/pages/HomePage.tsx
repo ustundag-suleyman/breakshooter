@@ -566,7 +566,20 @@ export function HomePage({
       {/* 2 Katmanlı Üst Navigasyon (.home-topbar + .home-subnav) */}
       <div className="home-nav-shell">
         <header className="home-topbar">
-          <BrandMark variant="tactical" onClick={() => setActiveTab('play')} />
+          <div className="home-topbar-left">
+            <BrandMark variant="tactical" onClick={() => setActiveTab('play')} />
+            <span className="home-brand-tagline">
+              <span className="home-brand-tagline-sep">|</span>
+              {' '}
+              <span>Piksel-Art Temalı Online FPS Oyunu</span>
+              {' '}
+              <span className="home-brand-tagline-sep">|</span>
+              {' '}
+              <span>Tarayıcı Tabanlı, İndirme Yok</span>
+              {' '}
+              <span className="home-brand-tagline-sep">|</span>
+            </span>
+          </div>
 
           <div className="home-topbar-right">
             {connectionStatus === 'connected' ? (
