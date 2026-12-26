@@ -3116,5 +3116,12 @@ describe('v1.2.0 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(globalCss).toContain('.home-stage');
     expect(globalCss).toContain('.home-holo-weapon-card');
     expect(globalCss).toContain('text-transform: none;');
+
+    // Geniş ekran (1920x1080+) yerleşim regresyonu: .home-stage tam genişlik yayılmalı
+    // ve 1400px'e sıkıştırılarak sağdaki silah vitrinini askerin üzerine bindirmemeli
+    const homeStageBlock = globalCss.match(/\.home-stage\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(homeStageBlock).toContain('max-width: none;');
+    expect(homeStageBlock).not.toContain('max-width: 1400px');
+    expect(globalCss).toContain('@media (min-width: 1680px)');
   });
 });

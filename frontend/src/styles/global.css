@@ -6680,26 +6680,26 @@ kbd {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 1400px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   padding: 20px 28px 24px;
   display: grid;
-  grid-template-columns: 324px 332px minmax(420px, 1fr);
+  grid-template-columns: 324px 332px minmax(260px, 1fr);
   gap: 18px;
   align-items: start;
 }
 
 .home-stage--subview {
-  grid-template-columns: minmax(0, 720px) minmax(260px, 1fr);
+  grid-template-columns: minmax(0, 700px) minmax(260px, 1fr);
   gap: 20px;
 }
 
 .home-stage--rooms {
-  grid-template-columns: minmax(0, 760px) minmax(240px, 1fr);
+  grid-template-columns: minmax(0, 740px) minmax(260px, 1fr);
 }
 
 .home-stage--soon {
-  grid-template-columns: minmax(0, 560px) minmax(280px, 1fr);
+  grid-template-columns: minmax(0, 560px) minmax(260px, 1fr);
 }
 
 .home-col-left,
@@ -7797,20 +7797,58 @@ kbd {
 }
 
 /* v1.2.0 Ana Sayfa Responsive Kırılımlar */
+@media (min-width: 1680px) {
+  .home-topbar,
+  .home-subnav {
+    padding-inline: clamp(28px, 2.5vw, 64px);
+  }
+
+  .home-stage {
+    padding: 24px clamp(36px, 2.5vw, 64px) 28px;
+    grid-template-columns:
+      clamp(340px, 19.5vw, 410px)
+      clamp(348px, 20vw, 420px)
+      minmax(300px, 1fr);
+    gap: 22px;
+  }
+
+  .home-stage--subview {
+    grid-template-columns: minmax(0, clamp(720px, 44vw, 900px)) minmax(300px, 1fr);
+    gap: 24px;
+  }
+
+  .home-stage--rooms {
+    grid-template-columns: minmax(0, clamp(760px, 46vw, 960px)) minmax(300px, 1fr);
+  }
+
+  .home-stage--soon {
+    grid-template-columns: minmax(0, clamp(580px, 34vw, 720px)) minmax(300px, 1fr);
+  }
+
+  .home-holo-weapon-card {
+    width: clamp(256px, 15vw, 300px);
+    margin-top: clamp(24px, 4vh, 52px);
+  }
+}
+
 @media (max-width: 1359px) {
   .home-stage {
     padding: 14px 20px 18px;
-    grid-template-columns: 298px 306px minmax(420px, 1fr);
+    grid-template-columns: 298px 306px minmax(240px, 1fr);
     gap: 14px;
   }
 
   .home-stage--subview {
-    grid-template-columns: minmax(0, 640px) minmax(250px, 1fr);
+    grid-template-columns: minmax(0, 620px) minmax(240px, 1fr);
     gap: 16px;
   }
 
+  .home-stage--rooms {
+    grid-template-columns: minmax(0, 660px) minmax(240px, 1fr);
+  }
+
   .home-stage--soon {
-    grid-template-columns: minmax(0, 520px) minmax(260px, 1fr);
+    grid-template-columns: minmax(0, 520px) minmax(240px, 1fr);
   }
 
   .btn-quick-match-hero {
