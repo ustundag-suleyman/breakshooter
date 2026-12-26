@@ -18,6 +18,7 @@ import {
   getPerfClass,
   getPingClass,
 } from '../utils/format.ts';
+import { BotBadge } from './BotBadge.tsx';
 import {
   ExitFullscreenIcon,
   FullscreenIcon,
@@ -44,7 +45,10 @@ interface MatchHudProps {
   isPhone: boolean;
   scoreboardOpen: boolean;
   minimapVisible?: boolean;
+  canJoinMidMatch?: boolean;
+  joiningMidMatch?: boolean;
   onMinimapCanvasRef?: (el: HTMLCanvasElement | null) => void;
+  onJoinMidMatch?: () => void;
   onToggleFullscreen: () => void;
   onOpenMenu: () => void;
   onToggleScoreboard: () => void;
@@ -326,7 +330,10 @@ export function MatchHud({
   isPhone,
   scoreboardOpen,
   minimapVisible,
+  canJoinMidMatch,
+  joiningMidMatch,
   onMinimapCanvasRef,
+  onJoinMidMatch,
   onToggleFullscreen,
   onOpenMenu,
   onToggleScoreboard,
@@ -712,8 +719,13 @@ export function MatchHud({
                   key={item.id}
                   className={`kill-feed-row${involvesLocal ? ' is-local' : ''}`}
                 >
-                  <span className={item.killerTeam === 'red' ? 'kf-red' : 'kf-blue'}>
-                    {item.killerName}
+                  <span className="kill-feed-actor">
+                    <span
+                      className={`kill-feed-name ${item.killerTeam === 'red' ? 'kf-red' : 'kf-blue'}`}
+                    >
+                      {item.killerName}
+                    </span>
+                    {item.killerIsBot && <BotBadge variant="micro" />}
                   </span>
                   <span
                     className="kill-feed-weapon-icon"
@@ -728,8 +740,13 @@ export function MatchHud({
                     </span>
                   )}
                   <span style={{ color: 'var(--text-muted)' }}>→</span>
-                  <span className={item.victimTeam === 'red' ? 'kf-red' : 'kf-blue'}>
-                    {item.victimName}
+                  <span className="kill-feed-actor">
+                    <span
+                      className={`kill-feed-name ${item.victimTeam === 'red' ? 'kf-red' : 'kf-blue'}`}
+                    >
+                      {item.victimName}
+                    </span>
+                    {item.victimIsBot && <BotBadge variant="micro" />}
                   </span>
                 </div>
               );
@@ -993,15 +1010,32 @@ export function MatchHud({
         </div>
       )}
 
-      {/* İzleyici Modu Alt Çubuğu */}
+      {/* İzleyici Modu Alt Çubuğu (v1.0.0 Karbon + BOT Rozeti + Maça Katıl) */}
       {hud.mode === 'multiplayer' && hud.isSpectator && (
         <div className="hud-spectator-pill">
-          <span>
-            İzleyici Modu
-            {hud.spectatingName ? ` · İzlenen: ${hud.spectatingName}` : ''}
+          <span className="hud-spectator-target">
+            <span>
+              İzleyici Modu
+              {hud.spectatingName ? ` · İzlenen: ${hud.spectatingName}` : ''}
+            </span>
+            {hud.spectatingName && hud.spectatingIsBot && <BotBadge />}
           </span>
+          {canJoinMidMatch && onJoinMidMatch && (
+            <button
+              type="button"
+              className="btn btn-primary btn-spectator-join"
+              disabled={joiningMidMatch}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onJoinMidMatch();
+              }}
+            >
+              {joiningMidMatch ? 'Katılınıyor...' : 'Maça Katıl'}
+            </button>
+          )}
           {!isTablet && (
-            <span style={{ color: 'var(--text-muted)' }}>
+            <span className="hud-spectator-hint">
               [Sol/Sağ Tık] Oyuncu Değiştir · [Tab] Skor · [ESC] Menü
             </span>
           )}

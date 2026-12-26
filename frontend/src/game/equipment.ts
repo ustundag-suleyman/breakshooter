@@ -534,6 +534,7 @@ export function sortMatchStatsAndPickMvp(
       playerId: top.id,
       nickname: top.nickname,
       team: top.team,
+      isBot: Boolean(top.isBot),
       kills: top.kills,
       deaths: top.deaths,
       damageDealt: top.damageDealt,

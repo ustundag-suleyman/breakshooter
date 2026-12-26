@@ -1,22 +1,27 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  BOT_DIFFICULTIES,
+  BOT_DIFFICULTY_CONFIG,
   FORMAT_TEAM_CAPACITY,
   MATCH_END_CONDITIONS,
   MATCH_END_CONFIG,
   MATCH_FORMATS,
   VALIDATION,
   WEAPONS,
+  type BotDifficulty,
   type LobbyRole,
   type MatchEndCondition,
   type MatchFormat,
   type RoomPlayer,
   type RoomState,
+  type TeamId,
   type WeaponId,
 } from '@breakshooter/shared';
 import { useSettings } from '../context/SettingsContext.tsx';
 import { useSocket } from '../context/SocketContext.tsx';
 import { useToast } from '../context/ToastContext.tsx';
 import { buildInviteUrl, copyToClipboard } from '../utils/format.ts';
+import { BotBadge, BotDifficultyBadge } from './BotBadge.tsx';
 import { BrandMark } from './BrandMark.tsx';
 import { CarbonSceneBg } from './CarbonSceneBg.tsx';
 import {
@@ -25,6 +30,7 @@ import {
   CheckIcon,
   CopyIcon,
   CrownIcon,
+  InfoIcon,
   LinkIcon,
   LockIcon,
   PlayIcon,
@@ -49,6 +55,10 @@ const END_CONDITION_OPTIONS = MATCH_END_CONDITIONS.map((id) => ({
   label: MATCH_END_CONFIG[id].shortLabel,
   title: MATCH_END_CONFIG[id].label,
 }));
+const BOT_DIFFICULTY_OPTIONS = BOT_DIFFICULTIES.map((d) => ({
+  value: d,
+  label: BOT_DIFFICULTY_CONFIG[d].label,
+}));
 
 export function WaitingLobbyView({
   room,
@@ -61,6 +71,10 @@ export function WaitingLobbyView({
     setRole,
     selectLobbyWeapon,
     updateRoomSettings,
+    addBot,
+    removeBot,
+    fillBots,
+    clearBots,
     kickPlayer,
     sendChat,
     startMatch,
@@ -71,6 +85,7 @@ export function WaitingLobbyView({
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [kickConfirmId, setKickConfirmId] = useState<string | null>(null);
+  const [botActionBusy, setBotActionBusy] = useState(false);
   const [starting, setStarting] = useState(false);
   const [chatText, setChatText] = useState('');
   const [chatError, setChatError] = useState<string | null>(null);
@@ -95,6 +110,10 @@ export function WaitingLobbyView({
   );
   const spectators = useMemo(
     () => room.players.filter((p) => p.role === 'spectator'),
+    [room.players]
+  );
+  const botCount = useMemo(
+    () => room.players.filter((p) => p.isBot).length,
     [room.players]
   );
 
@@ -143,8 +162,49 @@ export function WaitingLobbyView({
   const handleSettingUpdate = async (payload: {
     format?: MatchFormat;
     endCondition?: MatchEndCondition;
+    botDifficulty?: BotDifficulty;
   }) => {
     const res = await updateRoomSettings(payload);
+    if (!res.ok) {
+      pushToast(res.error.message, 'warning');
+    }
+  };
+
+  const handleAddBot = async (team: TeamId) => {
+    if (!isHost || botActionBusy) return;
+    setBotActionBusy(true);
+    const res = await addBot(team);
+    setBotActionBusy(false);
+    if (!res.ok) {
+      pushToast(res.error.message, 'warning');
+    }
+  };
+
+  const handleRemoveBot = async (botId: string) => {
+    if (!isHost || botActionBusy) return;
+    setBotActionBusy(true);
+    const res = await removeBot(botId);
+    setBotActionBusy(false);
+    if (!res.ok) {
+      pushToast(res.error.message, 'warning');
+    }
+  };
+
+  const handleFillBots = async () => {
+    if (!isHost || botActionBusy) return;
+    setBotActionBusy(true);
+    const res = await fillBots();
+    setBotActionBusy(false);
+    if (!res.ok) {
+      pushToast(res.error.message, 'warning');
+    }
+  };
+
+  const handleClearBots = async () => {
+    if (!isHost || botActionBusy) return;
+    setBotActionBusy(true);
+    const res = await clearBots();
+    setBotActionBusy(false);
     if (!res.ok) {
       pushToast(res.error.message, 'warning');
     }
@@ -183,24 +243,29 @@ export function WaitingLobbyView({
   };
 
   const renderPlayerCard = (player: RoomPlayer) => {
-    const isSelf = player.id === playerId;
-    const confirmingKick = kickConfirmId === player.id;
+    const isBot = Boolean(player.isBot);
+    const isSelf = !isBot && player.id === playerId;
+    const confirmingKick = !isBot && kickConfirmId === player.id;
 
     return (
-      <div key={player.id} className={`player-row${isSelf ? ' is-self' : ''}`}>
+      <div
+        key={player.id}
+        className={`player-row${isSelf ? ' is-self' : ''}${isBot ? ' is-bot' : ''}`}
+      >
         <div className="player-row-top">
           <div className="player-ident">
             <span className={`team-dot ${player.role}`} />
             <span className="player-nick">{player.nickname}</span>
+            {isBot && <BotBadge />}
             {isSelf && <span className="self-tag">(Sen)</span>}
-            {player.isHost && (
+            {player.isHost && !isBot && (
               <span className="host-badge" title="Oda Yöneticisi">
                 <CrownIcon size={10} />
                 Host
               </span>
             )}
           </div>
-          {player.ping > 0 && (
+          {!isBot && player.ping > 0 && (
             <span className="player-ping-mini tabular-nums">{player.ping} ms</span>
           )}
         </div>
@@ -253,7 +318,7 @@ export function WaitingLobbyView({
                     Kırmızıya Al
                   </button>
                 )}
-                {player.role === 'spectator' && (
+                {!isBot && player.role === 'spectator' && (
                   <>
                     <button
                       type="button"
@@ -273,7 +338,7 @@ export function WaitingLobbyView({
                     </button>
                   </>
                 )}
-                {player.role !== 'spectator' && (
+                {!isBot && player.role !== 'spectator' && (
                   <button
                     type="button"
                     className="mini-action-btn"
@@ -282,16 +347,29 @@ export function WaitingLobbyView({
                     İzle
                   </button>
                 )}
-                {!isSelf && (
+                {isBot ? (
                   <button
                     type="button"
                     className="mini-action-btn danger"
-                    onClick={() => setKickConfirmId(player.id)}
-                    aria-label={`${player.nickname} oyuncusunu odadan çıkar`}
-                    title="Odadan çıkar"
+                    disabled={botActionBusy}
+                    onClick={() => void handleRemoveBot(player.id)}
+                    aria-label={`${player.nickname} botunu kaldır`}
+                    title="Botu kaldır"
                   >
                     ✕
                   </button>
+                ) : (
+                  !isSelf && (
+                    <button
+                      type="button"
+                      className="mini-action-btn danger"
+                      onClick={() => setKickConfirmId(player.id)}
+                      aria-label={`${player.nickname} oyuncusunu odadan çıkar`}
+                      title="Odadan çıkar"
+                    >
+                      ✕
+                    </button>
+                  )
                 )}
               </div>
             )}
@@ -303,6 +381,7 @@ export function WaitingLobbyView({
 
   const emptyRed = Math.max(0, teamCapacity - redPlayers.length);
   const emptyBlue = Math.max(0, teamCapacity - bluePlayers.length);
+  const totalEmptyTeamSlots = emptyRed + emptyBlue;
   const endCfg = MATCH_END_CONFIG[room.endCondition];
 
   return (
@@ -330,6 +409,9 @@ export function WaitingLobbyView({
 
           <span className="badge badge-format">{room.format}</span>
           <span className="badge badge-muted">{endCfg.label}</span>
+          {botCount > 0 && (
+            <BotDifficultyBadge difficulty={room.botDifficulty} prefix="Bot: " />
+          )}
         </div>
 
         <div className="lobby-header-right">
@@ -370,6 +452,36 @@ export function WaitingLobbyView({
 
       <main className="lobby-content">
         <div className="lobby-main-col">
+          {/* v1.0.0: Bot Bilgilendirme & Host Toplu Yönetim Şeridi */}
+          <div className="lobby-bot-toolbar" role="region" aria-label="Bot yönetimi ve bilgi">
+            <div className="lobby-bot-toolbar-info">
+              <InfoIcon size={14} className="lobby-bot-toolbar-icon" />
+              <span>
+                Gerçek bir oyuncu katıldığında bir bot otomatik çıkarılıp yerini bırakır.
+              </span>
+            </div>
+            {isHost && (
+              <div className="lobby-bot-toolbar-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={botActionBusy || totalEmptyTeamSlots === 0}
+                  onClick={() => void handleFillBots()}
+                >
+                  Boşları Doldur
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm btn-bot-clear"
+                  disabled={botActionBusy || botCount === 0}
+                  onClick={() => void handleClearBots()}
+                >
+                  Botları Temizle
+                </button>
+              </div>
+            )}
+          </div>
+
           <section className="teams-grid" aria-label="Takımlar ve izleyiciler">
             {/* Kırmızı Takım */}
             <div className="team-col team-red">
@@ -408,6 +520,16 @@ export function WaitingLobbyView({
                         ? 'Takım Değiştir'
                         : 'Kırmızıya Katıl'}
                 </button>
+                {isHost && (
+                  <button
+                    type="button"
+                    className="btn btn-bot-add btn-sm btn-full"
+                    disabled={botActionBusy || redPlayers.length >= teamCapacity}
+                    onClick={() => void handleAddBot('red')}
+                  >
+                    + Bot Ekle
+                  </button>
+                )}
               </div>
             </div>
 
@@ -479,6 +601,16 @@ export function WaitingLobbyView({
                         ? 'Takım Değiştir'
                         : 'Maviye Katıl'}
                 </button>
+                {isHost && (
+                  <button
+                    type="button"
+                    className="btn btn-bot-add btn-sm btn-full"
+                    disabled={botActionBusy || bluePlayers.length >= teamCapacity}
+                    onClick={() => void handleAddBot('blue')}
+                  >
+                    + Bot Ekle
+                  </button>
+                )}
               </div>
             </div>
           </section>
@@ -589,6 +721,17 @@ export function WaitingLobbyView({
                   onChange={(endCondition) => void handleSettingUpdate({ endCondition })}
                 />
               </div>
+
+              <div className="lobby-setting-item">
+                <span className="lobby-setting-label">Bot Zorluğu</span>
+                <SegmentedControl
+                  ariaLabel="Bot Zorluğu"
+                  compact
+                  options={BOT_DIFFICULTY_OPTIONS}
+                  value={room.botDifficulty}
+                  onChange={(botDifficulty) => void handleSettingUpdate({ botDifficulty })}
+                />
+              </div>
             </>
           ) : (
             <>
@@ -599,6 +742,10 @@ export function WaitingLobbyView({
               <div className="lobby-setting-item">
                 <span className="lobby-setting-label">Bitiş Koşulu</span>
                 <span className="badge badge-muted">{endCfg.label}</span>
+              </div>
+              <div className="lobby-setting-item">
+                <span className="lobby-setting-label">Bot Zorluğu</span>
+                <BotDifficultyBadge difficulty={room.botDifficulty} />
               </div>
             </>
           )}

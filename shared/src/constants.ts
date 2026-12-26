@@ -1,4 +1,6 @@
 import type {
+  BotDifficulty,
+  BotDifficultyConfig,
   CombatSourceId,
   CombatSourceMeta,
   EquipmentSlot,
@@ -19,7 +21,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v0.9.1' as const;
+export const APP_VERSION = 'v1.0.0' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -108,6 +110,89 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
 export const DEFAULT_MATCH_FORMAT: MatchFormat = '2v2';
 export const DEFAULT_MATCH_END_CONDITION: MatchEndCondition = 'kills_25';
 export const DEFAULT_WEAPON_ID: WeaponId = 'rifle';
+
+export const BOT_DIFFICULTIES: readonly BotDifficulty[] = [
+  'easy',
+  'medium',
+  'hard',
+] as const;
+
+export const DEFAULT_BOT_DIFFICULTY: BotDifficulty = 'medium';
+
+export const BOT_DIFFICULTY_CONFIG: Readonly<
+  Record<BotDifficulty, BotDifficultyConfig>
+> = {
+  easy: {
+    id: 'easy',
+    label: 'Kolay',
+    shortLabel: 'Kolay',
+    reactionTimeMs: 480,
+    aimSpreadRad: 0.085,
+    turnSpeedRadPerSec: 3.4,
+    strafeChance: 0.25,
+    healTendency: 0.35,
+    grenadeTendency: 0.15,
+    burstMinShots: 2,
+    burstMaxShots: 4,
+    burstPauseMs: 420,
+    fovHalfAngleRad: (55 * Math.PI) / 180,
+    visionRangeMeters: 30,
+    headAimBias: 0.15,
+  },
+  medium: {
+    id: 'medium',
+    label: 'Orta',
+    shortLabel: 'Orta',
+    reactionTimeMs: 280,
+    aimSpreadRad: 0.045,
+    turnSpeedRadPerSec: 5.4,
+    strafeChance: 0.58,
+    healTendency: 0.68,
+    grenadeTendency: 0.42,
+    burstMinShots: 3,
+    burstMaxShots: 6,
+    burstPauseMs: 260,
+    fovHalfAngleRad: (60 * Math.PI) / 180,
+    visionRangeMeters: 38,
+    headAimBias: 0.38,
+  },
+  hard: {
+    id: 'hard',
+    label: 'Zor',
+    shortLabel: 'Zor',
+    reactionTimeMs: 165,
+    aimSpreadRad: 0.022,
+    turnSpeedRadPerSec: 7.8,
+    strafeChance: 0.85,
+    healTendency: 0.9,
+    grenadeTendency: 0.68,
+    burstMinShots: 4,
+    burstMaxShots: 7,
+    burstPauseMs: 165,
+    fovHalfAngleRad: (65 * Math.PI) / 180,
+    visionRangeMeters: 44,
+    headAimBias: 0.62,
+  },
+} as const;
+
+export const BOT_NAME_POOL: readonly string[] = [
+  'Kaya',
+  'Mert',
+  'Bora',
+  'Ege',
+  'Arda',
+  'Kerem',
+  'Kaan',
+  'Emre',
+  'Atlas',
+  'Demir',
+  'Alp',
+  'Onur',
+  'Tuna',
+  'Sarp',
+  'Yaman',
+  'Baran',
+] as const;
 
 export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
   shotgun: {

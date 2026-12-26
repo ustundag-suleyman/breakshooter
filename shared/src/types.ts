@@ -8,6 +8,25 @@ export type FirearmId = WeaponId | 'pistol';
 export type EquipmentSlot = 'primary' | 'pistol' | 'knife' | 'grenade';
 export type CombatSourceId = WeaponId | 'pistol' | 'knife' | 'grenade';
 export type HitZone = 'head' | 'upper' | 'lower';
+export type BotDifficulty = 'easy' | 'medium' | 'hard';
+
+export interface BotDifficultyConfig {
+  id: BotDifficulty;
+  label: string;
+  shortLabel: string;
+  reactionTimeMs: number;
+  aimSpreadRad: number;
+  turnSpeedRadPerSec: number;
+  strafeChance: number;
+  healTendency: number;
+  grenadeTendency: number;
+  burstMinShots: number;
+  burstMaxShots: number;
+  burstPauseMs: number;
+  fovHalfAngleRad: number;
+  visionRangeMeters: number;
+  headAimBias: number;
+}
 
 export interface FirearmHitZoneDamage {
   head: number;
@@ -270,6 +289,7 @@ export type ErrorCode =
   | 'INSUFFICIENT_PLAYERS'
   | 'CANNOT_CHANGE_WEAPON_ALIVE'
   | 'PLAYER_NOT_FOUND'
+  | 'BOT_NOT_FOUND'
   | 'RATE_LIMITED'
   | 'KICKED';
 
@@ -290,6 +310,7 @@ export interface RoomPlayer {
   role: LobbyRole;
   weaponId: WeaponId;
   isHost: boolean;
+  isBot: boolean;
   ping: number;
   joinedAt: number;
 }
@@ -313,6 +334,9 @@ export interface RoomSummary {
   hasPassword: boolean;
   hostName: string;
   playerCount: number;
+  humanCount: number;
+  botCount: number;
+  botDifficulty: BotDifficulty;
   maxPlayers: number;
   redCount: number;
   blueCount: number;
@@ -325,6 +349,7 @@ export interface RoomState {
   name: string;
   format: MatchFormat;
   endCondition: MatchEndCondition;
+  botDifficulty: BotDifficulty;
   status: RoomStatus;
   hasPassword: boolean;
   hostId: string;
@@ -359,6 +384,7 @@ export interface PlayerDeathInfo {
   killerId: string;
   killerName: string;
   killerTeam: TeamId;
+  killerIsBot?: boolean;
   weaponId: CombatSourceId;
   isHeadshot?: boolean;
 }
@@ -367,6 +393,7 @@ export interface PlayerNetState {
   id: string;
   nickname: string;
   team: TeamId;
+  isBot: boolean;
   x: number;
   y: number;
   z: number;
@@ -462,9 +489,11 @@ export interface MatchKillFeedEvent {
   killerId: string;
   killerName: string;
   killerTeam: TeamId;
+  killerIsBot?: boolean;
   victimId: string;
   victimName: string;
   victimTeam: TeamId;
+  victimIsBot?: boolean;
   weaponId: CombatSourceId;
   isHeadshot?: boolean;
   timestamp: number;
@@ -495,6 +524,7 @@ export interface MatchMvpInfo {
   playerId: string;
   nickname: string;
   team: TeamId;
+  isBot?: boolean;
   kills: number;
   deaths: number;
   damageDealt: number;
@@ -505,6 +535,7 @@ export interface PlayerMatchStat {
   id: string;
   nickname: string;
   team: TeamId;
+  isBot?: boolean;
   kills: number;
   deaths: number;
   damageDealt: number;

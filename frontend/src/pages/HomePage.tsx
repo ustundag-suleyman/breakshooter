@@ -1,22 +1,28 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  BOT_DIFFICULTIES,
+  BOT_DIFFICULTY_CONFIG,
+  DEFAULT_BOT_DIFFICULTY,
   DEFAULT_MATCH_FORMAT,
   MATCH_END_CONFIG,
   MATCH_FORMATS,
   VALIDATION,
   validateNickname,
+  type BotDifficulty,
   type ErrorCode,
   type MatchEndCondition,
   type MatchFormat,
   type RoomSummary,
   type WeaponId,
 } from '@breakshooter/shared';
+import { BotDifficultyBadge } from '../components/BotBadge.tsx';
 import { BrandMark } from '../components/BrandMark.tsx';
 import { CarbonSceneBg } from '../components/CarbonSceneBg.tsx';
 import { CreateLobbyModal } from '../components/CreateLobbyModal.tsx';
 import { HowToPlayModal } from '../components/HowToPlayModal.tsx';
 import {
   AlertIcon,
+  BotIcon,
   HelpCircleIcon,
   LockIcon,
   PlusIcon,
@@ -37,6 +43,34 @@ import { extractRoomCodeInput } from '../utils/format.ts';
 type RoomFilter = 'all' | 'waiting' | 'open';
 
 const QUICK_MATCH_FORMAT_OPTIONS = MATCH_FORMATS.map((f) => ({ value: f, label: f }));
+const BOT_DIFFICULTY_OPTIONS = BOT_DIFFICULTIES.map((d) => ({
+  value: d,
+  label: BOT_DIFFICULTY_CONFIG[d].label,
+}));
+
+export function getRoomJoinActionState(room: RoomSummary): {
+  hasBots: boolean;
+  humanCount: number;
+  botCount: number;
+  canJoinAsPlayer: boolean;
+  isSpectate: boolean;
+  showBotJoinableHint: boolean;
+} {
+  const botCount = room.botCount ?? 0;
+  const humanCount = room.humanCount ?? Math.max(0, room.playerCount - botCount);
+  const hasBots = botCount > 0;
+  const canJoinAsPlayer = humanCount < room.maxPlayers;
+  const isSpectate = !canJoinAsPlayer;
+  const showBotJoinableHint = room.status !== 'waiting' && hasBots && canJoinAsPlayer;
+  return {
+    hasBots,
+    humanCount,
+    botCount,
+    canJoinAsPlayer,
+    isSpectate,
+    showBotJoinableHint,
+  };
+}
 
 interface HomePageProps {
   nickname: string;
@@ -63,6 +97,7 @@ export function HomePage({
     refreshRooms,
     checkRoom,
     createRoom,
+    createBotMatch,
     joinRoom,
     quickMatch,
   } = useSocket();
@@ -73,6 +108,9 @@ export function HomePage({
   const [quickMatchFormat, setQuickMatchFormat] = useState<MatchFormat>(DEFAULT_MATCH_FORMAT);
   const [quickMatching, setQuickMatching] = useState(false);
   const [quickMatchNotice, setQuickMatchNotice] = useState<string | null>(null);
+  const [botFormat, setBotFormat] = useState<MatchFormat>(DEFAULT_MATCH_FORMAT);
+  const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>(DEFAULT_BOT_DIFFICULTY);
+  const [creatingBotMatch, setCreatingBotMatch] = useState(false);
   const [codeInput, setCodeInput] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
   const [joiningCode, setJoiningCode] = useState<string | null>(null);
@@ -113,7 +151,7 @@ export function HomePage({
     });
   }, [rooms, filter]);
 
-  const isBusyAction = quickMatching || joiningCode !== null;
+  const isBusyAction = quickMatching || creatingBotMatch || joiningCode !== null;
 
   const ensureValidNickname = (): string | null => {
     const check = validateNickname(nickname);
@@ -159,6 +197,33 @@ export function HomePage({
         `${quickMatchFormat} için şu an uygun açık oda bulunamadı. Yeni bir lobi oluşturabilirsin.`;
       setQuickMatchNotice(msg);
       pushToast(msg, 'warning');
+      return;
+    }
+
+    pushToast(res.error.message, 'danger');
+  };
+
+  const handlePlayWithBots = async () => {
+    if (isBusyAction) return;
+    const validNick = ensureValidNickname();
+    if (!validNick) return;
+    if (connectionStatus !== 'connected') {
+      pushToast('Sunucuya bağlanılamadı. Bağlantı kurulduğunda tekrar dene.', 'danger');
+      return;
+    }
+
+    setQuickMatchNotice(null);
+    setCreatingBotMatch(true);
+    const res = await createBotMatch({
+      nickname: validNick,
+      format: botFormat,
+      botDifficulty,
+      weaponId: preferredWeapon,
+    });
+    setCreatingBotMatch(false);
+
+    if (res.ok) {
+      onNavigateRoom(res.data.room.code);
       return;
     }
 
@@ -470,6 +535,53 @@ export function HomePage({
             )}
           </div>
 
+          {/* v1.0.0: Tek Tıkla Botlarla Oyna */}
+          <div className="bot-match-box">
+            <div className="bot-match-head">
+              <span className="section-eyebrow">Botlarla Oyna</span>
+              <span className="bot-match-hint">Tek tıkla hemen maça gir</span>
+            </div>
+            <div className="bot-match-controls">
+              <SegmentedControl
+                ariaLabel="Bot Maçı Formatı"
+                compact
+                options={QUICK_MATCH_FORMAT_OPTIONS}
+                value={botFormat}
+                onChange={setBotFormat}
+                disabled={isBusyAction}
+              />
+              <SegmentedControl
+                ariaLabel="Bot Zorluğu"
+                compact
+                options={BOT_DIFFICULTY_OPTIONS}
+                value={botDifficulty}
+                onChange={setBotDifficulty}
+                disabled={isBusyAction}
+              />
+            </div>
+            <button
+              type="button"
+              className="btn btn-bot-play btn-full"
+              disabled={isBusyAction}
+              onClick={() => void handlePlayWithBots()}
+            >
+              {creatingBotMatch ? (
+                <>
+                  <span className="spinner" aria-hidden="true" />
+                  Bot maçı hazırlanıyor...
+                </>
+              ) : (
+                <>
+                  <BotIcon size={16} />
+                  Botlarla Oyna
+                </>
+              )}
+            </button>
+            <span className="bot-match-note">
+              Şifresiz açılır · Davet linkiyle gelen arkadaşın bir botun yerini alır.
+            </span>
+          </div>
+
           <div className="home-secondary-actions">
             <button
               type="button"
@@ -629,8 +741,13 @@ export function HomePage({
                 </div>
               ) : (
                 filteredRooms.map((room) => {
-                  const isSpectate =
-                    room.status !== 'waiting' || room.playerCount >= room.maxPlayers;
+                  const {
+                    hasBots,
+                    humanCount,
+                    botCount,
+                    isSpectate,
+                    showBotJoinableHint,
+                  } = getRoomJoinActionState(room);
                   const isBusy = joiningCode === room.code;
                   const endCfg = MATCH_END_CONFIG[room.endCondition];
 
@@ -652,6 +769,12 @@ export function HomePage({
                           <span className="room-code-mini">#{room.code}</span>
                           <span>·</span>
                           <span>Host: {room.hostName || '—'}</span>
+                          {showBotJoinableHint && (
+                            <>
+                              <span>·</span>
+                              <span className="room-bot-joinable">Bot yerine katılınabilir</span>
+                            </>
+                          )}
                           {room.spectatorCount > 0 && (
                             <>
                               <span>·</span>
@@ -666,8 +789,18 @@ export function HomePage({
                         <span className="badge badge-muted" title={endCfg.label}>
                           {endCfg.shortLabel}
                         </span>
+                        {hasBots && <BotDifficultyBadge difficulty={room.botDifficulty} />}
                         <span className="room-capacity tabular-nums">
-                          {room.playerCount}/{room.maxPlayers}
+                          {hasBots ? (
+                            <>
+                              {humanCount}
+                              <span className="room-capacity-bot">+{botCount} BOT</span>
+                              {' / '}
+                              {room.maxPlayers}
+                            </>
+                          ) : (
+                            `${room.playerCount}/${room.maxPlayers}`
+                          )}
                         </span>
                         {room.status === 'waiting' ? (
                           <span className="badge badge-success">
@@ -686,6 +819,11 @@ export function HomePage({
                         <button
                           type="button"
                           className={`btn btn-sm ${isSpectate ? 'btn-secondary' : 'btn-primary'}`}
+                          title={
+                            showBotJoinableHint
+                              ? 'Bir botun yerine doğrudan maça katıl'
+                              : undefined
+                          }
                           disabled={isBusyAction}
                           onClick={() => void attemptJoinRoom(room.code, room)}
                         >

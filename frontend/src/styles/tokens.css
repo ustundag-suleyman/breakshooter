@@ -229,4 +229,25 @@
   --carbon-radar-shadow:
     0 8px 24px rgba(0, 0, 0, 0.54),
     inset 0 0 0 1px rgba(9, 11, 15, 0.85);
+
+  /* === v1.0.0 Bot Sistemi (BOT Rozeti, Botlarla Oyna & Zorluk Etiketleri) === */
+  --carbon-bot-accent: #38BDF8;
+  --carbon-bot-accent-hover: #0EA5E9;
+  --carbon-bot-bg: rgba(56, 189, 248, 0.14);
+  --carbon-bot-border: rgba(103, 206, 255, 0.44);
+  --carbon-bot-text: #93DBFF;
+  --carbon-bot-row-tint: rgba(56, 189, 248, 0.08);
+  --carbon-bot-glow: 0 0 18px rgba(56, 189, 248, 0.24);
+
+  --carbon-diff-easy-bg: rgba(74, 222, 128, 0.12);
+  --carbon-diff-easy-border: rgba(74, 222, 128, 0.38);
+  --carbon-diff-easy-text: #86EFAC;
+
+  --carbon-diff-medium-bg: rgba(56, 189, 248, 0.13);
+  --carbon-diff-medium-border: rgba(56, 189, 248, 0.40);
+  --carbon-diff-medium-text: #93DBFF;
+
+  --carbon-diff-hard-bg: rgba(251, 191, 36, 0.14);
+  --carbon-diff-hard-border: rgba(251, 191, 36, 0.45);
+  --carbon-diff-hard-text: #FDE68A;
 }

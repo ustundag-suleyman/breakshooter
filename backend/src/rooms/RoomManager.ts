@@ -1,6 +1,8 @@
 import { randomInt } from 'node:crypto';
 import {
   AFK_HOST_TIMEOUT_SECONDS,
+  BOT_NAME_POOL,
+  DEFAULT_BOT_DIFFICULTY,
   DEFAULT_MATCH_END_CONDITION,
   DEFAULT_MATCH_FORMAT,
   DEFAULT_WEAPON_ID,
@@ -9,9 +11,12 @@ import {
   SERVER_TICK_DT,
   SNAPSHOT_TICK_INTERVAL,
   VALIDATION,
+  WEAPON_IDS,
+  isValidBotDifficulty,
   isValidLobbyRole,
   isValidMatchEndCondition,
   isValidMatchFormat,
+  isValidTeamId,
   isValidWeaponId,
   normalizeRoomCode,
   validateChatMessage,
@@ -19,7 +24,9 @@ import {
   validateRoomName,
   validateRoomPassword,
   type AckResponse,
+  type BotDifficulty,
   type ChatMessage,
+  type CreateBotMatchPayload,
   type CreateRoomPayload,
   type EquipmentSlot,
   type ErrorCode,
@@ -97,6 +104,7 @@ interface InternalRoom {
   passwordHash: PasswordHash | null;
   format: MatchFormat;
   endCondition: MatchEndCondition;
+  botDifficulty: BotDifficulty;
   status: RoomStatus;
   hostId: string;
   players: Map<string, RoomPlayer>;
@@ -133,6 +141,7 @@ export class RoomManager {
   private roomSequence = 0;
   private joinSequence = 0;
   private chatSequence = 0;
+  private botSequence = 0;
 
   constructor(options: RoomManagerOptions = {}) {
     this.hooks = options.hooks ?? {};
@@ -199,6 +208,11 @@ export class RoomManager {
       return fail('INVALID_SETTINGS', 'Geçersiz maç bitiş koşulu.');
     }
 
+    const botDifficulty = payload?.botDifficulty ?? DEFAULT_BOT_DIFFICULTY;
+    if (!isValidBotDifficulty(botDifficulty)) {
+      return fail('INVALID_SETTINGS', 'Geçersiz bot zorluk seviyesi.');
+    }
+
     const passwordCheck = validateRoomPassword(payload?.password);
     if (!passwordCheck.valid) {
       return fail('INVALID_PASSWORD', passwordCheck.error ?? 'Geçersiz oda şifresi.');
@@ -220,6 +234,7 @@ export class RoomManager {
       role: 'red',
       weaponId,
       isHost: true,
+      isBot: false,
       ping: 0,
       joinedAt: ++this.joinSequence,
     };
@@ -230,6 +245,7 @@ export class RoomManager {
       passwordHash: passwordCheck.value ? hashRoomPassword(passwordCheck.value) : null,
       format,
       endCondition,
+      botDifficulty,
       status: 'waiting',
       hostId: playerId,
       players: new Map([[playerId, hostPlayer]]),
@@ -252,6 +268,96 @@ export class RoomManager {
     this.emitRoomsChanged();
 
     return ok({ room: this.toRoomState(room), playerId });
+  }
+
+  /**
+   * Tek tıkla şifresiz bot maçı oluşturur, oyuncuyu Kırmızı takıma yerleştirir,
+   * her iki takımdaki tüm boş yerleri dengeli silah dağılımlı botlarla doldurur ve maçı anında başlatır.
+   */
+  public createBotMatch(
+    playerId: string,
+    payload: CreateBotMatchPayload
+  ): AckResponse<{ room: RoomState; playerId: string; snapshot: MatchSnapshot }> {
+    const nickCheck = validateNickname(payload?.nickname);
+    if (!nickCheck.valid) {
+      return fail('INVALID_NICKNAME', nickCheck.error ?? 'Geçersiz kullanıcı adı.');
+    }
+
+    const format = payload?.format ?? DEFAULT_MATCH_FORMAT;
+    if (!isValidMatchFormat(format)) {
+      return fail('INVALID_SETTINGS', 'Geçersiz maç formatı.');
+    }
+
+    const endCondition = payload?.endCondition ?? DEFAULT_MATCH_END_CONDITION;
+    if (!isValidMatchEndCondition(endCondition)) {
+      return fail('INVALID_SETTINGS', 'Geçersiz maç bitiş koşulu.');
+    }
+
+    const botDifficulty = payload?.botDifficulty ?? DEFAULT_BOT_DIFFICULTY;
+    if (!isValidBotDifficulty(botDifficulty)) {
+      return fail('INVALID_SETTINGS', 'Geçersiz bot zorluk seviyesi.');
+    }
+
+    const weaponId: WeaponId = isValidWeaponId(payload?.weaponId)
+      ? payload.weaponId
+      : DEFAULT_WEAPON_ID;
+
+    if (this.playerToRoom.has(playerId)) {
+      this.leaveRoom(playerId);
+    }
+
+    const rawRoomName = `${nickCheck.value} Bot Maçı`;
+    const roomNameCheck = validateRoomName(
+      rawRoomName.slice(0, VALIDATION.roomNameMaxLength)
+    );
+    const roomName = roomNameCheck.valid ? roomNameCheck.value : 'Bot Maçı';
+
+    const code = this.generateUniqueRoomCode();
+    const now = Date.now();
+    const hostPlayer: RoomPlayer = {
+      id: playerId,
+      nickname: nickCheck.value,
+      role: 'red',
+      weaponId,
+      isHost: true,
+      isBot: false,
+      ping: 0,
+      joinedAt: ++this.joinSequence,
+    };
+
+    const room: InternalRoom = {
+      code,
+      name: roomName,
+      passwordHash: null,
+      format,
+      endCondition,
+      botDifficulty,
+      status: 'waiting',
+      hostId: playerId,
+      players: new Map([[playerId, hostPlayer]]),
+      chatHistory: [],
+      createdAt: now,
+      createdOrder: ++this.roomSequence,
+      engine: null,
+      loopTimer: null,
+      afkHostTimer: null,
+      afkTimedOutHostIds: new Set(),
+      lastLoopTimestamp: 0,
+      accumulatorMs: 0,
+      ticksSinceSnapshot: 0,
+    };
+
+    this.rooms.set(code, room);
+    this.playerToRoom.set(playerId, code);
+
+    this.fillEmptyTeamSlotsWithBots(room);
+    this.startMatchInternal(room);
+
+    return ok({
+      room: this.toRoomState(room),
+      playerId,
+      snapshot: room.engine!.getSnapshot(),
+    });
   }
 
   public joinRoom(
@@ -304,8 +410,8 @@ export class RoomManager {
       this.rateLimiter.clearPasswordFailures(rateLimitKey, code);
     }
 
-    const assignedRole = this.pickJoinRole(room);
-    if (!assignedRole) {
+    const joinPlan = this.planHumanJoin(room);
+    if (!joinPlan) {
       return fail('ROOM_FULL', 'Oda kapasitesi tamamen dolu.');
     }
 
@@ -320,23 +426,68 @@ export class RoomManager {
     const player: RoomPlayer = {
       id: playerId,
       nickname: nickCheck.value,
-      role: assignedRole,
+      role: joinPlan.role,
       weaponId,
       isHost: false,
+      isBot: false,
       ping: 0,
       joinedAt: ++this.joinSequence,
     };
 
+    const isActiveMatch =
+      (room.status === 'playing' || room.status === 'overtime') &&
+      room.engine !== null;
+
+    if (joinPlan.replacedBot) {
+      room.players.delete(joinPlan.replacedBot.id);
+    }
+
     room.players.set(playerId, player);
     this.playerToRoom.set(playerId, code);
 
-    const roleLabel =
-      assignedRole === 'red'
-        ? 'Kırmızı takıma'
-        : assignedRole === 'blue'
-          ? 'Mavi takıma'
-          : 'izleyici olarak';
-    this.pushSystemMessage(room, `${player.nickname} ${roleLabel} katıldı.`);
+    if (isActiveMatch && room.engine && player.role !== 'spectator') {
+      const humanInit: MatchPlayerInit = {
+        id: player.id,
+        nickname: player.nickname,
+        team: player.role,
+        weaponId: player.weaponId,
+        ping: player.ping,
+        isBot: false,
+      };
+      if (joinPlan.replacedBot) {
+        room.engine.replacePlayer(joinPlan.replacedBot.id, humanInit);
+        this.pushSystemMessage(
+          room,
+          `${joinPlan.replacedBot.nickname} (BOT) yerine ${player.nickname} maça katıldı.`
+        );
+      } else {
+        room.engine.addPlayer(humanInit);
+        const roleLabel =
+          player.role === 'red' ? 'Kırmızı takıma' : 'Mavi takıma';
+        this.pushSystemMessage(
+          room,
+          `${player.nickname} ${roleLabel} maça katıldı.`
+        );
+      }
+      this.hooks.onMatchSnapshot?.(room.code, room.engine.getSnapshot(), {
+        volatile: false,
+      });
+    } else if (joinPlan.replacedBot) {
+      const roleLabel =
+        player.role === 'red' ? 'Kırmızı takıma' : 'Mavi takıma';
+      this.pushSystemMessage(
+        room,
+        `${joinPlan.replacedBot.nickname} (BOT) yerine ${player.nickname} ${roleLabel} katıldı.`
+      );
+    } else {
+      const roleLabel =
+        player.role === 'red'
+          ? 'Kırmızı takıma'
+          : player.role === 'blue'
+            ? 'Mavi takıma'
+            : 'izleyici olarak';
+      this.pushSystemMessage(room, `${player.nickname} ${roleLabel} katıldı.`);
+    }
 
     this.emitRoomState(room);
     this.emitRoomsChanged();
@@ -349,7 +500,7 @@ export class RoomManager {
   }
 
   /**
-   * Şifresiz, `waiting` durumunda, seçilen formatta aktif oyuncu boşluğu olan
+   * Şifresiz, `waiting` durumunda, seçilen formatta boş yeri veya bot ile değiştirilebilir yeri olan
    * en dolu ve en eski odaya katılır. Uygun oda yoksa yeni oda kurmaz, NO_AVAILABLE_ROOM döner.
    */
   public quickMatch(
@@ -374,8 +525,9 @@ export class RoomManager {
       if (room.status !== 'waiting') continue;
       if (room.format !== format) continue;
       if (room.players.has(playerId)) continue;
-      const activeCount = this.countActivePlayers(room);
-      if (activeCount >= maxActivePlayers) continue;
+      // Boş slot VEYA değiştirilebilir bot varsa gerçek oyuncu için uygundur
+      const humanActiveCount = this.countHumanActivePlayers(room);
+      if (humanActiveCount >= maxActivePlayers) continue;
       candidates.push(room);
     }
 
@@ -387,6 +539,9 @@ export class RoomManager {
     }
 
     candidates.sort((a, b) => {
+      const humanDiff =
+        this.countHumanActivePlayers(b) - this.countHumanActivePlayers(a);
+      if (humanDiff !== 0) return humanDiff;
       const activeDiff = this.countActivePlayers(b) - this.countActivePlayers(a);
       if (activeDiff !== 0) return activeDiff;
       if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
@@ -398,8 +553,8 @@ export class RoomManager {
       this.leaveRoom(playerId);
     }
 
-    const assignedRole = this.pickActiveTeamRole(targetRoom);
-    if (!assignedRole) {
+    const slotPlan = this.planHumanActiveTeamSlot(targetRoom);
+    if (!slotPlan) {
       return fail(
         'NO_AVAILABLE_ROOM',
         `${format} için şu an uygun açık oda bulunamadı. Yeni bir lobi oluşturabilirsin.`
@@ -410,12 +565,17 @@ export class RoomManager {
       ? payload.weaponId
       : DEFAULT_WEAPON_ID;
 
+    if (slotPlan.replacedBot) {
+      targetRoom.players.delete(slotPlan.replacedBot.id);
+    }
+
     const player: RoomPlayer = {
       id: playerId,
       nickname: nickCheck.value,
-      role: assignedRole,
+      role: slotPlan.team,
       weaponId,
       isHost: false,
+      isBot: false,
       ping: 0,
       joinedAt: ++this.joinSequence,
     };
@@ -423,8 +583,15 @@ export class RoomManager {
     targetRoom.players.set(playerId, player);
     this.playerToRoom.set(playerId, targetRoom.code);
 
-    const roleLabel = assignedRole === 'red' ? 'Kırmızı takıma' : 'Mavi takıma';
-    this.pushSystemMessage(targetRoom, `${player.nickname} ${roleLabel} katıldı.`);
+    const roleLabel = slotPlan.team === 'red' ? 'Kırmızı takıma' : 'Mavi takıma';
+    if (slotPlan.replacedBot) {
+      this.pushSystemMessage(
+        targetRoom,
+        `${slotPlan.replacedBot.nickname} (BOT) yerine ${player.nickname} ${roleLabel} katıldı.`
+      );
+    } else {
+      this.pushSystemMessage(targetRoom, `${player.nickname} ${roleLabel} katıldı.`);
+    }
 
     this.emitRoomState(targetRoom);
     this.emitRoomsChanged();
@@ -449,13 +616,9 @@ export class RoomManager {
     room.players.delete(playerId);
     room.afkTimedOutHostIds.delete(playerId);
 
-    if (room.players.size === 0) {
-      this.stopMatchLoop(room);
-      this.clearAfkHostTimer(room);
-      room.engine = null;
-      this.rooms.delete(code);
-      this.rateLimiter.clearRoomPasswordFailures(code);
-      this.emitRoomsChanged();
+    // Anti-Zombie: Odada hiç gerçek insan kalmadıysa botlar/timerlar durdurulup oda anında kapatılır
+    if (this.countHumans(room) === 0) {
+      this.destroyRoom(room);
       return;
     }
 
@@ -490,10 +653,6 @@ export class RoomManager {
       return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
     }
 
-    if (room.status !== 'waiting') {
-      return fail('INVALID_STATE', 'Maç sırasında takım değiştirilemez.');
-    }
-
     if (!isValidLobbyRole(role)) {
       return fail('INVALID_ROLE', 'Geçersiz rol seçimi.');
     }
@@ -508,7 +667,77 @@ export class RoomManager {
       return fail('PLAYER_NOT_FOUND', 'Oyuncu odada bulunamadı.');
     }
 
+    // Aktif maçta izleyici -> botlu veya boş takıma geçiş (mid-match backfill)
+    if (room.status === 'playing' || room.status === 'overtime') {
+      if (
+        !room.engine ||
+        target.isBot ||
+        target.role !== 'spectator' ||
+        role === 'spectator'
+      ) {
+        return fail('INVALID_STATE', 'Maç sırasında takım değiştirilemez.');
+      }
+
+      const maxPerTeam = FORMAT_TEAM_CAPACITY[room.format];
+      const currentTeamCount = this.countRole(room, role);
+      const humanInit: MatchPlayerInit = {
+        id: target.id,
+        nickname: target.nickname,
+        team: role,
+        weaponId: target.weaponId,
+        ping: target.ping,
+        isBot: false,
+      };
+
+      if (currentTeamCount < maxPerTeam) {
+        target.role = role;
+        room.engine.addPlayer(humanInit);
+        const roleLabel = role === 'red' ? 'Kırmızı takıma' : 'Mavi takıma';
+        this.pushSystemMessage(room, `${target.nickname} ${roleLabel} maça katıldı.`);
+      } else {
+        const botToReplace = this.pickRemovableBotInTeam(room, role);
+        if (!botToReplace) {
+          return fail(
+            'TEAM_FULL',
+            'Bu takım dolu. Diğer takımı deneyebilir veya izleyici kalabilirsin.'
+          );
+        }
+        room.players.delete(botToReplace.id);
+        target.role = role;
+        room.engine.replacePlayer(botToReplace.id, humanInit);
+        this.pushSystemMessage(
+          room,
+          `${botToReplace.nickname} (BOT) yerine ${target.nickname} maça katıldı.`
+        );
+      }
+
+      this.hooks.onMatchSnapshot?.(room.code, room.engine.getSnapshot(), {
+        volatile: false,
+      });
+      this.emitRoomState(room);
+      this.emitRoomsChanged();
+      return ok({ ok: true });
+    }
+
+    if (room.status !== 'waiting') {
+      return fail('INVALID_STATE', 'Maç sırasında takım değiştirilemez.');
+    }
+
     if (target.role === role) {
+      return ok({ ok: true });
+    }
+
+    if (target.isBot) {
+      if (role === 'spectator') {
+        return fail('INVALID_ROLE', 'Botlar izleyici yapılamaz.');
+      }
+      const maxPerTeam = FORMAT_TEAM_CAPACITY[room.format];
+      if (this.countRole(room, role) >= maxPerTeam) {
+        return fail('TEAM_FULL', 'Hedef takımda bot için boş yer yok.');
+      }
+      target.role = role;
+      this.emitRoomState(room);
+      this.emitRoomsChanged();
       return ok({ ok: true });
     }
 
@@ -519,9 +748,19 @@ export class RoomManager {
     } else {
       const maxPerTeam = FORMAT_TEAM_CAPACITY[room.format];
       if (this.countRole(room, role) >= maxPerTeam) {
-        return fail(
-          'TEAM_FULL',
-          'Bu takım dolu. Diğer takıma geçebilir veya izleyici olarak katılabilirsin.'
+        // Gerçek oyuncu dolu takıma geçerken varsa bir bot yer açar
+        const botToReplace = this.pickRemovableBotInTeam(room, role);
+        if (!botToReplace) {
+          return fail(
+            'TEAM_FULL',
+            'Bu takım dolu. Diğer takıma geçebilir veya izleyici olarak katılabilirsin.'
+          );
+        }
+        room.players.delete(botToReplace.id);
+        const roleLabel = role === 'red' ? 'Kırmızı takıma' : 'Mavi takıma';
+        this.pushSystemMessage(
+          room,
+          `${botToReplace.nickname} (BOT) yerine ${target.nickname} ${roleLabel} geçti.`
         );
       }
     }
@@ -530,6 +769,128 @@ export class RoomManager {
     this.emitRoomState(room);
     this.emitRoomsChanged();
     return ok({ ok: true });
+  }
+
+  public addBot(
+    actorId: string,
+    payload: { team: TeamId; weaponId?: WeaponId }
+  ): AckResponse<{ bot: RoomPlayer }> {
+    const room = this.getRoomForPlayer(actorId);
+    if (!room) {
+      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+    }
+    if (room.hostId !== actorId) {
+      return fail('NOT_HOST', 'Bot ekleme yetkisi yalnızca oda yöneticisindedir.');
+    }
+    if (room.status !== 'waiting') {
+      return fail('INVALID_STATE', 'Botlar yalnızca bekleme lobisinde eklenebilir.');
+    }
+
+    const team = payload?.team;
+    if (!isValidTeamId(team)) {
+      return fail('INVALID_ROLE', 'Geçersiz takım seçimi.');
+    }
+
+    if (payload?.weaponId !== undefined && !isValidWeaponId(payload.weaponId)) {
+      return fail('INVALID_WEAPON', 'Geçersiz silah seçimi.');
+    }
+
+    const cap = FORMAT_TEAM_CAPACITY[room.format];
+    if (this.countRole(room, team) >= cap) {
+      return fail('TEAM_FULL', 'Bu takımda bot için boş yer yok.');
+    }
+
+    const weaponId = payload?.weaponId ?? this.pickBalancedBotWeapon(room, team);
+    const bot = this.createBotPlayer(room, team, weaponId);
+    room.players.set(bot.id, bot);
+
+    const teamLabel = team === 'red' ? 'Kırmızı takıma' : 'Mavi takıma';
+    this.pushSystemMessage(room, `${bot.nickname} (BOT) ${teamLabel} eklendi.`);
+    this.emitRoomState(room);
+    this.emitRoomsChanged();
+
+    return ok({ bot: { ...bot } });
+  }
+
+  public removeBot(
+    actorId: string,
+    botId: string
+  ): AckResponse<{ ok: true }> {
+    const room = this.getRoomForPlayer(actorId);
+    if (!room) {
+      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+    }
+    if (room.hostId !== actorId) {
+      return fail('NOT_HOST', 'Bot çıkarma yetkisi yalnızca oda yöneticisindedir.');
+    }
+    if (room.status !== 'waiting') {
+      return fail('INVALID_STATE', 'Botlar yalnızca bekleme lobisinde çıkarılabilir.');
+    }
+
+    const bot = room.players.get(botId);
+    if (!bot || !bot.isBot) {
+      return fail('BOT_NOT_FOUND', 'Belirtilen bot odada bulunamadı.');
+    }
+
+    room.players.delete(botId);
+    this.pushSystemMessage(room, `${bot.nickname} (BOT) odadan çıkarıldı.`);
+    this.emitRoomState(room);
+    this.emitRoomsChanged();
+    return ok({ ok: true });
+  }
+
+  public fillBots(actorId: string): AckResponse<{ addedCount: number }> {
+    const room = this.getRoomForPlayer(actorId);
+    if (!room) {
+      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+    }
+    if (room.hostId !== actorId) {
+      return fail('NOT_HOST', 'Bot doldurma yetkisi yalnızca oda yöneticisindedir.');
+    }
+    if (room.status !== 'waiting') {
+      return fail('INVALID_STATE', 'Botlar yalnızca bekleme lobisinde eklenebilir.');
+    }
+
+    const addedCount = this.fillEmptyTeamSlotsWithBots(room);
+    if (addedCount > 0) {
+      this.pushSystemMessage(
+        room,
+        `Boş takım yerleri ${addedCount} bot ile dolduruldu.`
+      );
+      this.emitRoomState(room);
+      this.emitRoomsChanged();
+    }
+
+    return ok({ addedCount });
+  }
+
+  public clearBots(actorId: string): AckResponse<{ removedCount: number }> {
+    const room = this.getRoomForPlayer(actorId);
+    if (!room) {
+      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+    }
+    if (room.hostId !== actorId) {
+      return fail('NOT_HOST', 'Bot temizleme yetkisi yalnızca oda yöneticisindedir.');
+    }
+    if (room.status !== 'waiting') {
+      return fail('INVALID_STATE', 'Botlar yalnızca bekleme lobisinde temizlenebilir.');
+    }
+
+    let removedCount = 0;
+    for (const [id, p] of room.players.entries()) {
+      if (p.isBot) {
+        room.players.delete(id);
+        removedCount += 1;
+      }
+    }
+
+    if (removedCount > 0) {
+      this.pushSystemMessage(room, `${removedCount} bot odadan temizlendi.`);
+      this.emitRoomState(room);
+      this.emitRoomsChanged();
+    }
+
+    return ok({ removedCount });
   }
 
   public selectLobbyWeapon(
@@ -604,26 +965,53 @@ export class RoomManager {
       nextEndCondition = payload.endCondition;
     }
 
+    let nextBotDifficulty = room.botDifficulty;
+    if (payload.botDifficulty !== undefined) {
+      if (!isValidBotDifficulty(payload.botDifficulty)) {
+        return fail('INVALID_SETTINGS', 'Geçersiz bot zorluk seviyesi.');
+      }
+      nextBotDifficulty = payload.botDifficulty;
+    }
+
     room.name = nextName;
     room.format = nextFormat;
     room.endCondition = nextEndCondition;
+    room.botDifficulty = nextBotDifficulty;
 
-    // Format küçüldüyse taşan oyuncuları izleyiciye al
+    // Format küçüldüyse taşan takımlarda ÖNCE botları çıkar, gerçek oyuncuları mümkün olduğunca koru
     const cap = FORMAT_TEAM_CAPACITY[room.format];
     for (const team of ['red', 'blue'] as const) {
       const members = this.getTeamMembersSorted(room, team);
       if (members.length > cap) {
-        // Host'u takımda koru, en son katılanlardan başlayarak izleyiciye aktar
-        const removable = members
-          .filter((p) => !p.isHost)
+        let overflow = members.length - cap;
+
+        // 1. Önce en son eklenen botları odadan çıkar
+        const removableBots = members
+          .filter((p) => p.isBot)
           .sort((a, b) => b.joinedAt - a.joinedAt);
-        const overflow = members.length - cap;
-        for (let i = 0; i < overflow && i < removable.length; i += 1) {
-          removable[i].role = 'spectator';
+        for (let i = 0; i < removableBots.length && overflow > 0; i += 1) {
+          const bot = removableBots[i];
+          room.players.delete(bot.id);
+          overflow -= 1;
           this.pushSystemMessage(
             room,
-            `${removable[i].nickname} format değişikliği nedeniyle izleyiciye alındı.`
+            `${bot.nickname} (BOT) format değişikliği nedeniyle çıkarıldı.`
           );
+        }
+
+        // 2. Hâlâ taşma varsa host dışındaki gerçek oyuncuları izleyiciye al
+        if (overflow > 0) {
+          const removableHumans = members
+            .filter((p) => !p.isBot && !p.isHost)
+            .sort((a, b) => b.joinedAt - a.joinedAt);
+          for (let i = 0; i < removableHumans.length && overflow > 0; i += 1) {
+            removableHumans[i].role = 'spectator';
+            overflow -= 1;
+            this.pushSystemMessage(
+              room,
+              `${removableHumans[i].nickname} format değişikliği nedeniyle izleyiciye alındı.`
+            );
+          }
         }
       }
     }
@@ -658,7 +1046,14 @@ export class RoomManager {
 
     room.players.delete(targetPlayerId);
     room.afkTimedOutHostIds.delete(targetPlayerId);
-    this.playerToRoom.delete(targetPlayerId);
+    if (!target.isBot) {
+      this.playerToRoom.delete(targetPlayerId);
+    }
+
+    if (this.countHumans(room) === 0) {
+      this.destroyRoom(room);
+      return ok({ ok: true });
+    }
 
     if (room.engine && target.role !== 'spectator') {
       room.engine.removePlayer(targetPlayerId);
@@ -669,8 +1064,11 @@ export class RoomManager {
     }
 
     const reason = 'Oda yöneticisi tarafından odadan çıkarıldın.';
-    this.pushSystemMessage(room, `${target.nickname} odadan çıkarıldı.`);
-    this.hooks.onPlayerKicked?.(targetPlayerId, room.code, reason);
+    const displayName = target.isBot ? `${target.nickname} (BOT)` : target.nickname;
+    this.pushSystemMessage(room, `${displayName} odadan çıkarıldı.`);
+    if (!target.isBot) {
+      this.hooks.onPlayerKicked?.(targetPlayerId, room.code, reason);
+    }
 
     this.emitRoomState(room);
     this.emitRoomsChanged();
@@ -738,6 +1136,11 @@ export class RoomManager {
       );
     }
 
+    this.startMatchInternal(room);
+    return ok({ ok: true });
+  }
+
+  private startMatchInternal(room: InternalRoom): void {
     const activePlayers: MatchPlayerInit[] = [];
     for (const p of room.players.values()) {
       if (p.role === 'red' || p.role === 'blue') {
@@ -746,7 +1149,8 @@ export class RoomManager {
           nickname: p.nickname,
           team: p.role,
           weaponId: p.weaponId,
-          ping: p.ping,
+          ping: p.isBot ? 0 : p.ping,
+          isBot: p.isBot,
         });
       }
     }
@@ -758,6 +1162,7 @@ export class RoomManager {
     room.engine = new MatchEngine({
       format: room.format,
       endCondition: room.endCondition,
+      botDifficulty: room.botDifficulty,
       players: activePlayers,
       hooks: {
         onShot: (event) => this.hooks.onMatchShot?.(roomCode, event),
@@ -828,8 +1233,6 @@ export class RoomManager {
     if (this.enableGameLoop) {
       this.startMatchLoop(room);
     }
-
-    return ok({ ok: true });
   }
 
   public returnToLobby(actorId: string): AckResponse<{ ok: true }> {
@@ -1063,7 +1466,9 @@ export class RoomManager {
     room.afkTimedOutHostIds.add(room.hostId);
 
     const candidates = Array.from(room.players.values())
-      .filter((p) => p.id !== room.hostId && !room.afkTimedOutHostIds.has(p.id))
+      .filter(
+        (p) => !p.isBot && p.id !== room.hostId && !room.afkTimedOutHostIds.has(p.id)
+      )
       .sort((a, b) => a.joinedAt - b.joinedAt);
 
     if (candidates.length > 0) {
@@ -1108,10 +1513,26 @@ export class RoomManager {
     return this.rooms.get(code) ?? null;
   }
 
+  private destroyRoom(room: InternalRoom): void {
+    this.stopMatchLoop(room);
+    this.clearAfkHostTimer(room);
+    room.engine = null;
+    for (const p of room.players.values()) {
+      if (!p.isBot) {
+        this.playerToRoom.delete(p.id);
+      }
+    }
+    room.players.clear();
+    this.rooms.delete(room.code);
+    this.rateLimiter.clearRoomPasswordFailures(room.code);
+    this.emitRoomsChanged();
+  }
+
   private transferHost(room: InternalRoom): void {
     let nextHost: RoomPlayer | null = null;
     for (const candidate of room.players.values()) {
       candidate.isHost = false;
+      if (candidate.isBot) continue;
       if (!nextHost || candidate.joinedAt < nextHost.joinedAt) {
         nextHost = candidate;
       }
@@ -1121,6 +1542,123 @@ export class RoomManager {
       room.hostId = nextHost.id;
       this.pushSystemMessage(room, `Host yetkisi ${nextHost.nickname} oyuncusuna geçti.`);
     }
+  }
+
+  private createBotPlayer(
+    room: InternalRoom,
+    team: TeamId,
+    weaponId: WeaponId
+  ): RoomPlayer {
+    return {
+      id: `bot_${++this.botSequence}`,
+      nickname: this.pickBotName(room),
+      role: team,
+      weaponId,
+      isHost: false,
+      isBot: true,
+      ping: 0,
+      joinedAt: ++this.joinSequence,
+    };
+  }
+
+  private pickBotName(room: InternalRoom): string {
+    const used = new Set<string>();
+    for (const p of room.players.values()) {
+      used.add(p.nickname.toLocaleLowerCase('tr'));
+    }
+    for (let i = 0; i < BOT_NAME_POOL.length; i += 1) {
+      const candidate = BOT_NAME_POOL[(this.botSequence + i) % BOT_NAME_POOL.length];
+      if (!used.has(candidate.toLocaleLowerCase('tr'))) {
+        return candidate;
+      }
+    }
+    return `Bot${this.botSequence + 1}`;
+  }
+
+  private pickBalancedBotWeapon(room: InternalRoom, team: TeamId): WeaponId {
+    const counts: Record<WeaponId, number> = { rifle: 0, smg: 0, shotgun: 0 };
+    for (const p of room.players.values()) {
+      if (p.role === team) {
+        counts[p.weaponId] += 1;
+      }
+    }
+    const preferredOrder: readonly WeaponId[] = ['rifle', 'smg', 'shotgun'];
+    let bestWeapon: WeaponId = preferredOrder[0];
+    let bestCount = counts[bestWeapon];
+    for (const w of preferredOrder) {
+      if (counts[w] < bestCount) {
+        bestCount = counts[w];
+        bestWeapon = w;
+      }
+    }
+    return WEAPON_IDS.includes(bestWeapon) ? bestWeapon : DEFAULT_WEAPON_ID;
+  }
+
+  private fillEmptyTeamSlotsWithBots(room: InternalRoom): number {
+    const cap = FORMAT_TEAM_CAPACITY[room.format];
+    let added = 0;
+    for (const team of ['red', 'blue'] as const) {
+      let count = this.countRole(room, team);
+      while (count < cap) {
+        const weaponId = this.pickBalancedBotWeapon(room, team);
+        const bot = this.createBotPlayer(room, team, weaponId);
+        room.players.set(bot.id, bot);
+        count += 1;
+        added += 1;
+      }
+    }
+    return added;
+  }
+
+  private pickRemovableBotInTeam(
+    room: InternalRoom,
+    team: TeamId
+  ): RoomPlayer | null {
+    let newest: RoomPlayer | null = null;
+    for (const p of room.players.values()) {
+      if (p.isBot && p.role === team) {
+        if (!newest || p.joinedAt > newest.joinedAt) {
+          newest = p;
+        }
+      }
+    }
+    return newest;
+  }
+
+  private pickTeamWithMostBots(
+    room: InternalRoom
+  ): { team: TeamId; replacedBot: RoomPlayer } | null {
+    let redBots = 0;
+    let blueBots = 0;
+    let redHumans = 0;
+    let blueHumans = 0;
+
+    for (const p of room.players.values()) {
+      if (p.role === 'red') {
+        if (p.isBot) redBots += 1;
+        else redHumans += 1;
+      } else if (p.role === 'blue') {
+        if (p.isBot) blueBots += 1;
+        else blueHumans += 1;
+      }
+    }
+
+    if (redBots === 0 && blueBots === 0) {
+      return null;
+    }
+
+    let chosenTeam: TeamId;
+    if (redBots !== blueBots) {
+      chosenTeam = redBots > blueBots ? 'red' : 'blue';
+    } else if (redHumans !== blueHumans) {
+      chosenTeam = redHumans < blueHumans ? 'red' : 'blue';
+    } else {
+      chosenTeam = 'blue';
+    }
+
+    const bot = this.pickRemovableBotInTeam(room, chosenTeam);
+    if (!bot) return null;
+    return { team: chosenTeam, replacedBot: bot };
   }
 
   private pickActiveTeamRole(room: InternalRoom): TeamId | null {
@@ -1140,22 +1678,73 @@ export class RoomManager {
     return null;
   }
 
-  private pickJoinRole(room: InternalRoom): LobbyRole | null {
+  private planHumanActiveTeamSlot(
+    room: InternalRoom
+  ): { team: TeamId; replacedBot: RoomPlayer | null } | null {
+    const emptyTeam = this.pickActiveTeamRole(room);
+    if (emptyTeam) {
+      return { team: emptyTeam, replacedBot: null };
+    }
+    const botReplacement = this.pickTeamWithMostBots(room);
+    if (botReplacement) {
+      return {
+        team: botReplacement.team,
+        replacedBot: botReplacement.replacedBot,
+      };
+    }
+    return null;
+  }
+
+  private planHumanJoin(
+    room: InternalRoom
+  ): { role: LobbyRole; replacedBot: RoomPlayer | null } | null {
     const spectatorCount = this.countRole(room, 'spectator');
-    if (room.status !== 'waiting') {
-      return spectatorCount < VALIDATION.maxSpectatorsPerRoom ? 'spectator' : null;
+
+    if (room.status === 'finished') {
+      return spectatorCount < VALIDATION.maxSpectatorsPerRoom
+        ? { role: 'spectator', replacedBot: null }
+        : null;
     }
 
-    const activeRole = this.pickActiveTeamRole(room);
-    if (activeRole) return activeRole;
+    // Hem waiting hem de playing/overtime durumunda boş slot veya bot varsa gerçek oyuncu maça/takıma girer
+    const teamSlot = this.planHumanActiveTeamSlot(room);
+    if (teamSlot) {
+      return { role: teamSlot.team, replacedBot: teamSlot.replacedBot };
+    }
 
-    return spectatorCount < VALIDATION.maxSpectatorsPerRoom ? 'spectator' : null;
+    return spectatorCount < VALIDATION.maxSpectatorsPerRoom
+      ? { role: 'spectator', replacedBot: null }
+      : null;
   }
 
   private countActivePlayers(room: InternalRoom): number {
     let count = 0;
     for (const p of room.players.values()) {
       if (p.role === 'red' || p.role === 'blue') count += 1;
+    }
+    return count;
+  }
+
+  private countHumanActivePlayers(room: InternalRoom): number {
+    let count = 0;
+    for (const p of room.players.values()) {
+      if (!p.isBot && (p.role === 'red' || p.role === 'blue')) count += 1;
+    }
+    return count;
+  }
+
+  private countHumans(room: InternalRoom): number {
+    let count = 0;
+    for (const p of room.players.values()) {
+      if (!p.isBot) count += 1;
+    }
+    return count;
+  }
+
+  private countBots(room: InternalRoom): number {
+    let count = 0;
+    for (const p of room.players.values()) {
+      if (p.isBot) count += 1;
     }
     return count;
   }
@@ -1208,6 +1797,8 @@ export class RoomManager {
     const redCount = this.countRole(room, 'red');
     const blueCount = this.countRole(room, 'blue');
     const spectatorCount = this.countRole(room, 'spectator');
+    const humanCount = this.countHumans(room);
+    const botCount = this.countBots(room);
     const maxPlayers = FORMAT_TEAM_CAPACITY[room.format] * 2;
     const host = room.players.get(room.hostId);
 
@@ -1220,6 +1811,9 @@ export class RoomManager {
       hasPassword: room.passwordHash !== null,
       hostName: host?.nickname ?? '',
       playerCount: redCount + blueCount,
+      humanCount,
+      botCount,
+      botDifficulty: room.botDifficulty,
       maxPlayers,
       redCount,
       blueCount,
@@ -1238,6 +1832,7 @@ export class RoomManager {
       name: room.name,
       format: room.format,
       endCondition: room.endCondition,
+      botDifficulty: room.botDifficulty,
       status: room.status,
       hasPassword: room.passwordHash !== null,
       hostId: room.hostId,

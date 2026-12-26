@@ -1,22 +1,24 @@
-# breakshooter — Tasarım Sistemi ve 3D Pixel-Art Rehberi (`v0.9.1`)
+# breakshooter — Tasarım Sistemi ve 3D Pixel-Art Rehberi (`v1.0.0`)
 
-> **Marka / Sürüm**: `breakshooter` · `APP_VERSION = 'v0.9.1'` (hedef paket sürümü `0.9.1`, `<title>breakshooter</title>`, `<meta name="theme-color" content="#0D0F13" />`, tüm arayüz Türkçe).
-> **UI Estetik Yönelimi — `v0.9.0` Temeli Korunur + `v0.9.1` Küçük Cilalama**: **3 Karakterli Gerçek 3D AVM Sahneli Tam Koyu Modern Karbon FPS Deneyimi & Sol Üst Kare Taktik Mini Harita** (`v0.9.0` Faz 1 + Faz 2 tamamlandı, tümü korunur) üzerinde, `v0.9.1` cilalama sürümü sağ üst Kill Feed silah simgelerini daha okunaklı (`48×18 px` masaüstü/tablet, `36×14 px` telefon) hâle getirir ve normal yürüme ayak sesini (`AudioEngine.playFootstep('walk')`) tam **`+%25`** güçlendirir.
-> **Korunacak Çekirdek HUD Sözleşmesi (`v0.9.1`)**: Mevcut can göstergesi (`♥ 100 HP`), arkaplansız küçük yeşil `+` + 45° çapraz şırınga + `E`, `160×160` dinamik nişangâh + hitmarker + hasar yön yayı + 4 köşe hasar vinyeti, sağ üst öldürme akışı (**`v0.9.1` büyütülmüş `48×18` / `36×14` silah ikonları** + `KAFA`), sağ alt ekipman sprite/sayaç/4 slot şeridi, üst orta keskin pixel-art skor kapsülü (`.hud-score-capsule`) ve tablet dokunmatik oynanış kontrollerinin (`TabletTouchControls`) okunurluğu, ölçüleri ve yerleşimi **bozulmadan korunur**.
-> **3D Sanat Dili**: Terraria esintili renkli, canlı ve keskin **3D Pixel-Art** (`THREE.NearestFilter`, mipmap kapalı). Karakterler ortalama **gerçek insan oranlarında** (`1.80 m` ayakta, `1.25 m` eğilirken), 3 bölgeli hitbox'a hizalı eklemli blok modellerdir.
-> **Tek Doğruluk Kaynağı**: `v0.9.1` kullanıcı onaylı kapsamı, bu `design/` belgeleri ve proje kuralları (`AGENTS.md`); korunan `v0.9.0` (Faz 2 karbon, 3 karakterli AVM hero, sol üst kare mini harita) ve `docs/V0_7_2_SPEC.md` / `v0.7.4`–`v0.8.0` temelleri.
+> **Marka / Sürüm**: `breakshooter` · `APP_VERSION = 'v1.0.0'` (hedef paket sürümü `1.0.0`, `<title>breakshooter</title>`, `<meta name="theme-color" content="#0D0F13" />`, tüm arayüz Türkçe).
+> **UI Estetik Yönelimi — `v0.9.1` Temeli Eksiksiz Korunur + `v1.0.0` Bot Sistemi**: **3 Karakterli Gerçek 3D AVM Sahneli Tam Koyu Modern Karbon FPS Deneyimi**, **Sol Üst Kare Taktik Mini Harita**, **`48×18` / `36×14 px` Kill Feed silah simgeleri** ve **`+%25` normal yürüme ayak sesi** eksiksiz korunur. `v1.0.0` ile tek tıkla **"Botlarla Oyna"** akışı, oda listesinde bot/gerçek oyuncu ayrımı ve aktif katılım vurgusu, bekleme lobisinde host bot yönetim kontrolleri ve tüm maç içi/maç sonu/izleyici yüzeylerinde tutarlı karbon/teknik **`BOT`** rozet standardı eklenir.
+> **Korunacak Çekirdek HUD Sözleşmesi (`v1.0.0`)**: Mevcut can göstergesi (`♥ 100 HP`), arkaplansız küçük yeşil `+` + 45° çapraz şırınga + `E`, `160×160` dinamik nişangâh + hitmarker + hasar yön yayı + 4 köşe hasar vinyeti, sağ üst öldürme akışı (`48×18` / `36×14` silah ikonları + `KAFA` + kompakt `BOT` rozeti), sağ alt ekipman sprite/sayaç/4 slot şeridi, üst orta keskin pixel-art skor kapsülü (`.hud-score-capsule`), sol üst kare taktik mini harita (`MinimapRadar`) ve tablet dokunmatik oynanış kontrollerinin (`TabletTouchControls`) okunurluğu, ölçüleri ve yerleşimi **bozulmadan korunur**.
+> **3D Sanat Dili**: Terraria esintili renkli, canlı ve keskin **3D Pixel-Art** (`THREE.NearestFilter`, mipmap kapalı). Gerçek oyuncular ve botlar aynı ortalama **gerçek insan oranlarında** (`1.80 m` ayakta, `1.25 m` eğilirken), 3 bölgeli hitbox'a hizalı eklemli blok modellerdir.
+> **Tek Doğruluk Kaynağı**: `v1.0.0` kullanıcı onaylı Bot Sistemi kapsamı, bu `design/` belgeleri ve proje kuralları (`AGENTS.md`); korunan `v0.9.1` / `v0.9.0` (Faz 2 karbon, 3 karakterli AVM hero, sol üst kare mini harita, `48×18`/`36×14` Kill Feed, `+%25` yürüme sesi) ve `v0.7.4`–`v0.8.0` temelleri.
 
 ---
 
-## 1. Tasarım İlkeleri (`v0.9.1`)
+## 1. Tasarım İlkeleri (`v1.0.0`)
 
-1. **Faz 2 — Tüm Oyun İçi Katmanların Modern Karbon Temaya Taşınması (`v0.9.0`, Korunur)**: `v0.8.0` Faz 1'de menü, lobi ve `WeaponCardGrid` için kurulan koyu modern karbon tasarım sistemi (`#0D0F13` / `#141820` / `#1B202B`, keskin `2–8 px` köşeler, ince `1 px` kenarlıklar, `#DA463E` / `#3B82F6` net takım vurguları) tüm oyun içi katmanlarda korunur: `EscSettingsModal` (`variant="carbon"` + tek kaynaklı `Esc` kapanışı), `DeployOverlay`, `DeathOverlay` (390 px telefon dikey sığma/scroll dengesiyle), `ScoreboardOverlay`, `MatchEndOverlay` ve küçük oyun içi kartlar (`pointer-lock-card`, `hud-poligon-capsule` + `[1]-[6]`, `phone-info-banner`, `hud-spawn-shield`). Seçili silah kartı hover cilalaması (`.weapon-card.selected:hover`) kırmızı `#DA463E` çerçeveyi korur.
+1. **Faz 2 — Tüm Oyun İçi Katmanların Modern Karbon Temaya Taşınması (`v0.9.0`, Korunur)**: `v0.8.0` Faz 1'de menü, lobi ve `WeaponCardGrid` için kurulan koyu modern karbon tasarım sistemi (`#0D0F13` / `#141820` / `#1B202B`, keskin `2–8 px` köşeler, ince `1 px` kenarlıklar, `#DA463E` / `#3B82F6` net takım vurguları) tüm oyun içi katmanlarda korunur: `EscSettingsModal` (`variant="carbon"` + tek kaynaklı `Esc` kapanışı), `DeployOverlay`, `DeathOverlay` (390 px telefon dikey sığma/scroll dengesiyle), `ScoreboardOverlay`, `MatchEndOverlay` ve küçük oyun içi kartlar (`pointer-lock-card`, `hud-poligon-capsule` + `[1]-[6]`, `phone-info-banner`, `hud-spawn-shield`, `hud-spectator-pill`). Seçili silah kartı hover cilalaması (`.weapon-card.selected:hover`) kırmızı `#DA463E` çerçeveyi korur.
 2. **3 Karakterli Statik 3D AVM Arka Planı (`avm-hero-bg.webp`, `v0.9.0`, Korunur)**: Menü, Bekleme Lobisi ve Oda Geçiş Ekranı; oyunun kendi Three.js AVM sahnesinden (`buildAvmMapScene` + `TextureAtlas`) ve gerçek 3D `CharacterRig` + `buildWeaponMesh` modellerinden tek seferlik yakalanan statik `1920×1080` WebP (`<= 220 KB`, hedef `<= 180 KB`, canlı WebGL yok) görselini kullanır. AVM atrium fıskiyesi etrafına 58 AABB kutusuyla **sıfır çarpışmalı**, isim etiketi ve kalkan efekti olmayan **3 karakter** (2 Kırmızı vs 1 Mavi, 3 farklı silah, ayakta + eğilmiş taktik nişan pozları ve tek odaklı ince namlu parıltısı) yerleştirilmiş hâliyle korunur.
-3. **Sol Üst Köşede Oyuncu Merkezli Dönen Kare Taktik Mini Harita (`MinimapRadar`, `v0.9.0`, Korunur)**: Sol üst `.hud-top-left` dikey diziliminde (mevcut `hud-spawn-shield` hemen altında) koyu karbon çerçeveli kare taktik radar yer alır. Yerel oyuncu (veya izlenen oyuncu) daima merkezdedir ve yukarıya bakar; harita geometrisi `(x, z, yaw)` ile gerçek zamanlı döner (`RADAR_CONFIG`: `20 m` menzil, `2.5 sn` düşman ateş sinyali, `1.2 sn` bomba patlama halkası). Takım arkadaşları sürekli, düşmanlar yalnızca ateşli silahla ateş ettiklerinde (`match:shot`) görünür; Poligon'da canlı 12 hedef mankeni, İzleyici modunda iki takımın canlı oyuncuları görünür. Saf Canvas 2D ile sıfır React re-render baskısı korunur.
-4. **Korunacak Çekirdek HUD & Oynanış Dengesi (`v0.9.1`)**: Sol alt kutusuz can göstergesi + arkaplansız yeşil `+` & 45° çapraz şırınga + `E` (`+30 HP`, `600 ms`), `160×160` dinamik nişangâh (MPT-76 `moveSpreadRad: 0.01521`, tam hız `~29.9 px`), sağ üst `48×18` / `36×14` Kill Feed (`v0.9.1`), sağ alt ekipman sprite/sayaç/4 slot, üst orta keskin `0px` pixel-art skor kapsülü, 4 köşe hasar vinyeti, `TabletTouchControls` (`18×18` şırınga, `20 px` joystick açıklığı) ve tüm silah istatistikleri (`Beretta DT11 8×10 · 1.75/sn · 6/30`, `Sarsılmaz MPT-76 19/14/11 · 25/125 · 9.0/sn`, `Kwc M11 Uzi 16/12/10 · 32/160`, `Tisaş M1911 16/12/10 · 7/21`, `El Bombası ~17.0 m · 1 adet`) bozulmadan korunur.
-5. **`v0.9.1` Küçük Cilalama Güncellemeleri (Kill Feed Silah Simgesi & Normal Yürüme Ayak Sesi)**:
-   - **Kill Feed Silah Simgesi Büyütme (`.kill-feed-weapon-icon`)**: Masaüstü/tablette `40×15 px` → **`48×18 px`** (tam `8:3` oran, `WeaponPixelSprite width={48} height={18}`), telefonda (`<= 600px`) `32×12 px` → **`36×14 px`** olarak büyütülür; tüm 6 kaynak, piksel keskinliği (`preserveAspectRatio="none"`, `pixelated`, `crispEdges`), `KAFA` rozeti, `.kill-feed-row` dikey ortalanması ve `390×844` sol üst `96×96` mini harita ile `0 px` çakışmasızlık (`max-width: calc(100vw - 118px)`) korunur.
-   - **Normal Yürüme Ayak Sesi `+%25` Artışı (`AudioEngine.playFootstep`)**: Normal ayakta yürüme (`walk`) ayak sesi kazanç tepe değerleri tam `×1.25` artırılır (`triangle` `0.075 → 0.09375`, `bandpass` gürültü `0.095 → 0.11875`); `Shift` yavaş yürüme (`slowWalk`) ve `C/Ctrl` eğilme (`crouch`) tamamen sessiz (`0` ses düğümü) kalır, `playLandingImpact` ve diğer sesler değişmez.
+3. **Sol Üst Köşede Oyuncu Merkezli Dönen Kare Taktik Mini Harita (`MinimapRadar`, `v0.9.0`, Korunur)**: Sol üst `.hud-top-left` dikey diziliminde (mevcut `hud-spawn-shield` hemen altında) koyu karbon çerçeveli kare taktik radar yer alır. Yerel oyuncu (veya izlenen oyuncu/bot) daima merkezdedir ve yukarıya bakar; harita geometrisi `(x, z, yaw)` ile gerçek zamanlı döner (`RADAR_CONFIG`: `20 m` menzil, `2.5 sn` düşman ateş sinyali, `1.2 sn` bomba patlama halkası). Botlar mini haritada gerçek oyuncularla **birebir aynı** kurallarla çalışır: takım arkadaşı botlar sürekli, düşman botlar yalnızca ateşli silahla ateş ettiklerinde (`match:shot`) `2.5 sn` görünür. Poligon'da canlı 12 hedef mankeni, İzleyici modunda iki takımın canlı oyuncuları/botları görünür. Saf Canvas 2D ile sıfır React re-render baskısı korunur.
+4. **Korunacak Çekirdek HUD, Ses & Oynanış Dengesi (`v0.9.1`, Korunur)**: Sol alt kutusuz can göstergesi + arkaplansız yeşil `+` & 45° çapraz şırınga + `E` (`+30 HP`, `600 ms`), `160×160` dinamik nişangâh (MPT-76 `moveSpreadRad: 0.01521`, tam hız `~29.9 px`), sağ üst `48×18` / `36×14` Kill Feed, normal yürüme ayak sesi `+%25` (`triangle 0.09375` / `bandpass 0.11875`, `Shift` ve `C/Ctrl` sessiz), sağ alt ekipman sprite/sayaç/4 slot, üst orta keskin `0px` pixel-art skor kapsülü, 4 köşe hasar vinyeti, `TabletTouchControls` (`18×18` şırınga, `20 px` joystick açıklığı) ve tüm silah istatistikleri (`Beretta DT11 8×10 · 1.75/sn · 6/30`, `Sarsılmaz MPT-76 19/14/11 · 25/125 · 9.0/sn`, `Kwc M11 Uzi 16/12/10 · 32/160`, `Tisaş M1911 16/12/10 · 7/21`, `El Bombası ~17.0 m · 1 adet`) bozulmadan korunur.
+5. **`v1.0.0` Bot Sistemi Tasarım İlkeleri (Tek Tıkla Maç, Şeffaf Kapasite & Tutarlı `BOT` Rozet Standardı)**:
+   - **Ana Sayfa "Botlarla Oyna"**: Koyu karbon tema ve 3 karakterli AVM vitrini bozulmadan sol kimlik kartına kompakt **Botlarla Oyna** kutusu eklenir (`1v1` / `2v2` / `3v3` / `4v4` + `Kolay` / `Orta` / `Zor`, varsayılan `2v2` + `Orta`). Tek tıkla şifresiz oda açılıp boş slotlar botlarla dolar ve oyuncu doğrudan maça girer; arkadaşını davet linkiyle çağırdığında gelen gerçek oyuncu otomatik olarak bir botun yerini alır.
+   - **Oda Listesinde Dürüst Kapasite & Aktif Katılım**: İçi botla dolu bir oda gerçek oyunculara asla "Dolu" veya yalnızca "İzle" gibi gösterilmez. Bot içeren odalarda `1+3 BOT / 4` biçiminde insan+bot ayrımı ve zorluk etiketi (`Kolay` / `Orta` / `Zor`) görünür; `humanCount < maxPlayers` olduğu sürece birincil **`Katıl`** butonu aktif kalır.
+   - **Bekleme Lobisi Host Bot Kontrolleri**: Alt ayar çubuğunda `Bot Zorluğu` (`Kolay / Orta / Zor`, host düzenler, diğerleri salt okunur), takım ızgarası üstünde tek satır sakin bot değiştirme bilgilendirmesi + host için `Boşları Doldur` / `Botları Temizle`, Kırmızı ve Mavi takım sütunlarında host için `+ Bot Ekle`, bot satırlarında temiz Türkçe kısa isim + `BOT` rozeti + silah adı + takım değiştirme + tek tık kaldırma (`×`) bulunur; host tacı asla bota gelmez.
+   - **Tek Standart Karbon `BOT` Rozeti (İsim Tekrarı & `0 ms` Ping Yok)**: İsim stringinde `[BOT]` tekrarı asla bulunmaz; tüm ekranlarda (Oda Listesi, Lobi, `ScoreboardOverlay`, `MatchEndOverlay`, Kill Feed, `DeathOverlay`, İzleyici çubuğu) tek paylaşımlı karbon/teknik `.bot-badge` (`BOT`) kullanılır. Tablolarda botların `Ping` sütununda `0 ms` yerine sade `BOT` yazılır; `390×844` telefonda Kill Feed ile sol üst `96×96` mini harita arasında `0 px` çakışma korunur.
 
 ---
 
@@ -48,29 +50,27 @@
 | `--carbon-text-secondary` | `#C1C8D4` | `#141820` **`10.56:1`**, `#1B202B` **`9.69:1`** (AAA) | Alt başlıklar, açıklamalar, silah rolü ve bant tipi |
 | `--carbon-text-muted` | `#919BAA` | `#141820` **`6.33:1`**, `#1B202B` **`5.80:1`** (AA+) | Placeholder, ipuçları, üst eyebrow etiketleri, tablo başlıkları, ping/kod ikincil metinleri |
 | `--carbon-accent` / `hover` / `active` | `#DA463E` / `#C83B33` / `#B52F28` | `#FFFFFF` ile `4.26:1` (AA Büyük) / **`5.09:1`** / **`6.17:1`** | Birincil CTA butonları (`Hızlı Maç`, `Maçı Başlat`, `Maça Gir`, `Oyuna Dön`, `Tekrar Oyna`), üst taktik aksan çizgileri |
-| `--carbon-accent-text` | `#FF9A94` | `#0D0F13` **`9.41:1`**, `#141820` **`8.72:1`**, `#222834` **`7.25:1`** (AAA) | `v0.9.1` sürüm rozeti, `.badge-online-icon`, `(Sen)` etiketi, seçili silah başlığı |
+| `--carbon-accent-text` | `#FF9A94` | `#0D0F13` **`9.41:1`**, `#141820` **`8.72:1`**, `#222834` **`7.25:1`** (AAA) | `v1.0.0` sürüm rozeti, `.badge-online-icon`, `(Sen)` etiketi, seçili silah başlığı |
+| `--carbon-bot-accent` / `text` | `#38BDF8` / `#93DBFF` | Efektif `#122334` üstünde **`9.42:1` (AAA)**, `#090B0F` **`12.14:1` (AAA)** | `v1.0.0` teknik `BOT` rozeti, Botlarla Oyna kutusu sol taktik aksanı, bot satırı kenar vurgusu ve sistem sohbet/toast şeridi |
+| `--carbon-diff-easy` / `medium` / `hard` | `#86EFAC` / `#93DBFF` / `#FDE68A` | Koyu karbon zeminlerde sırasıyla **`10.9:1` / `9.8:1` / `12.6:1` (AAA)** | `v1.0.0` Bot Zorluğu rozetleri (`Kolay` / `Orta` / `Zor`) — Oda Listesi, Bekleme Lobisi ve salt okunur ayar görünümü |
 | `--carbon-team-red` / `text` | `#DA463E` / `#FF9A94` | `#141820` **`8.72:1`** (AAA) | Kırmızı Takım üst şeridi (`3px`), kare rozet, başlık, skor ve sohbet adı |
 | `--carbon-team-blue` / `text` | `#3B82F6` / `#93C5FD` | `#141820` **`9.86:1`**, `#1B202B` **`9.04:1`** (AAA) | Mavi Takım üst şeridi (`3px`), kare rozet, başlık, skor ve sohbet adı |
 | `--carbon-radius-xs / sm / md / lg` | **`2px / 4px / 6px / 8px`** | — | Modern FPS taktik köşe geometrisi (mini harita & küçük etiketler `4px`, paneller/modallar `6–8px`) |
 | `--carbon-shadow-panel` | `0 12px 32px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.05)` | — | Buzlu karbon paneller ve küçük oyun içi kartların keskin derinlik gölgesi |
 | `--carbon-shadow-modal` | `0 24px 64px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.06)` | — | Karbon modallar ve tam ekran oyun içi katmanların derinlik gölgesi |
 
-### 2.2 Faz 2 Kapsam & Çekirdek HUD Koruma Sözleşmesi (`v0.9.1`)
+### 2.2 Kapsam & Çekirdek HUD Koruma Sözleşmesi (`v1.0.0`)
 
-`v0.9.0`'da tüm menü, lobi ve oyun içi katmanlar koyu modern karbon sisteme taşınmış olup `v0.9.1`'de bu bütünlük korunur; çekirdek HUD içinde yalnızca sağ üst Kill Feed silah simgesi büyütülür (`48×18` / `36×14 px`) ve diğer çekirdek HUD ölçüleri/okunurluğu bozulmadan korunur:
+`v0.9.0` ve `v0.9.1` ile kurulan tüm koyu modern karbon yüzeyler, 3 karakterli AVM arka planı, sol üst kare taktik mini harita, `48×18`/`36×14` Kill Feed ve `+%25` normal yürüme ayak sesi **`v1.0.0`'da eksiksiz korunur**; üzerine Bot Sistemi bileşenleri ve tek standart `BOT` rozeti entegre edilir:
 
-| Alan / Bileşen | `v0.9.1` Durumu | Uygulama / Koruma Kuralı |
+| Alan / Bileşen | `v1.0.0` Durumu | Uygulama / Koruma Kuralı |
 | :--- | :---: | :--- |
-| **`HomePage`**, **`WaitingLobbyView`**, **`RoomPage`**, menü modalları (`HowToPlayModal`, `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal`) | **KARBON (Faz 1 + 3 Karakterli Arka Plan Korunur)** | `.carbon-shell` ve 3 karakterli `/avm-hero-bg.webp` arka planını kullanır; `APP_VERSION = 'v0.9.1'`. |
-| **`WeaponCardGrid`** (Silah Kartları) | **KARBON + HOVER CİLALAMASI (Korunur)** | `.weapon-card.selected:hover:not(:disabled)` durumunda seçili `#DA463E` çerçeve ve kırmızı gövde parıltısı geçici grileşmez; kırmızı vurgusunu korur. |
-| **`EscSettingsModal`** | **KARBON + TEK `ESC` KAPANISI (Korunur)** | `<Modal variant="carbon" closeOnEscape={false} ...>` ile koyu karbon modal, karbon slider/toggle/segmented/footer butonları ve `GameView.tsx` tek kaynaklı `Escape` kapanışı korunur. |
-| **`DeployOverlay`**, **`DeathOverlay`** | **KARBON (Korunur)** | `.combat-overlay` & `.combat-overlay-card` koyu karbon yüzeyi (`--carbon-surface-solid`, üst `2px #DA463E`, `8px` köşe, derin karbon alt bilgi bandı) ve `390×844` telefon `100dvh` + `40px` kompakt önizleme dengesi korunur. |
-| **`ScoreboardOverlay`** (`Tab` / Tablet Skor) | **KARBON (Korunur)** | Koyu karbon cam yüzey (`rgba(15, 18, 25, 0.94)` + `blur(14px)`), keskin `1px` kenarlıklar, `3px` Kırmızı `#DA463E` / Mavi `#3B82F6` takım aksanları ve yüksek kontrastlı tablo hiyerarşisi korunur. |
-| **`MatchEndOverlay`** | **KARBON (Korunur)** | Koyu karbon dış modal (`max-width: 960px`, `8px` köşe), parlak altın MVP kartı (`#FBBF24`), yan yana Kırmızı/Mavi karbon 7 sütunlu takım panelleri ve karbon footer butonları korunur. |
-| **Küçük Oyun İçi Kartlar** (`pointer-lock-card`, `hud-poligon-capsule` + `[1]-[6]`, `phone-info-banner`, `hud-spawn-shield`) | **KARBON (Korunur)** | Tüm 4 küçük oyun içi kart koyu karbon cam/panel dilini (`rgba(14, 17, 24, 0.88–0.92)`, `1px` keskin kenarlık, `4–6 px` köşe, üst/sol taktik aksan) korur; `hud-spawn-shield` `.hud-top-left` içinde mini haritanın hemen altında yer alır. |
-| **`MinimapRadar`** (Sol Üst Kare Taktik Mini Harita) | **KORUNUR (`v0.9.0` Temel)** | Sol üst `.hud-top-left` içinde oyuncu merkezli dönen kare Canvas 2D taktik radar (`168×168` masaüstü, `140×140` tablet, `96×96` telefon); `hud-spawn-shield` hemen altında konumlanır (§2.9). |
-| **Sağ Üst Kill Feed Silah Simgesi (`.kill-feed-weapon-icon`)** | **BÜYÜTÜLÜR (`v0.9.1` #1)** | Masaüstü & tablette **`48×18 px`** (`flex: 0 0 48px`, tam `8:3` oran; `WeaponPixelSprite width={48} height={18}`), telefonda (`<= 600px`) **`36×14 px`** (`flex-basis: 36px`); tüm 6 kaynak, `preserveAspectRatio="none"`, `pixelated`/`crispEdges`, `KAFA` rozeti ve `390×844` `max-width: calc(100vw - 118px)` mini harita çakışmasızlığı korunur (§4.2 F.3). |
-| **Diğer Çekirdek HUD** (`♥ 100 HP`, yeşil `+` + 45° şırınga + `E`, `160×160` nişangâh, 4 slot + silah sprite/sayaç, üst orta keskin `.hud-score-capsule`, 4 köşe hasar vinyeti, `TabletTouchControls`) | **KORUNUR (Ölçü & Okunurluk Değişmez)** | Mevcut `:root` `--pixel-*`, `--hud-*` kuralları, ölçüleri, konumları ve okunurluğu bozulmadan aynen korunur. |
+| **`HomePage`** (Botlarla Oyna + Oda Listesi) | **GÜNCELLENİR (`v1.0.0` #1)** | `.carbon-shell` ve 3 karakterli `/avm-hero-bg.webp` korunur; `APP_VERSION = 'v1.0.0'`. Sol panele tek tıkla **"Botlarla Oyna"** kutusu (`1v1–4v4`, `Kolay/Orta/Zor`, varsayılan `2v2`+`Orta`) eklenir; `.home-secondary-actions` 2 sütunlu kompakt satıra alınır. Oda satırlarında `humanCount+botCount BOT / maxPlayers`, zorluk etiketi ve `humanCount < maxPlayers` iken aktif **`Katıl`** butonu gösterilir (§2.10 C). |
+| **`WaitingLobbyView`** (Host Bot Yönetimi) | **GÜNCELLENİR (`v1.0.0` #2)** | Alt ayar çubuğuna **Bot Zorluğu** (`Kolay / Orta / Zor`, host düzenler, diğerleri salt okunur), takım ızgarası üstüne 1 satır sakin bot bilgilendirmesi + host **`Boşları Doldur`** / **`Botları Temizle`**, Kırmızı/Mavi sütun altlarına host **`+ Bot Ekle`** ve bot satırlarına `.bot-badge` + tek tık `×` kaldırma eklenir (host tacı ve `İzle` bota gelmez) (§2.10 D). |
+| **`ScoreboardOverlay`**, **`MatchEndOverlay`**, **`DeathOverlay`**, **Kill Feed**, **İzleyici Çubuğu** | **GÜNCELLENİR (`v1.0.0` #3)** | Tüm yüzeylerde tek paylaşımlı `.bot-badge` (`BOT`) standardı uygulanır; `ScoreboardOverlay` ve `MatchEndOverlay` `Ping` sütununda `0 ms` yerine sade `BOT` yazar. Kill Feed'de mevcut `48×18` / `36×14` silah ikonu, `KAFA` rozeti ve `390×844` sol üst `96×96` mini haritayla `0 px` çakışmasızlık korunur. İzleyici çubuğu karbon stille `İzlenen: Kaya [BOT]` ve varsa maç ortası katılım aksiyonunu destekler (§2.10 E). |
+| **`RoomPage`**, menü modalları (`HowToPlayModal`, `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal`), **`EscSettingsModal`**, **`DeployOverlay`**, **`WeaponCardGrid`** | **KARBON (Korunur)** | Koyu modern karbon stil, `EscSettingsModal` tek kaynaklı `Esc` kapanışı, `WeaponCardGrid` seçili hover koruması ve `390×844` dikey denge bozulmadan korunur. |
+| **`MinimapRadar`** & **Küçük Oyun İçi Kartlar** (`pointer-lock-card`, `hud-poligon-capsule`, `phone-info-banner`, `hud-spawn-shield`) | **KORUNUR** | Sol üst `.hud-top-left` içinde kare `MinimapRadar` (`168×168` / `140×140` / `96×96`) ve altında `hud-spawn-shield` korunur; botlar gerçek oyuncularla birebir aynı radar kurallarıyla (takım arkadaşı sürekli, düşman bot ateş edince `2.5 sn` blip) çalışır. |
+| **Diğer Çekirdek HUD & Ses** (`♥ 100 HP`, yeşil `+` + 45° şırınga + `E`, `160×160` nişangâh, 4 slot, üst orta `.hud-score-capsule`, 4 köşe hasar vinyeti, `TabletTouchControls`, `+%25` yürüme ayak sesi) | **KORUNUR (Sıfır Regresyon)** | Tüm çekirdek HUD ölçüleri, okunurluğu, silah/hasar dengesi ve ses kazançları (`0.09375` / `0.11875`) değişmeden korunur. |
 
 ### 2.3 3 Karakterli Gerçek 3D AVM Arka Plan Görseli (`frontend/public/avm-hero-bg.webp`, `v0.9.0` #2)
 
@@ -286,6 +286,27 @@ Mevcut `:root` çekirdek HUD blokları korunur ve `--carbon-*` bloğu aşağıda
   --carbon-radar-shadow:
     0 8px 24px rgba(0, 0, 0, 0.54),
     inset 0 0 0 1px rgba(9, 11, 15, 0.85);
+
+  /* === v1.0.0 Bot Sistemi (BOT Rozeti, Botlarla Oyna & Zorluk Etiketleri) === */
+  --carbon-bot-accent: #38BDF8;
+  --carbon-bot-accent-hover: #0EA5E9;
+  --carbon-bot-bg: rgba(56, 189, 248, 0.14);
+  --carbon-bot-border: rgba(103, 206, 255, 0.44);
+  --carbon-bot-text: #93DBFF;
+  --carbon-bot-row-tint: rgba(56, 189, 248, 0.08);
+  --carbon-bot-glow: 0 0 18px rgba(56, 189, 248, 0.24);
+
+  --carbon-diff-easy-bg: rgba(74, 222, 128, 0.12);
+  --carbon-diff-easy-border: rgba(74, 222, 128, 0.38);
+  --carbon-diff-easy-text: #86EFAC;
+
+  --carbon-diff-medium-bg: rgba(56, 189, 248, 0.13);
+  --carbon-diff-medium-border: rgba(56, 189, 248, 0.40);
+  --carbon-diff-medium-text: #93DBFF;
+
+  --carbon-diff-hard-bg: rgba(251, 191, 36, 0.14);
+  --carbon-diff-hard-border: rgba(251, 191, 36, 0.45);
+  --carbon-diff-hard-text: #FDE68A;
 }
 ```
 
@@ -684,6 +705,164 @@ Sol üst köşedeki mini harita ve doğuş koruması tek bir dikey kapsayıcıda
 
 ---
 
+### 2.10 `v1.0.0` Bot Sistemi Tasarım Bileşenleri & `BOT` Rozet Standardı
+
+#### A. Tek Paylaşımlı `BOT` Rozeti (`BotBadge` — `.bot-badge`)
+
+Botlar oyunun hiçbir yerinde isim stringi içine `[BOT]` eklenerek yazılmaz (`nickname` daima temiz Türkçe kısa isimdir: `Kaya`, `Mert`, `Bora`, `Ege`, `Emre`, `Deniz`, `Arda`, `Kerem`…). Bot kimliği her ekranda tek paylaşımlı karbon/teknik **`.bot-badge`** bileşeniyle gösterilir:
+
+| Varyant | CSS Sınıfı | Boyut & Tipografi | Kullanıldığı Yüzeyler |
+| :--- | :--- | :--- | :--- |
+| **Varsayılan** | `.bot-badge` | `height: 16px; padding: 0 5px; font-size: 9.5px; border-radius: 2px;` | Bekleme Lobisi oyuncu kartı (`.player-row.is-bot`), `DeathOverlay` (`.combat-killer-line`), `MatchEndOverlay` MVP kartı, İzleyici çubuğu (`.hud-spectator-pill`) |
+| **Kompakt Tablo** | `.bot-badge.is-compact` | `height: 14px; padding: 0 4px; font-size: 8.5px; border-radius: 2px;` | `ScoreboardOverlay` (5 sütun), `MatchEndOverlay` yan yana 7 sütunlu takım tabloları, Oda Listesi kapasite eki |
+| **Mikro Kill Feed** | `.bot-badge.is-micro` | `height: 13px; padding: 0 3.5px; font-size: 8px; border-radius: 0;` (`<= 600px`: `height: 12px; padding: 0 3px; font-size: 7.5px;`) | Sağ üst Kill Feed (`.kill-feed-row` — keskin `0px` `KAFA` rozeti ve `48×18`/`36×14` silah ikonuyla görsel uyum) |
+
+```css
+.bot-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--carbon-radius-xs);
+  background: var(--carbon-bot-bg);
+  border: 1px solid var(--carbon-bot-border);
+  color: var(--carbon-bot-text);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.bot-badge.is-compact {
+  height: 14px;
+  padding: 0 4px;
+  font-size: 8.5px;
+  letter-spacing: 0.05em;
+}
+
+.bot-badge.is-micro {
+  height: 13px;
+  padding: 0 3.5px;
+  border-radius: 0;
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  box-shadow: 0 0 0 1px var(--pixel-border-dark);
+}
+
+@media (max-width: 600px) {
+  .bot-badge.is-micro {
+    height: 12px;
+    padding: 0 3px;
+    font-size: 7.5px;
+  }
+}
+
+.scoreboard-ping-bot {
+  color: var(--carbon-text-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+```
+
+- **Evrensel Bot Gösterim Kuralları**:
+  1. **İsim Tekrarı Yok**: `nickname` yalnızca temiz addır (`Kaya`); rozet her zaman ayrı `<span>` öğesi olarak adın hemen sağında yer alır (`aria-label="Bot oyuncu"` veya `title="Yapay zekâ bot"`).
+  2. **`0 ms` Ping Yazılmaz**: Botlarda gerçek ağ gecikmesi olmadığından Lobi kartında ms gösterilmez, `ScoreboardOverlay` ve `MatchEndOverlay` `Ping` sütununda `0 ms` yerine sade **`BOT`** (`.scoreboard-ping-bot`) gösterilir.
+  3. **Host Tacı Asla Bota Gelmez**: `isBot === true` iken `CrownIcon` / `.host-badge` hiçbir koşulda render edilmez.
+
+#### B. Bot Zorluğu Rozeti (`BotDifficultyBadge` — `.badge-bot-diff`)
+
+`BotDifficulty = 'easy' | 'medium' | 'hard'` için Türkçe etiketler sabit ve tek kaynaktan gelir: **`Kolay`** (`easy`), **`Orta`** (`medium`, varsayılan), **`Zor`** (`hard`).
+
+```css
+.badge-bot-diff {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--carbon-radius-sm);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.badge-bot-diff.is-easy {
+  background: var(--carbon-diff-easy-bg);
+  border: 1px solid var(--carbon-diff-easy-border);
+  color: var(--carbon-diff-easy-text);
+}
+
+.badge-bot-diff.is-medium {
+  background: var(--carbon-diff-medium-bg);
+  border: 1px solid var(--carbon-diff-medium-border);
+  color: var(--carbon-diff-medium-text);
+}
+
+.badge-bot-diff.is-hard {
+  background: var(--carbon-diff-hard-bg);
+  border: 1px solid var(--carbon-diff-hard-border);
+  color: var(--carbon-diff-hard-text);
+}
+```
+
+#### C. Ana Sayfa "Botlarla Oyna" Taktik Kutusu (`.bot-match-box`) & Oda Listesi Bot Kapasitesi (`HomePage`)
+
+- **Sol Panel Dikey Dengesi (`.identity-card`)**:
+  - Mevcut kırmızı `#DA463E` `Hızlı Maç` kutusu tepede ana çok oyunculu akış olarak korunur.
+  - Hemen altında kendi koyu karbon taktik kutusu içinde **`.bot-match-box`** yer alır: `background: var(--carbon-elevated); border: 1px solid var(--carbon-bot-border); border-left: 3px solid var(--carbon-bot-accent); border-radius: var(--carbon-radius-md); padding: 12px; display: flex; flex-direction: column; gap: 9px;`.
+  - İçinde 2 kompakt `SegmentedControl` bulunur: **Format** (`1v1` / `2v2` / `3v3` / `4v4`, varsayılan `2v2`) ve **Bot Zorluğu** (`Kolay` / `Orta` / `Zor`, varsayılan `Orta`).
+  - Tek tık CTA butonu (`.btn-bot-play`): yüksek kontrastlı karbon/teknik mavi vurgulu taktik buton (`background: linear-gradient(180deg, #1E3A5F 0%, #162B47 100%); border: 1px solid var(--carbon-bot-accent); color: #F3F5F8; box-shadow: var(--carbon-bot-glow); height: 42px; font-weight: 700;`; hover `#244775` / `#67CEFF`; `#F3F5F8` on `#162B47` = **`12.4:1` AAA**). Kırmızı `#DA463E` `Hızlı Maç` butonuyla net görsel hiyerarşi kurar, iki buton birbiriyle yarışmaz.
+  - Altında 1 satır sakin ipucu (`.bot-match-note`, `11px`, `--carbon-text-muted`): `Şifresiz açılır · Davet linkiyle gelen arkadaşın bir botun yerini alır.`
+  - Sol panelin dikey yüksekliğini ilk ekranda (`1280×800`, `1024×768`) dengede tutmak için `.home-secondary-actions` iki sütunlu kompakt ızgara olur (`display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;`): solda `Lobi Oluştur`, sağda `Poligon Antrenman` (`<= 360px` çok dar ekranda `1fr`).
+- **Oda Listesi Bot & Katılım Gösterimi (`.room-row`)**:
+  - Bot içeren odalarda (`room.botCount > 0`):
+    - `.room-capacity` şu formatta gösterilir: **`{room.humanCount}+{room.botCount} BOT / {room.maxPlayers}`** (`.room-capacity-bot` içindeki `+{botCount} BOT` kısmı `--carbon-bot-text` `#93DBFF` ile ayrışır; `tabular-nums`).
+    - `.room-row-meta` içinde format ve bitiş koşulu rozetlerinin yanında `.badge-bot-diff` (`Kolay` / `Orta` / `Zor`, `title="Bot zorluğu: {label}"`) gösterilir.
+    - Bot yoksa (`room.botCount === 0`), mevcut temiz `{room.playerCount}/{room.maxPlayers}` korunur ve zorluk rozeti gösterilmez.
+  - **Gerçek Oyuncu Katılım Durumu (Asla Yanlış "Dolu" Gösterme)**:
+    - `canJoinAsPlayer = room.humanCount < room.maxPlayers`.
+    - `room.status === 'waiting' && canJoinAsPlayer` → birincil kırmızı **`Katıl`** (`btn-primary`).
+    - `room.status !== 'waiting' && room.botCount > 0 && canJoinAsPlayer` → birincil kırmızı **`Katıl`** (`btn-primary`, `title="Bir botun yerine doğrudan maça katıl"`) + `.room-row-sub` içinde kısa vurgu etiketi: **`Bot yerine katılınabilir`** (`.room-bot-joinable`, `#86EFAC`).
+    - Yalnızca `room.humanCount >= room.maxPlayers` (tüm slotlar gerçek oyuncularla dolu) veya `room.status !== 'waiting' && room.botCount === 0 && room.playerCount >= room.maxPlayers` iken ikincil **`İzle`** (`btn-secondary`) gösterilir.
+
+#### D. Bekleme Lobisi Bot Yönetimi (`.lobby-bot-toolbar`, `.player-row.is-bot`, `.btn-bot-add`)
+
+- **Lobi Bot Bilgi & Toplu Yönetim Şeridi (`.lobby-bot-toolbar`)**:
+  - `WaitingLobbyView` içinde `.teams-grid`'in hemen üstünde tek satırlı koyu karbon şerit (`padding: 8px 12px; border-radius: var(--carbon-radius-md); background: var(--carbon-surface-lobby); border: 1px solid var(--carbon-border-default); border-left: 3px solid var(--carbon-bot-accent); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;`).
+  - Sol taraf (herkese açık, 1 satır): `Gerçek bir oyuncu katıldığında bir bot otomatik çıkarılıp yerini bırakır.` (`font-size: 12px; color: var(--carbon-text-secondary);`).
+  - Sağ taraf (yalnızca Host): kompakt **`Boşları Doldur`** (`btn-sm btn-secondary`, tüm boş takım slotları doluyken `disabled`) ve **`Botları Temizle`** (`btn-sm btn-ghost danger`, `botCount === 0` iken `disabled`).
+- **Takım Sütunu İçi `+ Bot Ekle` (`.team-col-foot`)**:
+  - Kırmızı ve Mavi takım sütunlarının `.team-col-foot` alanında Host için mevcut takım katılım butonunun yanında/üstünde **`+ Bot Ekle`** (`.btn-bot-add`: `height: 32px; border-radius: var(--carbon-radius-sm); background: var(--carbon-bot-bg); border: 1px solid var(--carbon-bot-border); color: var(--carbon-bot-text); font-size: 12px; font-weight: 700;`) yer alır; takım doluyken (`teamPlayers.length >= teamCapacity`) `disabled`. İzleyici sütununda `+ Bot Ekle` bulunmaz.
+- **Bot Oyuncu Kartı (`.player-row.is-bot`)**:
+  - `background: linear-gradient(90deg, var(--carbon-bot-row-tint) 0%, var(--carbon-elevated) 52%); border: 1px solid rgba(103, 206, 255, 0.22); border-left: 2px solid var(--carbon-bot-accent);`
+  - Üst satır: takım noktası + temiz Türkçe kısa ad (`Kaya`, `Mert`, `Bora`, `Ege`…) + `.bot-badge` (`BOT`). Host tacı yok, `ping` ms yok.
+  - Alt satır: silah adı (`Sarsılmaz MPT-76` vb.).
+  - Host aksiyonları (`.host-actions`): yalnızca karşı takıma taşıma (`Maviye Al` / `Kırmızıya Al`, karşı takım doluyken `disabled`) ve **tek tık kaldırma** (`×`, `.mini-action-btn.danger`, onay çubuğu açmadan doğrudan `lobby:remove_bot` çağırır). `İzle` butonu botlarda gizlidir.
+- **Lobi Alt Ayarlar Çubuğu (`.lobby-footer`)**:
+  - Mevcut `Format` ve `Bitiş` yanına 3. öğe olarak **Bot Zorluğu** (`Kolay` / `Orta` / `Zor`) eklenir: Host için `SegmentedControl compact` (`lobby:update_settings({ botDifficulty })`), Host olmayanlar için salt okunur `.badge-bot-diff`.
+
+#### E. İzleyici Modu Karbon Çubuğu (`.hud-spectator-pill`) & Maç İçi Sistem Bildirimi
+
+- **İzleyici Çubuğu (`.hud-spectator-pill`)**:
+  - Karbon cam görünümüyle güncellenir: `background: var(--carbon-surface-hud); border: 1px solid var(--carbon-border-default); border-top: 2px solid var(--carbon-bot-accent); border-radius: var(--carbon-radius-md); backdrop-filter: blur(10px); box-shadow: var(--carbon-shadow-panel);`.
+  - İzlenen oyuncu bot ise adının hemen yanında `.bot-badge` (`BOT`) görünür: `İzleyici Modu · İzlenen: Kaya [BOT]`.
+  - Maç ortasında boş veya botla dolu oynanabilir slot varsa (`canJoinMidMatch`), çubuğun sağında kompakt birincil **`Maça Katıl`** butonu (`btn btn-primary btn-xs`, `height: 26px; padding: 0 10px; font-size: 11.5px;`) gösterilir; tıklandığında oyuncu doğrudan bir botun (veya boş slotun) yerine geçip `DeployOverlay` üzerinden maça girer.
+- **Maç İçi Sistem Bildirimi (Bot Yerine Katılım Toast'ı)**:
+  - Gerçek oyuncu bir botun yerine katıldığında gelen sistem sohbet mesajı (ör. `"Kaya (BOT) yerine Ali maça katıldı."`):
+    - Bekleme lobisinde `.chat-msg-system` satırı olarak sohbet kuyusuna düşer.
+    - Canlı maçta mevcut `ToastContext` üzerinden koyu karbon `info` toast'ı (`background: rgba(14, 17, 24, 0.94); border: 1px solid var(--carbon-bot-border); border-left: 3px solid var(--carbon-bot-accent); color: var(--carbon-text-primary); pointer-events: none;`, `3.2 sn`) olarak görünür; nişangâh, mini harita ve Kill Feed alanını kapatmaz.
+
+---
+
 ## 3. Üst Orta Skor Kapsülü (Korunur) & Karbon Skor Tabloları (`v0.9.0` Faz 2)
 
 ### 3.1 Üst Orta Canlı Skor Tabelası (`.hud-score-capsule` — Çekirdek HUD Olarak Korunur)
@@ -738,7 +917,7 @@ Eski yuvarlatılmış cam kapsül (`border-radius: 14px`, `backdrop-filter: blur
 | **Üst Şerit (`.scoreboard-head`)** | `background: rgba(9, 11, 15, 0.86)`, `border-bottom: 1px solid var(--carbon-border-subtle)`, `padding: 12px 16px`. Sol oda adı/format/koşul (`--font-display 700 13.5px` `#F3F5F8`); sağ süre/hedef etiketi `--carbon-text-muted`, rakamı `--font-pixel 14px` `#F3F5F8` (`SON VURUŞ` için `--font-display 800` `#FBBF24`). |
 | **Takım Sütunu (`.scoreboard-team`)** | İki sütun arasında `1px solid var(--carbon-border-subtle)` ince karbon ayırıcı (`<= 960px` tek sütunda `border-top: 1px solid var(--carbon-border-default)`). Her takım başlığının üstünde `3px` keskin aksan (`#DA463E` / `#3B82F6`) ve başlık arkasında ince renk yıkanması (`rgba(218,70,62,0.12)` / `rgba(59,130,246,0.12)` → `transparent`). Başlık: `10×10px` kare rozet (`border-radius: 2px`, `#DA463E` / `#3B82F6`) + `KIRMIZI TAKIM` (`#FF9A94`) / `MAVİ TAKIM` (`#93C5FD`) + sağda **`--font-pixel 22px 700`** skor. |
 | **Canlı / Ölü Simgesi** | Canlı: `8×8px` keskin kare (`border-radius: 2px`, `#4ADE80`, `border: 1px solid #090B0F`); Ölü: keskin `✕` (`#FF9088`, `--font-pixel 11px`). |
-| **Satırlar & Sütunlar** | 5 sütun: `Oyuncu`, `K`, `D`, `Hasar`, `Ping`. `th` `--carbon-text-muted` + `1px solid var(--carbon-border-default)` alt çizgi; `td` `--carbon-text-primary` + `1px solid var(--carbon-border-subtle)`; çift satırlar `rgba(9, 11, 15, 0.34)`. `(Sen)` satırı: `rgba(218,70,62,0.16)` dolgu + `inset 3px 0 0 #DA463E`. Alt `.scoreboard-spectators`: `rgba(9, 11, 15, 0.78)`, `border-top: 1px solid var(--carbon-border-subtle)`, `--carbon-text-muted`. |
+| **Satırlar & Sütunlar** | 5 sütun: `Oyuncu`, `K`, `D`, `Hasar`, `Ping`. `th` `--carbon-text-muted` + `1px solid var(--carbon-border-default)` alt çizgi; `td` `--carbon-text-primary` + `1px solid var(--carbon-border-subtle)`; çift satırlar `rgba(9, 11, 15, 0.34)`. `(Sen)` satırı: `rgba(218,70,62,0.16)` dolgu + `inset 3px 0 0 #DA463E`. **Bot satırları (`p.isBot`, `v1.0.0`)**: isim yanında `.bot-badge.is-compact` (`BOT`), `Ping` sütununda `0 ms` yerine `.scoreboard-ping-bot` (`BOT`). Alt `.scoreboard-spectators`: `rgba(9, 11, 15, 0.78)`, `border-top: 1px solid var(--carbon-border-subtle)`, `--carbon-text-muted`. |
 
 ### 3.3 Maç Sonu Ekranı — Karbon Paneller, Parlak Altın MVP & Yan Yana Takım Tabloları (`MatchEndOverlay`, `v0.9.0` Faz 2)
 
@@ -751,7 +930,7 @@ Eski yuvarlatılmış cam kapsül (`border-radius: 14px`, `backdrop-filter: blur
 | **Parlak Altın MVP Kartı (`.match-end-mvp-card`)** | `border-radius: var(--carbon-radius-md)` (`6px`), `border: 1px solid rgba(251, 191, 36, 0.72)`, `border-left: 4px solid #FBBF24`, `background: linear-gradient(135deg, rgba(251,191,36,0.16) 0%, #161B24 56%, rgba(218,70,62,0.08) 100%)`, `box-shadow: 0 8px 28px rgba(251, 191, 36, 0.12), inset 0 1px 0 rgba(253, 230, 138, 0.18)`. `PixelCrownGlyph` (`14×12`, `crispEdges`) korunur; `.mvp-crown-badge` `border-radius: 4px`, `background: var(--carbon-bg-deep)`, `border: 1px solid rgba(251,191,36,0.65)`. |
 | **MVP Metrik Kutuları (`.mvp-metric`)** | 4 keskin karbon kutu (`border-radius: 4px`, `background: var(--carbon-bg-deep)`, `border: 1px solid var(--carbon-border-default)`): `ÖLDÜRME` (`#FDE68A`), `ÖLME` (`#F3F5F8`), `K/D` (`#4ADE80`/`#C1C8D4`), `HASAR` (`#FF9A94`) — değerler `--font-pixel 16px 700`, etiketler `--carbon-text-muted`. |
 | **Yan Yana Karbon Takım Panelleri (`.match-end-teams` & `.match-end-team-panel`)** | `display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;` (`< 768px` `1fr`). Panel: `border-radius: var(--carbon-radius-md)` (`6px`), `background: var(--carbon-bg-deep)` (`#090B0F`), `border: 1px solid var(--carbon-border-default)`, `border-top: 3px solid #DA463E / #3B82F6`. Başlık (`.match-end-team-head`): `background: #141820` + ince takım renk yıkanması, `border-bottom: 1px solid var(--carbon-border-subtle)`, `10×10px` kare rozet + `KIRMIZI TAKIM` / `MAVİ TAKIM` + kazanan takımda `KAZANAN` altın etiket (`border-radius: 3px`) + sağda `--font-pixel 20px 700` skor. |
-| **7 Sütunlu Takım Tablosu (`.match-end-team-table`)** | 7 sütun korunur: `#`, `Oyuncu`, `Öld.`, `Ölm.`, `K/D`, `Hasar`, `Ping`. `rank-cell` `--font-pixel 12px` (`01`, `02`…; `.is-first` `#FBBF24`); `.is-mvp` sol `3px #FBBF24`, `.is-self` sol `3px #DA463E`; boş takımda `<td colSpan={7}>Oyuncu yok</td>`. |
+| **7 Sütunlu Takım Tablosu (`.match-end-team-table`)** | 7 sütun korunur: `#`, `Oyuncu`, `Öld.`, `Ölm.`, `K/D`, `Hasar`, `Ping`. `rank-cell` `--font-pixel 12px` (`01`, `02`…; `.is-first` `#FBBF24`); `.is-mvp` sol `3px #FBBF24`, `.is-self` sol `3px #DA463E`; **bot satırlarında (`row.isBot`, `v1.0.0`)** isim yanında `.bot-badge.is-compact` (`BOT`), `Ping` sütununda `0 ms` yerine `.scoreboard-ping-bot` (`BOT`), host tacı asla gösterilmez; MVP kartında `mvp.isBot` ise ad yanında `.bot-badge` görünür; uzun isim `.table-player-nick` `min-width: 0; overflow: hidden; text-overflow: ellipsis;` ile kesilerek `0 px` taşma korunur. Boş takımda `<td colSpan={7}>Oyuncu yok</td>`. |
 | **AFK Host Bildirimi & Karbon Footer** | `.afk-host-notice`: `border-radius: 4px; background: rgba(103, 206, 255, 0.08); border: 1px solid rgba(103, 206, 255, 0.32); color: var(--status-info);`. `.match-end-foot`: `background: rgba(11, 13, 18, 0.78); border-top: 1px solid var(--carbon-border-subtle);` — `Odadan Çık` karbon `.btn-secondary` (`#222834`, `6px`), `Tekrar Oyna (Lobiye Dön)` karbon `.btn-primary` (`#DA463E`, `--carbon-shadow-cta`, `6px`). |
 | **Responsive Taşmasız Garanti** | `1280×800` ve `1024×768` (`>= 768px`): `960px` modal içinde 2 panel yan yana kaydırmasız tam sığar (`0 px` taşma). `390×844` (`< 768px`): MVP dikey + `2×2` metrik, takımlar tek sütun (`1fr`) üst üste, `.match-end-table-wrap` `overflow-x: auto`, `0 px` yatay taşma. |
 
@@ -1357,11 +1536,21 @@ Sol alt can kümesi (`MatchHud.tsx` & `global.css`) **dikey düzende** çalış�
    - **Öldürücü Kafa Vuruşu (`.is-kill.is-headshot`)**: `#FF5A52` `22px` sayı + `#FBBF24` `★ KAFA` ön etiketi + altın dış metin gölgesi (`0 0 10px rgba(251,191,36,0.78), var(--hud-shadow-pixel)`).
    - Süre ve animasyon (`bs-float-damage 650ms`) korunur; nişangahın sağ üstünde (`+20px, -16px`) süzülür.
 
-3. **Sağ Üst Kill Feed Büyütülmüş Silah Pixel-Art İkonu + `KAFA` Rozeti (`.kill-feed-weapon-icon`, `.kill-feed-hs-badge`, `v0.9.1` #1)**:
+3. **Sağ Üst Kill Feed Silah Pixel-Art İkonu + `KAFA` + Kompakt `BOT` Rozeti (`.kill-feed-weapon-icon`, `.kill-feed-hs-badge`, `.bot-badge.is-micro`, `v1.0.0`)**:
    - Kill Feed satırında metin olarak silah adı gösterilmez. İsim alanının yerine tüm 6 kaynak için keskin pixel-art sprite gelir: `Beretta DT11`, `Sarsılmaz MPT-76`, `Kwc M11 Uzi`, `Tisaş M1911`, `Taktik Bıçak` ve `El Bombası` (`WeaponPixelSprite`).
-   - `v0.9.1` ile ikon ölçüsü bir kademe daha büyütülür: **masaüstü & tablet `48×18 px`** (`flex: 0 0 48px`, `width: 48px`, `height: 18px`, tam `8:3` kaynak sprite oranı; JSX `WeaponPixelSprite width={48} height={18}` — önceki `40×15 px`), **telefon (`<= 600px`) `36×14 px`** (`flex-basis: 36px`, `width: 36px`, `height: 14px` — önceki `32×12 px`). `preserveAspectRatio="none"`, `image-rendering: pixelated`, `shape-rendering="crispEdges"` uygulanır; letterbox veya bulanıklık yoktur. `.kill-feed-row` dikey ortalanması (`align-items: center`), erişilebilir tam silah adı (`aria-label`, `Kwc M11 Uzi` dahil) ve `390×844` telefonda sol üst `96×96` mini harita ile `0 px` çakışmasızlık (`max-width: calc(100vw - 118px)`) korunur.
+   - `v0.9.1` ile büyütülen ikon ölçüsü aynen korunur: **masaüstü & tablet `48×18 px`** (`flex: 0 0 48px`, `width: 48px`, `height: 18px`, tam `8:3` kaynak sprite oranı; JSX `WeaponPixelSprite width={48} height={18}`), **telefon (`<= 600px`) `36×14 px`** (`flex-basis: 36px`, `width: 36px`, `height: 14px`). `preserveAspectRatio="none"`, `image-rendering: pixelated`, `shape-rendering="crispEdges"` uygulanır.
+   - **`v1.0.0` Bot Rozeti & `390×844` Sıfır Çakışma Kuralı**: Öldüren bot ise (`item.killerIsBot`) `killerName` hemen sağında `.bot-badge.is-micro` (`BOT`), ölen bot ise (`item.victimIsBot`) `victimName` hemen sağında `.bot-badge.is-micro` (`BOT`) gösterilir. `.kill-feed-row` dikey ortalanması (`align-items: center`), erişilebilir tam silah adı (`aria-label`) ve `390×844` telefonda sol üst `96×96` mini harita ile **`0 px` çakışmasızlık** (`max-width: calc(100vw - 118px)`) korunur; telefonda bot rozeti + `KAFA` birlikte göründüğünde dahi satır taşmaması için `.kill-feed-name` (`kf-red` / `kf-blue`) `max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;` kuralıyla sınırlandırılır.
    - `item.isHeadshot === true` (veya `lastDeath.isHeadshot === true`) ise ikonun hemen sağında keskin `0px` pixel-art `KAFA` rozeti gösterilir (`shotgun`, `knife`, `grenade` için gösterilmez):
    ```css
+   .kill-feed-name {
+     display: inline-block;
+     max-width: 112px;
+     overflow: hidden;
+     text-overflow: ellipsis;
+     white-space: nowrap;
+     vertical-align: middle;
+   }
+
    .kill-feed-weapon-icon {
      display: inline-flex;
      flex: 0 0 48px;
@@ -1381,6 +1570,10 @@ Sol alt can kümesi (`MatchHud.tsx` & `global.css`) **dikey düzende** çalış�
    }
 
    @media (max-width: 600px) {
+     .kill-feed-name {
+       max-width: 72px;
+     }
+
      .kill-feed-weapon-icon {
        flex-basis: 36px;
        width: 36px;
@@ -1426,7 +1619,7 @@ Sol alt can kümesi (`MatchHud.tsx` & `global.css`) **dikey düzende** çalış�
 | **Ayakta (`1.80 m`)** | `[0.00, 0.80) m` | `[0.80, 1.42) m` | **`[1.42, 1.80] m`** |
 | **Eğilirken (`1.25 m`)** | `[0.00, 0.45) m` | `[0.45, 0.90) m` | **`[0.90, 1.25] m`** |
 
-- **3P `3.0 sn` Doğuş Koruması**: `shieldMesh` (`0.86 × 1.90 × 0.86 m`, `#67CEFF`, `opacity: 0.24`) sunucudan gelen `spawnProtected` (`3.0 sn`) boyunca görünür.
+- **3P `3.0 sn` Doğuş Koruması & Botlar (`v1.0.0`)**: `shieldMesh` (`0.86 × 1.90 × 0.86 m`, `#67CEFF`, `opacity: 0.24`) sunucudan gelen `spawnProtected` (`3.0 sn`) boyunca hem gerçek oyuncularda hem botlarda görünür. Botlar 3D sahnede gerçek oyuncularla **aynı** `CharacterRig`, takım rengi, silah modeli ve `2.20 sn` ölüm devrilmesini kullanır; yalnızca takım arkadaşı botların baş üstü isim etiketinde temiz isim veya yanında kompakt `BOT` etiketi (`Kaya · BOT`) gösterilebilir (düşmanlarda isim etiketi hiç gösterilmez).
 - **3P Tisaş M1911 (`weaponSocket`)**: `CharacterRig.weaponSocket` içinde `shotgun`, `rifle`, `smg`, `pistol` (`scale: 1.15`, `pos: (0.04, 0.01, -0.02)`), `knife` ve `grenade` yer alır. `activeSlot === 'pistol'` iken `pistolMesh` görünür; `triggerMuzzleFlash()` hem `primary` hem `pistol` slotlarında namlu parlamasını tetikler.
 
 ### 5.2 3P Ölümde Yere Devrilme Yaşam Döngüsü (`2.20 sn`)
@@ -1549,9 +1742,9 @@ Yalnızca `E` (veya tablet `İğne`) basıldığında kısa süreliğine sahneye
 
 ---
 
-## 7. Ses Tasarımı Ekleri (`AudioEngine.ts`, `v0.9.1`)
+## 7. Ses Tasarımı Ekleri (`AudioEngine.ts`, `v0.9.1` Korunur · `v1.0.0`)
 
-`v0.9.1`'de normal ayakta yürüyüş ayak sesi (`AudioEngine.playFootstep('walk')`) tam **`+%25` (`×1.25`)** güçlendirilir; `Shift` yavaş yürüme (`slowWalk`) ve `C/Ctrl` eğilme (`crouch`) tamamen sessiz (`0` ses düğümü) kalır. Mevcut diğer tüm ses katmanları (`playLandingImpact`, MPT-76/UZI/M1911 atış ve reload, Beretta 6 fişek reload, Can İğnesi başlangıç/tamamlanma, kuru duvar isabeti, bıçak, el bombası, `playDeathFall`, kafa vuruşu kask tınısı ve doğuş koruması sönümü) `v0.9.1`'de değişmeden korunur:
+`v0.9.1`'de `+%25` (`×1.25`) güçlendirilen normal ayakta yürüyüş ayak sesi (`AudioEngine.playFootstep('walk')`: `triangle 0.09375`, `bandpass 0.11875`) ve `Shift` / `C/Ctrl` sessizlik kuralı `v1.0.0`'da **aynen korunur**. Mevcut diğer tüm ses katmanları (`playLandingImpact`, MPT-76/UZI/M1911 atış ve reload, Beretta 6 fişek reload, Can İğnesi başlangıç/tamamlanma, kuru duvar isabeti, bıçak, el bombası, `playDeathFall`, kafa vuruşu kask tınısı ve doğuş koruması sönümü) `v1.0.0`'da değişmeden korunur:
 
 | Ses Olayı | Çok Katmanlı Reçete & Zamanlama | İşitsel Hedef |
 | :--- | :--- | :--- |

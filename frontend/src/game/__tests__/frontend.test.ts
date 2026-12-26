@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { BotBadge, BotDifficultyBadge } from '../../components/BotBadge.tsx';
 import { CarbonSceneBg } from '../../components/CarbonSceneBg.tsx';
 import { CreateLobbyModal } from '../../components/CreateLobbyModal.tsx';
 import { DeathOverlay } from '../../components/DeathOverlay.tsx';
 import { DeployOverlay } from '../../components/DeployOverlay.tsx';
 import { EscSettingsModal } from '../../components/EscSettingsModal.tsx';
-import { resolveGameEscapeAction } from '../../components/GameView.tsx';
+import { pickMidMatchJoinTeam, resolveGameEscapeAction } from '../../components/GameView.tsx';
 import { HowToPlayModal } from '../../components/HowToPlayModal.tsx';
 import { HelpCircleIcon, PixelPlusGlyph } from '../../components/Icons.tsx';
 import { MatchEndOverlay } from '../../components/MatchEndOverlay.tsx';
@@ -15,6 +16,7 @@ import { QuickNicknameModal } from '../../components/QuickNicknameModal.tsx';
 import { ScoreboardOverlay } from '../../components/ScoreboardOverlay.tsx';
 import { WeaponCardGrid } from '../../components/WeaponCardGrid.tsx';
 import { WeaponPixelSprite } from '../../components/WeaponPixelSprite.tsx';
+import { getRoomJoinActionState } from '../../pages/HomePage.tsx';
 import * as THREE from 'three';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -23,7 +25,10 @@ import {
   ADS_ZOOM_FACTOR,
   APP_VERSION,
   AVM_MAP_COLLIDERS,
+  BOT_DIFFICULTIES,
+  BOT_DIFFICULTY_CONFIG,
   COMBAT_SOURCE_IDS,
+  DEFAULT_BOT_DIFFICULTY,
   EQUIPMENT_SLOTS,
   FORMAT_TEAM_CAPACITY,
   GRENADE_CONFIG,
@@ -50,6 +55,8 @@ import {
   type PlayerMatchStat,
   type PlayerNetState,
   type PlayerPhysicsState,
+  type RoomState,
+  type RoomSummary,
 } from '@breakshooter/shared';
 import { AudioEngine } from '../AudioEngine.ts';
 import { CharacterRig } from '../CharacterRig.ts';
@@ -172,6 +179,7 @@ function makeNetPlayer(overrides: Partial<PlayerNetState> = {}): PlayerNetState 
     id: 'p1',
     nickname: 'Kaptan',
     team: 'red',
+    isBot: false,
     x: 0,
     y: 0,
     z: -13.5,
@@ -1209,13 +1217,18 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v0.9.1 Paylaşımlı sözleşme uyumu (Silah dengesi, RADAR_CONFIG, Can İğnesi, doğuşta bomba, Shift -%30 & korunan kurallar)', () => {
-  it('v0.9.1 sürümünü, RADAR_CONFIG sabitlerini, korunan silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
+describe('v1.0.0 Paylaşımlı sözleşme uyumu (Bot Sistemi, Silah dengesi, RADAR_CONFIG, Can İğnesi, doğuşta bomba, Shift -%30 & korunan kurallar)', () => {
+  it('v1.0.0 sürümünü, bot sabitlerini, RADAR_CONFIG sabitlerini, korunan silah dengelerini, HEAL_INJECTOR_CONFIG sabitlerini, bölgesel hitboxları, bomba yenilenmesini ve 3 sn korumayı doğrular', () => {
     const frontendPkg = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
-    expect(APP_VERSION).toBe('v0.9.1');
-    expect(frontendPkg.version).toBe('0.9.1');
+    expect(APP_VERSION).toBe('v1.0.0');
+    expect(frontendPkg.version).toBe('1.0.0');
+    expect(BOT_DIFFICULTIES).toEqual(['easy', 'medium', 'hard']);
+    expect(DEFAULT_BOT_DIFFICULTY).toBe('medium');
+    expect(BOT_DIFFICULTY_CONFIG.easy.label).toBe('Kolay');
+    expect(BOT_DIFFICULTY_CONFIG.medium.label).toBe('Orta');
+    expect(BOT_DIFFICULTY_CONFIG.hard.label).toBe('Zor');
     expect(RADAR_CONFIG).toEqual({
       rangeMeters: 20,
       enemyRevealDurationMs: 2500,
@@ -1346,7 +1359,7 @@ function makeTestHud(overrides: Partial<HudTelemetry> = {}): HudTelemetry {
     mode: 'poligon', fps: 60, hp: 42, maxHp: 100, isAlive: true,
     awaitingDeploy: false, deployRemainingMs: 0, respawnRemainingMs: 0,
     isCrouching: false, isGrounded: true, isSlowWalking: false,
-    isSpectator: false, spectatingName: null, weaponId: 'rifle', pendingWeaponId: 'rifle',
+    isSpectator: false, spectatingName: null, spectatingIsBot: false, weaponId: 'rifle', pendingWeaponId: 'rifle',
     activeSlot: 'primary', grenades: 1, healCharges: 1, isHealing: false, healProgress: 0,
     healCornerOpacity: 0, healToastSeq: 0, healToastAmount: 30, adsBlend: 0,
     activeAdsZoomFactor: 1, meleeSwingActive: false, ammo: 25, maxAmmo: 25,
@@ -1892,7 +1905,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v0.9.1');
+    expect(escPoligonMarkup).toContain('v1.0.0');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/125');
     expect(escPoligonMarkup).not.toContain('/sn');
 
@@ -1938,6 +1951,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
           name: 'AVM Kapışma',
           format: '1v1',
           endCondition: 'kills_10',
+          botDifficulty: 'medium',
           status: 'playing',
           hasPassword: false,
           hostId: 'p1',
@@ -2356,5 +2370,305 @@ describe('Ayarlar, yönlendirme ve biçimlendirme yardımcıları', () => {
     expect(getPingClass(24)).toBe('perf-good');
     expect(getPingClass(85)).toBe('perf-warn');
     expect(getPingClass(160)).toBe('perf-bad');
+  });
+});
+
+describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım kuralları', () => {
+  it('BotBadge (default/compact/micro) ve BotDifficultyBadge (Kolay/Orta/Zor) doğru erişilebilir markup üretir', () => {
+    const defBadge = renderToStaticMarkup(createElement(BotBadge));
+    expect(defBadge).toContain('class="bot-badge"');
+    expect(defBadge).toContain('aria-label="Bot oyuncu"');
+    expect(defBadge).toContain('>BOT</span>');
+
+    const compactBadge = renderToStaticMarkup(createElement(BotBadge, { variant: 'compact' }));
+    expect(compactBadge).toContain('class="bot-badge is-compact"');
+
+    const microBadge = renderToStaticMarkup(createElement(BotBadge, { variant: 'micro' }));
+    expect(microBadge).toContain('class="bot-badge is-micro"');
+
+    const easyBadge = renderToStaticMarkup(
+      createElement(BotDifficultyBadge, { difficulty: 'easy' })
+    );
+    expect(easyBadge).toContain('badge-bot-diff is-easy');
+    expect(easyBadge).toContain('Kolay');
+
+    const medBadge = renderToStaticMarkup(
+      createElement(BotDifficultyBadge, { difficulty: 'medium', prefix: 'Bot: ' })
+    );
+    expect(medBadge).toContain('badge-bot-diff is-medium');
+    expect(medBadge).toContain('Bot: Orta');
+
+    const hardBadge = renderToStaticMarkup(
+      createElement(BotDifficultyBadge, { difficulty: 'hard' })
+    );
+    expect(hardBadge).toContain('badge-bot-diff is-hard');
+    expect(hardBadge).toContain('Zor');
+  });
+
+  it('Oda Listesi katılım durumu: botlu oda humanCount < maxPlayers iken Katıl aktif kalır, yalnızca gerçek oyuncuyla tam dolunca İzle olur', () => {
+    const baseRoom: RoomSummary = {
+      code: 'B4M2Q8',
+      name: 'Kaptan Bot Maçı',
+      format: '2v2',
+      endCondition: 'kills_25',
+      status: 'playing',
+      hasPassword: false,
+      hostName: 'Kaptan',
+      playerCount: 4,
+      humanCount: 1,
+      botCount: 3,
+      botDifficulty: 'medium',
+      maxPlayers: 4,
+      redCount: 2,
+      blueCount: 2,
+      spectatorCount: 0,
+      createdAt: 1000,
+    };
+
+    const botPlaying = getRoomJoinActionState(baseRoom);
+    expect(botPlaying.hasBots).toBe(true);
+    expect(botPlaying.humanCount).toBe(1);
+    expect(botPlaying.botCount).toBe(3);
+    expect(botPlaying.canJoinAsPlayer).toBe(true);
+    expect(botPlaying.isSpectate).toBe(false);
+    expect(botPlaying.showBotJoinableHint).toBe(true);
+
+    const botWaiting = getRoomJoinActionState({ ...baseRoom, status: 'waiting' });
+    expect(botWaiting.canJoinAsPlayer).toBe(true);
+    expect(botWaiting.isSpectate).toBe(false);
+    expect(botWaiting.showBotJoinableHint).toBe(false);
+
+    const fullHumans = getRoomJoinActionState({
+      ...baseRoom,
+      humanCount: 4,
+      botCount: 0,
+      playerCount: 4,
+    });
+    expect(fullHumans.hasBots).toBe(false);
+    expect(fullHumans.canJoinAsPlayer).toBe(false);
+    expect(fullHumans.isSpectate).toBe(true);
+    expect(fullHumans.showBotJoinableHint).toBe(false);
+  });
+
+  it('pickMidMatchJoinTeam izleyici için botlu veya boş takımı seçer, gerçek oyuncularla tam dolu odada null döner', () => {
+    const makeRoom = (overrides: Partial<RoomState> = {}): RoomState => ({
+      code: 'B4M2Q8',
+      name: 'Bot Maçı',
+      format: '2v2',
+      endCondition: 'kills_25',
+      botDifficulty: 'medium',
+      status: 'playing',
+      hasPassword: false,
+      hostId: 'h1',
+      maxTeamSize: 2,
+      players: [
+        { id: 'h1', nickname: 'Kaptan', role: 'red', weaponId: 'rifle', isHost: true, isBot: false, ping: 20, joinedAt: 1 },
+        { id: 'b1', nickname: 'Kaya', role: 'red', weaponId: 'smg', isHost: false, isBot: true, ping: 0, joinedAt: 2 },
+        { id: 'b2', nickname: 'Bora', role: 'blue', weaponId: 'shotgun', isHost: false, isBot: true, ping: 0, joinedAt: 3 },
+        { id: 'b3', nickname: 'Mert', role: 'blue', weaponId: 'rifle', isHost: false, isBot: true, ping: 0, joinedAt: 4 },
+        { id: 's1', nickname: 'Selin', role: 'spectator', weaponId: 'rifle', isHost: false, isBot: false, ping: 25, joinedAt: 5 },
+      ],
+      chat: [],
+      createdAt: 1000,
+      ...overrides,
+    });
+
+    // Mavi takımda 0 gerçek oyuncu, kırmızıda 1 gerçek oyuncu -> Mavi tercih edilir
+    expect(pickMidMatchJoinTeam(makeRoom())).toBe('blue');
+
+    // Waiting odada null
+    expect(pickMidMatchJoinTeam(makeRoom({ status: 'waiting' }))).toBeNull();
+
+    // Tümü gerçek oyuncuyla dolu 1v1 -> null
+    expect(
+      pickMidMatchJoinTeam(
+        makeRoom({
+          format: '1v1',
+          maxTeamSize: 1,
+          players: [
+            { id: 'h1', nickname: 'Kaptan', role: 'red', weaponId: 'rifle', isHost: true, isBot: false, ping: 20, joinedAt: 1 },
+            { id: 'h2', nickname: 'Ali', role: 'blue', weaponId: 'rifle', isHost: false, isBot: false, ping: 24, joinedAt: 2 },
+          ],
+        })
+      )
+    ).toBeNull();
+  });
+
+  it('ScoreboardOverlay, MatchEndOverlay, DeathOverlay ve MatchHud botlarda tek standart BOT rozeti ve Ping: BOT gösterir (0 ms yok)', () => {
+    const sbMarkup = renderToStaticMarkup(
+      createElement(ScoreboardOverlay, {
+        visible: true,
+        room: {
+          code: 'B4M2Q8',
+          name: 'Bot Maçı',
+          format: '2v2',
+          endCondition: 'kills_25',
+          botDifficulty: 'medium',
+          status: 'playing',
+          hasPassword: false,
+          hostId: 'p1',
+          maxTeamSize: 2,
+          players: [],
+          chat: [],
+          createdAt: 1000,
+        },
+        snapshot: {
+          serverTimeMs: 1000,
+          status: 'playing',
+          scoreRed: 8,
+          scoreBlue: 6,
+          remainingSeconds: null,
+          elapsedSeconds: 50,
+          isOvertime: false,
+          targetKills: 25,
+          endCondition: 'kills_25',
+          players: [
+            makeNetPlayer({ id: 'p1', nickname: 'Kaptan', team: 'red', isBot: false, ping: 22 }),
+            makeNetPlayer({ id: 'bot_1', nickname: 'Kaya', team: 'blue', isBot: true, ping: 0 }),
+          ],
+          grenades: [],
+        },
+        localPlayerId: 'p1',
+      })
+    );
+    expect(sbMarkup).toContain('bot-badge is-compact');
+    expect(sbMarkup).toContain('scoreboard-ping-bot">BOT</span>');
+    expect(sbMarkup).toContain('22 ms');
+    expect(sbMarkup).not.toContain('0 ms');
+
+    const { sorted, mvp } = sortMatchStatsAndPickMvp(
+      [
+        {
+          id: 'bot_1',
+          nickname: 'Kaya',
+          team: 'red',
+          isBot: true,
+          kills: 15,
+          deaths: 4,
+          damageDealt: 1800,
+          kdRatio: 3.75,
+          ping: 0,
+        },
+        {
+          id: 'p1',
+          nickname: 'Kaptan',
+          team: 'blue',
+          isBot: false,
+          kills: 9,
+          deaths: 7,
+          damageDealt: 1120,
+          kdRatio: 1.29,
+          ping: 24,
+        },
+      ],
+      'red'
+    );
+    expect(mvp?.isBot).toBe(true);
+
+    const endMarkup = renderToStaticMarkup(
+      createElement(MatchEndOverlay, {
+        ended: {
+          winnerTeam: 'red',
+          isOvertimeWin: false,
+          scoreRed: 25,
+          scoreBlue: 19,
+          durationSeconds: 180,
+          format: '2v2',
+          endCondition: 'kills_25',
+          mvp,
+          stats: sorted,
+          afkHostTimeoutSeconds: 15,
+        },
+        localPlayerId: 'p1',
+        hostId: 'p1',
+        returning: false,
+        onReturnToLobby: () => undefined,
+        onLeaveRoom: () => undefined,
+      })
+    );
+    expect(endMarkup).toContain('class="bot-badge"');
+    expect(endMarkup).toContain('class="bot-badge is-compact"');
+    expect(endMarkup).toContain('scoreboard-ping-bot">BOT</span>');
+    expect(endMarkup).not.toContain('0 ms');
+
+    const deathBotMarkup = renderToStaticMarkup(
+      createElement(DeathOverlay, {
+        respawnRemainingMs: 4000,
+        lastDeath: {
+          killerId: 'bot_1',
+          killerName: 'Kaya',
+          killerTeam: 'blue',
+          killerIsBot: true,
+          weaponId: 'rifle',
+          isHeadshot: true,
+        },
+        selectedWeaponId: 'rifle',
+        onSelectWeapon: () => undefined,
+      })
+    );
+    expect(deathBotMarkup).toContain('class="bot-badge"');
+    expect(deathBotMarkup).toContain('Kaya');
+
+    const hudBotMarkup = renderToStaticMarkup(
+      createElement(MatchHud, {
+        hud: makeTestHud({
+          mode: 'multiplayer',
+          isSpectator: true,
+          spectatingName: 'Kaya',
+          spectatingIsBot: true,
+        }),
+        pingMs: 18,
+        showPerformanceHud: false,
+        killFeed: [
+          {
+            id: 'kf-bot-1',
+            killerId: 'bot_1',
+            killerName: 'Kaya',
+            killerTeam: 'red',
+            killerIsBot: true,
+            victimId: 'bot_2',
+            victimName: 'Bora',
+            victimTeam: 'blue',
+            victimIsBot: true,
+            weaponId: 'rifle',
+            isHeadshot: true,
+            timestamp: 1000,
+          },
+        ],
+        floatingDamages: [],
+        healToast: null,
+        localPlayerId: 'p1',
+        overtimeBannerVisible: false,
+        isFullscreen: false,
+        isTablet: false,
+        isPhone: false,
+        scoreboardOpen: false,
+        canJoinMidMatch: true,
+        onJoinMidMatch: () => undefined,
+        onToggleFullscreen: () => undefined,
+        onOpenMenu: () => undefined,
+        onToggleScoreboard: () => undefined,
+      })
+    );
+    expect(hudBotMarkup).toContain('bot-badge is-micro');
+    expect(hudBotMarkup).toContain('width="48" height="18"');
+    expect(hudBotMarkup).toContain('İzlenen: Kaya');
+    expect(hudBotMarkup).toContain('class="bot-badge"');
+    expect(hudBotMarkup).toContain('Maça Katıl');
+
+    const tokensCss = readFileSync(
+      new URL('../../styles/tokens.css', import.meta.url),
+      'utf8'
+    );
+    const globalCss = readFileSync(
+      new URL('../../styles/global.css', import.meta.url),
+      'utf8'
+    );
+    expect(tokensCss).toContain('--carbon-bot-accent');
+    expect(tokensCss).toContain('--carbon-diff-medium-text');
+    expect(globalCss).toContain('.bot-badge.is-micro');
+    expect(globalCss).toContain('.badge-bot-diff.is-hard');
+    expect(globalCss).toContain('.scoreboard-ping-bot');
+    expect(globalCss).toContain('.kill-feed-name');
   });
 });

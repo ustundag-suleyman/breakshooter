@@ -1,4 +1,5 @@
 import {
+  BOT_DIFFICULTIES,
   COMBAT_SOURCE_IDS,
   EQUIPMENT_SLOTS,
   FIREARM_IDS,
@@ -12,6 +13,7 @@ import {
 } from './constants.js';
 import { clampPitch, normalizeYaw } from './physics.js';
 import type {
+  BotDifficulty,
   CombatSourceId,
   EquipmentSlot,
   FirearmId,
@@ -192,6 +194,12 @@ export function isValidEquipmentSlot(value: unknown): value is EquipmentSlot {
 export function isValidCombatSourceId(value: unknown): value is CombatSourceId {
   return (
     typeof value === 'string' && (COMBAT_SOURCE_IDS as readonly string[]).includes(value)
+  );
+}
+
+export function isValidBotDifficulty(value: unknown): value is BotDifficulty {
+  return (
+    typeof value === 'string' && (BOT_DIFFICULTIES as readonly string[]).includes(value)
   );
 }
 

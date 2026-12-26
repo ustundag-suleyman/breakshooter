@@ -5,6 +5,7 @@ import {
   type RoomState,
 } from '@breakshooter/shared';
 import { formatClock, getPingClass } from '../utils/format.ts';
+import { BotBadge } from './BotBadge.tsx';
 
 interface ScoreboardOverlayProps {
   visible: boolean;
@@ -37,7 +38,8 @@ export function ScoreboardOverlay({
 
   const renderRows = (list: PlayerNetState[]) =>
     list.map((p) => {
-      const isSelf = p.id === localPlayerId;
+      const isBot = Boolean(p.isBot);
+      const isSelf = !isBot && p.id === localPlayerId;
       return (
         <tr key={p.id} className={isSelf ? 'is-self' : undefined}>
           <td>
@@ -50,6 +52,7 @@ export function ScoreboardOverlay({
                 </span>
               )}
               <span className="scoreboard-player-nick">{p.nickname}</span>
+              {isBot && <BotBadge variant="compact" />}
               {isSelf && <span className="self-tag">(Sen)</span>}
               {!p.isAlive && !p.awaitingDeploy && (
                 <span className="scoreboard-respawn-tag">(Doğuyor)</span>
@@ -61,7 +64,13 @@ export function ScoreboardOverlay({
           <td className="num tabular-nums" style={{ color: 'var(--accent-text)' }}>
             {Math.round(p.damageDealt ?? 0)}
           </td>
-          <td className={`num tabular-nums ${getPingClass(p.ping)}`}>{p.ping} ms</td>
+          {isBot ? (
+            <td className="num">
+              <span className="scoreboard-ping-bot">BOT</span>
+            </td>
+          ) : (
+            <td className={`num tabular-nums ${getPingClass(p.ping)}`}>{p.ping} ms</td>
+          )}
         </tr>
       );
     });

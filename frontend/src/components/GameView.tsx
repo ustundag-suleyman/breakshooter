@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AFK_HOST_TIMEOUT_SECONDS,
+  FORMAT_TEAM_CAPACITY,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
   PISTOL_CONFIG,
@@ -13,6 +14,7 @@ import {
   type MatchSnapshot,
   type PlayerMatchStat,
   type RoomState,
+  type TeamId,
   type WeaponId,
 } from '@breakshooter/shared';
 import { useSettings } from '../context/SettingsContext.tsx';
@@ -58,6 +60,30 @@ export function resolveGameEscapeAction(state: {
   return 'none';
 }
 
+export function pickMidMatchJoinTeam(room: RoomState | undefined): TeamId | null {
+  if (!room || (room.status !== 'playing' && room.status !== 'overtime')) {
+    return null;
+  }
+  const maxPerTeam = FORMAT_TEAM_CAPACITY[room.format];
+  const redPlayers = room.players.filter((p) => p.role === 'red');
+  const bluePlayers = room.players.filter((p) => p.role === 'blue');
+  const redHasEmpty = redPlayers.length < maxPerTeam;
+  const blueHasEmpty = bluePlayers.length < maxPerTeam;
+  const redHasBot = redPlayers.some((p) => p.isBot);
+  const blueHasBot = bluePlayers.some((p) => p.isBot);
+  const redJoinable = redHasEmpty || redHasBot;
+  const blueJoinable = blueHasEmpty || blueHasBot;
+
+  if (!redJoinable && !blueJoinable) return null;
+  if (redJoinable && !blueJoinable) return 'red';
+  if (blueJoinable && !redJoinable) return 'blue';
+  if (redHasEmpty !== blueHasEmpty) return redHasEmpty ? 'red' : 'blue';
+
+  const redHumans = redPlayers.filter((p) => !p.isBot).length;
+  const blueHumans = bluePlayers.filter((p) => !p.isBot).length;
+  return redHumans <= blueHumans ? 'red' : 'blue';
+}
+
 function createInitialHud(mode: GameMode, weaponId: WeaponId): HudTelemetry {
   const cfg = WEAPONS[weaponId];
   return {
@@ -74,6 +100,7 @@ function createInitialHud(mode: GameMode, weaponId: WeaponId): HudTelemetry {
     isSlowWalking: false,
     isSpectator: false,
     spectatingName: null,
+    spectatingIsBot: false,
     weaponId,
     pendingWeaponId: weaponId,
     activeSlot: 'primary',
@@ -134,6 +161,7 @@ export function GameView({
     latestSnapshotRef,
     getServerClockOffsetMs,
     subscribeMatchEvents,
+    setRole,
     deployPlayer,
     selectMatchWeapon,
     returnToLobby,
@@ -177,6 +205,7 @@ export function GameView({
     () => typeof document !== 'undefined' && Boolean(document.fullscreenElement)
   );
   const [deploying, setDeploying] = useState(false);
+  const [joiningMidMatch, setJoiningMidMatch] = useState(false);
   const [returningToLobby, setReturningToLobby] = useState(false);
   const [killFeed, setKillFeed] = useState<MatchKillFeedEvent[]>([]);
   const [floatingDamages, setFloatingDamages] = useState<FloatingDamageEvent[]>([]);
@@ -255,6 +284,7 @@ export function GameView({
         id: p.id,
         nickname: p.nickname,
         team: p.team,
+        isBot: Boolean(p.isBot),
         kills: p.kills,
         deaths: p.deaths,
         damageDealt: Math.round(p.damageDealt ?? 0),
@@ -280,6 +310,13 @@ export function GameView({
 
   const isHost = mode === 'multiplayer' && Boolean(room && room.hostId === localPlayerId);
   const isMatchEnded = effectiveMatchEnded !== null;
+  const midMatchJoinTeam = useMemo(
+    () =>
+      mode === 'multiplayer' && hud.isSpectator && !isMatchEnded
+        ? pickMidMatchJoinTeam(room)
+        : null,
+    [mode, hud.isSpectator, isMatchEnded, room]
+  );
   const showDeployOverlay =
     mode === 'multiplayer' && !isMatchEnded && !hud.isSpectator && hud.awaitingDeploy;
   // v0.4 (#9): DeathOverlay 0.75 sn 1P yere düşme animasyonu tamamlandıktan sonra açılır
@@ -604,6 +641,16 @@ export function GameView({
     }
   }, [returningToLobby, returnToLobby, pushToast]);
 
+  const handleJoinMidMatch = useCallback(async () => {
+    if (!midMatchJoinTeam || joiningMidMatch) return;
+    setJoiningMidMatch(true);
+    const res = await setRole(midMatchJoinTeam);
+    setJoiningMidMatch(false);
+    if (!res.ok) {
+      pushToast(res.error.message, 'warning');
+    }
+  }, [midMatchJoinTeam, joiningMidMatch, setRole, pushToast]);
+
   const handleToggleScoreboard = useCallback(() => {
     setTabletScoreboardOpen((prev) => {
       const next = !prev;
@@ -694,7 +741,10 @@ export function GameView({
         isPhone={isPhone}
         scoreboardOpen={scoreboardVisible}
         minimapVisible={showMinimap}
+        canJoinMidMatch={midMatchJoinTeam !== null}
+        joiningMidMatch={joiningMidMatch}
         onMinimapCanvasRef={handleMinimapCanvasRef}
+        onJoinMidMatch={() => void handleJoinMidMatch()}
         onToggleFullscreen={toggleFullscreen}
         onOpenMenu={handleOpenMenu}
         onToggleScoreboard={handleToggleScoreboard}

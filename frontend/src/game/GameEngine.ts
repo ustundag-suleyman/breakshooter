@@ -124,6 +124,7 @@ export interface HudTelemetry {
   isSlowWalking: boolean;
   isSpectator: boolean;
   spectatingName: string | null;
+  spectatingIsBot: boolean;
   weaponId: WeaponId;
   pendingWeaponId: WeaponId;
   activeSlot: EquipmentSlot;
@@ -308,6 +309,7 @@ export class GameEngine {
   private isSpectator = false;
   private spectateIndex = 0;
   private spectatingName: string | null = null;
+  private spectatingIsBot = false;
   private prevSpawnProtected = false;
   private prevIsReloading = false;
   private prevLocalAliveFlag = false;
@@ -1187,14 +1189,20 @@ export class GameEngine {
       if (p.id === this.localPlayerId && !this.isSpectator) continue;
       activeIds.add(p.id);
 
+      const isTeammate = this.localTeam !== null && p.team === this.localTeam;
       let rig = this.remoteRigs.get(p.id);
-      if (!rig || rig.team !== p.team) {
+      if (!rig || rig.team !== p.team || rig.isTeammate !== isTeammate) {
         if (rig) {
           this.scene.remove(rig.root);
           rig.dispose();
         }
-        const isTeammate = this.localTeam !== null && p.team === this.localTeam;
-        rig = new CharacterRig(this.atlas, p.team, p.nickname, isTeammate);
+        rig = new CharacterRig(
+          this.atlas,
+          p.team,
+          p.nickname,
+          isTeammate,
+          Boolean(p.isBot)
+        );
         this.remoteRigs.set(p.id, rig);
         this.scene.add(rig.root);
       }
@@ -3250,6 +3258,7 @@ export class GameEngine {
     const alive = this.getAliveRemotePlayers();
     if (alive.length === 0) {
       this.spectatingName = null;
+      this.spectatingIsBot = false;
       this.camera.position.set(0, 4.6, -13.0);
       this.camera.lookAt(0, 1.1, 0);
       return;
@@ -3258,6 +3267,7 @@ export class GameEngine {
     const idx = this.spectateIndex % alive.length;
     const target = alive[idx];
     this.spectatingName = target.nickname;
+    this.spectatingIsBot = Boolean(target.isBot);
 
     const offsetMs = this.callbacks.getServerClockOffsetMs?.() ?? 0;
     const renderServerTimeMs = Date.now() + offsetMs - INTERPOLATION_DELAY_MS;
@@ -3332,6 +3342,7 @@ export class GameEngine {
         isSlowWalking: this.isCurrentlySlowWalking,
         isSpectator: false,
         spectatingName: null,
+        spectatingIsBot: false,
         weaponId: this.poligonWeaponId,
         pendingWeaponId: this.poligonWeaponId,
         activeSlot: this.poligonActiveSlot,
@@ -3434,6 +3445,7 @@ export class GameEngine {
       isSlowWalking: localNet?.isAlive ? this.isCurrentlySlowWalking : false,
       isSpectator: this.isSpectator,
       spectatingName: this.spectatingName,
+      spectatingIsBot: this.spectatingIsBot,
       weaponId: activeWeaponId,
       pendingWeaponId: localNet?.pendingWeaponId ?? activeWeaponId,
       activeSlot: effectiveSlot,

@@ -14,6 +14,7 @@ import type {
   AckResponse,
   ChatMessage,
   ClientToServerEvents,
+  CreateBotMatchPayload,
   CreateRoomPayload,
   EquipmentSlot,
   JoinRoomPayload,
@@ -31,9 +32,12 @@ import type {
   PlayerInputPacket,
   PlayerShootPacket,
   QuickMatchPayload,
+  RoomPlayer,
   RoomState,
+  RoomStatus,
   RoomSummary,
   ServerToClientEvents,
+  TeamId,
   UpdateRoomSettingsPayload,
   WeaponId,
 } from '@breakshooter/shared';
@@ -76,6 +80,9 @@ interface SocketContextValue {
   createRoom: (
     payload: CreateRoomPayload
   ) => Promise<AckResponse<{ room: RoomState; playerId: string }>>;
+  createBotMatch: (
+    payload: CreateBotMatchPayload
+  ) => Promise<AckResponse<{ room: RoomState; playerId: string; snapshot: MatchSnapshot }>>;
   joinRoom: (
     payload: JoinRoomPayload
   ) => Promise<AckResponse<{ room: RoomState; playerId: string; snapshot?: MatchSnapshot }>>;
@@ -88,6 +95,10 @@ interface SocketContextValue {
   updateRoomSettings: (
     payload: UpdateRoomSettingsPayload
   ) => Promise<AckResponse<{ ok: true }>>;
+  addBot: (team: TeamId, weaponId?: WeaponId) => Promise<AckResponse<{ bot: RoomPlayer }>>;
+  removeBot: (botId: string) => Promise<AckResponse<{ ok: true }>>;
+  fillBots: () => Promise<AckResponse<{ addedCount: number }>>;
+  clearBots: () => Promise<AckResponse<{ removedCount: number }>>;
   kickPlayer: (targetPlayerId: string) => Promise<AckResponse<{ ok: true }>>;
   sendChat: (message: string) => Promise<AckResponse<{ chatMessage: ChatMessage }>>;
   startMatch: () => Promise<AckResponse<{ ok: true }>>;
@@ -122,6 +133,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   const clockOffsetMsRef = useRef<number>(0);
   const prevHostIdRef = useRef<string | null>(null);
   const currentRoomCodeRef = useRef<string | null>(null);
+  const prevRoomStatusRef = useRef<RoomStatus | null>(null);
+  const seenChatIdsRef = useRef<Set<string>>(new Set());
   const playerIdRef = useRef<string | null>(null);
 
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connecting');
@@ -137,6 +150,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   const clearRoomClientState = useCallback(() => {
     prevHostIdRef.current = null;
     currentRoomCodeRef.current = null;
+    prevRoomStatusRef.current = null;
+    seenChatIdsRef.current.clear();
     latestSnapshotRef.current = null;
     setCurrentRoom(null);
     setMatchEnded(null);
@@ -145,15 +160,47 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   const applyRoomState = useCallback(
     (room: RoomState) => {
       const prevHost = prevHostIdRef.current;
+      const prevStatus = prevRoomStatusRef.current;
       const sameRoom = currentRoomCodeRef.current === room.code;
       const myId = playerIdRef.current;
+      const isActiveMatch = room.status === 'playing' || room.status === 'overtime';
+      const wasActiveMatch = prevStatus === 'playing' || prevStatus === 'overtime';
 
       if (sameRoom && prevHost && prevHost !== room.hostId && myId && room.hostId === myId) {
         pushToast('Artık odanın yöneticisi (Host) sensin.', 'info');
       }
 
+      if (sameRoom) {
+        if (isActiveMatch && wasActiveMatch) {
+          for (const msg of room.chat) {
+            if (msg.isSystem && !seenChatIdsRef.current.has(msg.id)) {
+              pushToast(msg.message, 'info');
+            }
+          }
+        }
+        for (const msg of room.chat) {
+          seenChatIdsRef.current.add(msg.id);
+        }
+      } else {
+        seenChatIdsRef.current.clear();
+        for (const msg of room.chat) {
+          seenChatIdsRef.current.add(msg.id);
+        }
+        if (isActiveMatch && room.chat.length > 0) {
+          const lastMsg = room.chat[room.chat.length - 1];
+          if (
+            lastMsg.isSystem &&
+            lastMsg.message.includes('(BOT) yerine') &&
+            Date.now() - lastMsg.timestamp < 5000
+          ) {
+            pushToast(lastMsg.message, 'info');
+          }
+        }
+      }
+
       prevHostIdRef.current = room.hostId;
       currentRoomCodeRef.current = room.code;
+      prevRoomStatusRef.current = room.status;
       setCurrentRoom(room);
 
       if (room.status === 'waiting') {
@@ -412,6 +459,33 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     [applyRoomState, emitWithAck]
   );
 
+  const createBotMatch = useCallback(
+    async (payload: CreateBotMatchPayload) => {
+      const res = await emitWithAck<{
+        room: RoomState;
+        playerId: string;
+        snapshot: MatchSnapshot;
+      }>((socket, done) => {
+        socket.emit('room:create_bot_match', payload, done);
+      });
+      if (res.ok) {
+        playerIdRef.current = res.data.playerId;
+        setPlayerId(res.data.playerId);
+        if (res.data.snapshot) {
+          latestSnapshotRef.current = res.data.snapshot;
+        }
+        applyRoomState(res.data.room);
+        if (res.data.snapshot) {
+          for (const sub of subscribersRef.current) {
+            sub.onSnapshot?.(res.data.snapshot);
+          }
+        }
+      }
+      return res;
+    },
+    [applyRoomState, emitWithAck]
+  );
+
   const joinRoom = useCallback(
     async (payload: JoinRoomPayload) => {
       const res = await emitWithAck<{
@@ -424,9 +498,11 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       if (res.ok) {
         playerIdRef.current = res.data.playerId;
         setPlayerId(res.data.playerId);
-        applyRoomState(res.data.room);
         if (res.data.snapshot) {
           latestSnapshotRef.current = res.data.snapshot;
+        }
+        applyRoomState(res.data.room);
+        if (res.data.snapshot) {
           for (const sub of subscribersRef.current) {
             sub.onSnapshot?.(res.data.snapshot);
           }
@@ -483,6 +559,38 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     (payload: UpdateRoomSettingsPayload) =>
       emitWithAck<{ ok: true }>((socket, done) => {
         socket.emit('lobby:update_settings', payload, done);
+      }),
+    [emitWithAck]
+  );
+
+  const addBot = useCallback(
+    (team: TeamId, weaponId?: WeaponId) =>
+      emitWithAck<{ bot: RoomPlayer }>((socket, done) => {
+        socket.emit('lobby:add_bot', weaponId ? { team, weaponId } : { team }, done);
+      }),
+    [emitWithAck]
+  );
+
+  const removeBot = useCallback(
+    (botId: string) =>
+      emitWithAck<{ ok: true }>((socket, done) => {
+        socket.emit('lobby:remove_bot', { botId }, done);
+      }),
+    [emitWithAck]
+  );
+
+  const fillBots = useCallback(
+    () =>
+      emitWithAck<{ addedCount: number }>((socket, done) => {
+        socket.emit('lobby:fill_bots', done);
+      }),
+    [emitWithAck]
+  );
+
+  const clearBots = useCallback(
+    () =>
+      emitWithAck<{ removedCount: number }>((socket, done) => {
+        socket.emit('lobby:clear_bots', done);
       }),
     [emitWithAck]
   );
@@ -618,12 +726,17 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       refreshRooms,
       checkRoom,
       createRoom,
+      createBotMatch,
       joinRoom,
       quickMatch,
       leaveRoom,
       setRole,
       selectLobbyWeapon,
       updateRoomSettings,
+      addBot,
+      removeBot,
+      fillBots,
+      clearBots,
       kickPlayer,
       sendChat,
       startMatch,
@@ -655,12 +768,17 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       refreshRooms,
       checkRoom,
       createRoom,
+      createBotMatch,
       joinRoom,
       quickMatch,
       leaveRoom,
       setRole,
       selectLobbyWeapon,
       updateRoomSettings,
+      addBot,
+      removeBot,
+      fillBots,
+      clearBots,
       kickPlayer,
       sendChat,
       startMatch,

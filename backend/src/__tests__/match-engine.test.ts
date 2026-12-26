@@ -1647,6 +1647,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
       playerId: 'r_top',
       nickname: 'Kaptan',
       team: 'red',
+      isBot: false,
       kills: 1,
       deaths: 0,
       damageDealt: 100,

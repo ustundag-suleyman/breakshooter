@@ -7,6 +7,7 @@ import {
   type TeamId,
 } from '@breakshooter/shared';
 import { formatClock, getPingClass } from '../utils/format.ts';
+import { BotBadge } from './BotBadge.tsx';
 import { CrownIcon, RefreshIcon } from './Icons.tsx';
 
 interface MatchEndOverlayProps {
@@ -93,8 +94,9 @@ function TeamMatchEndPanel({
               </tr>
             ) : (
               rows.map((row, idx) => {
-                const isSelf = row.id === localPlayerId;
-                const rowIsHost = row.id === hostId;
+                const isBot = Boolean(row.isBot);
+                const isSelf = !isBot && row.id === localPlayerId;
+                const rowIsHost = !isBot && row.id === hostId;
                 const rowIsMvp = mvp !== null && row.id === mvp.playerId;
                 const rankStr = String(idx + 1).padStart(2, '0');
                 const rowClass = [
@@ -118,6 +120,7 @@ function TeamMatchEndPanel({
                         <span className="table-player-nick" title={row.nickname}>
                           {row.nickname}
                         </span>
+                        {isBot && <BotBadge variant="compact" />}
                         {isSelf && <span className="self-tag">(Sen)</span>}
                       </span>
                     </td>
@@ -131,9 +134,15 @@ function TeamMatchEndPanel({
                     <td className="num tabular-nums" style={{ color: 'var(--accent-text)' }}>
                       {Math.round(row.damageDealt)}
                     </td>
-                    <td className={`num tabular-nums ${getPingClass(row.ping)}`}>
-                      {row.ping} ms
-                    </td>
+                    {isBot ? (
+                      <td className="num">
+                        <span className="scoreboard-ping-bot">BOT</span>
+                      </td>
+                    ) : (
+                      <td className={`num tabular-nums ${getPingClass(row.ping)}`}>
+                        {row.ping} ms
+                      </td>
+                    )}
                   </tr>
                 );
               })
@@ -216,11 +225,12 @@ export function MatchEndOverlay({
                 </span>
                 <div className="mvp-player-row">
                   <span className="mvp-player-name">{mvp.nickname}</span>
+                  {mvp.isBot && <BotBadge />}
                   <span className={`mvp-team-pill ${mvp.team}`}>
                     <span className={`pixel-team-badge sm ${mvp.team}`} aria-hidden="true" />
                     {mvp.team === 'red' ? 'Kırmızı Takım' : 'Mavi Takım'}
                   </span>
-                  {mvp.playerId === localPlayerId && (
+                  {!mvp.isBot && mvp.playerId === localPlayerId && (
                     <span className="self-tag">(Sen)</span>
                   )}
                 </div>

@@ -9,20 +9,24 @@ import {
   disposeObjectTree,
 } from './WeaponModels.ts';
 
-function createNameplateSprite(nickname: string, team: TeamId): THREE.Sprite {
+function createNameplateSprite(
+  nickname: string,
+  team: TeamId,
+  isBot = false
+): THREE.Sprite {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 56;
   const ctx = canvas.getContext('2d')!;
 
   ctx.clearRect(0, 0, 256, 56);
-  ctx.fillStyle = 'rgba(28, 24, 24, 0.76)';
+  ctx.fillStyle = 'rgba(14, 17, 24, 0.84)';
   ctx.beginPath();
-  ctx.roundRect(12, 8, 232, 34, 8);
+  ctx.roundRect(12, 8, 232, 34, 6);
   ctx.fill();
 
-  const accent = team === 'red' ? '#FF9A94' : '#8CC4FF';
-  ctx.strokeStyle = team === 'red' ? 'rgba(255,122,115,0.65)' : 'rgba(140,196,255,0.65)';
+  const accent = team === 'red' ? '#FF9A94' : '#93C5FD';
+  ctx.strokeStyle = team === 'red' ? 'rgba(218,70,62,0.65)' : 'rgba(59,130,246,0.65)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
@@ -34,11 +38,41 @@ function createNameplateSprite(nickname: string, team: TeamId): THREE.Sprite {
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = accent;
+  const cleanName = nickname.slice(0, isBot ? 12 : 16);
   ctx.font = 'bold 20px Inter, system-ui, sans-serif';
-  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(nickname.slice(0, 16), 128, 25);
+
+  if (isBot) {
+    const nameWidth = ctx.measureText(cleanName).width;
+    const badgeW = 44;
+    const badgeH = 20;
+    const gap = 8;
+    const totalW = nameWidth + gap + badgeW;
+    const startX = Math.max(20, 128 - totalW / 2);
+
+    ctx.fillStyle = accent;
+    ctx.textAlign = 'left';
+    ctx.fillText(cleanName, startX, 25);
+
+    const badgeX = startX + nameWidth + gap;
+    const badgeY = 15;
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+    ctx.strokeStyle = 'rgba(103, 206, 255, 0.6)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#93DBFF';
+    ctx.font = 'bold 12px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('BOT', badgeX + badgeW / 2, badgeY + badgeH / 2 + 0.5);
+  } else {
+    ctx.fillStyle = accent;
+    ctx.textAlign = 'center';
+    ctx.fillText(cleanName, 128, 25);
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -69,6 +103,8 @@ const ALL_FIREARM_IDS: readonly FirearmId[] = ['shotgun', 'rifle', 'smg', 'pisto
 export class CharacterRig {
   public readonly root = new THREE.Group();
   public readonly team: TeamId;
+  public readonly isTeammate: boolean;
+  public readonly isBot: boolean;
 
   private readonly upperRoot = new THREE.Group();
   private readonly leftLegPivot = new THREE.Group();
@@ -112,9 +148,12 @@ export class CharacterRig {
     atlas: TextureAtlas,
     team: TeamId,
     nickname: string,
-    isTeammate: boolean
+    isTeammate: boolean,
+    isBot = false
   ) {
     this.team = team;
+    this.isTeammate = isTeammate;
+    this.isBot = isBot;
     const skin = atlas.getTeamSkin(team);
 
     const makeBodyMat = (map: THREE.CanvasTexture) => {
@@ -227,7 +266,7 @@ export class CharacterRig {
     this.root.add(this.shieldMesh);
 
     if (isTeammate) {
-      this.nameplate = createNameplateSprite(nickname, team);
+      this.nameplate = createNameplateSprite(nickname, team, isBot);
       this.nameplate.position.set(0, 2.1, 0);
       this.root.add(this.nameplate);
     } else {

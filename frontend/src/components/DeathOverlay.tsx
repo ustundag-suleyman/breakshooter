@@ -5,6 +5,7 @@ import {
   type WeaponId,
 } from '@breakshooter/shared';
 import { formatSecondsDecimal } from '../utils/format.ts';
+import { BotBadge } from './BotBadge.tsx';
 import { WeaponCardGrid } from './WeaponCardGrid.tsx';
 
 interface DeathOverlayProps {
@@ -33,7 +34,13 @@ export function DeathOverlay({
             <div className="combat-killer-line">
               <strong className={lastDeath.killerTeam === 'red' ? 'kf-red' : 'kf-blue'}>
                 {lastDeath.killerName}
-              </strong>{' '}
+              </strong>
+              {lastDeath.killerIsBot && (
+                <>
+                  {' '}
+                  <BotBadge />
+                </>
+              )}{' '}
               seni{' '}
               <span className="weapon-type-pill">{killerSource.typeLabel}</span>{' '}
               <strong>{getWeaponDisplayName(lastDeath.weaponId)}</strong> ile vurdu.

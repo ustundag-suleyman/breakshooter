@@ -1,0 +1,1180 @@
+import {
+  AVM_MAP_COLLIDERS,
+  BOT_DIFFICULTY_CONFIG,
+  DEFAULT_BOT_DIFFICULTY,
+  RADAR_CONFIG,
+  VALIDATION,
+  WEAPONS,
+  clampPitch,
+  getPlayerEyeHeight,
+  normalizeYaw,
+  raycastMap,
+  type BotDifficulty,
+  type BotDifficultyConfig,
+  type EquipmentSlot,
+  type MapCollider,
+  type PlayerInputPacket,
+  type PlayerShootPacket,
+  type TeamId,
+  type Vec3,
+  type WeaponId,
+} from '@breakshooter/shared';
+import {
+  NavGrid,
+  getDefaultNavGrid,
+  type NavLane,
+  type NavPoint,
+  type PatrolWaypoint,
+} from './NavGrid.js';
+
+export interface BotPlayerView {
+  id: string;
+  team: TeamId;
+  isBot: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  yaw: number;
+  pitch: number;
+  hp: number;
+  isAlive: boolean;
+  awaitingDeploy: boolean;
+  isCrouching: boolean;
+  isGrounded: boolean;
+  weaponId: WeaponId;
+  activeSlot: EquipmentSlot;
+  ammo: number;
+  reserveAmmo: number;
+  pistolAmmo: number;
+  pistolReserveAmmo: number;
+  grenades: number;
+  healCharges: number;
+  isHealing: boolean;
+  isReloading: boolean;
+  spawnProtected: boolean;
+  actionLockUntilMs: number;
+  nextShotAllowedAtMs: number;
+}
+
+export interface BotActionBridge {
+  isFinished: () => boolean;
+  deploy: (botId: string) => void;
+  enqueueInput: (botId: string, input: PlayerInputPacket) => void;
+  shoot: (botId: string, packet: PlayerShootPacket, nowMs: number) => boolean;
+  reload: (botId: string, nowMs: number) => void;
+  switchSlot: (botId: string, slot: EquipmentSlot, nowMs: number) => boolean;
+  throwGrenade: (botId: string, packet: PlayerShootPacket, nowMs: number) => boolean;
+  heal: (botId: string, nowMs: number) => boolean;
+}
+
+export interface BotControllerOptions {
+  difficulty?: BotDifficulty;
+  colliders?: readonly MapCollider[];
+  navGrid?: NavGrid;
+  rng?: () => number;
+}
+
+type BotState = 'PATROL' | 'INVESTIGATE' | 'ENGAGE' | 'HEAL_RETREAT';
+
+interface BotBrain {
+  state: BotState;
+  preferredLane: NavLane;
+  deployDelayMs: number;
+  decisionAccumMs: number;
+  path: NavPoint[];
+  pathIndex: number;
+  repathCooldownMs: number;
+  targetEnemyId: string | null;
+  targetFirstSeenMs: number;
+  lastEnemyVisibleMs: number;
+  lastKnownEnemyPos: { x: number; y: number; z: number; seenAtMs: number } | null;
+  alertPos: { x: number; z: number; alertAtMs: number } | null;
+  desiredYaw: number;
+  desiredPitch: number;
+  strafeDir: -1 | 0 | 1;
+  strafeTimerMs: number;
+  burstShotsRemaining: number;
+  burstPauseRemainingMs: number;
+  healCheckCooldownMs: number;
+  grenadeCheckCooldownMs: number;
+  retreatDir: NavPoint | null;
+  stuckCheckPos: NavPoint;
+  stuckTimerMs: number;
+  stuckRecoveryTimerMs: number;
+  stuckRecoveryTarget: NavPoint | null;
+  inputSeq: number;
+  shootSeq: number;
+  lastWaypointId: string | null;
+}
+
+const DECISION_INTERVAL_MS = 80; // ~12.5 Hz karar döngüsü
+const ALERT_MEMORY_MS = 4_500;
+const LAST_KNOWN_MEMORY_MS = 3_500;
+const STUCK_CHECK_WINDOW_MS = 550;
+const STUCK_MIN_PROGRESS_METERS = 0.24;
+const STUCK_RECOVERY_DURATION_MS = 380;
+const WAYPOINT_REACH_RADIUS = 0.72;
+const HEAL_HP_THRESHOLD = 50;
+const GRENADE_MIN_DIST = 7.0;
+const GRENADE_MAX_DIST = 18.0;
+const CLOSE_PROXIMITY_AWARENESS_METERS = 2.6;
+const PRIMARY_LANES: readonly NavLane[] = ['west', 'mid', 'east'] as const;
+
+interface WeaponCombatRange {
+  minDist: number;
+  idealDist: number;
+  maxDist: number;
+}
+
+const WEAPON_COMBAT_RANGES: Readonly<Record<WeaponId, WeaponCombatRange>> = {
+  shotgun: { minDist: 2.8, idealDist: 6.5, maxDist: 10.5 },
+  smg: { minDist: 4.5, idealDist: 11.0, maxDist: 16.5 },
+  rifle: { minDist: 7.5, idealDist: 17.5, maxDist: 25.0 },
+};
+
+function computeYawTo(dx: number, dz: number): number {
+  return normalizeYaw(Math.atan2(-dx, -dz));
+}
+
+function approachAngle(current: number, target: number, maxStep: number): number {
+  const diff = normalizeYaw(target - current);
+  if (Math.abs(diff) <= maxStep) {
+    return normalizeYaw(target);
+  }
+  return normalizeYaw(current + Math.sign(diff) * maxStep);
+}
+
+function approachValue(current: number, target: number, maxStep: number): number {
+  const diff = target - current;
+  if (Math.abs(diff) <= maxStep) return target;
+  return current + Math.sign(diff) * maxStep;
+}
+
+/**
+ * Sunucu tarafı taktik bot yapay zekâsı:
+ * - Gerçek oyuncularla birebir aynı fizik, görüş hattı, ateş hızı, dağılım, şarjör, Can İğnesi ve El Bombası kurallarına uyar.
+ * - ~12.5 Hz karar döngüsü + 60 Hz yumuşak nişan ve hareket girdisi üretir.
+ */
+export class BotController {
+  private readonly difficulty: BotDifficulty;
+  private readonly config: BotDifficultyConfig;
+  private readonly colliders: readonly MapCollider[];
+  private readonly navGrid: NavGrid;
+  private readonly rng: () => number;
+  private readonly brains = new Map<string, BotBrain>();
+  private botOrderCounter = 0;
+
+  constructor(options: BotControllerOptions = {}) {
+    this.difficulty = options.difficulty ?? DEFAULT_BOT_DIFFICULTY;
+    this.config = BOT_DIFFICULTY_CONFIG[this.difficulty];
+    this.colliders = options.colliders ?? AVM_MAP_COLLIDERS;
+    this.navGrid =
+      options.navGrid ??
+      (this.colliders === AVM_MAP_COLLIDERS
+        ? getDefaultNavGrid()
+        : new NavGrid(this.colliders));
+    this.rng = options.rng ?? Math.random;
+  }
+
+  public getDifficulty(): BotDifficulty {
+    return this.difficulty;
+  }
+
+  public getNavGrid(): NavGrid {
+    return this.navGrid;
+  }
+
+  public registerBot(botId: string, initialYaw = 0, x = 0, z = 0): void {
+    const lane = PRIMARY_LANES[this.botOrderCounter % PRIMARY_LANES.length];
+    const staggerMs = (this.botOrderCounter * 17) % DECISION_INTERVAL_MS;
+    this.botOrderCounter += 1;
+
+    this.brains.set(botId, {
+      state: 'PATROL',
+      preferredLane: lane,
+      deployDelayMs: 300 + this.rng() * 300,
+      decisionAccumMs: staggerMs,
+      path: [],
+      pathIndex: 0,
+      repathCooldownMs: 0,
+      targetEnemyId: null,
+      targetFirstSeenMs: 0,
+      lastEnemyVisibleMs: 0,
+      lastKnownEnemyPos: null,
+      alertPos: null,
+      desiredYaw: initialYaw,
+      desiredPitch: 0,
+      strafeDir: 0,
+      strafeTimerMs: 0,
+      burstShotsRemaining: this.rollBurstSize(),
+      burstPauseRemainingMs: 0,
+      healCheckCooldownMs: 0,
+      grenadeCheckCooldownMs: 800,
+      retreatDir: null,
+      stuckCheckPos: { x, z },
+      stuckTimerMs: 0,
+      stuckRecoveryTimerMs: 0,
+      stuckRecoveryTarget: null,
+      inputSeq: 0,
+      shootSeq: 0,
+      lastWaypointId: null,
+    });
+  }
+
+  public unregisterBot(botId: string): void {
+    this.brains.delete(botId);
+  }
+
+  public onBotRespawn(botId: string, yaw: number, x: number, z: number): void {
+    const existing = this.brains.get(botId);
+    if (!existing) {
+      this.registerBot(botId, yaw, x, z);
+      return;
+    }
+
+    // Her doğuşta taze koridor veya mevcut koridordan yeni rota seç
+    const laneShift = this.rng() < 0.55 ? 1 : 0;
+    const laneIdx =
+      (PRIMARY_LANES.indexOf(existing.preferredLane) + laneShift) %
+      PRIMARY_LANES.length;
+    existing.preferredLane = PRIMARY_LANES[laneIdx];
+    existing.state = 'PATROL';
+    existing.path = [];
+    existing.pathIndex = 0;
+    existing.repathCooldownMs = 0;
+    existing.targetEnemyId = null;
+    existing.targetFirstSeenMs = 0;
+    existing.lastEnemyVisibleMs = 0;
+    existing.lastKnownEnemyPos = null;
+    existing.alertPos = null;
+    existing.desiredYaw = yaw;
+    existing.desiredPitch = 0;
+    existing.strafeDir = 0;
+    existing.strafeTimerMs = 0;
+    existing.burstShotsRemaining = this.rollBurstSize();
+    existing.burstPauseRemainingMs = 0;
+    existing.healCheckCooldownMs = 0;
+    existing.grenadeCheckCooldownMs = 700;
+    existing.retreatDir = null;
+    existing.stuckCheckPos = { x, z };
+    existing.stuckTimerMs = 0;
+    existing.stuckRecoveryTimerMs = 0;
+    existing.stuckRecoveryTarget = null;
+  }
+
+  /**
+   * Yakındaki düşman silah sesini algılar (duvar arkası wallhack değil, radar menzilinde ses yönü).
+   */
+  public notifyShot(
+    shooterId: string,
+    shooterTeam: TeamId,
+    origin: Vec3,
+    allPlayers: Iterable<BotPlayerView>,
+    nowMs: number
+  ): void {
+    const hearRadiusSq = RADAR_CONFIG.rangeMeters * RADAR_CONFIG.rangeMeters;
+    for (const player of allPlayers) {
+      if (!player.isBot || !player.isAlive) continue;
+      if (player.id === shooterId || player.team === shooterTeam) continue;
+      const brain = this.brains.get(player.id);
+      if (!brain) continue;
+
+      const dx = origin.x - player.x;
+      const dz = origin.z - player.z;
+      if (dx * dx + dz * dz > hearRadiusSq) continue;
+
+      // Aktif olarak düşman görüyorsa ses alarmıyla hedefi bozma
+      if (brain.state === 'ENGAGE' && brain.targetEnemyId !== null) continue;
+
+      const noiseX = (this.rng() - 0.5) * 1.4;
+      const noiseZ = (this.rng() - 0.5) * 1.4;
+      brain.alertPos = {
+        x: origin.x + noiseX,
+        z: origin.z + noiseZ,
+        alertAtMs: nowMs,
+      };
+    }
+  }
+
+  /**
+   * Hasar alan bot saldırganın yönünü fark eder (anlık 180° değil, turnSpeed ile döner).
+   */
+  public notifyDamage(
+    victimId: string,
+    attackerX: number,
+    attackerZ: number,
+    nowMs: number
+  ): void {
+    const brain = this.brains.get(victimId);
+    if (!brain) return;
+    brain.alertPos = {
+      x: attackerX,
+      z: attackerZ,
+      alertAtMs: nowMs,
+    };
+  }
+
+  /**
+   * 60 Hz sunucu adımı içinde bot kararlarını ve hareket/ateş aksiyonlarını işletir.
+   */
+  public update(
+    dt: number,
+    nowMs: number,
+    players: readonly BotPlayerView[],
+    bridge: BotActionBridge
+  ): void {
+    if (bridge.isFinished()) return;
+
+    const dtMs = dt * 1000;
+    const clampedInputDt = Math.max(
+      VALIDATION.minInputDt,
+      Math.min(VALIDATION.maxInputDt, dt)
+    );
+
+    for (let i = 0; i < players.length; i += 1) {
+      if (bridge.isFinished()) return;
+
+      const bot = players[i];
+      if (!bot.isBot) continue;
+
+      let brain = this.brains.get(bot.id);
+      if (!brain) {
+        this.registerBot(bot.id, bot.yaw, bot.x, bot.z);
+        brain = this.brains.get(bot.id)!;
+      }
+
+      if (bot.awaitingDeploy) {
+        brain.deployDelayMs -= dtMs;
+        if (brain.deployDelayMs <= 0) {
+          bridge.deploy(bot.id);
+        }
+        continue;
+      }
+
+      if (!bot.isAlive) {
+        continue;
+      }
+
+      // Zamanlayıcıları ilerlet
+      brain.decisionAccumMs += dtMs;
+      brain.repathCooldownMs = Math.max(0, brain.repathCooldownMs - dtMs);
+      brain.strafeTimerMs = Math.max(0, brain.strafeTimerMs - dtMs);
+      brain.burstPauseRemainingMs = Math.max(
+        0,
+        brain.burstPauseRemainingMs - dtMs
+      );
+      brain.healCheckCooldownMs = Math.max(0, brain.healCheckCooldownMs - dtMs);
+      brain.grenadeCheckCooldownMs = Math.max(
+        0,
+        brain.grenadeCheckCooldownMs - dtMs
+      );
+      if (brain.stuckRecoveryTimerMs > 0) {
+        brain.stuckRecoveryTimerMs = Math.max(
+          0,
+          brain.stuckRecoveryTimerMs - dtMs
+        );
+        if (brain.stuckRecoveryTimerMs === 0) {
+          brain.stuckRecoveryTarget = null;
+        }
+      }
+
+      let visibleEnemy: BotPlayerView | null = null;
+      if (brain.decisionAccumMs >= DECISION_INTERVAL_MS) {
+        brain.decisionAccumMs -= DECISION_INTERVAL_MS;
+        visibleEnemy = this.runDecisionTick(bot, brain, players, bridge, nowMs);
+        if (bridge.isFinished()) return;
+      } else if (brain.targetEnemyId) {
+        visibleEnemy = this.findVisibleEnemyById(bot, brain.targetEnemyId, players);
+      }
+
+      // 60 Hz yumuşak dönüş ve nişan
+      const maxYawStep = this.config.turnSpeedRadPerSec * dt;
+      const maxPitchStep = this.config.turnSpeedRadPerSec * 0.85 * dt;
+
+      if (visibleEnemy) {
+        const aimAngles = this.computeAimAngles(bot, visibleEnemy);
+        brain.desiredYaw = aimAngles.yaw;
+        brain.desiredPitch = aimAngles.pitch;
+      }
+
+      const nextYaw = approachAngle(bot.yaw, brain.desiredYaw, maxYawStep);
+      const nextPitch = clampPitch(
+        approachValue(bot.pitch, brain.desiredPitch, maxPitchStep)
+      );
+
+      // Hareket girdisi hesapla
+      const move = this.computeMovementInput(
+        bot,
+        brain,
+        visibleEnemy,
+        nextYaw,
+        dtMs
+      );
+
+      brain.inputSeq += 1;
+      bridge.enqueueInput(bot.id, {
+        seq: brain.inputSeq,
+        dt: clampedInputDt,
+        forward: move.forward,
+        strafe: move.strafe,
+        sprint: false,
+        walk: false,
+        crouch: false,
+        jump: false,
+        ads: move.ads,
+        yaw: nextYaw,
+        pitch: nextPitch,
+      });
+
+      // Ateş kararı (tepki süresi, görüş hattı, burst ve açısal hizalama kontrolüyle)
+      if (visibleEnemy && !bot.isHealing && nowMs >= bot.actionLockUntilMs) {
+        this.tryCombatFire(
+          bot,
+          brain,
+          visibleEnemy,
+          nextYaw,
+          nextPitch,
+          bridge,
+          nowMs
+        );
+      }
+    }
+  }
+
+  private runDecisionTick(
+    bot: BotPlayerView,
+    brain: BotBrain,
+    players: readonly BotPlayerView[],
+    bridge: BotActionBridge,
+    nowMs: number
+  ): BotPlayerView | null {
+    // Eski alarm/son görülen belleklerini temizle
+    if (brain.alertPos && nowMs - brain.alertPos.alertAtMs > ALERT_MEMORY_MS) {
+      brain.alertPos = null;
+    }
+    if (
+      brain.lastKnownEnemyPos &&
+      nowMs - brain.lastKnownEnemyPos.seenAtMs > LAST_KNOWN_MEMORY_MS
+    ) {
+      brain.lastKnownEnemyPos = null;
+    }
+
+    // 1. Görüş konisi + duvar kontrolü ile en iyi düşmanı bul
+    const visibleEnemy = this.selectBestVisibleEnemy(bot, brain, players);
+
+    if (visibleEnemy) {
+      const lostLongAgo = nowMs - brain.lastEnemyVisibleMs > 1_200;
+      if (brain.targetEnemyId !== visibleEnemy.id || lostLongAgo) {
+        brain.targetEnemyId = visibleEnemy.id;
+        brain.targetFirstSeenMs = nowMs;
+      }
+      brain.lastEnemyVisibleMs = nowMs;
+      brain.lastKnownEnemyPos = {
+        x: visibleEnemy.x,
+        y: visibleEnemy.y,
+        z: visibleEnemy.z,
+        seenAtMs: nowMs,
+      };
+      brain.alertPos = null;
+    } else if (
+      brain.targetEnemyId &&
+      nowMs - brain.lastEnemyVisibleMs > 350
+    ) {
+      brain.targetEnemyId = null;
+    }
+
+    // 2. Can İğnesi kontrolü (<= 50 HP ve hakkı varken)
+    if (
+      bot.hp <= HEAL_HP_THRESHOLD &&
+      bot.healCharges > 0 &&
+      !bot.isHealing &&
+      nowMs >= bot.actionLockUntilMs &&
+      brain.healCheckCooldownMs <= 0
+    ) {
+      brain.healCheckCooldownMs = 1_100;
+      if (this.rng() <= this.config.healTendency) {
+        const started = bridge.heal(bot.id, nowMs);
+        if (started) {
+          brain.state = 'HEAL_RETREAT';
+          brain.retreatDir = this.computeRetreatDirection(
+            bot,
+            visibleEnemy ?? brain.lastKnownEnemyPos
+          );
+          return visibleEnemy;
+        }
+      }
+    }
+
+    if (bot.isHealing) {
+      brain.state = 'HEAL_RETREAT';
+      return visibleEnemy;
+    }
+
+    // 3. Silah / şarjör / tabanca yönetimi
+    this.manageWeaponsAndReload(bot, visibleEnemy, bridge, nowMs);
+
+    // 4. El Bombası fırsatı (7–18 m arası düşman veya taze son konum)
+    if (
+      bot.grenades > 0 &&
+      !bot.isHealing &&
+      nowMs >= bot.actionLockUntilMs &&
+      brain.grenadeCheckCooldownMs <= 0
+    ) {
+      const grenadeTarget = visibleEnemy
+        ? { x: visibleEnemy.x, z: visibleEnemy.z }
+        : brain.lastKnownEnemyPos &&
+            nowMs - brain.lastKnownEnemyPos.seenAtMs <= 2_500
+          ? { x: brain.lastKnownEnemyPos.x, z: brain.lastKnownEnemyPos.z }
+          : null;
+
+      if (grenadeTarget) {
+        const dx = grenadeTarget.x - bot.x;
+        const dz = grenadeTarget.z - bot.z;
+        const dist = Math.hypot(dx, dz);
+
+        if (dist >= GRENADE_MIN_DIST && dist <= GRENADE_MAX_DIST) {
+          brain.grenadeCheckCooldownMs = 1_500;
+          if (
+            this.rng() <= this.config.grenadeTendency &&
+            this.isSafeGrenadeThrow(bot, grenadeTarget, dist, players)
+          ) {
+            const throwYaw = computeYawTo(dx, dz);
+            const throwPitch = clampPitch(
+              Math.min(0.24, Math.max(0.06, 0.04 + (dist - 6) * 0.014))
+            );
+            brain.desiredYaw = throwYaw;
+            brain.desiredPitch = throwPitch;
+            if (bridge.switchSlot(bot.id, 'grenade', nowMs)) {
+              brain.shootSeq += 1;
+              const thrown = bridge.throwGrenade(
+                bot.id,
+                {
+                  seq: brain.shootSeq,
+                  clientTimeMs: nowMs,
+                  yaw: throwYaw,
+                  pitch: throwPitch,
+                },
+                nowMs
+              );
+              if (!thrown) {
+                bridge.switchSlot(bot.id, 'primary', nowMs);
+              }
+              return visibleEnemy;
+            }
+          }
+        }
+      }
+    }
+
+    // 5. Durum makinesi geçişleri ve rota güncelleme
+    if (visibleEnemy) {
+      brain.state = 'ENGAGE';
+      const dist = Math.hypot(visibleEnemy.x - bot.x, visibleEnemy.z - bot.z);
+      const range = WEAPON_COMBAT_RANGES[bot.weaponId];
+
+      // Strafe yönünü periyodik olarak yenile
+      if (brain.strafeTimerMs <= 0) {
+        brain.strafeTimerMs = 420 + this.rng() * 520;
+        if (this.rng() <= this.config.strafeChance) {
+          brain.strafeDir = this.rng() < 0.5 ? -1 : 1;
+        } else {
+          brain.strafeDir = 0;
+        }
+      }
+
+      // Pompalı gibi yakın menzil silahında hedef uzaksa ona doğru A* ile yaklaş
+      if (dist > range.maxDist && brain.repathCooldownMs <= 0) {
+        brain.path = this.navGrid.findPath(
+          bot.x,
+          bot.z,
+          visibleEnemy.x,
+          visibleEnemy.z
+        );
+        brain.pathIndex = 0;
+        brain.repathCooldownMs = 450;
+      } else if (dist <= range.maxDist) {
+        brain.path = [];
+        brain.pathIndex = 0;
+      }
+      return visibleEnemy;
+    }
+
+    // Görüşte düşman yoksa son bilinen konumu veya ses/hasar alarmını araştır
+    const investigatePos =
+      brain.lastKnownEnemyPos !== null
+        ? { x: brain.lastKnownEnemyPos.x, z: brain.lastKnownEnemyPos.z }
+        : brain.alertPos !== null
+          ? { x: brain.alertPos.x, z: brain.alertPos.z }
+          : null;
+
+    if (investigatePos) {
+      brain.state = 'INVESTIGATE';
+      const distToInvestigate = Math.hypot(
+        investigatePos.x - bot.x,
+        investigatePos.z - bot.z
+      );
+      if (distToInvestigate < 1.35) {
+        brain.alertPos = null;
+        brain.lastKnownEnemyPos = null;
+      } else if (
+        brain.repathCooldownMs <= 0 ||
+        brain.pathIndex >= brain.path.length
+      ) {
+        brain.path = this.navGrid.findPath(
+          bot.x,
+          bot.z,
+          investigatePos.x,
+          investigatePos.z
+        );
+        brain.pathIndex = 0;
+        brain.repathCooldownMs = 600;
+      }
+      return null;
+    }
+
+    // Varsayılan: stratejik koridor devriyesi
+    brain.state = 'PATROL';
+    if (brain.pathIndex >= brain.path.length) {
+      const nextWp = this.pickNextPatrolWaypoint(bot, brain);
+      if (nextWp) {
+        brain.lastWaypointId = nextWp.id;
+        brain.path = this.navGrid.findPath(bot.x, bot.z, nextWp.x, nextWp.z);
+        brain.pathIndex = 0;
+        brain.repathCooldownMs = 700;
+      }
+    }
+
+    return null;
+  }
+
+  private manageWeaponsAndReload(
+    bot: BotPlayerView,
+    visibleEnemy: BotPlayerView | null,
+    bridge: BotActionBridge,
+    nowMs: number
+  ): void {
+    if (bot.isHealing || nowMs < bot.actionLockUntilMs) return;
+
+    const primaryCfg = WEAPONS[bot.weaponId];
+
+    if (bot.activeSlot === 'primary') {
+      if (bot.ammo <= 0) {
+        const enemyDist = visibleEnemy
+          ? Math.hypot(visibleEnemy.x - bot.x, visibleEnemy.z - bot.z)
+          : Infinity;
+        if (visibleEnemy && enemyDist <= 16 && bot.pistolAmmo > 0) {
+          bridge.switchSlot(bot.id, 'pistol', nowMs);
+          return;
+        }
+        if (!bot.isReloading && bot.reserveAmmo > 0) {
+          bridge.reload(bot.id, nowMs);
+        } else if (bot.reserveAmmo <= 0 && bot.pistolAmmo > 0) {
+          bridge.switchSlot(bot.id, 'pistol', nowMs);
+        }
+        return;
+      }
+
+      // Çatışma dışındayken yarıdan az mermi varsa taktik şarjör tazele
+      if (
+        !visibleEnemy &&
+        !bot.isReloading &&
+        bot.ammo < Math.ceil(primaryCfg.magazineSize * 0.45) &&
+        bot.reserveAmmo > 0
+      ) {
+        bridge.reload(bot.id, nowMs);
+      }
+      return;
+    }
+
+    if (bot.activeSlot === 'pistol') {
+      // Güvenli anlarda ana silaha dön
+      if (!visibleEnemy && (bot.ammo > 0 || bot.reserveAmmo > 0)) {
+        if (bridge.switchSlot(bot.id, 'primary', nowMs) && bot.ammo === 0 && bot.reserveAmmo > 0) {
+          bridge.reload(bot.id, nowMs);
+        }
+        return;
+      }
+      if (bot.pistolAmmo <= 0) {
+        if (bot.pistolReserveAmmo > 0 && !bot.isReloading) {
+          bridge.reload(bot.id, nowMs);
+        } else if (bot.ammo > 0 || bot.reserveAmmo > 0) {
+          bridge.switchSlot(bot.id, 'primary', nowMs);
+        }
+      }
+      return;
+    }
+
+    // Bomba veya bıçak slotunda kaldıysa ana silaha dön
+    if (bot.activeSlot === 'grenade' || bot.activeSlot === 'knife') {
+      bridge.switchSlot(bot.id, 'primary', nowMs);
+    }
+  }
+
+  private tryCombatFire(
+    bot: BotPlayerView,
+    brain: BotBrain,
+    enemy: BotPlayerView,
+    currentYaw: number,
+    currentPitch: number,
+    bridge: BotActionBridge,
+    nowMs: number
+  ): void {
+    if (bot.activeSlot !== 'primary' && bot.activeSlot !== 'pistol') return;
+    if (bot.isReloading) return;
+    if (nowMs < bot.nextShotAllowedAtMs) return;
+
+    // Zorluk tepki süresi gecikmesi
+    if (nowMs - brain.targetFirstSeenMs < this.config.reactionTimeMs) {
+      return;
+    }
+
+    // Kontrollü seri atış (burst) molası
+    const dist = Math.hypot(enemy.x - bot.x, enemy.z - bot.z);
+    if (brain.burstPauseRemainingMs > 0 && dist > 6.5) {
+      return;
+    }
+
+    // Nişan hizalama kontrolü
+    const yawErr = Math.abs(normalizeYaw(brain.desiredYaw - currentYaw));
+    const pitchErr = Math.abs(brain.desiredPitch - currentPitch);
+    const yawTolerance = Math.max(0.16, this.config.aimSpreadRad * 2.4);
+    if (yawErr > yawTolerance || pitchErr > 0.28) {
+      return;
+    }
+
+    // Kontrollü nişan sapması (üçgen dağılım: merkeze yakın, hile hissi vermeyen insan sapması)
+    const spreadYaw = (this.rng() + this.rng() - 1) * this.config.aimSpreadRad;
+    const spreadPitch =
+      (this.rng() + this.rng() - 1) * this.config.aimSpreadRad * 0.7;
+
+    brain.shootSeq += 1;
+    const fired = bridge.shoot(
+      bot.id,
+      {
+        seq: brain.shootSeq,
+        clientTimeMs: nowMs,
+        yaw: normalizeYaw(currentYaw + spreadYaw),
+        pitch: clampPitch(currentPitch + spreadPitch),
+      },
+      nowMs
+    );
+
+    if (fired && bot.activeSlot === 'primary' && bot.weaponId !== 'shotgun') {
+      brain.burstShotsRemaining -= 1;
+      if (brain.burstShotsRemaining <= 0) {
+        brain.burstShotsRemaining = this.rollBurstSize();
+        brain.burstPauseRemainingMs = this.config.burstPauseMs;
+      }
+    }
+  }
+
+  private computeMovementInput(
+    bot: BotPlayerView,
+    brain: BotBrain,
+    visibleEnemy: BotPlayerView | null,
+    currentYaw: number,
+    dtMs: number
+  ): { forward: number; strafe: number; ads: boolean } {
+    let moveWorldX = 0;
+    let moveWorldZ = 0;
+    let wantsMove = false;
+    let ads = false;
+
+    // Takılma kurtarma aktifse en yakın yürünebilir hücreye yönel
+    if (brain.stuckRecoveryTimerMs > 0 && brain.stuckRecoveryTarget) {
+      const dx = brain.stuckRecoveryTarget.x - bot.x;
+      const dz = brain.stuckRecoveryTarget.z - bot.z;
+      const len = Math.hypot(dx, dz);
+      if (len > 0.15) {
+        moveWorldX = dx / len;
+        moveWorldZ = dz / len;
+        wantsMove = true;
+      }
+    } else if (brain.state === 'HEAL_RETREAT') {
+      if (brain.retreatDir) {
+        const probeX = bot.x + brain.retreatDir.x * 1.4;
+        const probeZ = bot.z + brain.retreatDir.z * 1.4;
+        if (this.navGrid.hasWalkableLineOfSight(bot.x, bot.z, probeX, probeZ)) {
+          moveWorldX = brain.retreatDir.x;
+          moveWorldZ = brain.retreatDir.z;
+          wantsMove = true;
+        }
+      }
+    } else if (brain.state === 'ENGAGE' && visibleEnemy) {
+      const toX = visibleEnemy.x - bot.x;
+      const toZ = visibleEnemy.z - bot.z;
+      const dist = Math.hypot(toX, toZ) || 1;
+      const dirX = toX / dist;
+      const dirZ = toZ / dist;
+      const range = WEAPON_COMBAT_RANGES[bot.weaponId];
+
+      // İdeal mesafeye göre ileri/geri yaklaşma
+      if (dist > range.maxDist && brain.pathIndex < brain.path.length) {
+        const step = this.followPath(bot, brain);
+        moveWorldX += step.x;
+        moveWorldZ += step.z;
+        wantsMove = step.active;
+      } else if (dist > range.idealDist + 2.5) {
+        const probeX = bot.x + dirX * 1.4;
+        const probeZ = bot.z + dirZ * 1.4;
+        if (this.navGrid.hasWalkableLineOfSight(bot.x, bot.z, probeX, probeZ)) {
+          moveWorldX += dirX * 0.85;
+          moveWorldZ += dirZ * 0.85;
+          wantsMove = true;
+        }
+      } else if (dist < range.minDist) {
+        const probeX = bot.x - dirX * 1.4;
+        const probeZ = bot.z - dirZ * 1.4;
+        if (this.navGrid.hasWalkableLineOfSight(bot.x, bot.z, probeX, probeZ)) {
+          moveWorldX -= dirX * 0.85;
+          moveWorldZ -= dirZ * 0.85;
+          wantsMove = true;
+        }
+      }
+
+      // Duvara çarpmadan sağa-sola strafe
+      if (brain.strafeDir !== 0) {
+        const rightX = -dirZ;
+        const rightZ = dirX;
+        const sX = rightX * brain.strafeDir;
+        const sZ = rightZ * brain.strafeDir;
+        const probeX = bot.x + sX * 1.5;
+        const probeZ = bot.z + sZ * 1.5;
+        if (this.navGrid.hasWalkableLineOfSight(bot.x, bot.z, probeX, probeZ)) {
+          moveWorldX += sX;
+          moveWorldZ += sZ;
+          wantsMove = true;
+        } else {
+          // Diğer yöne dönmeyi dene
+          const altX = bot.x - sX * 1.5;
+          const altZ = bot.z - sZ * 1.5;
+          if (this.navGrid.hasWalkableLineOfSight(bot.x, bot.z, altX, altZ)) {
+            brain.strafeDir = (brain.strafeDir * -1) as -1 | 1;
+            moveWorldX -= sX;
+            moveWorldZ -= sZ;
+            wantsMove = true;
+          } else {
+            brain.strafeDir = 0;
+          }
+        }
+      }
+
+      // Uzun mesafede tüfekle hafif ADS
+      if (bot.weaponId === 'rifle' && dist >= 16 && bot.activeSlot === 'primary') {
+        ads = true;
+      }
+    } else {
+      const step = this.followPath(bot, brain);
+      moveWorldX = step.x;
+      moveWorldZ = step.z;
+      wantsMove = step.active;
+
+      // Düşman görünmüyorken yürüyüş yönüne veya alarm yönüne bak
+      if (brain.alertPos && brain.state === 'INVESTIGATE' && !wantsMove) {
+        brain.desiredYaw = computeYawTo(
+          brain.alertPos.x - bot.x,
+          brain.alertPos.z - bot.z
+        );
+        brain.desiredPitch = 0;
+      } else if (wantsMove) {
+        brain.desiredYaw = computeYawTo(moveWorldX, moveWorldZ);
+        brain.desiredPitch = 0;
+      }
+    }
+
+    // Takılma algılayıcı (stuck detector)
+    if (wantsMove && brain.stuckRecoveryTimerMs <= 0) {
+      brain.stuckTimerMs += dtMs;
+      if (brain.stuckTimerMs >= STUCK_CHECK_WINDOW_MS) {
+        const moved = Math.hypot(
+          bot.x - brain.stuckCheckPos.x,
+          bot.z - brain.stuckCheckPos.z
+        );
+        brain.stuckCheckPos = { x: bot.x, z: bot.z };
+        brain.stuckTimerMs = 0;
+
+        if (moved < STUCK_MIN_PROGRESS_METERS) {
+          const nearest = this.navGrid.findNearestWalkable(bot.x, bot.z);
+          const distToNearest = Math.hypot(nearest.x - bot.x, nearest.z - bot.z);
+          if (distToNearest > 0.2) {
+            brain.stuckRecoveryTarget = nearest;
+          } else {
+            // Açık bir komşu noktaya kay
+            const escapeAngle = this.rng() * Math.PI * 2;
+            brain.stuckRecoveryTarget = this.navGrid.findNearestWalkable(
+              bot.x + Math.cos(escapeAngle) * 2.2,
+              bot.z + Math.sin(escapeAngle) * 2.2
+            );
+          }
+          brain.stuckRecoveryTimerMs = STUCK_RECOVERY_DURATION_MS;
+          brain.path = [];
+          brain.pathIndex = 0;
+          brain.repathCooldownMs = 0;
+        }
+      }
+    } else {
+      brain.stuckCheckPos = { x: bot.x, z: bot.z };
+      brain.stuckTimerMs = 0;
+    }
+
+    const moveLen = Math.hypot(moveWorldX, moveWorldZ);
+    if (moveLen < 1e-4) {
+      return { forward: 0, strafe: 0, ads };
+    }
+
+    const nx = moveWorldX / moveLen;
+    const nz = moveWorldZ / moveLen;
+
+    // Dünya yönünü bot'un mevcut yaw eksenine izdüşür
+    const fwdX = -Math.sin(currentYaw);
+    const fwdZ = -Math.cos(currentYaw);
+    const rightX = Math.cos(currentYaw);
+    const rightZ = -Math.sin(currentYaw);
+
+    const forward = Math.max(-1, Math.min(1, nx * fwdX + nz * fwdZ));
+    const strafe = Math.max(-1, Math.min(1, nx * rightX + nz * rightZ));
+
+    return { forward, strafe, ads };
+  }
+
+  private followPath(
+    bot: BotPlayerView,
+    brain: BotBrain
+  ): { x: number; z: number; active: boolean } {
+    while (brain.pathIndex < brain.path.length) {
+      const target = brain.path[brain.pathIndex];
+      const dx = target.x - bot.x;
+      const dz = target.z - bot.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= WAYPOINT_REACH_RADIUS) {
+        brain.pathIndex += 1;
+        continue;
+      }
+      return { x: dx / dist, z: dz / dist, active: true };
+    }
+    return { x: 0, z: 0, active: false };
+  }
+
+  private selectBestVisibleEnemy(
+    bot: BotPlayerView,
+    brain: BotBrain,
+    players: readonly BotPlayerView[]
+  ): BotPlayerView | null {
+    let best: BotPlayerView | null = null;
+    let bestScore = Infinity;
+
+    for (let i = 0; i < players.length; i += 1) {
+      const candidate = players[i];
+      if (!candidate.isAlive || candidate.team === bot.team) continue;
+      if (!this.canSeeEnemy(bot, candidate)) continue;
+
+      const dist = Math.hypot(candidate.x - bot.x, candidate.z - bot.z);
+      // Mevcut hedefe hafif öncelik ver (hedef zıplamasını azaltır)
+      let score = dist;
+      if (candidate.id === brain.targetEnemyId) {
+        score *= 0.85;
+      }
+      if (candidate.spawnProtected) {
+        score += 10;
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        best = candidate;
+      }
+    }
+
+    return best;
+  }
+
+  private findVisibleEnemyById(
+    bot: BotPlayerView,
+    enemyId: string,
+    players: readonly BotPlayerView[]
+  ): BotPlayerView | null {
+    for (let i = 0; i < players.length; i += 1) {
+      const candidate = players[i];
+      if (candidate.id === enemyId) {
+        if (!candidate.isAlive || candidate.team === bot.team) return null;
+        return this.canSeeEnemy(bot, candidate) ? candidate : null;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Gerçek görüş hattı + görüş konisi kontrolü: duvar arkasını kesinlikle görmez.
+   */
+  public canSeeEnemy(bot: BotPlayerView, enemy: BotPlayerView): boolean {
+    const dx = enemy.x - bot.x;
+    const dz = enemy.z - bot.z;
+    const horizDist = Math.hypot(dx, dz);
+    if (horizDist > this.config.visionRangeMeters) {
+      return false;
+    }
+
+    // İleri görüş konisi kontrolü (çok yakın temas hariç)
+    if (horizDist > CLOSE_PROXIMITY_AWARENESS_METERS) {
+      const fwdX = -Math.sin(bot.yaw);
+      const fwdZ = -Math.cos(bot.yaw);
+      const dot = (dx * fwdX + dz * fwdZ) / horizDist;
+      if (dot < Math.cos(this.config.fovHalfAngleRad)) {
+        return false;
+      }
+    }
+
+    const botEye: Vec3 = {
+      x: bot.x,
+      y: bot.y + getPlayerEyeHeight(bot.isCrouching),
+      z: bot.z,
+    };
+
+    const chestY = enemy.y + (enemy.isCrouching ? 0.65 : 1.05);
+    const headY = enemy.y + (enemy.isCrouching ? 1.02 : 1.52);
+
+    return (
+      this.hasClearRay(botEye, { x: enemy.x, y: chestY, z: enemy.z }) ||
+      this.hasClearRay(botEye, { x: enemy.x, y: headY, z: enemy.z })
+    );
+  }
+
+  private hasClearRay(origin: Vec3, target: Vec3): boolean {
+    const dx = target.x - origin.x;
+    const dy = target.y - origin.y;
+    const dz = target.z - origin.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < 0.05) return true;
+
+    const dir: Vec3 = { x: dx / dist, y: dy / dist, z: dz / dist };
+    const hit = raycastMap(
+      origin,
+      dir,
+      Math.max(0, dist - 0.08),
+      this.colliders
+    );
+    return hit === null;
+  }
+
+  private computeAimAngles(
+    bot: BotPlayerView,
+    enemy: BotPlayerView
+  ): { yaw: number; pitch: number } {
+    const botEyeY = bot.y + getPlayerEyeHeight(bot.isCrouching);
+    const chestY = enemy.y + (enemy.isCrouching ? 0.65 : 1.05);
+    const headY = enemy.y + (enemy.isCrouching ? 1.02 : 1.52);
+    const targetY = chestY + (headY - chestY) * this.config.headAimBias;
+
+    const dx = enemy.x - bot.x;
+    const dz = enemy.z - bot.z;
+    const dy = targetY - botEyeY;
+    const horizDist = Math.max(0.05, Math.hypot(dx, dz));
+
+    return {
+      yaw: computeYawTo(dx, dz),
+      pitch: clampPitch(Math.atan2(dy, horizDist)),
+    };
+  }
+
+  private isSafeGrenadeThrow(
+    bot: BotPlayerView,
+    target: NavPoint,
+    dist: number,
+    players: readonly BotPlayerView[]
+  ): boolean {
+    // Yakın önünde duvar/sütun varsa bomba geri seker — fırlatma
+    const botEye: Vec3 = {
+      x: bot.x,
+      y: bot.y + getPlayerEyeHeight(bot.isCrouching),
+      z: bot.z,
+    };
+    const dx = target.x - bot.x;
+    const dz = target.z - bot.z;
+    const len = Math.max(0.01, dist);
+    const throwDir: Vec3 = { x: dx / len, y: 0.14, z: dz / len };
+    const dirLen = Math.hypot(throwDir.x, throwDir.y, throwDir.z);
+    throwDir.x /= dirLen;
+    throwDir.y /= dirLen;
+    throwDir.z /= dirLen;
+
+    const nearObstacle = raycastMap(botEye, throwDir, 3.5, this.colliders);
+    if (nearObstacle) return false;
+
+    // Dost oyuncunun üzerine gereksiz bomba fırlatma
+    for (let i = 0; i < players.length; i += 1) {
+      const p = players[i];
+      if (!p.isAlive || p.id === bot.id || p.team !== bot.team) continue;
+      const mateDist = Math.hypot(p.x - target.x, p.z - target.z);
+      if (mateDist < 3.5) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private computeRetreatDirection(
+    bot: BotPlayerView,
+    threat: { x: number; z: number } | null
+  ): NavPoint | null {
+    if (!threat) return null;
+    const dx = bot.x - threat.x;
+    const dz = bot.z - threat.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.05) return null;
+    return { x: dx / len, z: dz / len };
+  }
+
+  private pickNextPatrolWaypoint(
+    bot: BotPlayerView,
+    brain: BotBrain
+  ): PatrolWaypoint | null {
+    const laneWaypoints = this.navGrid.getPatrolWaypointsByLane(
+      brain.preferredLane
+    );
+    const allWaypoints = this.navGrid.getPatrolWaypoints();
+    const pool =
+      laneWaypoints.length > 0 && this.rng() < 0.72
+        ? laneWaypoints
+        : allWaypoints;
+
+    if (pool.length === 0) return null;
+
+    // Düşman yarısına ve mevcut konumdan en az 5 m uzağa yönelme eğilimi
+    const enemyHalfSign = bot.team === 'red' ? 1 : -1;
+    const candidates: PatrolWaypoint[] = [];
+    for (let i = 0; i < pool.length; i += 1) {
+      const wp = pool[i];
+      if (wp.id === brain.lastWaypointId) continue;
+      const dist = Math.hypot(wp.x - bot.x, wp.z - bot.z);
+      if (dist < 4.5) continue;
+      candidates.push(wp);
+    }
+
+    const activePool = candidates.length > 0 ? candidates : pool;
+
+    // %65 ihtimalle orta veya düşman tarafına doğru ileri devriye seç
+    const forwardBias = activePool.filter(
+      (wp) => wp.z * enemyHalfSign >= -6
+    );
+    const finalPool =
+      forwardBias.length > 0 && this.rng() < 0.65 ? forwardBias : activePool;
+
+    const picked = finalPool[Math.floor(this.rng() * finalPool.length)];
+    // Koridor değiştirme şansı
+    if (this.rng() < 0.25) {
+      brain.preferredLane =
+        PRIMARY_LANES[Math.floor(this.rng() * PRIMARY_LANES.length)];
+    }
+    return picked ?? null;
+  }
+
+  private rollBurstSize(): number {
+    const span = Math.max(
+      1,
+      this.config.burstMaxShots - this.config.burstMinShots + 1
+    );
+    return this.config.burstMinShots + Math.floor(this.rng() * span);
+  }
+}

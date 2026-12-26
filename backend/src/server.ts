@@ -319,6 +319,39 @@ export function createBreakshooterServer(
         ack?.(result);
       });
 
+      socket.on('room:create_bot_match', (payload, ack) => {
+        if (!rateLimiter.allowAction(socket.id)) {
+          ack?.({
+            ok: false,
+            error: {
+              code: 'RATE_LIMITED',
+              message: 'Çok fazla deneme yaptın. Birkaç saniye sonra tekrar dene.',
+            },
+          });
+          return;
+        }
+
+        const prevRoomCode = socket.data.roomCode;
+        const result = roomManager.createBotMatch(socket.id, payload);
+        if (!result.ok) {
+          ack?.(result);
+          return;
+        }
+
+        if (prevRoomCode && prevRoomCode !== result.data.room.code) {
+          socket.leave(socketRoomKey(prevRoomCode));
+        }
+
+        const nickCheck = validateNickname(payload?.nickname);
+        if (nickCheck.valid) socket.data.nickname = nickCheck.value;
+
+        socket.leave(LOBBY_BROADCAST_ROOM);
+        socket.join(socketRoomKey(result.data.room.code));
+        socket.data.roomCode = result.data.room.code;
+
+        ack?.(result);
+      });
+
       socket.on('room:join', (payload, ack) => {
         if (!rateLimiter.allowAction(socket.id)) {
           ack?.({
@@ -444,6 +477,66 @@ export function createBreakshooterServer(
           return;
         }
         const result = roomManager.updateSettings(socket.id, payload ?? {});
+        ack?.(result);
+      });
+
+      socket.on('lobby:add_bot', (payload, ack) => {
+        if (!rateLimiter.allowAction(socket.id)) {
+          ack?.({
+            ok: false,
+            error: {
+              code: 'RATE_LIMITED',
+              message: 'Çok fazla istek gönderdin. Lütfen biraz bekle.',
+            },
+          });
+          return;
+        }
+        const result = roomManager.addBot(socket.id, payload);
+        ack?.(result);
+      });
+
+      socket.on('lobby:remove_bot', (payload, ack) => {
+        if (!rateLimiter.allowAction(socket.id)) {
+          ack?.({
+            ok: false,
+            error: {
+              code: 'RATE_LIMITED',
+              message: 'Çok fazla istek gönderdin. Lütfen biraz bekle.',
+            },
+          });
+          return;
+        }
+        const result = roomManager.removeBot(socket.id, payload?.botId ?? '');
+        ack?.(result);
+      });
+
+      socket.on('lobby:fill_bots', (ack) => {
+        if (!rateLimiter.allowAction(socket.id)) {
+          ack?.({
+            ok: false,
+            error: {
+              code: 'RATE_LIMITED',
+              message: 'Çok fazla istek gönderdin. Lütfen biraz bekle.',
+            },
+          });
+          return;
+        }
+        const result = roomManager.fillBots(socket.id);
+        ack?.(result);
+      });
+
+      socket.on('lobby:clear_bots', (ack) => {
+        if (!rateLimiter.allowAction(socket.id)) {
+          ack?.({
+            ok: false,
+            error: {
+              code: 'RATE_LIMITED',
+              message: 'Çok fazla istek gönderdin. Lütfen biraz bekle.',
+            },
+          });
+          return;
+        }
+        const result = roomManager.clearBots(socket.id);
         ack?.(result);
       });
 

@@ -1,6 +1,7 @@
 import {
   AFK_HOST_TIMEOUT_SECONDS,
   AVM_MAP_COLLIDERS,
+  DEFAULT_BOT_DIFFICULTY,
   DEPLOY_TIMEOUT_SECONDS,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
@@ -32,6 +33,7 @@ import {
   stepPlayerPhysics,
   type AABB,
   type AckResponse,
+  type BotDifficulty,
   type CombatSourceId,
   type EquipmentSlot,
   type FirearmId,
@@ -63,6 +65,11 @@ import {
   type Vec3,
   type WeaponId,
 } from '@breakshooter/shared';
+import {
+  BotController,
+  type BotActionBridge,
+} from '../bot/BotController.js';
+import type { NavGrid } from '../bot/NavGrid.js';
 
 export interface MatchPlayerInit {
   id: string;
@@ -70,6 +77,7 @@ export interface MatchPlayerInit {
   team: TeamId;
   weaponId: WeaponId;
   ping?: number;
+  isBot?: boolean;
 }
 
 export interface MatchEngineHooks {
@@ -88,6 +96,8 @@ export interface MatchEngineOptions {
   format: MatchFormat;
   endCondition: MatchEndCondition;
   players: readonly MatchPlayerInit[];
+  botDifficulty?: BotDifficulty;
+  navGrid?: NavGrid;
   hooks?: MatchEngineHooks;
   nowMs?: number;
   colliders?: readonly MapCollider[];
@@ -99,6 +109,7 @@ interface InternalPlayer {
   id: string;
   nickname: string;
   team: TeamId;
+  isBot: boolean;
   x: number;
   y: number;
   z: number;
@@ -194,10 +205,14 @@ export class MatchEngine {
   private readonly spawnPoints: readonly SpawnPoint[];
   private readonly hooks: MatchEngineHooks;
   private readonly rng: () => number;
+  private readonly botController: BotController;
+  private readonly botActionBridge: BotActionBridge;
   private readonly players = new Map<string, InternalPlayer>();
+  private readonly playerViewsBuffer: InternalPlayer[] = [];
   private readonly grenades: InternalGrenade[] = [];
   private readonly history: PositionHistoryFrame[] = [];
 
+  private botCount = 0;
   private status: RoomStatus = 'playing';
   private scoreRed = 0;
   private scoreBlue = 0;
@@ -220,11 +235,34 @@ export class MatchEngine {
     this.hooks = options.hooks ?? {};
     this.rng = options.rng ?? Math.random;
     this.currentTimeMs = options.nowMs ?? Date.now();
+    this.botController = new BotController({
+      difficulty: options.botDifficulty ?? DEFAULT_BOT_DIFFICULTY,
+      colliders: this.colliders,
+      navGrid: options.navGrid,
+      rng: this.rng,
+    });
+    this.botActionBridge = {
+      isFinished: () => this.isFinished(),
+      deploy: (botId) => {
+        this.deploy(botId);
+      },
+      enqueueInput: (botId, input) => {
+        this.enqueueInput(botId, input);
+      },
+      shoot: (botId, packet, nowMs) => this.handleShoot(botId, packet, nowMs),
+      reload: (botId, nowMs) => {
+        this.handleReload(botId, nowMs);
+      },
+      switchSlot: (botId, slot, nowMs) =>
+        this.switchSlot(botId, slot, nowMs).ok,
+      throwGrenade: (botId, packet, nowMs) =>
+        this.handleThrowGrenade(botId, packet, nowMs),
+      heal: (botId, nowMs) => this.handleHeal(botId, nowMs).ok,
+    };
 
     const teamIndex: Record<TeamId, number> = { red: 0, blue: 0 };
 
     for (const init of options.players) {
-      const weapon = WEAPONS[init.weaponId];
       const teamSpawns = this.spawnPoints.filter((sp) => sp.team === init.team);
       const previewSpawn =
         teamSpawns.length > 0
@@ -232,59 +270,150 @@ export class MatchEngine {
           : this.pickSpawnPoint(init.team, init.id);
       teamIndex[init.team] += 1;
 
-      this.players.set(init.id, {
-        id: init.id,
-        nickname: init.nickname,
-        team: init.team,
-        x: previewSpawn.x,
-        y: previewSpawn.y,
-        z: previewSpawn.z,
-        vx: 0,
-        vy: 0,
-        vz: 0,
-        yaw: previewSpawn.yaw,
-        pitch: 0,
-        hp: PLAYER_PHYSICS.maxHp,
-        isAlive: false,
-        awaitingDeploy: true,
-        deployRemainingMs: DEPLOY_TIMEOUT_SECONDS * 1000,
-        isCrouching: false,
-        isGrounded: true,
-        weaponId: init.weaponId,
-        pendingWeaponId: init.weaponId,
-        activeSlot: 'primary',
-        grenades: GRENADE_CONFIG.maxCarry,
-        healCharges: HEAL_INJECTOR_CONFIG.maxCarry,
-        isHealing: false,
-        healRemainingMs: 0,
-        ammo: weapon.magazineSize,
-        reserveAmmo: weapon.reserveAmmo,
-        pistolAmmo: PISTOL_CONFIG.magazineSize,
-        pistolReserveAmmo: PISTOL_CONFIG.reserveAmmo,
-        isAds: false,
-        isReloading: false,
-        reloadRemainingMs: 0,
-        stamina: PLAYER_PHYSICS.maxStamina,
-        sprintExhausted: false,
-        staminaRegenDelayRemaining: 0,
-        nextShotAllowedAtMs: 0,
-        nextMeleeAllowedAtMs: 0,
-        actionLockUntilMs: 0,
-        spawnProtected: false,
-        spawnProtectionRemainingMs: 0,
-        respawnRemainingMs: 0,
-        kills: 0,
-        deaths: 0,
-        damageDealt: 0,
-        ping: init.ping ?? 0,
-        lastProcessedSeq: 0,
-        lastDeath: null,
-        inputQueue: [],
-        inputTimeBudgetSec: 0.05,
-      });
+      const internal = this.createInternalPlayer(init, previewSpawn);
+      this.players.set(init.id, internal);
+      if (internal.isBot) {
+        this.botCount += 1;
+        this.botController.registerBot(
+          internal.id,
+          previewSpawn.yaw,
+          previewSpawn.x,
+          previewSpawn.z
+        );
+      }
     }
 
     this.recordHistoryFrame(this.currentTimeMs);
+  }
+
+  public getBotController(): BotController {
+    return this.botController;
+  }
+
+  private createInternalPlayer(
+    init: MatchPlayerInit,
+    previewSpawn: { x: number; y: number; z: number; yaw: number }
+  ): InternalPlayer {
+    const weapon = WEAPONS[init.weaponId];
+    return {
+      id: init.id,
+      nickname: init.nickname,
+      team: init.team,
+      isBot: Boolean(init.isBot),
+      x: previewSpawn.x,
+      y: previewSpawn.y,
+      z: previewSpawn.z,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      yaw: previewSpawn.yaw,
+      pitch: 0,
+      hp: PLAYER_PHYSICS.maxHp,
+      isAlive: false,
+      awaitingDeploy: true,
+      deployRemainingMs: DEPLOY_TIMEOUT_SECONDS * 1000,
+      isCrouching: false,
+      isGrounded: true,
+      weaponId: init.weaponId,
+      pendingWeaponId: init.weaponId,
+      activeSlot: 'primary',
+      grenades: GRENADE_CONFIG.maxCarry,
+      healCharges: HEAL_INJECTOR_CONFIG.maxCarry,
+      isHealing: false,
+      healRemainingMs: 0,
+      ammo: weapon.magazineSize,
+      reserveAmmo: weapon.reserveAmmo,
+      pistolAmmo: PISTOL_CONFIG.magazineSize,
+      pistolReserveAmmo: PISTOL_CONFIG.reserveAmmo,
+      isAds: false,
+      isReloading: false,
+      reloadRemainingMs: 0,
+      stamina: PLAYER_PHYSICS.maxStamina,
+      sprintExhausted: false,
+      staminaRegenDelayRemaining: 0,
+      nextShotAllowedAtMs: 0,
+      nextMeleeAllowedAtMs: 0,
+      actionLockUntilMs: 0,
+      spawnProtected: false,
+      spawnProtectionRemainingMs: 0,
+      respawnRemainingMs: 0,
+      kills: 0,
+      deaths: 0,
+      damageDealt: 0,
+      ping: init.isBot ? 0 : (init.ping ?? 0),
+      lastProcessedSeq: 0,
+      lastDeath: null,
+      inputQueue: [],
+      inputTimeBudgetSec: 0.05,
+    };
+  }
+
+  /**
+   * Aktif maç sırasında yeni oyuncuyu (gerçek oyuncu veya bot) takıma ekler.
+   * Mevcut awaitingDeploy (5 sn) + doğuşta 3 sn koruma + tam can/ekipman akışını kullanır.
+   */
+  public addPlayer(init: MatchPlayerInit): boolean {
+    if (this.status === 'finished') return false;
+    if (this.players.has(init.id)) return false;
+
+    const previewSpawn = this.pickSpawnPoint(init.team, init.id);
+    const internal = this.createInternalPlayer(init, previewSpawn);
+    this.players.set(init.id, internal);
+    if (internal.isBot) {
+      this.botCount += 1;
+      this.botController.registerBot(
+        internal.id,
+        previewSpawn.yaw,
+        previewSpawn.x,
+        previewSpawn.z
+      );
+    }
+
+    this.recordHistoryFrame(this.currentTimeMs);
+    return true;
+  }
+
+  /**
+   * Aktif maç sırasında bir oyuncuyu (tipik olarak bot) atomik şekilde yeni oyuncuyla değiştirir.
+   * Takım skoru geri alınmaz ve arada takım boşalmış sayılıp maç bitirilmez.
+   */
+  public replacePlayer(
+    removePlayerId: string,
+    replacement: MatchPlayerInit
+  ): boolean {
+    if (this.status === 'finished') return false;
+    const existing = this.players.get(removePlayerId);
+    if (!existing) return false;
+    if (replacement.id !== removePlayerId && this.players.has(replacement.id)) {
+      return false;
+    }
+
+    this.players.delete(removePlayerId);
+    if (existing.isBot) {
+      this.botCount = Math.max(0, this.botCount - 1);
+      this.botController.unregisterBot(removePlayerId);
+    }
+    for (let i = this.grenades.length - 1; i >= 0; i -= 1) {
+      if (this.grenades[i].ownerId === removePlayerId) {
+        this.grenades.splice(i, 1);
+      }
+    }
+
+    const previewSpawn = this.pickSpawnPoint(replacement.team, replacement.id);
+    const internal = this.createInternalPlayer(replacement, previewSpawn);
+    this.players.set(replacement.id, internal);
+    if (internal.isBot) {
+      this.botCount += 1;
+      this.botController.registerBot(
+        internal.id,
+        previewSpawn.yaw,
+        previewSpawn.x,
+        previewSpawn.z
+      );
+    }
+
+    this.recordHistoryFrame(this.currentTimeMs);
+    return true;
   }
 
   public getStatus(): RoomStatus {
@@ -761,6 +890,16 @@ export class MatchEngine {
       hits,
     });
 
+    if (this.botCount > 0) {
+      this.botController.notifyShot(
+        shooter.id,
+        shooter.team,
+        origin,
+        this.players.values(),
+        nowMs
+      );
+    }
+
     for (const [victimId, hitSummary] of damageByVictim.entries()) {
       if (this.isFinished()) break;
 
@@ -1074,6 +1213,20 @@ export class MatchEngine {
     this.elapsedSeconds += dt;
     const dtMs = dt * 1000;
 
+    if (this.botCount > 0) {
+      this.playerViewsBuffer.length = 0;
+      for (const p of this.players.values()) {
+        this.playerViewsBuffer.push(p);
+      }
+      this.botController.update(
+        dt,
+        nowMs,
+        this.playerViewsBuffer,
+        this.botActionBridge
+      );
+      if (this.isFinished()) return;
+    }
+
     for (const player of this.players.values()) {
       if (player.awaitingDeploy) {
         player.deployRemainingMs = Math.max(0, player.deployRemainingMs - dtMs);
@@ -1315,8 +1468,13 @@ export class MatchEngine {
   }
 
   public removePlayer(playerId: string): void {
-    const removed = this.players.delete(playerId);
-    if (!removed) return;
+    const existing = this.players.get(playerId);
+    if (!existing) return;
+    this.players.delete(playerId);
+    if (existing.isBot) {
+      this.botCount = Math.max(0, this.botCount - 1);
+      this.botController.unregisterBot(playerId);
+    }
 
     for (let i = this.grenades.length - 1; i >= 0; i -= 1) {
       if (this.grenades[i].ownerId === playerId) {
@@ -1621,6 +1779,15 @@ export class MatchEngine {
       ...(hitZone ? { hitZone } : {}),
     });
 
+    if (!isKill && victim.isBot) {
+      this.botController.notifyDamage(
+        victim.id,
+        damageOriginX,
+        damageOriginZ,
+        nowMs
+      );
+    }
+
     if (isKill) {
       this.applyKill(attacker, victim, source, nowMs, isHeadshot);
     }
@@ -1653,6 +1820,7 @@ export class MatchEngine {
       killerId: attacker.id,
       killerName: attacker.nickname,
       killerTeam: attacker.team,
+      killerIsBot: attacker.isBot,
       weaponId: source,
       isHeadshot,
     };
@@ -1669,9 +1837,11 @@ export class MatchEngine {
       killerId: attacker.id,
       killerName: attacker.nickname,
       killerTeam: attacker.team,
+      killerIsBot: attacker.isBot,
       victimId: victim.id,
       victimName: victim.nickname,
       victimTeam: victim.team,
+      victimIsBot: victim.isBot,
       weaponId: source,
       isHeadshot,
       timestamp: nowMs,
@@ -1706,6 +1876,7 @@ export class MatchEngine {
         id: p.id,
         nickname: p.nickname,
         team: p.team,
+        isBot: p.isBot,
         kills: p.kills,
         deaths: p.deaths,
         damageDealt: Math.round(p.damageDealt),
@@ -1738,6 +1909,7 @@ export class MatchEngine {
           playerId: top.id,
           nickname: top.nickname,
           team: top.team,
+          isBot: top.isBot,
           kills: top.kills,
           deaths: top.deaths,
           damageDealt: top.damageDealt,
@@ -1812,6 +1984,10 @@ export class MatchEngine {
     player.lastDeath = null;
     player.inputQueue.length = 0;
     player.inputTimeBudgetSec = 0.05;
+
+    if (player.isBot) {
+      this.botController.onBotRespawn(player.id, player.yaw, player.x, player.z);
+    }
   }
 
   private pickSpawnPoint(team: TeamId, excludePlayerId: string): SpawnPoint {
@@ -1951,6 +2127,7 @@ export class MatchEngine {
       id: p.id,
       nickname: p.nickname,
       team: p.team,
+      isBot: p.isBot,
       x: round3(p.x),
       y: round3(p.y),
       z: round3(p.z),

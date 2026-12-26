@@ -1,5 +1,6 @@
 import type {
   AckCallback,
+  BotDifficulty,
   ChatMessage,
   EquipmentSlot,
   LobbyRole,
@@ -17,8 +18,10 @@ import type {
   MatchSnapshot,
   PlayerInputPacket,
   PlayerShootPacket,
+  RoomPlayer,
   RoomState,
   RoomSummary,
+  TeamId,
   WeaponId,
 } from './types.js';
 
@@ -27,7 +30,16 @@ export interface CreateRoomPayload {
   roomName: string;
   format: MatchFormat;
   endCondition: MatchEndCondition;
+  botDifficulty?: BotDifficulty;
   password?: string;
+  weaponId?: WeaponId;
+}
+
+export interface CreateBotMatchPayload {
+  nickname: string;
+  format: MatchFormat;
+  endCondition?: MatchEndCondition;
+  botDifficulty?: BotDifficulty;
   weaponId?: WeaponId;
 }
 
@@ -53,6 +65,7 @@ export interface UpdateRoomSettingsPayload {
   roomName?: string;
   format?: MatchFormat;
   endCondition?: MatchEndCondition;
+  botDifficulty?: BotDifficulty;
 }
 
 export interface ClientToServerEvents {
@@ -69,6 +82,12 @@ export interface ClientToServerEvents {
   'room:create': (
     payload: CreateRoomPayload,
     ack: AckCallback<{ room: RoomState; playerId: string }>
+  ) => void;
+
+  /** Tek tıkla şifresiz bot maçı oluşturur, tüm boş yerleri botlarla doldurup anında başlatır */
+  'room:create_bot_match': (
+    payload: CreateBotMatchPayload,
+    ack: AckCallback<{ room: RoomState; playerId: string; snapshot: MatchSnapshot }>
   ) => void;
 
   /** 6 karakter kod (ve varsa şifre) ile odaya katılır */
@@ -98,10 +117,32 @@ export interface ClientToServerEvents {
     ack?: AckCallback<{ weaponId: WeaponId }>
   ) => void;
 
-  /** Yalnızca host: oda formatı, bitiş koşulu veya oda adını günceller */
+  /** Yalnızca host: oda formatı, bitiş koşulu, zorluk veya oda adını günceller */
   'lobby:update_settings': (
     payload: UpdateRoomSettingsPayload,
     ack?: AckCallback<{ ok: true }>
+  ) => void;
+
+  /** Yalnızca host (waiting): belirtilen takıma bot ekler */
+  'lobby:add_bot': (
+    payload: { team: TeamId; weaponId?: WeaponId },
+    ack?: AckCallback<{ bot: RoomPlayer }>
+  ) => void;
+
+  /** Yalnızca host (waiting): belirtilen botu odadan çıkarır */
+  'lobby:remove_bot': (
+    payload: { botId: string },
+    ack?: AckCallback<{ ok: true }>
+  ) => void;
+
+  /** Yalnızca host (waiting): tüm boş takım slotlarını dengeli botlarla doldurur */
+  'lobby:fill_bots': (
+    ack?: AckCallback<{ addedCount: number }>
+  ) => void;
+
+  /** Yalnızca host (waiting): odadaki tüm botları temizler */
+  'lobby:clear_bots': (
+    ack?: AckCallback<{ removedCount: number }>
   ) => void;
 
   /** Yalnızca host: odadan oyuncu çıkarır */
