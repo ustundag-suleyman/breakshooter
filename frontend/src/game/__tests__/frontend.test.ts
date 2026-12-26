@@ -2666,8 +2666,8 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     expect(markup).toContain('create-lobby-row-2');
     expect(markup).toContain('create-lobby-map-grid');
     expect(markup).toContain('aria-label="Harita Seçimi"');
-    expect(markup).toContain('value="AVM FOOD COURT"');
-    expect(markup).toContain('placeholder="AVM FOOD COURT"');
+    expect(markup).toContain('value="Kaptan - AVM FOOD COURT"');
+    expect(markup).toContain('placeholder="Kaptan - AVM FOOD COURT"');
     expect(markup).not.toContain('AVM Kapışma');
     expect(markup).toContain('AVM FOOD COURT');
     expect(markup).toContain('SEÇİLİ');
@@ -3088,6 +3088,8 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(mapsMarkup).toContain('1v1 ve 2v2 için uygun (2–4 oyuncu)');
     expect(mapsMarkup).toContain('Hemen Oyna');
     expect(mapsMarkup).toContain('Poligonda Dene');
+    expect((mapsMarkup.match(/home-map-card--soon/g) ?? []).length).toBe(2);
+    expect(mapsMarkup).toContain('Çok yakında');
 
     const leaderboardMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'leaderboard' });
     expect(leaderboardMarkup).toContain('home-stage--soon');

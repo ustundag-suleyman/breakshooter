@@ -1450,6 +1450,19 @@ export function HomePage({
                     </div>
                   </article>
                 ))}
+
+                {(['upcoming-1', 'upcoming-2'] as const).map((slotId) => (
+                  <article
+                    key={slotId}
+                    className="home-map-card home-map-card--soon"
+                    aria-label="Yeni harita — Çok yakında"
+                  >
+                    <div className="home-map-soon-inner">
+                      <span className="home-map-soon-eyebrow">YENİ HARİTA</span>
+                      <span className="home-map-soon-title">Çok yakında</span>
+                    </div>
+                  </article>
+                ))}
               </div>
 
               <p className="home-maps-upcoming-note">

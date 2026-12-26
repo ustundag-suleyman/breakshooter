@@ -49,17 +49,42 @@ const END_CONDITION_OPTIONS = MATCH_END_CONDITIONS.map((id) => ({
 const DEFAULT_MAP =
   MAP_CATALOG.find((item) => item.id === DEFAULT_MAP_ID) ?? MAP_CATALOG[0];
 
-function getDefaultRoomName(mapName: string): string {
-  return mapName.slice(0, VALIDATION.roomNameMaxLength);
+function getDefaultRoomName(nickname: string, mapName: string): string {
+  const maxLen = VALIDATION.roomNameMaxLength;
+  const trimmedNick = nickname.trim();
+  if (!trimmedNick) {
+    return mapName.slice(0, maxLen);
+  }
+
+  const separator = ' - ';
+  const candidate = `${trimmedNick}${separator}${mapName}`;
+  if (candidate.length <= maxLen) {
+    return candidate;
+  }
+
+  const maxNickLen = maxLen - separator.length - mapName.length;
+  if (maxNickLen <= 0) {
+    return mapName.slice(0, maxLen);
+  }
+
+  const shortNick = trimmedNick.slice(0, maxNickLen).trimEnd();
+  if (!shortNick) {
+    return mapName.slice(0, maxLen);
+  }
+
+  return `${shortNick}${separator}${mapName}`.slice(0, maxLen);
 }
 
 export function CreateLobbyModal({
   open,
+  nickname,
   onClose,
   onSubmit,
 }: CreateLobbyModalProps) {
   const [selectedMapId, setSelectedMapId] = useState<string>(DEFAULT_MAP.id);
-  const [roomName, setRoomName] = useState(() => getDefaultRoomName(DEFAULT_MAP.name));
+  const [roomName, setRoomName] = useState(() =>
+    getDefaultRoomName(nickname, DEFAULT_MAP.name)
+  );
   const [roomNameCustomized, setRoomNameCustomized] = useState(false);
   const [format, setFormat] = useState<MatchFormat>(DEFAULT_MATCH_FORMAT);
   const [gameMode, setGameMode] = useState<GameMode>(DEFAULT_GAME_MODE);
@@ -74,7 +99,7 @@ export function CreateLobbyModal({
   useEffect(() => {
     if (open) {
       setSelectedMapId(DEFAULT_MAP.id);
-      setRoomName(getDefaultRoomName(DEFAULT_MAP.name));
+      setRoomName(getDefaultRoomName(nickname, DEFAULT_MAP.name));
       setRoomNameCustomized(false);
       setFormat(DEFAULT_MATCH_FORMAT);
       setGameMode(DEFAULT_GAME_MODE);
@@ -84,15 +109,16 @@ export function CreateLobbyModal({
       setError(null);
       setSubmitting(false);
     }
-  }, [open]);
+  }, [open, nickname]);
 
   const totalPlayers = FORMAT_TEAM_CAPACITY[format] * 2;
   const selectedMap = MAP_CATALOG.find((item) => item.id === selectedMapId) ?? DEFAULT_MAP;
+  const defaultRoomName = getDefaultRoomName(nickname, selectedMap.name);
 
   const handleSelectMap = (nextMapId: string) => {
-    const prevDefaultName = getDefaultRoomName(selectedMap.name);
+    const prevDefaultName = getDefaultRoomName(nickname, selectedMap.name);
     const nextMap = MAP_CATALOG.find((item) => item.id === nextMapId) ?? DEFAULT_MAP;
-    const nextDefaultName = getDefaultRoomName(nextMap.name);
+    const nextDefaultName = getDefaultRoomName(nickname, nextMap.name);
     setSelectedMapId(nextMap.id);
 
     const trimmedCurrent = roomName.trim();
@@ -188,11 +214,11 @@ export function CreateLobbyModal({
                 setRoomName(nextValue);
                 const trimmed = nextValue.trim();
                 setRoomNameCustomized(
-                  trimmed.length > 0 && trimmed !== getDefaultRoomName(selectedMap.name)
+                  trimmed.length > 0 && trimmed !== defaultRoomName
                 );
                 if (error) setError(null);
               }}
-              placeholder={selectedMap.name}
+              placeholder={defaultRoomName}
               autoFocus
             />
           </div>

@@ -9,8 +9,8 @@ interface OperatorCardGridProps {
 
 /**
  * HANDOFF_SPLIT.md §3.1 & DESIGN_SYSTEM.md §2.10 C — Canlı OPERATÖRLER sekmesi:
- * 2 üstte 2 altta (2×2 ızgara, mobilde 1fr) büyük DİKEY (portrait) piksel-art karakter kartları.
- * 3D WebGL önizleme yoktur.
+ * Masaüstünde yan yana 3 sütunlu (dar tablette 2, mobilde 1 sütun) büyük DİKEY (portrait)
+ * piksel-art karakter kartları. 3D WebGL önizleme yoktur.
  */
 export function OperatorCardGrid({
   selectedOperatorId,
