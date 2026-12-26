@@ -128,9 +128,6 @@ export interface HudTelemetry {
   isCrouching: boolean;
   isGrounded: boolean;
   isSlowWalking: boolean;
-  isSpectator: boolean;
-  spectatingName: string | null;
-  spectatingIsBot: boolean;
   weaponId: WeaponId;
   pendingWeaponId: WeaponId;
   activeSlot: EquipmentSlot;
@@ -297,8 +294,6 @@ export class GameEngine {
     centerX: 0,
     centerZ: 0,
     centerYaw: 0,
-    isSpectator: false,
-    spectatedTeam: null,
     allies: [],
     alliesCount: 0,
     enemyPings: [],
@@ -317,10 +312,6 @@ export class GameEngine {
   private readonly remoteGrenades = new Map<string, RemoteGrenadeTrack>();
   private latestSnapshot: MatchSnapshot | null = null;
   private localTeam: TeamId | null = null;
-  private isSpectator = false;
-  private spectateIndex = 0;
-  private spectatingName: string | null = null;
-  private spectatingIsBot = false;
   private prevSpawnProtected = false;
   private prevIsReloading = false;
   private prevLocalAliveFlag = false;
@@ -680,7 +671,7 @@ export class GameEngine {
   }
 
   public applyTouchLookDelta(dx: number, dy: number): void {
-    if (!this.touchMode || this.inputBlocked || this.isSpectator || this.deathFallActive) return;
+    if (!this.touchMode || this.inputBlocked || this.deathFallActive) return;
     const sens =
       this.settings.mouseSensitivity * TOUCH_LOOK_RAD_PER_PX * this.getCurrentAdsSensScale();
     this.yaw = normalizeYaw(this.yaw - dx * sens);
@@ -785,7 +776,7 @@ export class GameEngine {
    * Şarjör doldurma iptal edilir; 180 ms silah çekiş animasyonu oynar; bıçak/bombada ADS kapanır.
    */
   public switchSlot(slot: EquipmentSlot): void {
-    if (this.inputBlocked || this.isSpectator || this.deathFallActive) return;
+    if (this.inputBlocked || this.deathFallActive) return;
     if (this.grenadeThrowAnimRemSec > 0 || this.isLocalHealing()) return;
 
     if (this.mode === 'poligon') {
@@ -890,7 +881,7 @@ export class GameEngine {
    * Çok oyunculuda yalnızca healCharges > 0 && hp < 100 && !isHealing iken tetiklenir.
    */
   public triggerHeal(): void {
-    if (this.inputBlocked || this.isSpectator || this.deathFallActive) return;
+    if (this.inputBlocked || this.deathFallActive) return;
     if (this.grenadeThrowAnimRemSec > 0) return;
 
     if (this.mode === 'poligon') {
@@ -944,7 +935,7 @@ export class GameEngine {
   /** Sunucudan gelen Can Yenileme İğnesi başlangıç/tamamlanma olayı */
   public handleHealEvent(event: MatchHealEvent): void {
     if (this.disposed) return;
-    const isSelf = event.playerId === this.localPlayerId && !this.isSpectator;
+    const isSelf = event.playerId === this.localPlayerId;
     if (!isSelf) return;
 
     if (event.phase === 'start') {
@@ -1056,7 +1047,6 @@ export class GameEngine {
     const localNet = snapshot.players.find((p) => p.id === this.localPlayerId) ?? null;
 
     if (!localNet) {
-      this.isSpectator = true;
       this.localTeam = null;
       this.enemyShotPings.clear();
       this.crouchToggled = false;
@@ -1067,7 +1057,6 @@ export class GameEngine {
       this.resetLocalDeathFall();
       this.viewmodel.setVisible(false);
     } else {
-      this.isSpectator = false;
       this.localTeam = localNet.team;
       const netOpId: OperatorId = localNet.operatorId ?? this.localOperatorId;
       if (this.localOperatorId !== netOpId) {
@@ -1218,7 +1207,7 @@ export class GameEngine {
     const activeIds = new Set<string>();
     for (let i = 0; i < snapshot.players.length; i += 1) {
       const p = snapshot.players[i];
-      if (p.id === this.localPlayerId && !this.isSpectator) continue;
+      if (p.id === this.localPlayerId) continue;
       activeIds.add(p.id);
 
       const isTeammate = this.localTeam !== null && p.team === this.localTeam;
@@ -1291,7 +1280,7 @@ export class GameEngine {
           fuseRemainingMs: g.fuseRemainingMs,
           bounceSoundCooldownSec: 0,
         });
-        if (g.ownerId !== this.localPlayerId || this.isSpectator) {
+        if (g.ownerId !== this.localPlayerId) {
           const dist = Math.hypot(
             g.x - this.camera.position.x,
             g.y - this.camera.position.y,
@@ -1337,7 +1326,7 @@ export class GameEngine {
   public handleShotEvent(event: MatchShotEvent): void {
     if (this.disposed) return;
 
-    const isSelf = event.shooterId === this.localPlayerId && !this.isSpectator;
+    const isSelf = event.shooterId === this.localPlayerId;
     let tracerStart: Vec3 = event.origin;
 
     if (isSelf) {
@@ -1361,7 +1350,7 @@ export class GameEngine {
       this.audio.playShot(event.weaponId, attenuation * 0.78);
 
       // v0.9.1 Taktik Mini Harita: düşman ateşli silahla ateş ettiğinde son konumunu 2.5 sn göster
-      if (!this.isSpectator && this.localTeam !== null) {
+      if (this.localTeam !== null) {
         let shooterTeam: TeamId | null = null;
         let shooterAlive = true;
         if (this.latestSnapshot) {
@@ -1423,7 +1412,7 @@ export class GameEngine {
   public handleMeleeEvent(event: MatchMeleeEvent): void {
     if (this.disposed) return;
 
-    const isSelf = event.attackerId === this.localPlayerId && !this.isSpectator;
+    const isSelf = event.attackerId === this.localPlayerId;
     if (!isSelf) {
       const rig = this.remoteRigs.get(event.attackerId);
       if (rig) {
@@ -1521,7 +1510,7 @@ export class GameEngine {
     }
     this.audio.playDamageTaken();
 
-    if (event.isFatal && this.mode === 'multiplayer' && !this.isSpectator) {
+    if (event.isFatal && this.mode === 'multiplayer') {
       this.startLocalDeathFall(event.attackerX, event.attackerZ);
     }
 
@@ -1628,7 +1617,7 @@ export class GameEngine {
   };
 
   private readonly onWheel = (e: WheelEvent): void => {
-    if (this.inputBlocked || this.isSpectator || this.deathFallActive || !this.isControlActive()) {
+    if (this.inputBlocked || this.deathFallActive || !this.isControlActive()) {
       return;
     }
     if (Math.abs(e.deltaY) < WHEEL_MIN_DELTA_Y) return;
@@ -1715,7 +1704,7 @@ export class GameEngine {
     this.keys.add(e.code);
 
     // v0.7 #2: C tuşu aç/kapa (toggle) eğilme; Ctrl basılı tutma yedeği readMoveInput içinde korunur
-    if (e.code === 'KeyC' && !e.repeat && !this.isSpectator && !this.deathFallActive) {
+    if (e.code === 'KeyC' && !e.repeat && !this.deathFallActive) {
       if (this.mode === 'poligon') {
         this.crouchToggled = !this.crouchToggled;
         return;
@@ -1728,12 +1717,12 @@ export class GameEngine {
     }
 
     // v1.1.0: Q tuşu Can Yenileme İğnesi (+50 HP, her doğuşta 1 kez); E tuşu tamamen boştur
-    if (e.code === 'KeyQ' && !e.repeat && !this.isSpectator && !this.deathFallActive) {
+    if (e.code === 'KeyQ' && !e.repeat && !this.deathFallActive) {
       this.triggerHeal();
       return;
     }
 
-    if (this.mode === 'multiplayer' && !this.isSpectator && !this.deathFallActive && !e.repeat) {
+    if (this.mode === 'multiplayer' && !this.deathFallActive && !e.repeat) {
       const localNet = this.getLocalNetPlayer();
       if (localNet && localNet.isAlive && !localNet.awaitingDeploy) {
         if (e.code === 'Digit1' || e.key === '1') {
@@ -1769,7 +1758,7 @@ export class GameEngine {
   };
 
   private readonly onMouseMove = (e: MouseEvent): void => {
-    if (!this.pointerLocked || this.inputBlocked || this.isSpectator || this.deathFallActive) {
+    if (!this.pointerLocked || this.inputBlocked || this.deathFallActive) {
       return;
     }
 
@@ -1796,12 +1785,6 @@ export class GameEngine {
     if (this.inputBlocked || this.touchMode || this.deathFallActive) return;
     if (!this.pointerLocked) return;
 
-    if (this.isSpectator) {
-      if (e.button === 0) this.cycleSpectate(1);
-      else if (e.button === 2) this.cycleSpectate(-1);
-      return;
-    }
-
     if (e.button === 0) {
       this.firingHeld = true;
       this.semiAutoShotConsumed = false;
@@ -1819,25 +1802,6 @@ export class GameEngine {
       this.adsHeld = false;
     }
   };
-
-  public cycleSpectate(delta: number): void {
-    const alive = this.getAliveRemotePlayers();
-    if (alive.length === 0) return;
-    this.spectateIndex = (this.spectateIndex + delta + alive.length) % alive.length;
-    this.pushHudTelemetry();
-  }
-
-  private getAliveRemotePlayers(): PlayerNetState[] {
-    if (!this.latestSnapshot) return [];
-    const list: PlayerNetState[] = [];
-    for (let i = 0; i < this.latestSnapshot.players.length; i += 1) {
-      const p = this.latestSnapshot.players[i];
-      if (p.isAlive && p.id !== this.localPlayerId) {
-        list.push(p);
-      }
-    }
-    return list;
-  }
 
   public triggerReload(): void {
     if (this.grenadeThrowAnimRemSec > 0 || this.deathFallActive || this.isLocalHealing()) return;
@@ -2587,7 +2551,7 @@ export class GameEngine {
     crouch: boolean;
     jump: boolean;
   } {
-    if (!this.isControlActive() || this.inputBlocked || this.isSpectator || this.deathFallActive) {
+    if (!this.isControlActive() || this.inputBlocked || this.deathFallActive) {
       return { forward: 0, strafe: 0, walk: false, sprint: false, crouch: false, jump: false };
     }
 
@@ -2787,7 +2751,6 @@ export class GameEngine {
         held: this.touchMode ? this.touchAdsHeld : this.adsHeld,
         controlActive: this.isControlActive(),
         inputBlocked: this.inputBlocked,
-        isSpectator: false,
         isAlive: true,
         activeSlot: this.poligonActiveSlot,
         isReloading: this.poligonIsReloading,
@@ -2935,8 +2898,7 @@ export class GameEngine {
       } else if (
         localNet &&
         localNet.isAlive &&
-        !localNet.awaitingDeploy &&
-        !this.isSpectator
+        !localNet.awaitingDeploy
       ) {
         const serverHealing = Boolean(localNet.isHealing);
         if (this.mpLocalHealActive) {
@@ -2961,7 +2923,6 @@ export class GameEngine {
           held: this.touchMode ? this.touchAdsHeld : this.adsHeld,
           controlActive: this.isControlActive(),
           inputBlocked: this.inputBlocked,
-          isSpectator: false,
           isAlive: true,
           activeSlot: effectiveSlot,
           isReloading: localNet.isReloading,
@@ -3035,9 +2996,7 @@ export class GameEngine {
         this.resetWalkCameraState();
         adsEligible = false;
         activeZoomFactor = 1.0;
-        if (this.isSpectator) {
-          this.updateSpectatorCamera();
-        } else if (this.deathFallCompleted && localNet && !localNet.awaitingDeploy) {
+        if (this.deathFallCompleted && localNet && !localNet.awaitingDeploy) {
           // Ölüm düşüşü bittikten sonra yeniden doğana dek kamera zeminde dinlenir
           const endPose = evaluateDeathFall1P(
             1,
@@ -3097,7 +3056,6 @@ export class GameEngine {
             ? this.getEffectiveMpActiveSlot(this.getLocalNetPlayer()!)
             : this.mpLocalActiveSlot);
     const sniperScopeActive =
-      !this.isSpectator &&
       !this.deathFallActive &&
       adsEligible &&
       scopeSlot === 'primary' &&
@@ -3343,56 +3301,6 @@ export class GameEngine {
     );
   }
 
-  private updateSpectatorCamera(): void {
-    const alive = this.getAliveRemotePlayers();
-    if (alive.length === 0) {
-      this.spectatingName = null;
-      this.spectatingIsBot = false;
-      this.camera.position.set(0, 4.6, -13.0);
-      this.camera.lookAt(0, 1.1, 0);
-      return;
-    }
-
-    const idx = this.spectateIndex % alive.length;
-    const target = alive[idx];
-    this.spectatingName = target.nickname;
-    this.spectatingIsBot = Boolean(target.isBot);
-
-    const offsetMs = this.callbacks.getServerClockOffsetMs?.() ?? 0;
-    const renderServerTimeMs = Date.now() + offsetMs - INTERPOLATION_DELAY_MS;
-    const hasPose = this.interpolator.sample(target.id, renderServerTimeMs, this.tmpPose);
-    const tx = hasPose ? this.tmpPose.x : target.x;
-    const ty = hasPose ? this.tmpPose.y : target.y;
-    const tz = hasPose ? this.tmpPose.z : target.z;
-    const tyaw = hasPose ? this.tmpPose.yaw : target.yaw;
-
-    const eyeOrigin: Vec3 = { x: tx, y: ty + 1.85, z: tz };
-    const backDir: Vec3 = {
-      x: Math.sin(tyaw),
-      y: 0.25,
-      z: Math.cos(tyaw),
-    };
-    const len = Math.hypot(backDir.x, backDir.y, backDir.z) || 1;
-    backDir.x /= len;
-    backDir.y /= len;
-    backDir.z /= len;
-
-    const desiredDist = 3.2;
-    const wallHit = raycastMap(eyeOrigin, backDir, desiredDist, AVM_MAP_COLLIDERS);
-    const camDist = wallHit ? Math.max(0.5, wallHit.distance - 0.35) : desiredDist;
-
-    this.camera.position.set(
-      eyeOrigin.x + backDir.x * camDist,
-      Math.min(5.7, eyeOrigin.y + backDir.y * camDist),
-      eyeOrigin.z + backDir.z * camDist
-    );
-    this.camera.lookAt(
-      tx - Math.sin(tyaw) * 6,
-      ty + 1.4,
-      tz - Math.cos(tyaw) * 6
-    );
-  }
-
   private computeDamageAngle(playerX: number, playerZ: number): number | null {
     if (this.damageIndicatorRemSec <= 0) return null;
     const dx = this.damageAttackerX - playerX;
@@ -3430,9 +3338,6 @@ export class GameEngine {
         isCrouching: this.poligonState.isCrouching,
         isGrounded: this.poligonState.isGrounded,
         isSlowWalking: this.isCurrentlySlowWalking,
-        isSpectator: false,
-        spectatingName: null,
-        spectatingIsBot: false,
         weaponId: this.poligonWeaponId,
         pendingWeaponId: this.poligonWeaponId,
         activeSlot: this.poligonActiveSlot,
@@ -3534,9 +3439,6 @@ export class GameEngine {
       isCrouching: localNet?.isAlive ? predState.isCrouching : false,
       isGrounded: localNet?.isAlive ? predState.isGrounded : true,
       isSlowWalking: localNet?.isAlive ? this.isCurrentlySlowWalking : false,
-      isSpectator: this.isSpectator,
-      spectatingName: this.spectatingName,
-      spectatingIsBot: this.spectatingIsBot,
       weaponId: activeWeaponId,
       pendingWeaponId: localNet?.pendingWeaponId ?? activeWeaponId,
       activeSlot: effectiveSlot,
@@ -3603,8 +3505,6 @@ export class GameEngine {
     frame.enemyPingsCount = 0;
     frame.grenadePingsCount = 0;
     frame.dummiesCount = 0;
-    frame.isSpectator = false;
-    frame.spectatedTeam = null;
 
     if (this.mode === 'poligon') {
       frame.centerX = this.poligonState.x;
@@ -3624,92 +3524,53 @@ export class GameEngine {
       const snap = this.latestSnapshot;
       const offsetMs = this.callbacks.getServerClockOffsetMs?.() ?? 0;
       const renderServerTimeMs = Date.now() + offsetMs - INTERPOLATION_DELAY_MS;
+      const pos = this.prediction.getRenderPosition();
+      frame.centerX = pos.x;
+      frame.centerZ = pos.z;
+      frame.centerYaw = this.yaw;
 
-      if (this.isSpectator) {
-        frame.isSpectator = true;
-        const alive = this.getAliveRemotePlayers();
-        let spectatedId: string | null = null;
-        if (alive.length > 0) {
-          const target = alive[this.spectateIndex % alive.length];
-          spectatedId = target.id;
-          frame.spectatedTeam = target.team;
-          const hasPose = this.interpolator.sample(target.id, renderServerTimeMs, this.tmpPose);
-          frame.centerX = hasPose ? this.tmpPose.x : target.x;
-          frame.centerZ = hasPose ? this.tmpPose.z : target.z;
-          frame.centerYaw = hasPose ? this.tmpPose.yaw : target.yaw;
-        } else {
-          frame.centerX = 0;
-          frame.centerZ = 0;
-          frame.centerYaw = 0;
-        }
-
-        if (snap) {
-          let allyCount = 0;
-          for (
-            let i = 0;
-            i < snap.players.length && allyCount < this.mmAlliesPool.length;
-            i += 1
+      if (snap && this.localTeam !== null) {
+        let allyCount = 0;
+        for (
+          let i = 0;
+          i < snap.players.length && allyCount < this.mmAlliesPool.length;
+          i += 1
+        ) {
+          const p = snap.players[i];
+          if (
+            p.id === this.localPlayerId ||
+            !p.isAlive ||
+            p.awaitingDeploy ||
+            p.team !== this.localTeam
           ) {
-            const p = snap.players[i];
-            if (!p.isAlive || p.awaitingDeploy || p.id === spectatedId) continue;
-            const hasPose = this.interpolator.sample(p.id, renderServerTimeMs, this.tmpPose);
-            const slot = this.mmAlliesPool[allyCount++];
-            slot.x = hasPose ? this.tmpPose.x : p.x;
-            slot.z = hasPose ? this.tmpPose.z : p.z;
-            slot.yaw = hasPose ? this.tmpPose.yaw : p.yaw;
-            slot.team = p.team;
-          }
-          frame.alliesCount = allyCount;
-        }
-      } else {
-        const pos = this.prediction.getRenderPosition();
-        frame.centerX = pos.x;
-        frame.centerZ = pos.z;
-        frame.centerYaw = this.yaw;
-
-        if (snap && this.localTeam !== null) {
-          let allyCount = 0;
-          for (
-            let i = 0;
-            i < snap.players.length && allyCount < this.mmAlliesPool.length;
-            i += 1
-          ) {
-            const p = snap.players[i];
-            if (
-              p.id === this.localPlayerId ||
-              !p.isAlive ||
-              p.awaitingDeploy ||
-              p.team !== this.localTeam
-            ) {
-              continue;
-            }
-            const hasPose = this.interpolator.sample(p.id, renderServerTimeMs, this.tmpPose);
-            const slot = this.mmAlliesPool[allyCount++];
-            slot.x = hasPose ? this.tmpPose.x : p.x;
-            slot.z = hasPose ? this.tmpPose.z : p.z;
-            slot.yaw = hasPose ? this.tmpPose.yaw : p.yaw;
-            slot.team = p.team;
-          }
-          frame.alliesCount = allyCount;
-        }
-
-        let enemyCount = 0;
-        for (const [id, ping] of this.enemyShotPings.entries()) {
-          const ageMs = Math.max(0, nowPerfMs - ping.atMs);
-          if (ageMs >= RADAR_CONFIG.enemyRevealDurationMs) {
-            this.enemyShotPings.delete(id);
             continue;
           }
-          if (enemyCount < this.mmEnemyPool.length) {
-            const slot = this.mmEnemyPool[enemyCount++];
-            slot.x = ping.x;
-            slot.z = ping.z;
-            slot.team = ping.team;
-            slot.ageMs = ageMs;
-          }
+          const hasPose = this.interpolator.sample(p.id, renderServerTimeMs, this.tmpPose);
+          const slot = this.mmAlliesPool[allyCount++];
+          slot.x = hasPose ? this.tmpPose.x : p.x;
+          slot.z = hasPose ? this.tmpPose.z : p.z;
+          slot.yaw = hasPose ? this.tmpPose.yaw : p.yaw;
+          slot.team = p.team;
         }
-        frame.enemyPingsCount = enemyCount;
+        frame.alliesCount = allyCount;
       }
+
+      let enemyCount = 0;
+      for (const [id, ping] of this.enemyShotPings.entries()) {
+        const ageMs = Math.max(0, nowPerfMs - ping.atMs);
+        if (ageMs >= RADAR_CONFIG.enemyRevealDurationMs) {
+          this.enemyShotPings.delete(id);
+          continue;
+        }
+        if (enemyCount < this.mmEnemyPool.length) {
+          const slot = this.mmEnemyPool[enemyCount++];
+          slot.x = ping.x;
+          slot.z = ping.z;
+          slot.team = ping.team;
+          slot.ageMs = ageMs;
+        }
+      }
+      frame.enemyPingsCount = enemyCount;
     }
 
     // Bomba patlama dalgaları (Poligon + Çok Oyunculu, 1.2 sn)

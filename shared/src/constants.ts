@@ -24,7 +24,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v1.3.1' as const;
+export const APP_VERSION = 'v1.3.2' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -38,7 +38,7 @@ export const DEPLOY_TIMEOUT_SECONDS = 5.0;
 export const AFK_HOST_TIMEOUT_SECONDS = 15;
 
 export const TEAM_IDS: readonly TeamId[] = ['red', 'blue'] as const;
-export const LOBBY_ROLES: readonly LobbyRole[] = ['red', 'blue', 'spectator'] as const;
+export const LOBBY_ROLES: readonly LobbyRole[] = ['red', 'blue'] as const;
 export const MATCH_FORMATS: readonly MatchFormat[] = ['1v1', '2v2'] as const;
 export const MATCH_END_CONDITIONS: readonly MatchEndCondition[] = [
   'kills_10',
@@ -575,7 +575,6 @@ export const VALIDATION = {
   roomPasswordMaxLength: 32,
   chatMaxLength: 200,
   chatHistoryLimit: 60,
-  maxSpectatorsPerRoom: 8,
   maxInputDt: 0.1,
   minInputDt: 0.001,
 } as const;

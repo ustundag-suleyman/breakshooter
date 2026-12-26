@@ -33,7 +33,6 @@ export function ScoreboardOverlay({
 
   const redPlayers = sortTeamPlayers(snapshot.players.filter((p) => p.team === 'red'));
   const bluePlayers = sortTeamPlayers(snapshot.players.filter((p) => p.team === 'blue'));
-  const spectators = room.players.filter((p) => p.role === 'spectator');
   const endCfg = MATCH_END_CONFIG[room.endCondition];
   const isShotgunOnly =
     room.gameMode === 'shotgun_only' || snapshot.gameMode === 'shotgun_only';
@@ -168,12 +167,6 @@ export function ScoreboardOverlay({
             </table>
           </div>
         </div>
-
-        {spectators.length > 0 && (
-          <div className="scoreboard-spectators">
-            İzleyiciler: {spectators.map((s) => s.nickname).join(', ')}
-          </div>
-        )}
       </div>
     </div>
   );

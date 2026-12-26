@@ -284,16 +284,6 @@ button:disabled {
   background: rgba(59, 130, 246, 0.28);
 }
 
-.btn-spectator {
-  background: var(--spectator-tint);
-  color: var(--text-secondary);
-  border-color: var(--spectator-border);
-}
-
-.btn-spectator:hover:not(:disabled) {
-  background: rgba(168, 160, 158, 0.24);
-}
-
 .btn-danger {
   background: var(--status-danger-tint);
   color: var(--status-danger);
@@ -1298,10 +1288,6 @@ kbd {
   background: var(--team-blue);
 }
 
-.team-col-bar.spectator {
-  background: var(--spectator);
-}
-
 .team-col-head {
   padding: 13px 14px;
   border-bottom: 1px solid var(--border-subtle);
@@ -1329,10 +1315,6 @@ kbd {
   color: var(--team-blue-text);
 }
 
-.team-col-title.spectator {
-  color: var(--text-secondary);
-}
-
 .team-dot {
   width: 9px;
   height: 9px;
@@ -1347,10 +1329,6 @@ kbd {
 
 .team-dot.blue {
   background: var(--team-blue);
-}
-
-.team-dot.spectator {
-  background: var(--spectator);
 }
 
 .team-col-body {
@@ -1906,10 +1884,6 @@ kbd {
 
 .chat-msg-sender.role-blue {
   color: var(--team-blue-text);
-}
-
-.chat-msg-sender.role-spectator {
-  color: var(--text-secondary);
 }
 
 .chat-input-area {
@@ -3580,28 +3554,6 @@ kbd {
   color: #FFFFFF;
 }
 
-.touch-spectate-bar {
-  position: absolute;
-  bottom: 78px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 12px;
-  pointer-events: auto;
-}
-
-.touch-spectate-btn {
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: var(--radius-full);
-  background: var(--bg-glass);
-  border: 1px solid var(--border-default);
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 600;
-  touch-action: none;
-}
-
 /* Phone Info Banner — Carbon (v0.9.1 Faz 2) */
 .phone-info-banner {
   position: absolute;
@@ -3627,53 +3579,8 @@ kbd {
 
 /* Keep bottom HUD clear of the phone info banner (portrait & landscape phones) */
 .hud-layer.is-phone .hud-vitals-cluster,
-.hud-layer.is-phone .hud-pixel-weapon,
-.hud-layer.is-phone .hud-spectator-pill {
+.hud-layer.is-phone .hud-pixel-weapon {
   bottom: 54px;
-}
-
-/* Spectator Bottom Pill — Carbon (v1.0.0) */
-.hud-spectator-pill {
-  position: absolute;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 9px 16px;
-  border-radius: var(--carbon-radius-md);
-  background: var(--carbon-surface-hud);
-  border: 1px solid var(--carbon-border-default);
-  border-top: 2px solid var(--carbon-bot-accent);
-  box-shadow: var(--carbon-shadow-panel);
-  backdrop-filter: blur(10px);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--carbon-text-primary);
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  pointer-events: auto;
-}
-
-.hud-spectator-target {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.hud-spectator-hint {
-  color: var(--carbon-text-muted);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.btn-spectator-join {
-  height: 26px;
-  padding: 0 10px;
-  border-radius: var(--carbon-radius-sm);
-  font-size: 11.5px;
-  font-weight: 700;
 }
 
 /* === Pointer Lock Prompt — Carbon (v0.9.1 Faz 2) === */
@@ -4064,14 +3971,6 @@ kbd {
 
 .scoreboard-table tr.is-mvp.is-self td:first-child {
   box-shadow: inset 3px 0 0 var(--mvp-gold);
-}
-
-.scoreboard-spectators {
-  padding: 10px 16px;
-  background: rgba(9, 11, 15, 0.78);
-  border-top: 1px solid var(--carbon-border-subtle);
-  font-size: 12.5px;
-  color: var(--carbon-text-muted);
 }
 
 /* === ESC Settings Modal === */
@@ -5042,8 +4941,7 @@ kbd {
   }
 
   .hud-layer.is-phone .hud-vitals-cluster,
-  .hud-layer.is-phone .hud-pixel-weapon,
-  .hud-layer.is-phone .hud-spectator-pill {
+  .hud-layer.is-phone .hud-pixel-weapon {
     bottom: 72px;
   }
 
@@ -5096,13 +4994,6 @@ kbd {
 
   .table-player-nick {
     max-width: 88px;
-  }
-
-  .hud-spectator-pill {
-    max-width: calc(100vw - 24px);
-    padding: 8px 12px;
-    font-size: 12px;
-    text-align: center;
   }
 
   .combat-overlay {
@@ -5481,16 +5372,6 @@ kbd {
 
 .carbon-shell .btn-team-blue:hover:not(:disabled) {
   background: rgba(59, 130, 246, 0.28);
-}
-
-.carbon-shell .btn-spectator {
-  background: rgba(145, 155, 170, 0.14);
-  color: var(--carbon-text-secondary);
-  border-color: var(--carbon-border-default);
-}
-
-.carbon-shell .btn-spectator:hover:not(:disabled) {
-  background: rgba(145, 155, 170, 0.24);
 }
 
 .carbon-shell .icon-btn,
@@ -6057,10 +5938,6 @@ kbd {
   background: var(--carbon-team-blue);
 }
 
-.carbon-shell--lobby .team-col-bar.spectator {
-  background: #7C8698;
-}
-
 .carbon-shell--lobby .team-col-head {
   border-bottom: 1px solid var(--carbon-border-subtle);
 }
@@ -6081,20 +5958,12 @@ kbd {
   color: var(--carbon-team-blue-text);
 }
 
-.carbon-shell--lobby .team-col-title.spectator {
-  color: var(--carbon-text-secondary);
-}
-
 .carbon-shell--lobby .team-dot.red {
   background: var(--carbon-team-red);
 }
 
 .carbon-shell--lobby .team-dot.blue {
   background: var(--carbon-team-blue);
-}
-
-.carbon-shell--lobby .team-dot.spectator {
-  background: #7C8698;
 }
 
 .carbon-shell--lobby .team-col-foot {
@@ -6170,10 +6039,6 @@ kbd {
 
 .carbon-shell--lobby .chat-msg-sender.role-blue {
   color: var(--carbon-team-blue-text);
-}
-
-.carbon-shell--lobby .chat-msg-sender.role-spectator {
-  color: var(--carbon-text-secondary);
 }
 
 .carbon-shell--lobby .chat-input-area {
@@ -7488,14 +7353,12 @@ kbd {
   background: var(--carbon-accent-hover);
 }
 
-.open-room-action-btn.is-spectate {
-  background: var(--carbon-interactive);
-  color: var(--carbon-text-primary);
+.open-room-action-btn.is-full {
+  background: rgba(145, 155, 170, 0.10);
+  color: var(--carbon-text-muted);
   border-color: var(--carbon-border-default);
-}
-
-.open-room-action-btn.is-spectate:hover:not(:disabled) {
-  background: var(--carbon-interactive-active);
+  cursor: not-allowed;
+  opacity: 0.72;
 }
 
 .open-rooms-empty {
@@ -8384,6 +8247,605 @@ kbd {
 
   .operator-portrait-svg {
     max-height: 212px;
+  }
+}
+
+/* === v1.3.2: Tam Ekran 4 Sütunlu Bekleme Lobisi, Oyuncu Silah Vitrini & Sohbet Çekmecesi === */
+.carbon-shell--lobby {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.lobby-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  min-height: 54px;
+  padding: 6px 24px;
+  background: rgba(11, 13, 18, 0.90);
+  backdrop-filter: var(--carbon-blur-header);
+  border-bottom: 1px solid var(--carbon-border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lobby-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.lobby-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.lobby-room-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--carbon-text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lobby-room-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lobby-code-pill {
+  font-family: var(--font-mono);
+  letter-spacing: 0.08em;
+}
+
+.home-nav-pill.is-copied {
+  border-color: var(--carbon-status-ok-border);
+  background: var(--carbon-status-ok-bg);
+  color: var(--carbon-status-ok-text);
+}
+
+.lobby-chat-toggle-btn {
+  position: relative;
+}
+
+.lobby-chat-toggle-btn.is-active {
+  border-color: var(--carbon-accent);
+  background: rgba(218, 70, 62, 0.18);
+  color: #FFFFFF;
+  box-shadow: 0 0 14px rgba(218, 70, 62, 0.24);
+}
+
+.lobby-chat-unread-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--carbon-accent);
+  color: #FFFFFF;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 10px rgba(218, 70, 62, 0.52);
+}
+
+/* 4 Sütunlu Tam Ekran Lobi Sahnesi */
+.lobby-stage {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 18px 24px 20px;
+  display: grid;
+  grid-template-columns:
+    minmax(276px, 0.95fr)
+    minmax(300px, 1.05fr)
+    minmax(300px, 1.05fr)
+    minmax(292px, 0.95fr);
+  grid-template-areas: 'loadout red blue controls';
+  gap: 16px;
+  align-items: stretch;
+}
+
+.lobby-col-loadout {
+  grid-area: loadout;
+  gap: 12px;
+}
+
+.lobby-col-team {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.lobby-col-team.team-red {
+  grid-area: red;
+  border-color: rgba(218, 70, 62, 0.34);
+}
+
+.lobby-col-team.team-blue {
+  grid-area: blue;
+  border-color: rgba(59, 130, 246, 0.34);
+}
+
+.lobby-col-team.team-red .team-col-head {
+  background: linear-gradient(180deg, rgba(218, 70, 62, 0.14) 0%, transparent 100%);
+  border-bottom: 1px solid var(--carbon-border-subtle);
+}
+
+.lobby-col-team.team-blue .team-col-head {
+  background: linear-gradient(180deg, rgba(59, 130, 246, 0.14) 0%, transparent 100%);
+  border-bottom: 1px solid var(--carbon-border-subtle);
+}
+
+.lobby-col-team .team-col-body {
+  padding: 12px 14px;
+  gap: 10px;
+  flex: 1;
+}
+
+.lobby-col-team .team-col-foot {
+  margin-top: auto;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--carbon-border-subtle);
+  background: rgba(9, 11, 15, 0.38);
+}
+
+.tactical-corner--blue {
+  border-color: #60A5FA;
+}
+
+.lobby-col-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.lobby-col-sub {
+  font-size: 11px;
+  color: var(--carbon-text-muted);
+  line-height: 1.3;
+}
+
+.lobby-weapons-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* WeaponCardGrid dikey tek sütun lobi varyantı */
+.weapon-card-grid.is-vertical {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.weapon-card.is-vertical .weapon-card-band {
+  padding: 5px 10px;
+}
+
+.weapon-card-body--vertical {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.weapon-card-vertical-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.weapon-card.is-vertical .weapon-card-name {
+  font-size: 13.5px;
+  text-transform: none;
+}
+
+.weapon-card.is-vertical .weapon-card-role {
+  font-size: 11px;
+}
+
+.weapon-card.is-vertical .weapon-card-stats {
+  font-size: 11px;
+}
+
+.weapon-card-preview--vertical {
+  width: 92px;
+  height: 42px;
+  padding: 4px 6px;
+  margin-bottom: 0;
+  flex-shrink: 0;
+}
+
+/* 1. Sütun alt: Kompakt Operatör Seçimi (2x2) */
+.lobby-operator-section {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--carbon-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lobby-operator-selected-name {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--carbon-accent-text);
+}
+
+.lobby-operator-btn {
+  height: 38px;
+  padding: 0 9px;
+  justify-content: flex-start;
+  gap: 8px;
+  text-transform: none;
+}
+
+.lobby-operator-btn-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--carbon-radius-xs);
+  overflow: hidden;
+  border: 1px solid rgba(226, 232, 240, 0.20);
+  background: #0B0E14;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.lobby-operator-btn-avatar svg,
+.lobby-operator-btn-avatar .pixel-operator-avatar,
+.lobby-player-avatar .pixel-operator-avatar {
+  width: 24px;
+  height: 24px;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.lobby-operator-btn-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  text-transform: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 2. & 3. Sütun: Oyuncu Kartı + Sağda Seçili Silah Vitrini */
+.lobby-player-row {
+  padding: 10px 11px;
+}
+
+.lobby-player-card-grid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.lobby-player-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lobby-player-weapon-name {
+  text-transform: none;
+  color: var(--carbon-text-secondary);
+  font-weight: 600;
+}
+
+.lobby-player-weapon-preview {
+  flex-shrink: 0;
+  align-self: center;
+  padding: 6px 8px;
+  border-radius: var(--carbon-radius-sm);
+  background: rgba(9, 11, 15, 0.72);
+  border: 1px solid var(--carbon-border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lobby-player-row.is-self .lobby-player-weapon-preview {
+  border-color: rgba(218, 70, 62, 0.45);
+  box-shadow: 0 0 12px rgba(218, 70, 62, 0.14);
+}
+
+.lobby-player-weapon-svg {
+  display: block;
+  width: 88px;
+  height: 33px;
+  image-rendering: pixelated;
+  shape-rendering: crispEdges;
+}
+
+/* 4. Sütun (Sağ): Oyun Formatları & Neon-Kırmızı MAÇI BAŞLAT */
+.lobby-col-controls {
+  grid-area: controls;
+  border: 1.5px solid var(--carbon-neon-red-border);
+  background: linear-gradient(180deg, rgba(28, 15, 19, 0.90) 0%, rgba(14, 17, 24, 0.92) 100%);
+  box-shadow: var(--carbon-neon-red-glow), inset 0 0 22px rgba(218, 70, 62, 0.08);
+  gap: 12px;
+}
+
+.lobby-controls-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lobby-control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lobby-readonly-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lobby-readonly-item {
+  padding: 9px 10px;
+  border-radius: var(--carbon-radius-sm);
+  background: rgba(9, 11, 15, 0.72);
+  border: 1px solid var(--carbon-border-default);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.lobby-readonly-value {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--carbon-text-primary);
+}
+
+.lobby-readonly-value.is-accent {
+  color: var(--carbon-accent-text);
+}
+
+.lobby-bot-box {
+  padding: 10px 11px;
+  border-radius: var(--carbon-radius-sm);
+  background: rgba(9, 11, 15, 0.66);
+  border: 1px solid rgba(103, 206, 255, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.lobby-bot-box-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: var(--carbon-text-secondary);
+}
+
+.lobby-bot-box-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lobby-bot-action-btn {
+  height: 34px;
+  padding: 0 8px;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+}
+
+.btn-tactical-join.is-danger-hover:hover:not(:disabled) {
+  border-color: var(--status-danger-border);
+  background: rgba(218, 70, 62, 0.16);
+  color: var(--status-danger);
+}
+
+.lobby-start-section {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lobby-start-hero {
+  height: 62px;
+}
+
+.lobby-wait-box {
+  padding: 12px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid var(--carbon-border-default);
+  background: rgba(9, 11, 15, 0.72);
+  color: var(--carbon-text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.4;
+}
+
+/* Butonla Açılır-Kapanır Taktik Sohbet Çekmecesi */
+.lobby-chat-backdrop {
+  position: fixed;
+  inset: 54px 0 0 0;
+  z-index: 39;
+  background: rgba(7, 9, 13, 0.46);
+  backdrop-filter: blur(3px);
+}
+
+.lobby-chat-drawer {
+  position: fixed;
+  top: 54px;
+  right: 0;
+  bottom: 0;
+  width: min(380px, 100vw);
+  z-index: 40;
+  background: rgba(15, 19, 27, 0.96);
+  border-left: 1px solid var(--carbon-border-default);
+  box-shadow: -16px 0 44px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 200ms;
+}
+
+.lobby-chat-drawer.is-open {
+  transform: translateX(0);
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.lobby-chat-drawer-head {
+  padding: 12px 16px;
+  background: rgba(11, 13, 18, 0.90);
+  border-bottom: 1px solid var(--carbon-border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lobby-chat-drawer-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--carbon-text-primary);
+}
+
+.lobby-chat-drawer-title h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.lobby-chat-close-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid var(--carbon-border-default);
+  background: var(--carbon-interactive);
+  color: var(--carbon-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color var(--duration-fast), border-color var(--duration-fast), background-color var(--duration-fast);
+}
+
+.lobby-chat-close-btn:hover {
+  color: var(--carbon-text-primary);
+  border-color: var(--carbon-border-strong);
+  background: var(--carbon-interactive-active);
+}
+
+/* Lobi Responsive Kırılımları: Tablet (2x2) & Mobil (Tek Sütun) */
+@media (max-width: 1279px) {
+  .lobby-stage {
+    padding: 14px 16px 20px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'red blue'
+      'loadout controls';
+    gap: 14px;
+  }
+
+  .lobby-player-weapon-svg {
+    width: 80px;
+    height: 30px;
+  }
+
+  .lobby-chat-drawer {
+    width: min(360px, 100vw);
+  }
+}
+
+@media (max-width: 720px) {
+  .lobby-topbar {
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .lobby-room-title {
+    max-width: 190px;
+    font-size: 14px;
+  }
+
+  .lobby-stage {
+    padding: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'red'
+      'blue'
+      'loadout'
+      'controls';
+    gap: 12px;
+  }
+
+  .lobby-player-weapon-preview {
+    padding: 5px 6px;
+  }
+
+  .lobby-player-weapon-svg {
+    width: 72px;
+    height: 27px;
+  }
+
+  .lobby-chat-backdrop {
+    inset: 0;
+  }
+
+  .lobby-chat-drawer {
+    top: 0;
+    width: 100vw;
   }
 }
 

@@ -6,7 +6,7 @@ import { CreateLobbyModal } from '../../components/CreateLobbyModal.tsx';
 import { DeathOverlay } from '../../components/DeathOverlay.tsx';
 import { DeployOverlay } from '../../components/DeployOverlay.tsx';
 import { EscSettingsModal } from '../../components/EscSettingsModal.tsx';
-import { pickMidMatchJoinTeam, resolveGameEscapeAction } from '../../components/GameView.tsx';
+import { resolveGameEscapeAction } from '../../components/GameView.tsx';
 import {
   HOME_WEAPON_BAR_STATS,
   HomeHeroWeaponCard,
@@ -76,7 +76,6 @@ import {
   type PlayerMatchStat,
   type PlayerNetState,
   type PlayerPhysicsState,
-  type RoomState,
   type RoomSummary,
 } from '@breakshooter/shared';
 import { AudioEngine } from '../AudioEngine.ts';
@@ -682,7 +681,6 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
       held: true,
       controlActive: true,
       inputBlocked: false,
-      isSpectator: false,
       isAlive: true,
       activeSlot: 'primary' as const,
       isReloading: false,
@@ -698,7 +696,6 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     expect(canUseAds({ ...base, isThrowingGrenade: true })).toBe(false);
     expect(canUseAds({ ...base, isHealing: true })).toBe(false);
     expect(canUseAds({ ...base, isAlive: false })).toBe(false);
-    expect(canUseAds({ ...base, isSpectator: true })).toBe(false);
     expect(canUseAds({ ...base, inputBlocked: true })).toBe(false);
     expect(canUseAds({ ...base, controlActive: false })).toBe(false);
   });
@@ -1391,7 +1388,7 @@ function makeTestHud(overrides: Partial<HudTelemetry> = {}): HudTelemetry {
     mode: 'poligon', gameMode: 'standard', fps: 60, hp: 42, maxHp: 100, isAlive: true,
     awaitingDeploy: false, deployRemainingMs: 0, respawnRemainingMs: 0,
     isCrouching: false, isGrounded: true, isSlowWalking: false,
-    isSpectator: false, spectatingName: null, spectatingIsBot: false, weaponId: 'rifle', pendingWeaponId: 'rifle',
+    weaponId: 'rifle', pendingWeaponId: 'rifle',
     activeSlot: 'primary', grenades: 1, healCharges: 1, isHealing: false, healProgress: 0,
     healCornerOpacity: 0, healToastSeq: 0, healToastAmount: 30, adsBlend: 0,
     activeAdsZoomFactor: 1, meleeSwingActive: false, ammo: 25, maxAmmo: 25,
@@ -2334,8 +2331,6 @@ describe('v0.9.1 MinimapRenderer: dönen radar matematiği, RADAR_CONFIG sönüm
       centerX: 0,
       centerZ: -5,
       centerYaw: -0.75,
-      isSpectator: false,
-      spectatedTeam: null,
       allies: [{ x: 2, z: -6, yaw: 0, team: 'red' }],
       alliesCount: 1,
       enemyPings: [
@@ -2356,7 +2351,7 @@ describe('v0.9.1 MinimapRenderer: dönen radar matematiği, RADAR_CONFIG sönüm
     expect(rotateCalls[0]).toBeCloseTo(-0.75, 5);
     expect(fillTextCalls).toContain('K');
 
-    // Poligon & İzleyici modlarında da hatasız çizim
+    // Poligon modunda da hatasız çizim
     renderer.render(mockCanvas, {
       ...frame,
       mode: 'poligon',
@@ -2364,13 +2359,6 @@ describe('v0.9.1 MinimapRenderer: dönen radar matematiği, RADAR_CONFIG sönüm
       enemyPingsCount: 0,
       dummies: [{ x: -3, z: -7.5 }],
       dummiesCount: 1,
-    });
-    renderer.render(mockCanvas, {
-      ...frame,
-      mode: 'multiplayer',
-      isSpectator: true,
-      spectatedTeam: 'blue',
-      enemyPingsCount: 0,
     });
   });
 });
@@ -2463,7 +2451,6 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
       maxPlayers: 4,
       redCount: 2,
       blueCount: 2,
-      spectatorCount: 0,
       createdAt: 1000,
     };
 
@@ -2472,12 +2459,12 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
     expect(botPlaying.humanCount).toBe(1);
     expect(botPlaying.botCount).toBe(3);
     expect(botPlaying.canJoinAsPlayer).toBe(true);
-    expect(botPlaying.isSpectate).toBe(false);
+    expect(botPlaying.isFull).toBe(false);
     expect(botPlaying.showBotJoinableHint).toBe(true);
 
     const botWaiting = getRoomJoinActionState({ ...baseRoom, status: 'waiting' });
     expect(botWaiting.canJoinAsPlayer).toBe(true);
-    expect(botWaiting.isSpectate).toBe(false);
+    expect(botWaiting.isFull).toBe(false);
     expect(botWaiting.showBotJoinableHint).toBe(false);
 
     const fullHumans = getRoomJoinActionState({
@@ -2488,53 +2475,8 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
     });
     expect(fullHumans.hasBots).toBe(false);
     expect(fullHumans.canJoinAsPlayer).toBe(false);
-    expect(fullHumans.isSpectate).toBe(true);
+    expect(fullHumans.isFull).toBe(true);
     expect(fullHumans.showBotJoinableHint).toBe(false);
-  });
-
-  it('pickMidMatchJoinTeam izleyici için botlu veya boş takımı seçer, gerçek oyuncularla tam dolu odada null döner', () => {
-    const makeRoom = (overrides: Partial<RoomState> = {}): RoomState => ({
-      code: 'B4M2Q8',
-      name: 'Bot Maçı',
-      format: '2v2',
-      endCondition: 'kills_25',
-      gameMode: 'standard',
-      botDifficulty: 'medium',
-      status: 'playing',
-      hasPassword: false,
-      hostId: 'h1',
-      maxTeamSize: 2,
-      players: [
-        { id: 'h1', nickname: 'Kaptan', role: 'red', weaponId: 'rifle', operatorId: 'kaplan', isHost: true, isBot: false, ping: 20, joinedAt: 1 },
-        { id: 'b1', nickname: 'Kaya', role: 'red', weaponId: 'smg', operatorId: 'tilki', isHost: false, isBot: true, ping: 0, joinedAt: 2 },
-        { id: 'b2', nickname: 'Bora', role: 'blue', weaponId: 'shotgun', operatorId: 'kurt', isHost: false, isBot: true, ping: 0, joinedAt: 3 },
-        { id: 'b3', nickname: 'Mert', role: 'blue', weaponId: 'rifle', operatorId: 'sahin', isHost: false, isBot: true, ping: 0, joinedAt: 4 },
-        { id: 's1', nickname: 'Selin', role: 'spectator', weaponId: 'rifle', operatorId: 'kaplan', isHost: false, isBot: false, ping: 25, joinedAt: 5 },
-      ],
-      chat: [],
-      createdAt: 1000,
-      ...overrides,
-    });
-
-    // Mavi takımda 0 gerçek oyuncu, kırmızıda 1 gerçek oyuncu -> Mavi tercih edilir
-    expect(pickMidMatchJoinTeam(makeRoom())).toBe('blue');
-
-    // Waiting odada null
-    expect(pickMidMatchJoinTeam(makeRoom({ status: 'waiting' }))).toBeNull();
-
-    // Tümü gerçek oyuncuyla dolu 1v1 -> null
-    expect(
-      pickMidMatchJoinTeam(
-        makeRoom({
-          format: '1v1',
-          maxTeamSize: 1,
-          players: [
-            { id: 'h1', nickname: 'Kaptan', role: 'red', weaponId: 'rifle', operatorId: 'kaplan', isHost: true, isBot: false, ping: 20, joinedAt: 1 },
-            { id: 'h2', nickname: 'Ali', role: 'blue', weaponId: 'rifle', operatorId: 'tilki', isHost: false, isBot: false, ping: 24, joinedAt: 2 },
-          ],
-        })
-      )
-    ).toBeNull();
   });
 
   it('ScoreboardOverlay, MatchEndOverlay, DeathOverlay ve MatchHud botlarda tek standart BOT rozeti ve Ping: BOT gösterir (0 ms yok)', () => {
@@ -2658,9 +2600,6 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
       createElement(MatchHud, {
         hud: makeTestHud({
           mode: 'multiplayer',
-          isSpectator: true,
-          spectatingName: 'Kaya',
-          spectatingIsBot: true,
         }),
         pingMs: 18,
         showPerformanceHud: false,
@@ -2688,8 +2627,6 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
         isTablet: false,
         isPhone: false,
         scoreboardOpen: false,
-        canJoinMidMatch: true,
-        onJoinMidMatch: () => undefined,
         onToggleFullscreen: () => undefined,
         onOpenMenu: () => undefined,
         onToggleScoreboard: () => undefined,
@@ -2697,9 +2634,6 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
     );
     expect(hudBotMarkup).toContain('bot-badge is-micro');
     expect(hudBotMarkup).toContain('width="48" height="18"');
-    expect(hudBotMarkup).toContain('İzlenen: Kaya');
-    expect(hudBotMarkup).toContain('class="bot-badge"');
-    expect(hudBotMarkup).toContain('Maça Katıl');
 
     const tokensCss = readFileSync(
       new URL('../../styles/tokens.css', import.meta.url),
@@ -2803,7 +2737,6 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
         visible: true,
         mode: 'multiplayer',
         gameMode: 'shotgun_only',
-        isSpectator: false,
         isCrouching: false,
         activeSlot: 'primary',
         grenades: 0,
@@ -2822,8 +2755,6 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
         onReload: () => undefined,
         onHeal: () => undefined,
         onSelectSlot: () => undefined,
-        onSpectatePrev: () => undefined,
-        onSpectateNext: () => undefined,
       })
     );
     expect(touchMarkup).toContain('>Silah<');

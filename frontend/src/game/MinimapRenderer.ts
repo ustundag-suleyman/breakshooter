@@ -36,8 +36,6 @@ export interface MinimapFrameState {
   centerX: number;
   centerZ: number;
   centerYaw: number;
-  isSpectator: boolean;
-  spectatedTeam: TeamId | null;
   allies: readonly MinimapAllyBlip[];
   alliesCount: number;
   enemyPings: readonly MinimapEnemyPing[];
@@ -583,13 +581,6 @@ export class MinimapRenderer {
 
     // 9b. Merkez Oyuncu Yön Oku (daima yukarı bakan keskin beyaz chevron)
     const chevScale = isCompact ? 0.78 : isTabletSize ? 0.9 : 1.0;
-    if (state.isSpectator && state.spectatedTeam) {
-      ctx.beginPath();
-      ctx.arc(half, half, 7.5 * chevScale, 0, Math.PI * 2);
-      ctx.strokeStyle = state.spectatedTeam === 'red' ? '#DA463E' : '#3B82F6';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    }
 
     ctx.save();
     ctx.translate(half, half);

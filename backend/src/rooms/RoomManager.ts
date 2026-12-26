@@ -455,7 +455,7 @@ export class RoomManager {
 
     const joinPlan = this.planHumanJoin(room);
     if (!joinPlan) {
-      return fail('ROOM_FULL', 'Oda kapasitesi tamamen dolu.');
+      return fail('ROOM_FULL', 'Bu oda dolu.');
     }
 
     if (this.playerToRoom.has(playerId)) {
@@ -492,7 +492,7 @@ export class RoomManager {
     room.players.set(playerId, player);
     this.playerToRoom.set(playerId, code);
 
-    if (isActiveMatch && room.engine && player.role !== 'spectator') {
+    if (isActiveMatch && room.engine) {
       const humanInit: MatchPlayerInit = {
         id: player.id,
         nickname: player.nickname,
@@ -529,11 +529,7 @@ export class RoomManager {
       );
     } else {
       const roleLabel =
-        player.role === 'red'
-          ? 'Kırmızı takıma'
-          : player.role === 'blue'
-            ? 'Mavi takıma'
-            : 'izleyici olarak';
+        player.role === 'red' ? 'Kırmızı takıma' : 'Mavi takıma';
       this.pushSystemMessage(room, `${player.nickname} ${roleLabel} katıldı.`);
     }
 
@@ -688,7 +684,7 @@ export class RoomManager {
       }
     }
 
-    if (room.engine && leaving.role !== 'spectator') {
+    if (room.engine) {
       room.engine.removePlayer(playerId);
       if (room.engine && room.engine.isFinished()) {
         this.stopMatchLoop(room);
@@ -724,59 +720,6 @@ export class RoomManager {
       return fail('PLAYER_NOT_FOUND', 'Oyuncu odada bulunamadı.');
     }
 
-    // Aktif maçta izleyici -> botlu veya boş takıma geçiş (mid-match backfill)
-    if (room.status === 'playing' || room.status === 'overtime') {
-      if (
-        !room.engine ||
-        target.isBot ||
-        target.role !== 'spectator' ||
-        role === 'spectator'
-      ) {
-        return fail('INVALID_STATE', 'Maç sırasında takım değiştirilemez.');
-      }
-
-      const maxPerTeam = FORMAT_TEAM_CAPACITY[room.format];
-      const currentTeamCount = this.countRole(room, role);
-      const humanInit: MatchPlayerInit = {
-        id: target.id,
-        nickname: target.nickname,
-        team: role,
-        weaponId: target.weaponId,
-        operatorId: target.operatorId,
-        ping: target.ping,
-        isBot: false,
-      };
-
-      if (currentTeamCount < maxPerTeam) {
-        target.role = role;
-        room.engine.addPlayer(humanInit);
-        const roleLabel = role === 'red' ? 'Kırmızı takıma' : 'Mavi takıma';
-        this.pushSystemMessage(room, `${target.nickname} ${roleLabel} maça katıldı.`);
-      } else {
-        const botToReplace = this.pickRemovableBotInTeam(room, role);
-        if (!botToReplace) {
-          return fail(
-            'TEAM_FULL',
-            'Bu takım dolu. Diğer takımı deneyebilir veya izleyici kalabilirsin.'
-          );
-        }
-        room.players.delete(botToReplace.id);
-        target.role = role;
-        room.engine.replacePlayer(botToReplace.id, humanInit);
-        this.pushSystemMessage(
-          room,
-          `${botToReplace.nickname} (BOT) yerine ${target.nickname} maça katıldı.`
-        );
-      }
-
-      this.hooks.onMatchSnapshot?.(room.code, room.engine.getSnapshot(), {
-        volatile: false,
-      });
-      this.emitRoomState(room);
-      this.emitRoomsChanged();
-      return ok({ ok: true });
-    }
-
     if (room.status !== 'waiting') {
       return fail('INVALID_STATE', 'Maç sırasında takım değiştirilemez.');
     }
@@ -785,11 +728,9 @@ export class RoomManager {
       return ok({ ok: true });
     }
 
+    const maxPerTeam = FORMAT_TEAM_CAPACITY[room.format];
+
     if (target.isBot) {
-      if (role === 'spectator') {
-        return fail('INVALID_ROLE', 'Botlar izleyici yapılamaz.');
-      }
-      const maxPerTeam = FORMAT_TEAM_CAPACITY[room.format];
       if (this.countRole(room, role) >= maxPerTeam) {
         return fail('TEAM_FULL', 'Hedef takımda bot için boş yer yok.');
       }
@@ -799,28 +740,18 @@ export class RoomManager {
       return ok({ ok: true });
     }
 
-    if (role === 'spectator') {
-      if (this.countRole(room, 'spectator') >= VALIDATION.maxSpectatorsPerRoom) {
-        return fail('ROOM_FULL', 'İzleyici kapasitesi dolu.');
+    if (this.countRole(room, role) >= maxPerTeam) {
+      // Gerçek oyuncu dolu takıma geçerken varsa bir bot yer açar
+      const botToReplace = this.pickRemovableBotInTeam(room, role);
+      if (!botToReplace) {
+        return fail('TEAM_FULL', 'Bu takım dolu.');
       }
-    } else {
-      const maxPerTeam = FORMAT_TEAM_CAPACITY[room.format];
-      if (this.countRole(room, role) >= maxPerTeam) {
-        // Gerçek oyuncu dolu takıma geçerken varsa bir bot yer açar
-        const botToReplace = this.pickRemovableBotInTeam(room, role);
-        if (!botToReplace) {
-          return fail(
-            'TEAM_FULL',
-            'Bu takım dolu. Diğer takıma geçebilir veya izleyici olarak katılabilirsin.'
-          );
-        }
-        room.players.delete(botToReplace.id);
-        const roleLabel = role === 'red' ? 'Kırmızı takıma' : 'Mavi takıma';
-        this.pushSystemMessage(
-          room,
-          `${botToReplace.nickname} (BOT) yerine ${target.nickname} ${roleLabel} geçti.`
-        );
-      }
+      room.players.delete(botToReplace.id);
+      const roleLabel = role === 'red' ? 'Kırmızı takıma' : 'Mavi takıma';
+      this.pushSystemMessage(
+        room,
+        `${botToReplace.nickname} (BOT) yerine ${target.nickname} ${roleLabel} geçti.`
+      );
     }
 
     target.role = role;
@@ -1088,6 +1019,14 @@ export class RoomManager {
       nextBotDifficulty = payload.botDifficulty;
     }
 
+    const nextCap = FORMAT_TEAM_CAPACITY[nextFormat];
+    if (this.countHumans(room) > nextCap * 2) {
+      return fail(
+        'INVALID_STATE',
+        'Bu format için odada çok fazla oyuncu var. Önce oyuncu sayısını azaltın.'
+      );
+    }
+
     room.name = nextName;
     room.format = nextFormat;
     room.endCondition = nextEndCondition;
@@ -1101,14 +1040,13 @@ export class RoomManager {
       }
     }
 
-    // Format küçüldüyse taşan takımlarda ÖNCE botları çıkar, gerçek oyuncuları mümkün olduğunca koru
+    // Format küçüldüyse:
+    // (a) Önce taşan takımlardaki fazla botları (en son eklenenden başlayarak) odadan çıkar
     const cap = FORMAT_TEAM_CAPACITY[room.format];
     for (const team of ['red', 'blue'] as const) {
       const members = this.getTeamMembersSorted(room, team);
       if (members.length > cap) {
         let overflow = members.length - cap;
-
-        // 1. Önce en son eklenen botları odadan çıkar
         const removableBots = members
           .filter((p) => p.isBot)
           .sort((a, b) => b.joinedAt - a.joinedAt);
@@ -1121,20 +1059,40 @@ export class RoomManager {
             `${bot.nickname} (BOT) format değişikliği nedeniyle çıkarıldı.`
           );
         }
+      }
+    }
 
-        // 2. Hâlâ taşma varsa host dışındaki gerçek oyuncuları izleyiciye al
-        if (overflow > 0) {
-          const removableHumans = members
-            .filter((p) => !p.isBot && !p.isHost)
-            .sort((a, b) => b.joinedAt - a.joinedAt);
-          for (let i = 0; i < removableHumans.length && overflow > 0; i += 1) {
-            removableHumans[i].role = 'spectator';
-            overflow -= 1;
-            this.pushSystemMessage(
-              room,
-              `${removableHumans[i].nickname} format değişikliği nedeniyle izleyiciye alındı.`
-            );
+    // (b) Hâlâ bir takımda taşan gerçek oyuncu varsa karşı takımdaki boş slota veya bot yerine taşı
+    for (const team of ['red', 'blue'] as const) {
+      const members = this.getTeamMembersSorted(room, team);
+      if (members.length > cap) {
+        let overflow = members.length - cap;
+        const otherTeam: TeamId = team === 'red' ? 'blue' : 'red';
+        const targetTeamLabel = otherTeam === 'red' ? 'Kırmızı' : 'Mavi';
+        const movableHumans = members
+          .filter((p) => !p.isBot)
+          .sort(
+            (a, b) =>
+              Number(a.isHost) - Number(b.isHost) || b.joinedAt - a.joinedAt
+          );
+        for (let i = 0; i < movableHumans.length && overflow > 0; i += 1) {
+          const human = movableHumans[i];
+          if (this.countRole(room, otherTeam) >= cap) {
+            const botToReplace = this.pickRemovableBotInTeam(room, otherTeam);
+            if (botToReplace) {
+              room.players.delete(botToReplace.id);
+              this.pushSystemMessage(
+                room,
+                `${botToReplace.nickname} (BOT) format değişikliği nedeniyle çıkarıldı.`
+              );
+            }
           }
+          human.role = otherTeam;
+          overflow -= 1;
+          this.pushSystemMessage(
+            room,
+            `${human.nickname} format değişikliği nedeniyle ${targetTeamLabel} takıma taşındı.`
+          );
         }
       }
     }
@@ -1178,7 +1136,7 @@ export class RoomManager {
       return ok({ ok: true });
     }
 
-    if (room.engine && target.role !== 'spectator') {
+    if (room.engine) {
       room.engine.removePlayer(targetPlayerId);
       if (room.engine && room.engine.isFinished()) {
         this.stopMatchLoop(room);
@@ -1839,12 +1797,8 @@ export class RoomManager {
   private planHumanJoin(
     room: InternalRoom
   ): { role: LobbyRole; replacedBot: RoomPlayer | null } | null {
-    const spectatorCount = this.countRole(room, 'spectator');
-
     if (room.status === 'finished') {
-      return spectatorCount < VALIDATION.maxSpectatorsPerRoom
-        ? { role: 'spectator', replacedBot: null }
-        : null;
+      return null;
     }
 
     // Hem waiting hem de playing/overtime durumunda boş slot veya bot varsa gerçek oyuncu maça/takıma girer
@@ -1853,9 +1807,7 @@ export class RoomManager {
       return { role: teamSlot.team, replacedBot: teamSlot.replacedBot };
     }
 
-    return spectatorCount < VALIDATION.maxSpectatorsPerRoom
-      ? { role: 'spectator', replacedBot: null }
-      : null;
+    return null;
   }
 
   private countActivePlayers(room: InternalRoom): number {
@@ -1937,7 +1889,6 @@ export class RoomManager {
   private toRoomSummary(room: InternalRoom): RoomSummary {
     const redCount = this.countRole(room, 'red');
     const blueCount = this.countRole(room, 'blue');
-    const spectatorCount = this.countRole(room, 'spectator');
     const humanCount = this.countHumans(room);
     const botCount = this.countBots(room);
     const maxPlayers = FORMAT_TEAM_CAPACITY[room.format] * 2;
@@ -1959,7 +1910,6 @@ export class RoomManager {
       maxPlayers,
       redCount,
       blueCount,
-      spectatorCount,
       createdAt: room.createdAt,
     };
   }

@@ -49,10 +49,7 @@ interface MatchHudProps {
   isPhone: boolean;
   scoreboardOpen: boolean;
   minimapVisible?: boolean;
-  canJoinMidMatch?: boolean;
-  joiningMidMatch?: boolean;
   onMinimapCanvasRef?: (el: HTMLCanvasElement | null) => void;
-  onJoinMidMatch?: () => void;
   onToggleFullscreen: () => void;
   onOpenMenu: () => void;
   onToggleScoreboard: () => void;
@@ -439,10 +436,7 @@ export function MatchHud({
   isPhone,
   scoreboardOpen,
   minimapVisible,
-  canJoinMidMatch,
-  joiningMidMatch,
   onMinimapCanvasRef,
-  onJoinMidMatch,
   onToggleFullscreen,
   onOpenMenu,
   onToggleScoreboard,
@@ -451,13 +445,13 @@ export function MatchHud({
 }: MatchHudProps) {
   const showCombatPanels =
     !hud.deathFallActive &&
-    (hud.mode === 'poligon' || (!hud.isSpectator && hud.isAlive && !hud.awaitingDeploy));
+    (hud.mode === 'poligon' || (hud.isAlive && !hud.awaitingDeploy));
 
   const effectiveMinimapVisible =
     minimapVisible ??
     (!scoreboardOpen &&
       !hud.deathFallActive &&
-      (hud.mode === 'poligon' || hud.isSpectator || (hud.isAlive && !hud.awaitingDeploy)));
+      (hud.mode === 'poligon' || (hud.isAlive && !hud.awaitingDeploy)));
 
   const showSpawnShield =
     hud.mode === 'multiplayer' &&
@@ -514,7 +508,6 @@ export function MatchHud({
 
   const showCriticalCornerBreath =
     hud.mode === 'multiplayer' &&
-    !hud.isSpectator &&
     hud.isAlive &&
     !hud.deathFallActive &&
     hud.hp <= 30;
@@ -1138,38 +1131,6 @@ export function MatchHud({
 
               {!isPhone && <div className="hud-scroll-hint">↕ Scroll</div>}
             </>
-          )}
-        </div>
-      )}
-
-      {/* İzleyici Modu Alt Çubuğu (v1.0.0 Karbon + BOT Rozeti + Maça Katıl) */}
-      {hud.mode === 'multiplayer' && hud.isSpectator && (
-        <div className="hud-spectator-pill">
-          <span className="hud-spectator-target">
-            <span>
-              İzleyici Modu
-              {hud.spectatingName ? ` · İzlenen: ${hud.spectatingName}` : ''}
-            </span>
-            {hud.spectatingName && hud.spectatingIsBot && <BotBadge />}
-          </span>
-          {canJoinMidMatch && onJoinMidMatch && (
-            <button
-              type="button"
-              className="btn btn-primary btn-spectator-join"
-              disabled={joiningMidMatch}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                onJoinMidMatch();
-              }}
-            >
-              {joiningMidMatch ? 'Katılınıyor...' : 'Maça Katıl'}
-            </button>
-          )}
-          {!isTablet && (
-            <span className="hud-spectator-hint">
-              [Sol/Sağ Tık] Oyuncu Değiştir · [Tab] Skor · [ESC] Menü
-            </span>
           )}
         </div>
       )}

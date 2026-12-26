@@ -69,21 +69,21 @@ export function getRoomJoinActionState(room: RoomSummary): {
   humanCount: number;
   botCount: number;
   canJoinAsPlayer: boolean;
-  isSpectate: boolean;
+  isFull: boolean;
   showBotJoinableHint: boolean;
 } {
   const botCount = room.botCount ?? 0;
   const humanCount = room.humanCount ?? Math.max(0, room.playerCount - botCount);
   const hasBots = botCount > 0;
-  const canJoinAsPlayer = humanCount < room.maxPlayers;
-  const isSpectate = !canJoinAsPlayer;
+  const canJoinAsPlayer = room.status !== 'finished' && humanCount < room.maxPlayers;
+  const isFull = !canJoinAsPlayer;
   const showBotJoinableHint = room.status !== 'waiting' && hasBots && canJoinAsPlayer;
   return {
     hasBots,
     humanCount,
     botCount,
     canJoinAsPlayer,
-    isSpectate,
+    isFull,
     showBotJoinableHint,
   };
 }
@@ -363,11 +363,11 @@ export function HomePage({
     } else if (res.error.code === 'ROOM_NOT_FOUND') {
       pushToast('Bu oda bulunamadı veya kapatıldı.', 'danger');
       void refreshRooms();
-    } else if (res.error.code === 'ROOM_FULL' || res.error.code === 'TEAM_FULL') {
-      pushToast(
-        'Bu takım dolu. Diğer takıma geçebilir veya izleyici olarak katılabilirsin.',
-        'warning'
-      );
+    } else if (res.error.code === 'ROOM_FULL') {
+      pushToast(res.error.message || 'Bu oda dolu.', 'warning');
+      void refreshRooms();
+    } else if (res.error.code === 'TEAM_FULL') {
+      pushToast(res.error.message || 'Bu takım dolu.', 'warning');
     } else {
       pushToast(res.error.message, 'danger');
     }
@@ -461,7 +461,7 @@ export function HomePage({
             hasBots,
             humanCount,
             botCount,
-            isSpectate,
+            isFull,
             showBotJoinableHint,
           } = getRoomJoinActionState(room);
           const isBusy = joiningCode === room.code;
@@ -515,17 +515,21 @@ export function HomePage({
 
               <button
                 type="button"
-                className={`open-room-action-btn ${isSpectate ? 'is-spectate' : 'is-join'}`}
+                className={`open-room-action-btn ${isFull ? 'is-full' : 'is-join'}`}
                 title={
-                  showBotJoinableHint
-                    ? 'Bir botun yerine doğrudan maça katıl'
-                    : undefined
+                  isFull
+                    ? 'Bu oda dolu.'
+                    : showBotJoinableHint
+                      ? 'Bir botun yerine doğrudan maça katıl'
+                      : undefined
                 }
-                disabled={isBusyAction}
-                onClick={() => void attemptJoinRoom(room.code, room)}
+                disabled={isBusyAction || isFull}
+                onClick={() => {
+                  if (!isFull) void attemptJoinRoom(room.code, room);
+                }}
               >
                 {isBusy && <span className="spinner" aria-hidden="true" />}
-                <span>{isSpectate ? 'İZLE' : 'KATIL'}</span>
+                <span>{isFull ? 'DOLU' : 'KATIL'}</span>
               </button>
             </div>
           );

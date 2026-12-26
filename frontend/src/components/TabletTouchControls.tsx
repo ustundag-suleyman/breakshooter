@@ -7,7 +7,6 @@ interface TabletTouchControlsProps {
   visible: boolean;
   mode: EngineSessionMode;
   gameMode?: GameMode;
-  isSpectator: boolean;
   isCrouching: boolean;
   activeSlot: EquipmentSlot;
   grenades: number;
@@ -26,8 +25,6 @@ interface TabletTouchControlsProps {
   onReload: () => void;
   onHeal: () => void;
   onSelectSlot: (slot: EquipmentSlot) => void;
-  onSpectatePrev: () => void;
-  onSpectateNext: () => void;
 }
 
 const JOYSTICK_MAX_RADIUS = 46;
@@ -61,7 +58,6 @@ export function TabletTouchControls({
   visible,
   mode,
   gameMode = 'standard',
-  isSpectator,
   isCrouching,
   activeSlot,
   grenades,
@@ -80,8 +76,6 @@ export function TabletTouchControls({
   onReload,
   onHeal,
   onSelectSlot,
-  onSpectatePrev,
-  onSpectateNext,
 }: TabletTouchControlsProps) {
   const joyBaseRef = useRef<HTMLDivElement | null>(null);
   const joyPointerIdRef = useRef<number | null>(null);
@@ -151,37 +145,6 @@ export function TabletTouchControls({
   }, [isCrouching, onMoveChange]);
 
   if (!visible) return null;
-
-  if (isSpectator) {
-    return (
-      <div className="touch-controls-layer" aria-label="Tablet izleyici kontrolleri">
-        <div className="touch-spectate-bar">
-          <button
-            type="button"
-            className="touch-spectate-btn"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              onSpectatePrev();
-            }}
-          >
-            ← Önceki Oyuncu
-          </button>
-          <button
-            type="button"
-            className="touch-spectate-btn"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              onSpectateNext();
-            }}
-          >
-            Sonraki Oyuncu →
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   const updateJoystick = (clientX: number, clientY: number) => {
     const base = joyBaseRef.current;

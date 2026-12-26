@@ -1,20 +1,20 @@
-# breakshooter — Ekranlar, HUD ve Kullanıcı Akışları (`v1.3.0`)
+# breakshooter — Ekranlar, HUD ve Kullanıcı Akışları (`v1.3.2`)
 
-Bu belge `breakshooter v1.3.0` (**4 Seçilebilir 3D Piksel-Art Operatör + Canlı `OPERATÖRLER` Sekmesi + Terk Edilmiş Endüstriyel AVM Görsel Yenilemesi + `Barrett M82` Keskin Nişancı Tüfeği ve Tam Ekran Dürbün Arayüzü**) kapsamındaki tüm ekranların yerleşimini ve kullanıcı akışlarını tanımlar. `v1.2.0` (`design/ref-home-menu.jpg` & `home-hero-bg.jpg` tabanlı 2 katmanlı üst navigasyon, `1920×1080` tam genişlik yerleşim, 3 bölgeli `OYNA` düzeni, holografik Silah Vitrini Kartı), `v1.1.0` (`Q` Can İğnesi / `E` boş, AVM `1v1` & `2v2`, `10/25 Öldürme` & `5/10 Dakika`, `Yıkıcı Mod`, `EscSettingsModal`), `v1.0.0` (Bot Sistemi) ve `v0.9.0`–`v0.9.1` özellikleri (Bekleme Lobisi `/avm-hero-bg.webp`, Faz 2 koyu karbon oyun içi katmanlar, tek kaynaklı `Esc` kapanışı, `MinimapRadar`, `48×18`/`36×14 px` Kill Feed, `+%25` ayak sesi ve çekirdek HUD) eksiksiz korunur.
+Bu belge `breakshooter v1.3.2` (**Tam Ekran 4 Sütunlu Bekleme Lobisi Yenilemesi + Oyuncu Kartı Sağında Silah Görseli + Butonla Açılır-Kapanır Sohbet Çekmecesi + İzleyici Özelliğinin Tamamen Kaldırılması**) kapsamındaki tüm ekranların yerleşimini ve kullanıcı akışlarını tanımlar. `v1.3.0` (4 seçilebilir 3D operatör + canlı `OPERATÖRLER` sekmesi + endüstriyel AVM 14 doku + `Barrett M82` ve tam ekran dürbün), `v1.2.0` (`design/ref-home-menu.jpg` & `home-hero-bg.jpg` tabanlı 2 katmanlı üst navigasyon, `1920×1080` tam genişlik yerleşim, 3 bölgeli `OYNA` düzeni, holografik Silah Vitrini Kartı), `v1.1.0` (`Q` Can İğnesi / `E` boş, AVM `1v1` & `2v2`, `10/25 Öldürme` & `5/10 Dakika`, `Yıkıcı Mod`, `EscSettingsModal`), `v1.0.0` (Bot Sistemi) ve `v0.9.0`–`v0.9.1` özellikleri (Faz 2 koyu karbon oyun içi katmanlar, tek kaynaklı `Esc` kapanışı, `MinimapRadar`, `48×18`/`36×14 px` Kill Feed, `+%25` ayak sesi ve çekirdek HUD) eksiksiz korunur.
 
 ---
 
-## 1. Uçtan Uca Kullanıcı Akışı (`v1.3.0`)
+## 1. Uçtan Uca Kullanıcı Akışı (`v1.3.2`)
 
 ```mermaid
 flowchart TD
-    HOME[Ana Ekran / · breakshooter v1.3.0 · 2 Katmanlı Üst Bar + 3 Bölgeli Taktik Menü + Hero Asker] -->|Nick yok/geçersiz| VAL[Inline Doğrulama + Odak]
+    HOME[Ana Ekran / · breakshooter v1.3.2 · 2 Katmanlı Üst Bar + 3 Bölgeli Taktik Menü + Hero Asker] -->|Nick yok/geçersiz| VAL[Inline Doğrulama + Odak]
     VAL --> HOME
 
     HOME -->|Üst Bar: ? NASIL OYNANIR| HTP[Nasıl Oynanır Karbon Modalı · Q Can İğnesi & Barrett M82 Dürbün]
     HTP -->|Kapat / Esc| HOME
 
-    HOME -->|Alt Sekme: AYARLAR| HOMESET[Karbon Ayarlar Modalı · EscSettingsModal mode=home · v1.3.0 · Hassasiyet/Ses/Grafik/FPS/Tuş Özeti]
+    HOME -->|Alt Sekme: AYARLAR| HOMESET[Karbon Ayarlar Modalı · EscSettingsModal mode=home · v1.3.2 · Hassasiyet/Ses/Grafik/FPS/Tuş Özeti]
     HOMESET -->|Kapat / Esc| HOME
 
     HOME -->|Alt Sekme: SİLAHLAR veya Sağ Üst Holografik Silah Kartı| WEAPONS[Canlı SİLAHLAR Sekmesi · 4 Birincil Silah incl. Barrett M82 + 4 Yan Ekipman · localStorage & Vitrin Senkronu]
@@ -23,7 +23,7 @@ flowchart TD
     HOME -->|Alt Sekme: OPERATÖRLER veya Kimlik Avatarı| OPERATORS[Canlı OPERATÖRLER Sekmesi · 4 Piksel-Art Portre Kartı Kaplan/Tilki/Kurt/Şahin · 3D WebGL YOK · localStorage & 1P/3P/Lobi Senkronu]
     OPERATORS -->|OYNA Sekmesi| HOME
 
-    HOME -->|Alt Sekme: ODALAR| ROOMSTAB[Canlı ODALAR Sekmesi · Genişletilmiş Oda Tarayıcısı + Kodla Katıl + Lobi Oluştur]
+    HOME -->|Alt Sekme: ODALAR| ROOMSTAB[Canlı ODALAR Sekmesi · Genişletilmiş Oda Tarayıcısı + Kodla Katıl + Lobi Oluştur · Dolu Odalar Pasif DOLU]
     ROOMSTAB -->|OYNA Sekmesi| HOME
 
     HOME -->|Alt Sekme: MAĞAZA| SOON[Şık Yakında Önizleme Kartı · Asker Görünür Kalır]
@@ -34,7 +34,7 @@ flowchart TD
     INV -->|Nick var| PWCHK
 
     HOME -->|OYNA: HIZLI MAÇ 1v1–2v2| QM{Uygun Açık Oda Var mı?}
-    QM -->|Evet: En dolu + en eski| LOBBY[Bekleme Lobisi · 3D AVM Arka Plan + Operatör/Silah Kartları + Host Bot & Mod Kontrolleri]
+    QM -->|Evet: En dolu + en eski| LOBBY[Tam Ekran 4 Sütunlu Bekleme Lobisi · 1.Silah/Op 2.Kırmızı 3.Mavi 4.Ayarlar/Başlat + Çekmece Sohbet]
     QM -->|Hayır: NO_AVAILABLE_ROOM| QMERR[Hızlı Maç Kutu İçi Uyarı]
     QMERR --> HOME
 
@@ -49,18 +49,20 @@ flowchart TD
 
     HOME -->|Kodla Katıl / Açık Odadan Seç| PWCHK
     PWCHK -->|Evet| PW[Şifreli Odaya Giriş Karbon Modalı · IP Rate Limit]
-    PW -->|Doğru Şifre| JOINCHK{Oda Bekliyor mu / Oyunda mı?}
+    PW -->|Doğru Şifre| JOINCHK{Oda Durumu & Kapasite?}
     PW -->|Yanlış Şifre| PW
     PWCHK -->|Hayır| JOINCHK
-    JOINCHK -->|Bekliyor · Bot varsa 1 bot çıkar| LOBBY
-    JOINCHK -->|Oyunda + Bot/Boş yer var| DEPLOY
-    JOINCHK -->|Oyunda + Tümü Gerçek Oyuncuyla Dolu| SPEC[Canlı Maç · İzleyici Modu · Bot İzlemede BOT Rozeti]
-    PWCHK -->|Yok / Dolu| ERR[Hata Bildirimi / Karbon Hata Kartı]
+    JOINCHK -->|Bekliyor + Boş/Bot Var · Bot varsa 1 bot çıkar| LOBBY
+    JOINCHK -->|Oyunda + Boş/Bot Var| DEPLOY
+    JOINCHK -->|Tümü Gerçek Oyuncuyla Dolu veya Maç Bitti| FULLERR[ROOM_FULL: Bu oda dolu. · İzleyici Yok]
+    FULLERR --> HOME
+    PWCHK -->|Oda Yok| ERR[Hata Bildirimi / Karbon Hata Kartı]
 
-    LOBBY -->|Host: + Bot Ekle / Boşları Doldur / Botları Temizle / Mod / Zorluk| LOBBY
-    LOBBY -->|Host: Maçı Başlat| DEPLOY
+    LOBBY -->|Üst Bar: SOHBET Butonu| CHAT[Sağdan Açılan Taktik Sohbet Çekmecesi · Esc / Kapat]
+    CHAT --> LOBBY
+    LOBBY -->|Host: + Bot Ekle / Boşları Doldur / Botları Temizle / Format / Mod / Zorluk| LOBBY
+    LOBBY -->|Host: MAÇI BAŞLAT| DEPLOY
     DEPLOY -->|Maça Gir / Süre Doldu| MATCH[Canlı Maç · Endüstriyel AVM + 4 3D Operatör + Barrett M82 Dürbün + Mini Harita + Kill Feed 48×18]
-    SPEC -->|Bot/Boş yer varsa: Maça Katıl| DEPLOY
 
     MATCH -->|Barrett M82 + Sağ Tık / Tablet ADS| SCOPE[Tam Ekran .sniper-scope-overlay · 3.2× Zoom · Mil-Dot + Kırmızı Nokta · 1P Silah Gizli · ~0.42× Hassasiyet]
     SCOPE -->|RMB Bırak / Reload / Slot Değiş / Q İğne / Ölüm| MATCH
@@ -69,12 +71,12 @@ flowchart TD
     HEAL --> MATCH
 
     MATCH -->|Ölüm 0 HP| FALL[0.75 sn 1P Yere Düşme Animasyonu · Dürbün Kapanır · Koyu Kırmızı Vinyet]
-    FALL -->|0.75 sn Tamamlandı| DEATH[Karbon Ölüm Ekranı · Öldüren Bot ise BOT Rozeti · 4 Silahlı WeaponCardGrid · 5 sn Sayaç]
+    FALL -->|0.75 sn Tamamlandı| DEATH[Karbon Ölüm Ekranı · 5 sn Yeniden Doğuş Bekleme Kamerası Korunur · 4 Silahlı WeaponCardGrid]
     DEATH -->|5 sn Doldu| SPAWN[Yeniden Doğuş · 3 sn Koruma + 1 Can İğnesi Q + Mod Ekipmanları]
     SPAWN --> MATCH
 
-    MATCH -->|Tab Basılı Tut / Tablet Toggle| SCORE[Karbon Cam Skor Tablosu · BOT Rozeti + Ping: BOT · Yıkıcı Mod Rozeti · 1v1/2v2]
-    MATCH -->|ESC / Sağ Üst Menü| ESCMENU[Karbon ESC Ayarlar Menüsü · v1.3.0 · Tek Kaynaklı Esc Kapanışı]
+    MATCH -->|Tab Basılı Tut / Tablet Toggle| SCORE[Karbon Cam Skor Tablosu · BOT Rozeti + Ping: BOT · Yıkıcı Mod Rozeti · İzleyici Satırı Yok]
+    MATCH -->|ESC / Sağ Üst Menü| ESCMENU[Karbon ESC Ayarlar Menüsü · v1.3.2 · Tek Kaynaklı Esc Kapanışı]
     ESCMENU -->|Oyuna Dön / Tek Esc| MATCH
     ESCMENU -->|Host: Lobiye Dön| LOBBY
     ESCMENU -->|Host: Odadan Çık / Non-Host: Lobiye Dön| HOME
@@ -91,15 +93,15 @@ flowchart TD
 
 ---
 
-## 2. Ekran 1 — Ana Ekran (`/`) (`v1.3.0` Taktik Menü + Canlı `OPERATÖRLER` + 4 Silahlı Cephanelik)
+## 2. Ekran 1 — Ana Ekran (`/`) (`v1.3.2` Taktik Menü + Canlı `OPERATÖRLER` + 4 Silahlı Cephanelik)
 
-Ana ekran (`.app-shell.carbon-shell.carbon-shell--home`), arka planda `design/ref-home-menu.jpg` ve `frontend/public/assets/home-hero-bg.jpg` estetiğindeki endüstriyel pixel-art harabe + sağda tam boy büyük piksel asker içeren statik hero görselini (Seçenek A — canlı WebGL yok) ve `1920×1080` tam genişlik yerleşimi korur. `v1.3.0`'da **`OPERATÖRLER`** sekmesi canlıya alınır (yalnızca 4 detaylı piksel-art portre kartı, 3D WebGL önizleme yok) ve **`Barrett M82`** cephanelik ile sağ üst holografik vitrine eklenir.
+Ana ekran (`.app-shell.carbon-shell.carbon-shell--home`), arka planda `design/ref-home-menu.jpg` ve `frontend/public/assets/home-hero-bg.jpg` estetiğindeki endüstriyel pixel-art harabe + sağda tam boy büyük piksel asker içeren statik hero görselini (Seçenek A — canlı WebGL yok) ve `1920×1080` tam genişlik yerleşimi korur. `v1.3.2`'de sürüm rozeti **`v1.3.2`** olarak güncellenir ve Açık Odalar listesinde tüm slotları gerçek oyuncularla dolu odalar **`İZLE`** yerine pasif **`DOLU`** butonu gösterir.
 
 ### 2.1 Masaüstü `OYNA` Sekmesi Yerleşim İskeleti (`1920×1080` / `1440×900` / `1280×800`, 3 Bölgeli Taktik Düzen)
 
 ```text
 ╔════════════════════════════════════════════════════════════════════════════════════════════════════╗
-║ breakshooter+ [v1.3.0]                    [● BAĞLI · 22ms] [👥 12 ÇEVRİMİÇİ] [? NASIL OYNANIR] [🔊] ║
+║ breakshooter+ [v1.3.2]                    [● BAĞLI · 22ms] [👥 12 ÇEVRİMİÇİ] [? NASIL OYNANIR] [🔊] ║
 ╠════════════════════════════════════════════════════════════════════════════════════════════════════╣
 ║ [ OYNA ]  SİLAHLAR  OPERATÖRLER  ANTRENMAN  ODALAR  MAĞAZA[Yakında]  AYARLAR                       ║
 ║  ▀▀▀▀▀▀ (3px #DA463E aktif alt şerit)   ^ CANLI (Yakında etiketi kaldırıldı)                       ║
@@ -142,7 +144,7 @@ Ana ekran (`.app-shell.carbon-shell.carbon-shell--home`), arka planda `design/re
   3. **`BOTLARLA OYNA`**: Format (**`1v1`**, **`2v2`**; varsayılan `2v2`), Oyun Modu (**`STANDART`** / **`YIKICI MOD`** — `Sadece Pompalı`), Zorluk (**`KOLAY · ORTA · ZOR`**; varsayılan `ORTA`) ve koyu çelik-mavi **`BOT MAÇI BAŞLAT`** butonu (botlara maç başında 4 operatörden biri rastgele atanır).
 - **Orta Sütun — 2 Taktik Kart (`.home-col-mid`)**:
   1. **`ÖZEL LOBİLER / ODA KODU`** (kırmızı taktik çerçeveli): `ODA KODU GİR:` + `A7K9P2` input + **`KATIL`**, altında **`+ LOBİ OLUŞTUR`** ve çelik-mavi **`POLİGON ANTRENMAN`** (`/poligon`).
-  2. **`AÇIK ODALAR`**: Filtre sekmeleri (**`TÜMÜ`**, **`BEKLEYEN`**, **`ŞİFRESİZ`**) + kaydırılabilir oda listesi (`1v1`/`2v2`, `Yıkıcı Mod` rozeti, `{humanCount}+{botCount} BOT / {maxPlayers}`, `KATIL`/`İZLE`) + boş durumda **`AÇIK ODA BULUNAMADI / BAŞLAMAK İÇİN LOBİ OLUŞTUR`** + **`+ LOBİ OLUŞTUR`**.
+  2. **`AÇIK ODALAR`**: Filtre sekmeleri (**`TÜMÜ`**, **`BEKLEYEN`**, **`ŞİFRESİZ`**) + kaydırılabilir oda listesi (`1v1`/`2v2`, `Yıkıcı Mod` rozeti, `{humanCount}+{botCount} BOT / {maxPlayers}`, `humanCount < maxPlayers` iken aktif **`KATIL`**, tüm slotlar gerçek oyuncularla doluysa `İZLE` yerine pasif **`DOLU`** butonu — `disabled`) + boş durumda **`AÇIK ODA BULUNAMADI / BAŞLAMAK İÇİN LOBİ OLUŞTUR`** + **`+ LOBİ OLUŞTUR`**.
 - **Sağ Bölge — Hero Asker + Canlı Holografik Silah Vitrini (`.home-col-hero` & `.home-holo-weapon-card`)**:
   - Sağdaki büyük piksel asker tamamen açık görünür.
   - Sağ üstteki kırmızı holografik Silah Vitrini Kartı, `preferredWeapon` (`Beretta DT11`, `Sarsılmaz MPT-76`, `Kwc M11 Uzi`, **`Barrett M82`** — `text-transform: none` zorunlu) için `WeaponPixelSprite` siluetini, adını ve 3 stat çubuğunu (**Hasar / Atış Hızı / Menzil** — Barrett M82 için `%100 / %22 / %100`) gösterir; tıklandığında **`SİLAHLAR`** sekmesine geçer.
@@ -179,10 +181,10 @@ Ana ekran (`.app-shell.carbon-shell.carbon-shell--home`), arka planda `design/re
 - **Canlı `ODALAR` Sekmesi**: Sol+orta alanda (`.home-stage--rooms`, asker görünür) genişletilmiş oda tarayıcısı (`ODA KODU GİR:` + `KATIL` + `+ LOBİ OLUŞTUR` + `TÜMÜ / BEKLEYEN / ŞİFRESİZ` filtreleri).
 - **`MAĞAZA` Sekmesi (`Yakında`)**: `v1.3.0`'da yalnızca `MAĞAZA` `Yakında` rozeti taşır; tıklandığında kırmadan şık kırmızı-karbon `YAKINDA` kartı + `OYNA Sekmesine Dön` butonu açar.
 
-### 2.2 Ana Sayfa 2 Katmanlı Üst Navigasyon (`.home-topbar` + `.home-subnav`, `v1.3.0`)
+### 2.2 Ana Sayfa 2 Katmanlı Üst Navigasyon (`.home-topbar` + `.home-subnav`, `v1.3.2`)
 
 - **Üst Satır (`.home-topbar`, soldan sağa)**:
-  - Sol: `breakshooter+` + kırmızı çerçeveli **`v1.3.0`** rozeti.
+  - Sol: `breakshooter+` + kırmızı çerçeveli **`v1.3.2`** rozeti.
   - Sağ: (1) Yeşil noktalı **`BAĞLI · {ping}ms`**, (2) **`{n} ÇEVRİMİÇİ`**, (3) **`? NASIL OYNANIR`** (`HowToPlayModal`), (4) Hızlı **ses aç/kapa** (`settings.ts` senkron).
 - **Alt Sekme Çubuğu (`.home-subnav`, soldan sağa)**:
   - **`OYNA`** (varsayılan aktif) · **`SİLAHLAR`** · **`OPERATÖRLER`** *(CANLI — `Yakında` rozeti yok)* · **`ANTRENMAN`** (`/poligon`) · **`ODALAR`** · **`MAĞAZA`** (`Yakında`) · **`AYARLAR`** (`EscSettingsModal mode="home"`).
@@ -246,7 +248,7 @@ Ana sayfadaki sabit kart yerine üst çubuktaki `"Nasıl Oynanır"` butonundan a
 
 ---
 
-## 3. Ekran 2 & 3 — Karbon Menü Modalları, Oda Geçiş Ekranı, Bekleme Lobisi (`/room/:code`) ve Karbon Silah Seçim Katmanları (`v1.3.0`)
+## 3. Ekran 2 & 3 — Karbon Menü Modalları, Oda Geçiş Ekranı, Tam Ekran 4 Sütunlu Bekleme Lobisi (`/room/:code`) ve Karbon Silah Seçim Katmanları (`v1.3.2`)
 
 ### 3.1 Karbon Menü Modalları & `RoomPage` Geçiş Kartı
 
@@ -255,58 +257,66 @@ Ana sayfadaki sabit kart yerine üst çubuktaki `"Nasıl Oynanır"` butonundan a
   - **Oyun Modu**: **`Standart`** (varsayılan) ve **`Yıkıcı Mod`** (alt etiket: `Sadece Pompalı · Beretta DT11 + Bıçak + Q İğne`).
   - **Maç Bitiş Koşulu**: **`10 Öldürme`**, **`25 Öldürme`** (varsayılan), **`5 Dakika`**, **`10 Dakika`** (`3 Dakika` kaldırılmıştır).
   - **Opsiyonel Şifre**: Mevcut şifre alanı korunur.
-  - *(Yol Haritası Notu — `v1.4.0` Büyük Harita: `4v4, 6v6, 8v8` ve `50/75/100 Öldürme, 15/20 Dakika` gelecek büyük haritaya ayrılmıştır; `v1.3.0` UI'da gösterilmez.)*
+  - *(Yol Haritası Notu — `v1.4.0` Büyük Harita: `4v4, 6v6, 8v8` ve `50/75/100 Öldürme, 15/20 Dakika` gelecek büyük haritaya ayrılmıştır; `v1.3.2` UI'da gösterilmez.)*
 - **`PasswordPromptModal`**, **`QuickNicknameModal`**, **`HowToPlayModal`** ve Ana Sayfa **`EscSettingsModal` (`mode="home"`)** ortak koyu karbon modal stilini kullanır (`rgba(18, 22, 30, 0.96)`, üst `2px #DA463E`, `8px` keskin köşe, `rgba(7, 9, 13, 0.78)` + `blur(8px)` arka plan).
-- **`RoomPage` Yükleme / Hata Ekranı** (`.carbon-shell--room`): Sakin 3D AVM (`/avm-hero-bg.webp`) karbon perdesi üstünde yapışkan karbon `.top-header` ve ortalanmış buzlu karbon durum kartı (`max-width: 440px`, üst `2px #DA463E`).
+- **`RoomPage` Yükleme / Hata Ekranı** (`.carbon-shell--room`): Sakin 3D AVM (`/avm-hero-bg.webp`) karbon perdesi üstünde yapışkan karbon `.top-header` ve ortalanmış buzlu karbon durum kartı (`max-width: 440px`, üst `2px #DA463E`). Dolu veya bitmiş odaya davet linkiyle girildiğinde sunucudan `ROOM_FULL` (`"Bu oda dolu."`) döner ve karbon hata kartında gösterilir.
 
-### 3.2 Bekleme Lobisi — Host Bot, Operatör Avatarı & `Yıkıcı Mod` Yönetimi (`WaitingLobbyView`, `.carbon-shell--lobby`, `v1.3.0`)
+### 3.2 Tam Ekran 4 Sütunlu Bekleme Lobisi & Açılır-Kapanır Sohbet Çekmecesi (`WaitingLobbyView`, `.carbon-shell--lobby`, `v1.3.2`)
 
-Aynı `/avm-hero-bg.webp` sahnesi üzerinde takım listeleri ve sohbetin net okunması için sakin koyu karbon perde (`0.82 → 0.66 → 0.88`) kullanılır. Lobi üst başlığında **`[v1.3.0]`** ve `Yıkıcı Mod` seçiliyse `.badge-destructive-mode` görünür; her oyuncu kartında seçili operatörün **`24×24` mini piksel avatarı** ve silah yanında operatör adı (`Barrett M82 · Kurt`) gösterilir; alt bölümde 4 silahlı `WeaponCardGrid` (`>= 1280px` 4 sütun, `601–1279px` `2×2`, `<= 600px` `1fr`) bulunur:
+Bekleme Lobisi, Ana Sayfa ile birebir tam ekran genişlik/yükseklikte (`width: 100%; max-width: none; min-height: 100dvh;`) ve birebir `.tactical-card` / `.tactical-corner` / `.tactical-choice-btn` / `.btn-quick-match-hero` taktik karbon dilinde çalışır. Eski dar `1360px` konteyner, orta `İZLEYİCİ` sütunu, sabit sağ sohbet sütunu ve alt `.lobby-footer` şeridi **tamamen kaldırılmıştır**:
 
 ```text
-╔════════════════════════════════════════════════════════════════════════════════════════╗
-║ [← Çık] breakshooter▪ [v1.3.0] | AVM Kapışma #1 [2v2][25 Öld][Yıkıcı Mod][Bot: Orta][#A7K9P2][🔗][🔊]║
-╠════════════════════════════════════════════════════════════════════════════════════════╣
-║  ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓  ┏━━━━━━━━━━━━━━━━━━━━━━━━━┓ ║
-║  ┃▌ ℹ Gerçek bir oyuncu katıldığında bir bot otomatik   ┃  ┃ SOHBET                  ┃ ║
-║  ┃    çıkarılıp yerini bırakır.  [Boşları Doldur][Temizle]┃  ┃─────────────────────────┃ ║
-║  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛  ┃ (Derin karbon kuyu)     ┃ ║
-║  ┏━━━━━━━━━━━━━━━━━┓ ┏━━━━━━━━━━━━━┓ ┏━━━━━━━━━━━━━━━━━┓  ┃ Lobiye hoş geldin.      ┃ ║
-║  ┃▓▓ 3px #DA463E ▓▓┃ ┃▓ 3px gri ▓▓▓┃ ┃▓▓ 3px #3B82F6 ▓▓┃  ┃ Kaya (BOT) yerine Ali   ┃ ║
-║  ┃ ■ KIRMIZI   2/2 ┃ ┃ ■ İZLEYİCİ 0┃ ┃ ■ MAVİ      2/2 ┃  ┃ odaya katıldı.          ┃ ║
-║  ┃─────────────────┃ ┃─────────────┃ ┃─────────────────┃  ┃ Kaptan: Hazır mıyız?    ┃ ║
-║  ┃▌[👤]Kaptan(Sen)👑┃ ┃ İzleyici   ┃ ┃▌[👤]Bora [BOT]  ┃  ┃ Ali: Başlat!            ┃ ║
-║  ┃ Beretta·Kaplan  ┃ ┃    yok      ┃ ┃ Beretta·Şahin   ┃  ┃                         ┃ ║
-║  ┃ [Maviye][İzle]  ┃ ┃             ┃ ┃ [Kırmızıya] [✕] ┃  ┃                         ┃ ║
-║  ┃─────────────────┃ ┃             ┃ ┃─────────────────┃  ┃                         ┃ ║
-║  ┃▌[👤]Ege [BOT]   ┃ ┃             ┃ ┃▌[👤]Mert [BOT]  ┃  ┃                         ┃ ║
-║  ┃ Beretta·Tilki   ┃ ┃             ┃ ┃ Beretta·Kurt    ┃  ┃                         ┃ ║
-║  ┃ [Maviye]    [✕] ┃ ┃             ┃ ┃ [Kırmızıya] [✕] ┃  ┃                         ┃ ║
-║  ┃                 ┃ ┃             ┃ ┃                 ┃  ┃─────────────────────────┃ ║
-║  ┃ [Bu Takımdasın] ┃ ┃[İzleyici Ol]┃ ┃ [Takım Değiştir]┃  ┃ [ Mesaj yaz...     ][➤] ┃ ║
-║  ┃ [+ Bot Ekle]*   ┃ ┃ (Bot yok)   ┃ ┃ [+ Bot Ekle]*   ┃  ┗━━━━━━━━━━━━━━━━━━━━━━━━━┛ ║
-║  ┗━━━━━━━━━━━━━━━━━┛ ┗━━━━━━━━━━━━━┛ ┗━━━━━━━━━━━━━━━━━┛                              ║
-║   * Takım doluyken disabled · Bot satırında host tacı, ms ve İzle butonu ASLA olmaz   ║
-║  ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                             ║
-║  ┃ BAŞLANGIÇ SİLAHIN   Yıkıcı Mod: Yalnızca Beretta DT11, Bıçak ve Can İğnesi (Q)     ║
-║  ┃ [✓ Beretta DT11][🔒 MPT-76][🔒 Kwc M11 Uzi][🔒 Barrett M82]                        ║
-║  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                             ║
-╠════════════════════════════════════════════════════════════════════════════════════════╣
-║ Format [1v1][●2v2] Mod [Standart][●Yıkıcı] Bitiş [10Ö][●25Ö][5dk][10dk] Bot [K][●O][Z] [▶ Maçı Başlat]║
-╚════════════════════════════════════════════════════════════════════════════════════════╝
+╔══════════════════════════════════════════════════════════════════════════════════════════════════════════════╗
+║ [← ÇIK] breakshooter+ [v1.3.2] | ZeyS · AVM Kapışma [2v2][25 Öld][Yıkıcı Mod]  [#2F2SLV][🔗 Davet][💬 SOHBET 2][🔊]║
+╠══════════════════════════════════════════════════════════════════════════════════════════════════════════════╣
+║  ┏━━━━━━━━━━━━━━━━━━━━━━┓  ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓  ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓  ┏━━━━━━━━━━━━━━━━━━┓ ║
+║  ┃ BAŞLANGIÇ SİLAHIN    ┃  ┃▓▓▓▓ 3px #DA463E aksan ▓▓▓▓┃  ┃▓▓▓▓ 3px #3B82F6 aksan ▓▓▓▓┃  ┃ MAÇ AYARLARI     ┃ ║
+║  ┃ Ölüm ekranında değ.  ┃  ┃ ■ KIRMIZI TAKIM      2/2  ┃  ┃ ■ MAVİ TAKIM         1/2  ┃  ┃                  ┃ ║
+║  ┃ ┌──────────────────┐ ┃  ┃───────────────────────────┃  ┃───────────────────────────┃  ┃ FORMAT           ┃ ║
+║  ┃ │POMPALI  ✓ SEÇİLİ │ ┃  ┃ ┏━━━━━━━━━━━━━━━━━━━━━━━┓ ┃  ┃ ┏━━━━━━━━━━━━━━━━━━━━━━━┓ ┃  ┃ [ 1v1 ] [● 2v2 ] ┃ ║
+║  ┃ │Beretta DT11 [🔫] │ ┃  ┃ ┃▌[👤]ZeyS (Sen) 👑22ms ┃ ┃  ┃ ┃▌[👤]Bora [BOT]        ┃ ┃  ┃                  ┃ ║
+║  ┃ │8×10 · 6/30       │ ┃  ┃ ┃ Beretta DT11 · Kaplan ┃ ┃  ┃ ┃ Barrett M82 · Kurt    ┃ ┃  ┃ OYUN MODU        ┃ ║
+║  ┃ └──────────────────┘ ┃  ┃ ┃ [Maviye Al]    ┌─────┐┃ ┃  ┃ ┃ [Kırmızıya] [✕]┌─────┐┃ ┃  ┃ [●STANDART]      ┃ ║
+║  ┃ ┌──────────────────┐ ┃  ┃ ┃                │ 🔫  │┃ ┃  ┃ ┃                │ 🔫  │┃ ┃  ┃ [YIKICI MOD]     ┃ ║
+║  ┃ │TAM OTO.          │ ┃  ┃ ┃                │88×33│┃ ┃  ┃ ┃                │88×33│┃ ┃  ┃                  ┃ ║
+║  ┃ │Sarsılmaz MPT-76  │ ┃  ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━┛ ┃  ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━┛ ┃  ┃ BİTİŞ (2×2)      ┃ ║
+║  ┃ │19/14/11 · 25/125 │ ┃  ┃ ┏━━━━━━━━━━━━━━━━━━━━━━━┓ ┃  ┃ ┌───────────────────────┐ ┃  ┃ [10 Öld][●25 Öld]┃ ║
+║  ┃ └──────────────────┘ ┃  ┃ ┃▌[👤]Ege [BOT]  ┌─────┐┃ ┃  ┃ │       Boş Slot        │ ┃  ┃ [ 5 dk ][ 10 dk ]┃ ║
+║  ┃ ┌──────────────────┐ ┃  ┃ ┃ Kwc M11 Uzi·Tilki│🔫 │┃ ┃  ┃ └───────────────────────┘ ┃  ┃                  ┃ ║
+║  ┃ │HAFİF MAKİNELİ    │ ┃  ┃ ┃ [Maviye Al] [✕]└─────┘┃ ┃  ┃                           ┃  ┃ BOT ZORLUĞU      ┃ ║
+║  ┃ │Kwc M11 Uzi  [🔫] │ ┃  ┃ ┗━━━━━━━━━━━━━━━━━━━━━━━┛ ┃  ┃                           ┃  ┃ [KOL][●ORT][ZOR] ┃ ║
+║  ┃ │16/12/10 · 32/160 │ ┃  ┃                           ┃  ┃                           ┃  ┃                  ┃ ║
+║  ┃ └──────────────────┘ ┃  ┃                           ┃  ┃                           ┃  ┃ ℹ Gerçek oyuncu  ┃ ║
+║  ┃ ┌──────────────────┐ ┃  ┃                           ┃  ┃                           ┃  ┃ katılınca bot    ┃ ║
+║  ┃ │KESKİN NİŞANCI    │ ┃  ┃                           ┃  ┃                           ┃  ┃ yerini bırakır.  ┃ ║
+║  ┃ │Barrett M82  [🔫] │ ┃  ┃                           ┃  ┃                           ┃  ┃ [Doldur][Temizle]┃ ║
+║  ┃ │100/80/70 · 5/25  │ ┃  ┃                           ┃  ┃                           ┃  ┃                  ┃ ║
+║  ┃ └──────────────────┘ ┃  ┃                           ┃  ┃                           ┃  ┃ ┏━━━━━━━━━━━━━━┓ ┃ ║
+║  ┃ ──────────────────── ┃  ┃                           ┃  ┃                           ┃  ┃ ┃»MAÇI BAŞLAT «┃ ┃ ║
+║  ┃ OPERATÖR (2×2)       ┃  ┃ [    Bu Takımdasın      ] ┃  ┃ [    Takım Değiştir   ] ┃  ┃ ┃   MAÇA GEÇ   ┃ ┃ ║
+║  ┃ [●👤Kaplan][👤Tilki] ┃  ┃ [      + BOT EKLE       ] ┃  ┃ [      + BOT EKLE     ] ┃  ┃ ┗━━━━━━━━━━━━━━┛ ┃ ║
+║  ┃ [ 👤Kurt  ][👤Şahin] ┃  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛  ┗━━━━━━━━━━━━━━━━━━┛ ║
+║  ┗━━━━━━━━━━━━━━━━━━━━━━┛                                                                                    ║
+║   1. Sütun: Silah + Op       2. Sütun: Kırmızı Takım       3. Sütun: Mavi Takım         4. Sütun: Ayarlar    ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+                                                                               ▲ Üst [💬 SOHBET 2] → Sağdan
+                                                                                 380px Sohbet Çekmecesi Açılır
 ```
 
-- **Bekleme Lobisi Bot & Mod Kuralları & Responsive Matrisi (`1280×800`, `1024×768`, `390×844`)**:
-  - **Bot Satırı (`.player-row.is-bot`)**: İsimde yalnızca temiz Türkçe kısa ad (`Kaya`, `Mert`, `Bora`, `Ege`… — `[BOT]` string tekrarı yok) + yanında `.bot-badge` (`BOT`). Host tacı (`host-badge`) ve `0 ms` ping asla gösterilmez. Host için yalnızca karşı takıma taşıma (`Maviye Al` / `Kırmızıya Al`) ve **tek tık `×`** kaldırma (`lobby:remove_bot`, onay çubuğu olmadan) gösterilir; `İzle` butonu botlarda gizlidir.
-  - **Host vs Non-Host Görünümü**: Host olmayan oyuncular bilgilendirme notunu ve salt okunur `Oyun Modu` (`.badge-destructive-mode` / `Standart`) + `Bot Zorluğu` (`.badge-bot-diff`) rozetlerini görür; `+ Bot Ekle`, `Boşları Doldur`, `Botları Temizle` ve alt çubuk ayar seçicileri yalnızca Host'a aktiftir.
-  - **Responsive**:
-    - `1280×800` & `1024×768`: `.lobby-bot-toolbar` tek satır (sol bilgi notu, sağ 2 host butonu); `.lobby-footer` içindeki `Format`, `Mod`, `Bitiş` ve `Bot Zorluğu` `flex-wrap: wrap; gap: 10px 14px;` ile `Maçı Başlat` CTA'sıyla çakışmadan oturur.
-    - `390×844`: `.lobby-bot-toolbar` dikey yığın; takım sütunları tek sütun üst üste (`Kırmızı` → `İzleyici` → `Mavi`), `.team-col-foot` butonları tam genişlik (`gap: 6px`), `.lobby-footer` 4 ayar grubu alt alta + tam genişlik `Maçı Başlat` → **`0 px` yatay taşma**.
+- **Bekleme Lobisi `v1.3.2` Davranış & Kural Özeti**:
+  - **İzleyici Yok**: Orta `İZLEYİCİ` sütunu, `İzleyici Ol` ve host `İzle` butonları tamamen kaldırılmıştır. Oyuncular yalnızca `KIRMIZI TAKIM` veya `MAVİ TAKIM` arasında geçiş yapar.
+  - **Oyuncu Kartı Sağında Silah Görseli**: Hem gerçek oyuncuların hem botların kartının sağ tarafında seçili silahın **`88×33 px`** (mobil `72×27 px`) **`WeaponPixelSprite`** vitrini bulunur (`.lobby-player-weapon-preview`); sol tarafta `24×24` operatör avatarı, ad, varsa `.bot-badge` (`BOT`) / `(Sen)` / `Host` tacı / ping, `{Silah Adı} · {Operatör Adı}` (`text-transform: none`) ve host aksiyonları (`Maviye Al`/`Kırmızıya Al` + `✕`) düzenli hizalanır.
+  - **Açılır-Kapanır Sohbet Çekmecesi (`.lobby-chat-drawer`)**: Varsayılan kapalıdır. Üst çubuktaki **`SOHBET`** butonu (kapalıyken yeni mesajlarda kırmızı okunmamış sayaç rozetiyle) tıklandığında sağdan `380 px` (mobil `100vw`) kayan karbon sohbet çekmecesi açılır; **`Esc`**, `×` butonu veya karartma backdrop'a tıklanınca kapanır.
+  - **4. Sütun Maç Ayarları & Akıllı Format Küçültme**: Host `1v1` / `2v2`, `STANDART` / `YIKICI MOD`, `10 Öld` / `25 Öld` / `5 dk` / `10 dk`, `KOLAY` / `ORTA` / `ZOR`, `Boşları Doldur`, `Botları Temizle` ve neon-kırmızı **`.btn-quick-match-hero` (`MAÇI BAŞLAT`)** aksiyonlarını yönetir (Host değilse salt-okunur taktik rozetler + bekleme etiketi görünür). Host `2v2 → 1v1` küçültürken: (1) önce fazla botlar çıkarılır, (2) taşan gerçek oyuncu varsa karşı takımda boş yer veya bot yerine taşınır, (3) toplam gerçek oyuncu yeni kapasiteyi (`cap * 2`) aşıyorsa sunucu net Türkçe hata mesajıyla reddeder ve toast gösterilir.
+  - **Responsive Kırılımlar (`0 px` Yatay Taşma)**:
+    - **Masaüstü (`>= 1280px`: `1920×1080`, `1440×900`, `1280×800`)**: 4 sütun yan yana (`"loadout red blue controls"`), tam ekran yükseklik.
+    - **Tablet (`721–1279px`: `1024×768`)**: `2×2` ızgara — üst sırada `Kırmızı Takım` + `Mavi Takım` yan yana, alt sırada `Silah & Operatör` + `Maç Ayarları & Maçı Başlat` yan yana (`"red blue" "loadout controls"`).
+    - **Mobil (`<= 720px`: `390×844`)**: Tek sütun (`1fr`) dikey akış (`"red" "blue" "loadout" "controls"`), `.lobby-topbar` esnek sarım, `100vw` sohbet çekmecesi → **`0 px` yatay taşma**.
 
-### 3.3 Cephanelik Silah Kartları (`WeaponCardGrid`) ve Karbon `DeployOverlay` / `DeathOverlay` (`v1.3.0`)
+### 3.3 Cephanelik Silah Kartları (`WeaponCardGrid`) ve Karbon `DeployOverlay` / `DeathOverlay` (`v1.3.2`)
 
-- **`WeaponCardGrid` (`v1.3.0` — 4 Silahlı Cephanelik)**: Ana Sayfa `SİLAHLAR`, Bekleme Lobisi, `DeployOverlay`, `DeathOverlay` ve Poligon `EscSettingsModal` (`compact`) içinde tek paylaşımlı bileşen olarak koyu karbon cephanelik görünümünü sunar:
-  - **Responsive 4 Silah Düzeni**: Ana Sayfa `SİLAHLAR`, `DeployOverlay`, `DeathOverlay` ve `EscSettingsModal` içinde **`2×2`** (`repeat(2, minmax(0, 1fr))`); geniş Bekleme Lobisinde `>= 1280px` **`4 sütun`** (`repeat(4, minmax(0, 1fr))`, `601–1279px` `2×2`); telefonda (`<= 600px`) **`1fr`**.
+- **`WeaponCardGrid` (`v1.3.2` — 4 Silahlı Cephanelik + Dikey Lobi Modu)**: Ana Sayfa `SİLAHLAR`, Bekleme Lobisi 1. sütun, `DeployOverlay`, `DeathOverlay` ve Poligon `EscSettingsModal` (`compact`) içinde tek paylaşımlı bileşen olarak koyu karbon cephanelik görünümünü sunar:
+  - **Responsive 4 Silah Düzeni**: Ana Sayfa `SİLAHLAR`, `DeployOverlay`, `DeathOverlay` ve `EscSettingsModal` içinde **`2×2`** (`repeat(2, minmax(0, 1fr))`); **Bekleme Lobisi 1. sütununda (`layout="vertical"`) dikey tek sütun (`1fr`) kompakt taktik kart listesi**; telefonda (`<= 600px`) tüm yüzeylerde **`1fr`**.
   - Koyu karbon gövde (`#141820`), net `#0B0E14` silah tipi üst bandı, `54px` (`390px` telefonda overlay içi `40px`) karanlık önizleme vitrininde ortalanmış **`104×39 px` (`8:3`)** `WeaponPixelSprite`, seçili durumda keskin **`#DA463E`** çerçeve + sol `3px` kırmızı üst bant aksanı + kırmızı vitrin arka parıltısı + **`✓ SEÇİLİ`** rozeti.
   - **Hover Cilalaması**: Seçili kart üzerine gelindiğinde (`.weapon-card.selected:hover:not(:disabled)`) `#DA463E` kırmızı çerçeve ve kırmızı üst gövde parıltısı korunur.
   - Kartlarda ateş hızı `/sn` HİÇ gösterilmez; silah adlarında **`text-transform: none`** zorunludur:
@@ -374,24 +384,23 @@ Aynı `/avm-hero-bg.webp` sahnesi üzerinde takım listeleri ve sohbetin net oku
 ║     +     (16×16 yeşil pixel-art +, 2 px boşluk)       [▌ maça katıldı. (Toast)  ]║
 ║   ↗💉 Q   (56×56 çapraz şırınga + 36px sade Q)                    ▄▄▄▄▄▄▄▄        ║
 ║   ♥ 100 HP                                                       █████████▄       ║
-║▓           [▌ İzleyici Modu · İzlenen: Kaya [BOT]  [Maça Katıl]]  25 / 125        ▓║
-║▓            ^ Yalnızca izleyici modunda altta karbon çubuk  [1🔫][2🔫][3🔪][4💣×1]▓║
+║▓                                                                  25 / 125        ▓║
+║▓                                                            [1🔫][2🔫][3🔪][4💣×1]▓║
 ║▓▓▓                                                 (Yıkıcı Mod: [1🔫][3🔪]) ↕Scr ▓▓▓║
 ╚════════════════════════════════════════════════════════════════════════════════════╝
-  ^ Sol alt: Q Can İğnesi + HP                   ^ Alt orta: İzleyici çubuğu ^ Sağ alt: Slot Şeridi
+  ^ Sol alt: Q Can İğnesi + HP            (İzleyici çubuğu kaldırıldı) ^ Sağ alt: Slot Şeridi
 ```
 
 ### 5.2 Sol Üst Kare Taktik Mini Harita (`MinimapRadar`) Akış & Taktik Kuralları (`v0.9.0` #3)
 
 1. **Oyuncu Merkezli Dönen Radar**:
-   - Yerel oyuncu (İzleyici modunda izlenen oyuncu) karenin tam merkezindedir ve daima **yukarıya** (`-Y`) bakar; `AVM_MAP_COLLIDERS` (dış duvarlar, bölme duvarları, sütunlar, orta/alçak siperler, merkez fıskiye, Kırmızı/Mavi spawn bölge tonları) oyuncunun `(x, z, yaw)` değerine göre gerçek zamanlı döner.
+   - Yerel oyuncu karenin tam merkezindedir ve daima **yukarıya** (`-Y`) bakar; `AVM_MAP_COLLIDERS` (dış duvarlar, bölme duvarları, sütunlar, orta/alçak siperler, merkez fıskiye, Kırmızı/Mavi spawn bölge tonları) oyuncunun `(x, z, yaw)` değerine göre gerçek zamanlı döner.
    - Karenin iç kenarında dönen küçük **`K`** (Kuzey / `-Z`) işareti bulunur; merkezden kenara sabit **`20 m`** (`RADAR_CONFIG.rangeMeters = 20`) kapsanır.
 2. **Ateş Edince Göster Taktik Görünürlüğü**:
    - **Merkez (Oyuncu)**: Yüksek kontrastlı beyaz yön oku/üçgeni + hafif yarı saydam `90°` bakış konisi (FOV konisi).
    - **Takım Arkadaşları (Canlı)**: Her zaman takım renginde (`#FF5A52` / `#60A5FA`) nokta olarak görünür.
    - **Düşmanlar**: Varsayılan olarak **GİZLİDİR**. Ateşli silah (`primary` / `pistol`) ile ateş ettiklerinde (`match:shot`) son ateş konumunda parlak düşman sinyali (blip + ilk `650 ms` genişleyen nabız halkası) belirir ve **`2.5 sn`** (`RADAR_CONFIG.enemyRevealDurationMs = 2500`) boyunca kademeli sönümlenerek kaybolur (düşman ölürse aktif pini temizlenir). Ateş konumu `20 m` menzil dışındaysa karenin kenarına kenetlenen küçük yön üçgeni gösterilir.
    - **Bomba Patlaması (`1.2 sn`)**: `match:grenade:explode` anında patlama noktasında `1.2 sn` (`RADAR_CONFIG.grenadePingDurationMs = 1200`) genişleyen turuncu dalga halkası (`#FB923C`) oynar.
-   - **İzleyici Modu**: İzlenen oyuncu merkezdedir ve her iki takımın tüm canlı oyuncuları takım renkleriyle sürekli görünür.
    - **Gizlenme**: `DeployOverlay`, `DeathOverlay`, `0.75 sn` 1P ölüm düşüşü (`deathFallActive`), `ScoreboardOverlay`, `EscSettingsModal`, `MatchEndOverlay` açıkken veya `< 360 px` çok kısa pencerede gizlenir.
 3. **Sol Üst Çakışmasızlık (`.hud-top-left` + `.hud-spawn-shield`)**:
    - Mevcut `3.0 sn` Doğuş Koruması (`.hud-spawn-shield`) artık bağımsız köşe öğesi yerine `.hud-top-left` içinde mini haritanın hemen altında (`8 px` masaüstü, `6 px` tablet/telefon boşlukla) koyu karbon stilde konumlanır.
@@ -405,12 +414,12 @@ Aynı `/avm-hero-bg.webp` sahnesi üzerinde takım listeleri ve sohbetin net oku
      - **(b) Hazır + 100 HP**: net ama sakin yeşil `+` ve şırınga (`opacity: 0.78`, dış parlama yok).
      - **(c) Uygulanıyor (`600 ms`)**: parlak `#86EFAC` parıltılı `+` ve şırınga + `#86EFAC` `Q` + altında arkaplansız/minimal **`3 px`** yeşil ilerleme çizgisi.
      - **(d) Tükendi**: soluk gri `#4A5260` `+` ve çapraz şırınga + soluk gri `Q` (`opacity: 0.35`, `grayscale(0.85)`).
-   - Çok oyunculuda **`Q`** tuşuna basıldığında yalnızca `healCharges > 0 && hp < 100 && !isHealing` (ve canlı, izleyici değil, ölüm/bomba kilidi yok) iken sunucuya `player:heal` gönderilir ve 0 ms gecikmeyle yerel `0.60 sn` 1P şırınga vurma animasyonu + `playHealInjectStart()` başlar. `100 HP` iken iğne boşa harcanmaz.
+   - Çok oyunculuda **`Q`** tuşuna basıldığında yalnızca `healCharges > 0 && hp < 100 && !isHealing` (ve canlı, ölüm/bomba kilidi yok) iken sunucuya `player:heal` gönderilir ve 0 ms gecikmeyle yerel `0.60 sn` 1P şırınga vurma animasyonu + `playHealInjectStart()` başlar. `100 HP` iken iğne boşa harcanmaz.
    - `600 ms` boyunca oyuncu yürüyebilir, eğilebilir ve zıplayabilir; ancak ateş, bıçak, bomba, şarjör doldurma ve slot değişimi kilitlidir (devam eden reload/ADS iptal edilir).
    - `600 ms` tamamlandığında (oyuncu hâlâ canlıysa) `match:heal` (`phase: 'complete'`) gelir: can `+30 HP` (tavan `100 HP`) artar, `playHealComplete()` çalar, **`0.42 sn`** yumuşak yeşil köşe parıltısı (`.heal-corner-vignette`) ve `.hud-vitals-cluster` üst kenarından (`bottom: calc(100% + 8px)` — doğrudan yeşil `+` ikonunun **`8 px` üstünden**, sıfır çakışmayla) yükselen **`+30 HP`** bildirimi görünür. Enjeksiyon bitmeden ölünürse can eklenmez; sonraki doğuşta `healCharges` tekrar **`1`** olur.
    - **Ölçek & Taşmasızlık**: Masaüstü `16×16` `+` + `56×56` şırınga + `36 px Q`, tablet `14×14` `+` + `48×48` şırınga + `30 px Q`, telefon `12×12` `+` + `40×40` şırınga + `26 px Q`. Telefonda toplam slot genişliği `~70 px`, HP bloğu `~112 px`, toplam yükseklik `~86 px` olduğundan sola yaslı blok `390 px` ekranı taşırmaz.
 2. **Sağ Üst Kill Feed Silah Simgeleri + Kompakt `BOT` Rozeti (`v1.3.0`)**: `.kill-feed-weapon-icon` her satırda silah adının yerini alır; tüm **7** kaynak için keskin pixel-art sprite (`WeaponPixelSprite` — **`Barrett M82`** dahil) kullanılır. **Masaüstü ve tablette `48×18 px`** (`flex: 0 0 48px`, `WeaponPixelSprite width={48} height={18}`), **telefonda (`<= 600px`) `36×14 px`** (`flex-basis: 36px`) korunur. Öldüren veya ölen bot ise (`killerIsBot` / `victimIsBot`) ilgili ismin hemen sağında `.bot-badge.is-micro` (`BOT`) yer alır. `390×844` telefonda sol üst `96×96` mini harita ile **`0 px` çakışmasızlık** için `.kill-feed` `max-width: calc(100vw - 118px)` ve `.kill-feed-name` `max-width: 72px; overflow: hidden; text-overflow: ellipsis;` korunur.
-   - **İzleyici Modu & Maç İçi Sistem Bildirimi**: İzleyici çubuğu (`.hud-spectator-pill`) karbon stilde sunulur; bot izlenirken adın yanında `.bot-badge` (`İzleyici Modu · İzlenen: Kaya [BOT]`) gösterilir. Maç ortasında boş/botlu takıma geçme imkânı varsa (`canJoinMidMatch`), çubukta kompakt **`Maça Katıl`** aksiyonu sunulur.
+   - **Maç İçi Sistem Bildirimi (`v1.3.2`)**: İzleyici çubuğu (`.hud-spectator-pill`) kaldırılmıştır; ölüm sonrası 5 sn yeniden doğuş bekleme kamerası (`DeathOverlay` + `0.75 sn` düşüş) korunur. Gerçek oyuncu bir botun yerine maça katıldığında gelen sistem mesajı koyu karbon `info` toast'ı olarak görünür.
    - **3D Sahne, 4 Operatör & Endüstriyel AVM Uyumu**: Gerçek oyuncular seçtikleri operatörle (`Kaplan`, `Tilki`, `Kurt`, `Şahin`), botlar rastgele atanan operatörle endüstriyel AVM haritasında yüksek takım-şerit kontrastıyla görünür.
 2b. **Barrett M82 Tam Ekran Keskin Nişancı Dürbün Akışı (`.sniper-scope-overlay`, `v1.3.0`)**:
 ```text
@@ -483,7 +492,7 @@ Tablet tespiti (`hasTouch && Math.min(window.innerWidth, window.innerHeight) >= 
 
 ---
 
-## 7. Ekran 7 — Karbon Cam Oyun İçi `Tab` / Tablet Skor Tablosu (`ScoreboardOverlay` — `v1.1.0`)
+## 7. Ekran 7 — Karbon Cam Oyun İçi `Tab` / Tablet Skor Tablosu (`ScoreboardOverlay` — `v1.3.2`)
 
 ```text
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
@@ -495,10 +504,8 @@ Tablet tespiti (`hasTouch && Math.min(window.innerWidth, window.innerHeight) >= 
 ┃  ───────────────────────────────────── ┃  ────────────────────────────────────── ┃
 ┃▌ ■ Kaptan_99 (Sen)  8   3    940  22ms ┃  ■ Mert_07           6   4    720  31ms ┃
 ┃  ■ Kaya [BOT]       6   4    620   BOT ┃  ✕ Bora [BOT](Doğ.)  6   5    590   BOT ┃
-┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┻━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┫
-┃  İzleyiciler: Selin                                                              ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-  ^ 8px keskin karbon cam (rgba(15,18,25,0.94) + blur 14px) · Yıkıcı Mod & BOT rozeti + Ping: BOT
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┻━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+  ^ 8px keskin karbon cam (rgba(15,18,25,0.94) + blur 14px) · İzleyici satırı kaldırıldı
 ```
 
 - `Tab` basılı tutulduğunda (tablette üstteki `[📊 Skor]` toggle ile) açılır; açıkken sol üst mini harita gizlenir.
@@ -508,10 +515,10 @@ Tablet tespiti (`hasTouch && Math.min(window.innerWidth, window.innerHeight) >= 
 
 ---
 
-## 8. Ekran 8 & 9 — Ortak Karbon Ayarlar Menüsü (`EscSettingsModal`) ve Karbon Maç Sonu Ekranı (`MatchEndOverlay` — `v1.3.0`)
+## 8. Ekran 8 & 9 — Ortak Karbon Ayarlar Menüsü (`EscSettingsModal`) ve Karbon Maç Sonu Ekranı (`MatchEndOverlay` — `v1.3.2`)
 
 - **Ortak Karbon Ayarlar Menüsü (`EscSettingsModal` — Ana Sayfa `mode="home"` & Oyun İçi `ESC`)**:
-  - Hem Ana Sayfa alt sekme çubuğundaki **`AYARLAR`** öğesinden (`mode="home"`, `closeOnEscape={true}`, alt çubukta `Ayarlar otomatik kaydedilir.` + `Kapat`) hem de canlı maç/Poligon içinden `Esc` ile (`mode="multiplayer" | "poligon"`, `closeOnEscape={false}`, alt çubukta `Odadan Çık` / `Lobiye Dön` / `Oyuna Dön`) **birebir aynı** karbon modal açılır: üst `2px #DA463E` aksan, **`[v1.3.0]`** karbon sürüm rozeti, fare hassasiyeti (`0.20–3.00`), ana ses (`0–100` + sessiz), grafik kalitesi (`Standart` / `Performans`), `FPS + Ping` toggle anahtarı ve güncel kompakt **Tuş Özeti** (`Q` Can İğnesi `+30 HP`, `Sağ Tık` Nişan / Barrett Dürbün, `1–4` Slot, `E` boş; Poligon'da `1-4 ana silah · 5 M1911 · 6 bıçak · 7 bomba · Q iğne · Scroll`).
+  - Hem Ana Sayfa alt sekme çubuğundaki **`AYARLAR`** öğesinden (`mode="home"`, `closeOnEscape={true}`, alt çubukta `Ayarlar otomatik kaydedilir.` + `Kapat`) hem de canlı maç/Poligon içinden `Esc` ile (`mode="multiplayer" | "poligon"`, `closeOnEscape={false}`, alt çubukta `Odadan Çık` / `Lobiye Dön` / `Oyuna Dön`) **birebir aynı** karbon modal açılır: üst `2px #DA463E` aksan, **`[v1.3.2]`** karbon sürüm rozeti, fare hassasiyeti (`0.20–3.00`), ana ses (`0–100` + sessiz), grafik kalitesi (`Standart` / `Performans`), `FPS + Ping` toggle anahtarı ve güncel kompakt **Tuş Özeti** (`Q` Can İğnesi `+30 HP`, `Sağ Tık` Nişan / Barrett Dürbün, `1–4` Slot, `E` boş; Poligon'da `1-4 ana silah · 5 M1911 · 6 bıçak · 7 bomba · Q iğne · Scroll`).
 - **Tek Kaynaklı `Escape` Kapanışı (Oyun İçi)**: Canlı maçta veya Poligon'da `EscSettingsModal` açıkken `Esc` tuşuna basıldığında yalnızca `GameView.tsx` tek dinleyicisi çalışır; Ana Sayfa modunda (`mode="home"`) `Modal` kendi `closeOnEscape={true}` ile kapanır ve odağı `AYARLAR` sekme öğesine döndürür.
 
 ### 8.1 Yan Yana Karbon Takım Tablolu & Parlak Altın MVP Maç Sonu Ekranı (`MatchEndOverlay`, `max-width: 960px`, `v1.1.0`)

@@ -302,7 +302,6 @@ export interface AdsEligibilityInput {
   held: boolean;
   controlActive: boolean;
   inputBlocked: boolean;
-  isSpectator: boolean;
   isAlive: boolean;
   activeSlot: EquipmentSlot;
   isReloading: boolean;
@@ -319,7 +318,6 @@ export function canUseAds(state: AdsEligibilityInput): boolean {
     state.held &&
     state.controlActive &&
     !state.inputBlocked &&
-    !state.isSpectator &&
     state.isAlive &&
     (state.activeSlot === 'primary' || state.activeSlot === 'pistol') &&
     !state.isReloading &&

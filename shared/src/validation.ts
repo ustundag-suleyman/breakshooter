@@ -174,6 +174,17 @@ export function isValidLobbyRole(value: unknown): value is LobbyRole {
   return typeof value === 'string' && (LOBBY_ROLES as readonly string[]).includes(value);
 }
 
+export function validateLobbyRole(raw: unknown): ValidationResult<LobbyRole> {
+  if (isValidLobbyRole(raw)) {
+    return { valid: true, value: raw };
+  }
+  return {
+    valid: false,
+    value: 'red',
+    error: 'Geçersiz rol seçimi.',
+  };
+}
+
 export function isValidMatchFormat(value: unknown): value is MatchFormat {
   return typeof value === 'string' && (MATCH_FORMATS as readonly string[]).includes(value);
 }

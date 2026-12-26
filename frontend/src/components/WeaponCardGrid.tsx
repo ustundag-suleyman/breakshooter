@@ -14,6 +14,7 @@ interface WeaponCardGridProps {
   disabled?: boolean;
   showHotkeys?: boolean;
   compact?: boolean;
+  layout?: 'grid' | 'vertical';
 }
 
 const WEAPON_META: Record<WeaponId, { role: string; keyLabel: string }> = {
@@ -64,9 +65,11 @@ export function WeaponCardGrid({
   disabled = false,
   showHotkeys = false,
   compact = false,
+  layout = 'grid',
 }: WeaponCardGridProps) {
   const isShotgunOnly = gameMode === 'shotgun_only';
   const effectiveSelectedId: WeaponId = isShotgunOnly ? 'shotgun' : selectedWeaponId;
+  const isVertical = layout === 'vertical';
 
   return (
     <div className="weapon-card-grid-wrap">
@@ -77,7 +80,9 @@ export function WeaponCardGrid({
         </div>
       )}
       <div
-        className={`weapon-card-grid${compact ? ' compact' : ''}`}
+        className={`weapon-card-grid${compact ? ' compact' : ''}${
+          isVertical ? ' is-vertical' : ''
+        }`}
         role="radiogroup"
         aria-label="Silah seçimi"
       >
@@ -94,8 +99,8 @@ export function WeaponCardGrid({
               aria-checked={selected}
               aria-disabled={isDisabled || undefined}
               className={`weapon-card${selected ? ' selected' : ''}${compact ? ' compact' : ''}${
-                isModeLocked ? ' is-mode-locked' : ''
-              }`}
+                isVertical ? ' is-vertical' : ''
+              }${isModeLocked ? ' is-mode-locked' : ''}`}
               disabled={isDisabled}
               onClick={() => {
                 if (!isDisabled) onSelect(weapon.id);
@@ -117,25 +122,40 @@ export function WeaponCardGrid({
               </div>
 
               {/* Gövde: piksel önizleme + silah modeli + istatistik */}
-              <div className="weapon-card-body">
-                {!compact && (
-                  <div className="weapon-card-preview">
-                    <WeaponPixelSprite weaponId={weapon.id} width={104} height={39} />
+              {isVertical ? (
+                <div className="weapon-card-body weapon-card-body--vertical">
+                  <div className="weapon-card-vertical-info">
+                    <div className="weapon-card-name">{getWeaponDisplayName(weapon.id)}</div>
+                    <div className="weapon-card-role">{meta.role}</div>
+                    <div className="weapon-card-stats tabular-nums">
+                      {formatCompactWeaponStats(weapon)}
+                    </div>
                   </div>
-                )}
-                <div className="weapon-card-name">{getWeaponDisplayName(weapon.id)}</div>
-                {!compact && <div className="weapon-card-role">{meta.role}</div>}
-                {compact ? (
-                  <div className="weapon-card-stats tabular-nums">
-                    {formatCompactWeaponStats(weapon)}
+                  <div className="weapon-card-preview weapon-card-preview--vertical">
+                    <WeaponPixelSprite weaponId={weapon.id} width={80} height={30} />
                   </div>
-                ) : (
-                  <div className="weapon-card-stats tabular-nums">
-                    <span className="weapon-card-stats-line">{formatDamageLine(weapon)}</span>
-                    <span className="weapon-card-stats-line">{formatRateAmmoLine(weapon)}</span>
-                  </div>
-                )}
-              </div>
+                </div>
+              ) : (
+                <div className="weapon-card-body">
+                  {!compact && (
+                    <div className="weapon-card-preview">
+                      <WeaponPixelSprite weaponId={weapon.id} width={104} height={39} />
+                    </div>
+                  )}
+                  <div className="weapon-card-name">{getWeaponDisplayName(weapon.id)}</div>
+                  {!compact && <div className="weapon-card-role">{meta.role}</div>}
+                  {compact ? (
+                    <div className="weapon-card-stats tabular-nums">
+                      {formatCompactWeaponStats(weapon)}
+                    </div>
+                  ) : (
+                    <div className="weapon-card-stats tabular-nums">
+                      <span className="weapon-card-stats-line">{formatDamageLine(weapon)}</span>
+                      <span className="weapon-card-stats-line">{formatRateAmmoLine(weapon)}</span>
+                    </div>
+                  )}
+                </div>
+              )}
             </button>
           );
         })}

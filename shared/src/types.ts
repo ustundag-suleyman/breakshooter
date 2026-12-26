@@ -1,5 +1,5 @@
 export type TeamId = 'red' | 'blue';
-export type LobbyRole = TeamId | 'spectator';
+export type LobbyRole = TeamId;
 export type MatchFormat = '1v1' | '2v2';
 export type MatchEndCondition = 'kills_10' | 'kills_25' | 'time_300' | 'time_600';
 export type GameMode = 'standard' | 'shotgun_only';
@@ -331,7 +331,7 @@ export interface ChatMessage {
   id: string;
   senderId: string | null;
   senderName: string;
-  senderRole: LobbyRole | 'system';
+  senderRole: TeamId | 'system';
   message: string;
   timestamp: number;
   isSystem: boolean;
@@ -353,7 +353,6 @@ export interface RoomSummary {
   maxPlayers: number;
   redCount: number;
   blueCount: number;
-  spectatorCount: number;
   createdAt: number;
 }
 

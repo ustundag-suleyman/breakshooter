@@ -36,19 +36,20 @@ import {
   AlertIcon,
   ArrowLeftIcon,
   CheckIcon,
+  CloseIcon,
   CopyIcon,
   CrownIcon,
   InfoIcon,
   LinkIcon,
   LockIcon,
-  PlayIcon,
+  MessageSquareIcon,
   SendIcon,
   VolumeOffIcon,
   VolumeOnIcon,
 } from './Icons.tsx';
 import { PixelOperatorAvatar } from './PixelOperatorAvatar.tsx';
-import { SegmentedControl } from './SegmentedControl.tsx';
 import { WeaponCardGrid } from './WeaponCardGrid.tsx';
+import { WeaponPixelSprite } from './WeaponPixelSprite.tsx';
 
 interface WaitingLobbyViewProps {
   room: RoomState;
@@ -60,27 +61,32 @@ interface WaitingLobbyViewProps {
   onLeave: () => void;
 }
 
-const FORMAT_OPTIONS = MATCH_FORMATS.map((f) => ({ value: f, label: f }));
-const GAME_MODE_OPTIONS = GAME_MODES.map((m) => ({
-  value: m,
-  label: GAME_MODE_LABELS[m],
-  title: GAME_MODE_DESCRIPTIONS[m],
-}));
-const END_CONDITION_OPTIONS = MATCH_END_CONDITIONS.map((id) => ({
-  value: id,
-  label: MATCH_END_CONFIG[id].shortLabel,
-  title: MATCH_END_CONFIG[id].label,
-}));
-const BOT_DIFFICULTY_OPTIONS = BOT_DIFFICULTIES.map((d) => ({
-  value: d,
-  label: BOT_DIFFICULTY_CONFIG[d].label,
-}));
-
-const OPERATOR_OPTIONS = OPERATOR_LIST.map((op) => ({
-  value: op.id,
-  label: op.name,
-  title: `${op.badgeLabel} · ${op.shortDescription}`,
-}));
+function HeroChevrons({ flipped = false }: { flipped?: boolean }) {
+  return (
+    <svg
+      width={18}
+      height={18}
+      viewBox="0 0 18 18"
+      fill="none"
+      className="btn-quick-match-chevrons"
+      style={flipped ? { transform: 'scaleX(-1)' } : undefined}
+      aria-hidden="true"
+    >
+      <path
+        d="M4 4.5L8.5 9L4 13.5"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="square"
+      />
+      <path
+        d="M9.5 4.5L14 9L9.5 13.5"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="square"
+      />
+    </svg>
+  );
+}
 
 export function WaitingLobbyView({
   room,
@@ -112,10 +118,16 @@ export function WaitingLobbyView({
   const [kickConfirmId, setKickConfirmId] = useState<string | null>(null);
   const [botActionBusy, setBotActionBusy] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [chatText, setChatText] = useState('');
   const [chatError, setChatError] = useState<string | null>(null);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const chatToggleBtnRef = useRef<HTMLButtonElement | null>(null);
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
+  const seenChatIdsRef = useRef<Set<string>>(new Set(room.chat.map((m) => m.id)));
+  const wasChatOpenRef = useRef(false);
 
   const isHost = room.hostId === playerId;
   const teamCapacity = FORMAT_TEAM_CAPACITY[room.format];
@@ -133,10 +145,6 @@ export function WaitingLobbyView({
     () => room.players.filter((p) => p.role === 'blue'),
     [room.players]
   );
-  const spectators = useMemo(
-    () => room.players.filter((p) => p.role === 'spectator'),
-    [room.players]
-  );
   const botCount = useMemo(
     () => room.players.filter((p) => p.isBot).length,
     [room.players]
@@ -145,10 +153,54 @@ export function WaitingLobbyView({
   const canStart = redPlayers.length >= 1 && bluePlayers.length >= 1;
   const activeWeapon: WeaponId = myPlayer?.weaponId ?? preferredWeapon;
   const activeOperator: OperatorId = myPlayer?.operatorId ?? preferredOperator;
+  const myTeam: TeamId = myPlayer?.role === 'blue' ? 'blue' : 'red';
+
+  // Yeni gelen sohbet mesajlarını çekmece kapalıyken okunmamış sayaç olarak say
+  useEffect(() => {
+    let newlyArrived = 0;
+    for (const msg of room.chat) {
+      if (!seenChatIdsRef.current.has(msg.id)) {
+        seenChatIdsRef.current.add(msg.id);
+        if (!chatOpen && msg.senderId !== playerId) {
+          newlyArrived += 1;
+        }
+      }
+    }
+    if (newlyArrived > 0) {
+      setUnreadCount((prev) => prev + newlyArrived);
+    }
+  }, [room.chat, chatOpen, playerId]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [room.chat.length]);
+    if (chatOpen) {
+      setUnreadCount(0);
+      requestAnimationFrame(() => {
+        chatEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+        chatInputRef.current?.focus();
+      });
+    } else if (wasChatOpenRef.current) {
+      chatToggleBtnRef.current?.focus();
+    }
+    wasChatOpenRef.current = chatOpen;
+  }, [chatOpen]);
+
+  useEffect(() => {
+    if (chatOpen) {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [room.chat.length, chatOpen]);
+
+  useEffect(() => {
+    if (!chatOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setChatOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [chatOpen]);
 
   const handleCopyCode = async () => {
     const ok = await copyToClipboard(room.code);
@@ -283,143 +335,136 @@ export function WaitingLobbyView({
     const confirmingKick = !isBot && kickConfirmId === player.id;
     const opId: OperatorId = player.operatorId ?? DEFAULT_OPERATOR_ID;
     const opMeta = OPERATORS[opId];
+    const effectiveWeaponId: WeaponId =
+      room.gameMode === 'shotgun_only' ? 'shotgun' : player.weaponId;
+    const weaponMeta = WEAPONS[effectiveWeaponId];
 
     return (
       <div
         key={player.id}
-        className={`player-row${isSelf ? ' is-self' : ''}${isBot ? ' is-bot' : ''}`}
+        className={`player-row lobby-player-row${isSelf ? ' is-self' : ''}${
+          isBot ? ' is-bot' : ''
+        }`}
       >
-        <div className="player-row-top">
-          <div className="player-ident">
-            <span className="lobby-player-avatar">
-              <PixelOperatorAvatar
-                operatorId={opId}
-                team={player.role === 'blue' ? 'blue' : 'red'}
-                size={24}
-              />
-            </span>
-            <span className="player-nick">{player.nickname}</span>
-            {isBot && <BotBadge />}
-            {isSelf && <span className="self-tag">(Sen)</span>}
-            {player.isHost && !isBot && (
-              <span className="host-badge" title="Oda Yöneticisi">
-                <CrownIcon size={10} />
-                Host
-              </span>
-            )}
-          </div>
-          {!isBot && player.ping > 0 && (
-            <span className="player-ping-mini tabular-nums">{player.ping} ms</span>
-          )}
-        </div>
-
-        {player.role !== 'spectator' && (
-          <div className="player-weapon-sub">
-            {WEAPONS[player.weaponId].name} · {opMeta.name}
-          </div>
-        )}
-
-        {isHost && (
-          <>
-            {confirmingKick ? (
-              <div className="kick-confirm-bar">
-                <span>{player.nickname} çıkarılsın mı?</span>
-                <div style={{ display: 'flex', gap: 5 }}>
-                  <button
-                    type="button"
-                    className="mini-action-btn danger"
-                    onClick={() => void handleConfirmKick(player.id)}
-                  >
-                    Çıkar
-                  </button>
-                  <button
-                    type="button"
-                    className="mini-action-btn"
-                    onClick={() => setKickConfirmId(null)}
-                  >
-                    Vazgeç
-                  </button>
-                </div>
+        <div className="lobby-player-card-grid">
+          <div className="lobby-player-info">
+            <div className="player-row-top">
+              <div className="player-ident">
+                <span className="lobby-player-avatar">
+                  <PixelOperatorAvatar
+                    operatorId={opId}
+                    team={player.role}
+                    size={24}
+                  />
+                </span>
+                <span className="player-nick">{player.nickname}</span>
+                {isBot && <BotBadge variant="compact" />}
+                {isSelf && <span className="self-tag">(Sen)</span>}
+                {player.isHost && !isBot && (
+                  <span className="host-badge" title="Oda Yöneticisi">
+                    <CrownIcon size={10} />
+                    Host
+                  </span>
+                )}
               </div>
-            ) : (
-              <div className="host-actions">
-                {player.role === 'red' && (
-                  <button
-                    type="button"
-                    className="mini-action-btn"
-                    disabled={bluePlayers.length >= teamCapacity}
-                    onClick={() => void handleRoleChange('blue', player.id)}
-                  >
-                    Maviye Al
-                  </button>
-                )}
-                {player.role === 'blue' && (
-                  <button
-                    type="button"
-                    className="mini-action-btn"
-                    disabled={redPlayers.length >= teamCapacity}
-                    onClick={() => void handleRoleChange('red', player.id)}
-                  >
-                    Kırmızıya Al
-                  </button>
-                )}
-                {!isBot && player.role === 'spectator' && (
-                  <>
-                    <button
-                      type="button"
-                      className="mini-action-btn"
-                      disabled={redPlayers.length >= teamCapacity}
-                      onClick={() => void handleRoleChange('red', player.id)}
-                    >
-                      → Kırmızı
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-action-btn"
-                      disabled={bluePlayers.length >= teamCapacity}
-                      onClick={() => void handleRoleChange('blue', player.id)}
-                    >
-                      → Mavi
-                    </button>
-                  </>
-                )}
-                {!isBot && player.role !== 'spectator' && (
-                  <button
-                    type="button"
-                    className="mini-action-btn"
-                    onClick={() => void handleRoleChange('spectator', player.id)}
-                  >
-                    İzle
-                  </button>
-                )}
-                {isBot ? (
-                  <button
-                    type="button"
-                    className="mini-action-btn danger"
-                    disabled={botActionBusy}
-                    onClick={() => void handleRemoveBot(player.id)}
-                    aria-label={`${player.nickname} botunu kaldır`}
-                    title="Botu kaldır"
-                  >
-                    ✕
-                  </button>
+              {!isBot && player.ping > 0 && (
+                <span className="player-ping-mini tabular-nums">{player.ping} ms</span>
+              )}
+            </div>
+
+            <div className="player-weapon-sub">
+              <span className="lobby-player-weapon-name">{weaponMeta.name}</span>
+              {' · '}
+              <span>{opMeta.name}</span>
+            </div>
+
+            {isHost && (
+              <>
+                {confirmingKick ? (
+                  <div className="kick-confirm-bar">
+                    <span>{player.nickname} çıkarılsın mı?</span>
+                    <div style={{ display: 'flex', gap: 5 }}>
+                      <button
+                        type="button"
+                        className="mini-action-btn danger"
+                        onClick={() => void handleConfirmKick(player.id)}
+                      >
+                        Çıkar
+                      </button>
+                      <button
+                        type="button"
+                        className="mini-action-btn"
+                        onClick={() => setKickConfirmId(null)}
+                      >
+                        Vazgeç
+                      </button>
+                    </div>
+                  </div>
                 ) : (
-                  !isSelf && (
-                    <button
-                      type="button"
-                      className="mini-action-btn danger"
-                      onClick={() => setKickConfirmId(player.id)}
-                      aria-label={`${player.nickname} oyuncusunu odadan çıkar`}
-                      title="Odadan çıkar"
-                    >
-                      ✕
-                    </button>
-                  )
+                  <div className="host-actions">
+                    {player.role === 'red' ? (
+                      <button
+                        type="button"
+                        className="mini-action-btn"
+                        disabled={bluePlayers.length >= teamCapacity}
+                        onClick={() => void handleRoleChange('blue', player.id)}
+                      >
+                        Maviye Al
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="mini-action-btn"
+                        disabled={redPlayers.length >= teamCapacity}
+                        onClick={() => void handleRoleChange('red', player.id)}
+                      >
+                        Kırmızıya Al
+                      </button>
+                    )}
+
+                    {isBot ? (
+                      <button
+                        type="button"
+                        className="mini-action-btn danger"
+                        disabled={botActionBusy}
+                        onClick={() => void handleRemoveBot(player.id)}
+                        aria-label={`${player.nickname} botunu kaldır`}
+                        title="Botu kaldır"
+                      >
+                        ✕
+                      </button>
+                    ) : (
+                      !isSelf && (
+                        <button
+                          type="button"
+                          className="mini-action-btn danger"
+                          onClick={() => setKickConfirmId(player.id)}
+                          aria-label={`${player.nickname} oyuncusunu odadan çıkar`}
+                          title="Odadan çıkar"
+                        >
+                          ✕
+                        </button>
+                      )
+                    )}
+                  </div>
                 )}
-              </div>
+              </>
             )}
-          </>
-        )}
+          </div>
+
+          <div
+            className="lobby-player-weapon-preview"
+            title={`${weaponMeta.typeLabel} — ${weaponMeta.name}`}
+            aria-label={`Seçili silah: ${weaponMeta.name}`}
+          >
+            <WeaponPixelSprite
+              weaponId={effectiveWeaponId}
+              width={88}
+              height={33}
+              className="lobby-player-weapon-svg"
+            />
+          </div>
+        </div>
       </div>
     );
   };
@@ -432,45 +477,52 @@ export function WaitingLobbyView({
   return (
     <div className="app-shell carbon-shell carbon-shell--lobby">
       <CarbonSceneBg />
-      <header className="lobby-header">
-        <div className="lobby-header-left">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onLeave}>
-            <ArrowLeftIcon size={15} />
-            Çık
+
+      {/* Tam Genişlik Üst Çubuk (Anasayfa .home-topbar ile birebir görsel dil) */}
+      <header className="lobby-topbar">
+        <div className="lobby-topbar-left">
+          <button type="button" className="home-nav-pill" onClick={onLeave}>
+            <ArrowLeftIcon size={14} />
+            <span>ÇIK</span>
           </button>
 
-          <BrandMark compact />
+          <BrandMark variant="tactical" />
 
           <span className="header-vdivider" aria-hidden="true" />
 
           <h1 className="lobby-room-title">
             <span>{room.name}</span>
             {room.hasPassword && (
-              <span title="Şifreli oda" style={{ color: 'var(--status-warning)', display: 'inline-flex' }}>
-                <LockIcon size={15} />
+              <span
+                title="Şifreli oda"
+                style={{ color: 'var(--status-warning)', display: 'inline-flex' }}
+              >
+                <LockIcon size={14} />
               </span>
             )}
           </h1>
 
-          <span className="badge badge-format">{room.format}</span>
-          <span className="badge badge-muted">{endCfg.label}</span>
-          {room.gameMode === 'shotgun_only' && (
-            <span
-              className="badge-destructive-mode"
-              title="Yıkıcı Mod · Sadece Pompalı"
-            >
-              Yıkıcı Mod
-            </span>
-          )}
-          {botCount > 0 && (
-            <BotDifficultyBadge difficulty={room.botDifficulty} prefix="Bot: " />
-          )}
+          <div className="lobby-room-badges">
+            <span className="open-room-chip">{room.format}</span>
+            <span className="open-room-chip">{endCfg.label}</span>
+            {room.gameMode === 'shotgun_only' && (
+              <span
+                className="badge-destructive-mode is-compact"
+                title="Yıkıcı Mod · Sadece Pompalı"
+              >
+                Yıkıcı Mod
+              </span>
+            )}
+            {botCount > 0 && (
+              <BotDifficultyBadge difficulty={room.botDifficulty} prefix="Bot: " />
+            )}
+          </div>
         </div>
 
-        <div className="lobby-header-right">
+        <div className="lobby-topbar-right">
           <button
             type="button"
-            className="code-chip"
+            className="home-nav-pill lobby-code-pill tabular-nums"
             onClick={() => void handleCopyCode()}
             title="Oda kodunu kopyala"
           >
@@ -478,396 +530,548 @@ export function WaitingLobbyView({
             {copiedCode ? (
               <CheckIcon size={13} style={{ color: 'var(--status-success)' }} />
             ) : (
-              <CopyIcon size={13} style={{ color: 'var(--text-secondary)' }} />
+              <CopyIcon size={13} />
             )}
           </button>
 
           <button
             type="button"
-            className={`btn btn-sm ${copiedLink ? 'btn-success' : 'btn-secondary'}`}
+            className={`home-nav-pill${copiedLink ? ' is-copied' : ''}`}
             onClick={() => void handleCopyInvite()}
           >
-            {copiedLink ? <CheckIcon size={14} /> : <LinkIcon size={14} />}
-            {copiedLink ? 'Kopyalandı ✓' : 'Davet Linkini Kopyala'}
+            {copiedLink ? <CheckIcon size={13} /> : <LinkIcon size={13} />}
+            <span>{copiedLink ? 'KOPYALANDI' : 'DAVET LİNKİ'}</span>
+          </button>
+
+          <button
+            ref={chatToggleBtnRef}
+            type="button"
+            className={`home-nav-pill lobby-chat-toggle-btn${chatOpen ? ' is-active' : ''}`}
+            aria-expanded={chatOpen}
+            aria-controls="lobby-chat-drawer"
+            onClick={() => setChatOpen((prev) => !prev)}
+          >
+            <MessageSquareIcon size={14} />
+            <span>SOHBET</span>
+            {!chatOpen && unreadCount > 0 && (
+              <span
+                className="lobby-chat-unread-badge tabular-nums"
+                aria-label={`${unreadCount} okunmamış mesaj`}
+              >
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
           </button>
 
           <button
             type="button"
-            className="icon-btn"
+            className={`home-mute-btn${settings.muted ? ' is-muted' : ''}`}
             onClick={toggleMute}
+            aria-pressed={settings.muted}
             aria-label={settings.muted ? 'Sesi aç' : 'Sesi kapat'}
-            title={settings.muted ? 'Sesi aç' : 'Sesi kapat'}
+            title={settings.muted ? 'Sesi aç (M)' : 'Sesi kapat (M)'}
           >
-            {settings.muted ? <VolumeOffIcon /> : <VolumeOnIcon />}
+            {settings.muted ? <VolumeOffIcon size={16} /> : <VolumeOnIcon size={16} />}
           </button>
         </div>
       </header>
 
-      <main className="lobby-content">
-        <div className="lobby-main-col">
-          {/* v1.0.0: Bot Bilgilendirme & Host Toplu Yönetim Şeridi */}
-          <div className="lobby-bot-toolbar" role="region" aria-label="Bot yönetimi ve bilgi">
-            <div className="lobby-bot-toolbar-info">
-              <InfoIcon size={14} className="lobby-bot-toolbar-icon" />
+      {/* Soldan Sağa 4 Sütunlu Tam Ekran Taktik Lobi Sahnesi */}
+      <main className="lobby-stage">
+        {/* 1. Sütun (Sol): Dikey Silah Seçimi + Kompakt Operatör Seçimi */}
+        <section
+          className="tactical-card lobby-col-loadout"
+          aria-label="Başlangıç silahı ve operatör seçimi"
+        >
+          <span className="tactical-corner tactical-corner--tl" aria-hidden="true" />
+          <span className="tactical-corner tactical-corner--tr" aria-hidden="true" />
+          <span className="tactical-corner tactical-corner--bl" aria-hidden="true" />
+          <span className="tactical-corner tactical-corner--br" aria-hidden="true" />
+
+          <div className="lobby-col-head">
+            <h2 className="tactical-card-eyebrow">BAŞLANGIÇ SİLAHIN</h2>
+            <span className="lobby-col-sub">
+              Maç içinde yalnızca ölüm ekranında değiştirilebilir
+            </span>
+          </div>
+
+          <div className="lobby-weapons-scroll">
+            <WeaponCardGrid
+              layout="vertical"
+              selectedWeaponId={activeWeapon}
+              gameMode={room.gameMode}
+              onSelect={(w) => void handleSelectWeapon(w)}
+            />
+          </div>
+
+          <div className="lobby-operator-section">
+            <div className="tactical-card-head">
+              <span className="tactical-card-eyebrow">OPERATÖR</span>
+              <span className="lobby-operator-selected-name">
+                {OPERATORS[activeOperator].name}
+              </span>
+            </div>
+            <div
+              className="tactical-choice-grid tactical-choice-grid--2 lobby-operator-grid"
+              role="radiogroup"
+              aria-label="Operatör seçimi"
+            >
+              {OPERATOR_LIST.map((op) => {
+                const selected = activeOperator === op.id;
+                return (
+                  <button
+                    key={op.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    title={`${op.badgeLabel} · ${op.shortDescription}`}
+                    className={`tactical-choice-btn lobby-operator-btn${
+                      selected ? ' is-active' : ''
+                    }`}
+                    onClick={() => void handleSelectOperator(op.id)}
+                  >
+                    <span className="lobby-operator-btn-avatar">
+                      <PixelOperatorAvatar operatorId={op.id} team={myTeam} size={24} />
+                    </span>
+                    <span className="lobby-operator-btn-name">{op.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* 2. Sütun: KIRMIZI TAKIM */}
+        <section
+          className="tactical-card lobby-col-team team-red"
+          aria-label="Kırmızı takım"
+        >
+          <div className="team-col-bar red" />
+          <span className="tactical-corner tactical-corner--tl" aria-hidden="true" />
+          <span className="tactical-corner tactical-corner--tr" aria-hidden="true" />
+          <span className="tactical-corner tactical-corner--bl" aria-hidden="true" />
+          <span className="tactical-corner tactical-corner--br" aria-hidden="true" />
+
+          <div className="team-col-head">
+            <h2 className="team-col-title red">
+              <span className="team-dot red" />
+              KIRMIZI TAKIM
+            </h2>
+            <span className="open-rooms-count tabular-nums">
+              {redPlayers.length}/{teamCapacity}
+            </span>
+          </div>
+
+          <div className="team-col-body">
+            {redPlayers.map(renderPlayerCard)}
+            {Array.from({ length: emptyRed }).map((_, i) => (
+              <div key={`empty-red-${i}`} className="empty-slot">
+                Boş Slot
+              </div>
+            ))}
+          </div>
+
+          <div className="team-col-foot">
+            <button
+              type="button"
+              className="btn btn-team-red btn-sm btn-full"
+              disabled={myPlayer?.role === 'red' || redPlayers.length >= teamCapacity}
+              onClick={() => void handleRoleChange('red')}
+            >
+              {myPlayer?.role === 'red'
+                ? 'Bu Takımdasın'
+                : redPlayers.length >= teamCapacity
+                  ? 'Takım Dolu'
+                  : myPlayer?.role === 'blue'
+                    ? 'Takım Değiştir'
+                    : 'Kırmızıya Katıl'}
+            </button>
+            {isHost && (
+              <button
+                type="button"
+                className="btn btn-bot-add btn-sm btn-full"
+                disabled={botActionBusy || redPlayers.length >= teamCapacity}
+                onClick={() => void handleAddBot('red')}
+              >
+                + Bot Ekle
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* 3. Sütun: MAVİ TAKIM */}
+        <section
+          className="tactical-card lobby-col-team team-blue"
+          aria-label="Mavi takım"
+        >
+          <div className="team-col-bar blue" />
+          <span
+            className="tactical-corner tactical-corner--tl tactical-corner--blue"
+            aria-hidden="true"
+          />
+          <span
+            className="tactical-corner tactical-corner--tr tactical-corner--blue"
+            aria-hidden="true"
+          />
+          <span
+            className="tactical-corner tactical-corner--bl tactical-corner--blue"
+            aria-hidden="true"
+          />
+          <span
+            className="tactical-corner tactical-corner--br tactical-corner--blue"
+            aria-hidden="true"
+          />
+
+          <div className="team-col-head">
+            <h2 className="team-col-title blue">
+              <span className="team-dot blue" />
+              MAVİ TAKIM
+            </h2>
+            <span className="open-rooms-count tabular-nums">
+              {bluePlayers.length}/{teamCapacity}
+            </span>
+          </div>
+
+          <div className="team-col-body">
+            {bluePlayers.map(renderPlayerCard)}
+            {Array.from({ length: emptyBlue }).map((_, i) => (
+              <div key={`empty-blue-${i}`} className="empty-slot">
+                Boş Slot
+              </div>
+            ))}
+          </div>
+
+          <div className="team-col-foot">
+            <button
+              type="button"
+              className="btn btn-team-blue btn-sm btn-full"
+              disabled={myPlayer?.role === 'blue' || bluePlayers.length >= teamCapacity}
+              onClick={() => void handleRoleChange('blue')}
+            >
+              {myPlayer?.role === 'blue'
+                ? 'Bu Takımdasın'
+                : bluePlayers.length >= teamCapacity
+                  ? 'Takım Dolu'
+                  : myPlayer?.role === 'red'
+                    ? 'Takım Değiştir'
+                    : 'Maviye Katıl'}
+            </button>
+            {isHost && (
+              <button
+                type="button"
+                className="btn btn-bot-add btn-sm btn-full"
+                disabled={botActionBusy || bluePlayers.length >= teamCapacity}
+                onClick={() => void handleAddBot('blue')}
+              >
+                + Bot Ekle
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* 4. Sütun (Sağ): Oyun Formatları, Bot Yönetimi ve Neon MAÇI BAŞLAT */}
+        <section
+          className="tactical-card lobby-col-controls"
+          aria-label="Maç ayarları ve başlatma"
+        >
+          <span className="tactical-corner tactical-corner--tl" aria-hidden="true" />
+          <span className="tactical-corner tactical-corner--tr" aria-hidden="true" />
+          <span className="tactical-corner tactical-corner--bl" aria-hidden="true" />
+          <span className="tactical-corner tactical-corner--br" aria-hidden="true" />
+
+          <div className="tactical-card-head">
+            <h2 className="tactical-card-eyebrow">MAÇ AYARLARI</h2>
+            {!isHost && <span className="open-room-chip">SALT OKUNUR</span>}
+          </div>
+
+          {isHost ? (
+            <div className="lobby-controls-stack">
+              <div className="lobby-control-group">
+                <span className="tactical-field-label">FORMAT</span>
+                <div
+                  className="tactical-choice-grid tactical-choice-grid--2"
+                  role="radiogroup"
+                  aria-label="Maç Formatı"
+                >
+                  {MATCH_FORMATS.map((fmt) => {
+                    const active = room.format === fmt;
+                    return (
+                      <button
+                        key={fmt}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        className={`tactical-choice-btn${active ? ' is-active' : ''}`}
+                        onClick={() => void handleSettingUpdate({ format: fmt })}
+                      >
+                        {fmt}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="lobby-control-group">
+                <span className="tactical-field-label">OYUN MODU</span>
+                <div
+                  className="tactical-choice-grid tactical-choice-grid--2"
+                  role="radiogroup"
+                  aria-label="Oyun Modu"
+                >
+                  {GAME_MODES.map((m) => {
+                    const active = room.gameMode === m;
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        title={GAME_MODE_DESCRIPTIONS[m]}
+                        className={`tactical-choice-btn is-mode-btn${active ? ' is-active' : ''}`}
+                        onClick={() => void handleSettingUpdate({ gameMode: m })}
+                      >
+                        {GAME_MODE_LABELS[m].toLocaleUpperCase('tr-TR')}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="lobby-control-group">
+                <span className="tactical-field-label">BİTİŞ</span>
+                <div
+                  className="tactical-choice-grid tactical-choice-grid--2"
+                  role="radiogroup"
+                  aria-label="Maç Bitiş Koşulu"
+                >
+                  {MATCH_END_CONDITIONS.map((condId) => {
+                    const active = room.endCondition === condId;
+                    const cfg = MATCH_END_CONFIG[condId];
+                    return (
+                      <button
+                        key={condId}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        title={cfg.label}
+                        className={`tactical-choice-btn is-mode-btn${active ? ' is-active' : ''}`}
+                        onClick={() => void handleSettingUpdate({ endCondition: condId })}
+                      >
+                        {cfg.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="lobby-control-group">
+                <span className="tactical-field-label">BOT ZORLUĞU</span>
+                <div
+                  className="tactical-choice-grid tactical-choice-grid--3"
+                  role="radiogroup"
+                  aria-label="Bot Zorluğu"
+                >
+                  {BOT_DIFFICULTIES.map((diff) => {
+                    const active = room.botDifficulty === diff;
+                    return (
+                      <button
+                        key={diff}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        className={`tactical-choice-btn is-diff-btn${active ? ' is-active' : ''}`}
+                        onClick={() => void handleSettingUpdate({ botDifficulty: diff })}
+                      >
+                        {BOT_DIFFICULTY_CONFIG[diff].label.toLocaleUpperCase('tr-TR')}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="lobby-readonly-grid" aria-label="Oda ayarları özeti">
+              <div className="lobby-readonly-item">
+                <span className="tactical-field-label">FORMAT</span>
+                <span className="lobby-readonly-value">{room.format}</span>
+              </div>
+              <div className="lobby-readonly-item">
+                <span className="tactical-field-label">OYUN MODU</span>
+                <span
+                  className={`lobby-readonly-value${
+                    room.gameMode === 'shotgun_only' ? ' is-accent' : ''
+                  }`}
+                >
+                  {GAME_MODE_LABELS[room.gameMode]}
+                </span>
+              </div>
+              <div className="lobby-readonly-item">
+                <span className="tactical-field-label">BİTİŞ</span>
+                <span className="lobby-readonly-value">{endCfg.label}</span>
+              </div>
+              <div className="lobby-readonly-item">
+                <span className="tactical-field-label">BOT ZORLUĞU</span>
+                <BotDifficultyBadge difficulty={room.botDifficulty} />
+              </div>
+            </div>
+          )}
+
+          {/* Bot Otomatik Yer Bırakma Notu & Host Toplu Aksiyonları */}
+          <div className="lobby-bot-box" role="region" aria-label="Bot yönetimi ve bilgi">
+            <div className="lobby-bot-box-note">
+              <InfoIcon size={13} className="lobby-bot-toolbar-icon" />
               <span>
                 Gerçek bir oyuncu katıldığında bir bot otomatik çıkarılıp yerini bırakır.
               </span>
             </div>
             {isHost && (
-              <div className="lobby-bot-toolbar-actions">
+              <div className="lobby-bot-box-actions">
                 <button
                   type="button"
-                  className="btn btn-secondary btn-sm"
+                  className="btn-bot-match-steel lobby-bot-action-btn"
                   disabled={botActionBusy || totalEmptyTeamSlots === 0}
                   onClick={() => void handleFillBots()}
                 >
-                  Boşları Doldur
+                  BOŞLARI DOLDUR
                 </button>
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm btn-bot-clear"
+                  className="btn-tactical-join lobby-bot-action-btn is-danger-hover"
                   disabled={botActionBusy || botCount === 0}
                   onClick={() => void handleClearBots()}
                 >
-                  Botları Temizle
+                  BOTLARI TEMİZLE
                 </button>
               </div>
             )}
           </div>
 
-          <section className="teams-grid" aria-label="Takımlar ve izleyiciler">
-            {/* Kırmızı Takım */}
-            <div className="team-col team-red">
-              <div className="team-col-bar red" />
-              <div className="team-col-head">
-                <h2 className="team-col-title red">
-                  <span className="team-dot red" />
-                  KIRMIZI TAKIM
-                </h2>
-                <span className="badge badge-muted tabular-nums">
-                  {redPlayers.length}/{teamCapacity}
-                </span>
-              </div>
-
-              <div className="team-col-body">
-                {redPlayers.map(renderPlayerCard)}
-                {Array.from({ length: emptyRed }).map((_, i) => (
-                  <div key={`empty-red-${i}`} className="empty-slot">
-                    Boş Slot
-                  </div>
-                ))}
-              </div>
-
-              <div className="team-col-foot">
+          {/* En Altta Neon-Kırmızı MAÇI BAŞLAT Hero Butonu */}
+          <div className="lobby-start-section">
+            {isHost ? (
+              <>
+                {!canStart && (
+                  <span className="lobby-start-hint">
+                    Başlamak için her iki takımda en az 1 oyuncu gerekir.
+                  </span>
+                )}
                 <button
                   type="button"
-                  className="btn btn-team-red btn-sm btn-full"
-                  disabled={myPlayer?.role === 'red' || redPlayers.length >= teamCapacity}
-                  onClick={() => void handleRoleChange('red')}
+                  className="btn-quick-match-hero lobby-start-hero"
+                  disabled={!canStart || starting}
+                  onClick={() => void handleStartMatch()}
                 >
-                  {myPlayer?.role === 'red'
-                    ? 'Bu Takımdasın'
-                    : redPlayers.length >= teamCapacity
-                      ? 'Takım Dolu'
-                      : myPlayer?.role === 'blue'
-                        ? 'Takım Değiştir'
-                        : 'Kırmızıya Katıl'}
+                  <HeroChevrons />
+                  <span className="btn-quick-match-center">
+                    <span className="btn-quick-match-main">
+                      {starting && <span className="spinner" aria-hidden="true" />}
+                      {starting ? 'BAŞLATILIYOR...' : 'MAÇI BAŞLAT'}
+                    </span>
+                    <span className="btn-quick-match-sub">MAÇA GEÇ</span>
+                  </span>
+                  <HeroChevrons flipped />
                 </button>
-                {isHost && (
-                  <button
-                    type="button"
-                    className="btn btn-bot-add btn-sm btn-full"
-                    disabled={botActionBusy || redPlayers.length >= teamCapacity}
-                    onClick={() => void handleAddBot('red')}
-                  >
-                    + Bot Ekle
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* İzleyici */}
-            <div className="team-col team-spectator">
-              <div className="team-col-bar spectator" />
-              <div className="team-col-head">
-                <h2 className="team-col-title spectator">
-                  <span className="team-dot spectator" />
-                  İZLEYİCİ
-                </h2>
-                <span className="badge badge-muted tabular-nums">{spectators.length}</span>
-              </div>
-
-              <div className="team-col-body">
-                {spectators.length === 0 ? (
-                  <div className="empty-slot">İzleyici yok</div>
-                ) : (
-                  spectators.map(renderPlayerCard)
-                )}
-              </div>
-
-              <div className="team-col-foot">
-                <button
-                  type="button"
-                  className="btn btn-spectator btn-sm btn-full"
-                  disabled={myPlayer?.role === 'spectator'}
-                  onClick={() => void handleRoleChange('spectator')}
-                >
-                  {myPlayer?.role === 'spectator' ? 'İzleyicisin' : 'İzleyici Ol'}
-                </button>
-              </div>
-            </div>
-
-            {/* Mavi Takım */}
-            <div className="team-col team-blue">
-              <div className="team-col-bar blue" />
-              <div className="team-col-head">
-                <h2 className="team-col-title blue">
-                  <span className="team-dot blue" />
-                  MAVİ TAKIM
-                </h2>
-                <span className="badge badge-muted tabular-nums">
-                  {bluePlayers.length}/{teamCapacity}
-                </span>
-              </div>
-
-              <div className="team-col-body">
-                {bluePlayers.map(renderPlayerCard)}
-                {Array.from({ length: emptyBlue }).map((_, i) => (
-                  <div key={`empty-blue-${i}`} className="empty-slot">
-                    Boş Slot
-                  </div>
-                ))}
-              </div>
-
-              <div className="team-col-foot">
-                <button
-                  type="button"
-                  className="btn btn-team-blue btn-sm btn-full"
-                  disabled={myPlayer?.role === 'blue' || bluePlayers.length >= teamCapacity}
-                  onClick={() => void handleRoleChange('blue')}
-                >
-                  {myPlayer?.role === 'blue'
-                    ? 'Bu Takımdasın'
-                    : bluePlayers.length >= teamCapacity
-                      ? 'Takım Dolu'
-                      : myPlayer?.role === 'red'
-                        ? 'Takım Değiştir'
-                        : 'Maviye Katıl'}
-                </button>
-                {isHost && (
-                  <button
-                    type="button"
-                    className="btn btn-bot-add btn-sm btn-full"
-                    disabled={botActionBusy || bluePlayers.length >= teamCapacity}
-                    onClick={() => void handleAddBot('blue')}
-                  >
-                    + Bot Ekle
-                  </button>
-                )}
-              </div>
-            </div>
-          </section>
-
-          {/* Başlangıç Silahı & Operatör Seçimi */}
-          <section className="panel weapon-strip-panel" aria-label="Başlangıç silahı ve operatör seçimi">
-            <div className="weapon-strip-head">
-              <div className="weapon-strip-title-group">
-                <span className="section-eyebrow">Başlangıç Silahın</span>
-                <span className="field-hint">
-                  Maç içinde yalnızca ölüm ekranında değiştirilebilir
-                </span>
-              </div>
-              <div className="lobby-operator-picker">
-                <span className="lobby-setting-label">Operatör</span>
-                <SegmentedControl
-                  ariaLabel="Operatör seçimi"
-                  compact
-                  options={OPERATOR_OPTIONS}
-                  value={activeOperator}
-                  onChange={(op) => void handleSelectOperator(op)}
-                />
-              </div>
-            </div>
-            <WeaponCardGrid
-              selectedWeaponId={activeWeapon}
-              gameMode={room.gameMode}
-              onSelect={(w) => void handleSelectWeapon(w)}
-            />
-          </section>
-        </div>
-
-        {/* Lobi Sohbeti */}
-        <aside className="lobby-chat" aria-label="Lobi sohbeti">
-          <div className="panel-header" style={{ padding: '12px 15px' }}>
-            <h2 className="panel-title" style={{ fontSize: 14 }}>
-              Sohbet
-            </h2>
-          </div>
-
-          <div className="chat-messages">
-            {room.chat.length === 0 ? (
-              <div className="chat-msg chat-msg-system">
-                Lobiye hoş geldin. Takımını ve silahını seçip maça hazırlan.
-              </div>
+              </>
             ) : (
-              room.chat.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`chat-msg${msg.isSystem ? ' chat-msg-system' : ''}`}
-                >
-                  {msg.isSystem ? (
-                    <span>{msg.message}</span>
-                  ) : (
-                    <>
-                      <span className={`chat-msg-sender role-${msg.senderRole}`}>
-                        {msg.senderName}:
-                      </span>
-                      <span>{msg.message}</span>
-                    </>
-                  )}
-                </div>
-              ))
-            )}
-            <div ref={chatEndRef} />
-          </div>
-
-          <form className="chat-input-area" onSubmit={handleSendChat}>
-            {chatError && (
-              <div className="field-error" role="alert" style={{ fontSize: 12 }}>
-                <AlertIcon size={13} />
-                <span>{chatError}</span>
+              <div className="lobby-wait-box" role="status">
+                Oda yöneticisinin maçı başlatması bekleniyor...
               </div>
             )}
-            <div className="chat-input-row">
-              <input
-                type="text"
-                className="input"
-                placeholder="Mesaj yaz..."
-                maxLength={VALIDATION.chatMaxLength}
-                value={chatText}
-                onChange={(e) => setChatText(e.target.value)}
-                aria-label="Lobi sohbet mesajı"
-              />
-              <button
-                type="submit"
-                className="icon-btn"
-                style={{ width: 38, height: 38 }}
-                disabled={!chatText.trim()}
-                aria-label="Mesaj gönder"
-              >
-                <SendIcon />
-              </button>
-            </div>
-          </form>
-        </aside>
+          </div>
+        </section>
       </main>
 
-      <footer className="lobby-footer">
-        <div className="lobby-settings-group">
-          {isHost ? (
-            <>
-              <div className="lobby-setting-item">
-                <span className="lobby-setting-label">Format</span>
-                <SegmentedControl
-                  ariaLabel="Maç Formatı"
-                  compact
-                  options={FORMAT_OPTIONS}
-                  value={room.format}
-                  onChange={(format) => void handleSettingUpdate({ format })}
-                />
-              </div>
+      {/* Butonla Açılır-Kapanır Taktik Sohbet Çekmecesi */}
+      {chatOpen && (
+        <div
+          className="lobby-chat-backdrop"
+          aria-hidden="true"
+          onClick={() => setChatOpen(false)}
+        />
+      )}
 
-              <div className="lobby-setting-item">
-                <span className="lobby-setting-label">Oyun Modu</span>
-                <SegmentedControl
-                  ariaLabel="Oyun Modu"
-                  compact
-                  options={GAME_MODE_OPTIONS}
-                  value={room.gameMode}
-                  onChange={(gameMode) => void handleSettingUpdate({ gameMode })}
-                />
-              </div>
+      <aside
+        id="lobby-chat-drawer"
+        className={`lobby-chat-drawer${chatOpen ? ' is-open' : ''}`}
+        role="dialog"
+        aria-label="Lobi sohbeti"
+        aria-hidden={!chatOpen}
+      >
+        <div className="lobby-chat-drawer-head">
+          <div className="lobby-chat-drawer-title">
+            <MessageSquareIcon size={15} />
+            <h2>SOHBET</h2>
+          </div>
+          <button
+            type="button"
+            className="lobby-chat-close-btn"
+            onClick={() => setChatOpen(false)}
+            aria-label="Sohbeti kapat"
+            title="Kapat (Esc)"
+          >
+            <CloseIcon size={16} />
+          </button>
+        </div>
 
-              <div className="lobby-setting-item">
-                <span className="lobby-setting-label">Bitiş</span>
-                <SegmentedControl
-                  ariaLabel="Maç Bitiş Koşulu"
-                  compact
-                  options={END_CONDITION_OPTIONS}
-                  value={room.endCondition}
-                  onChange={(endCondition) => void handleSettingUpdate({ endCondition })}
-                />
-              </div>
-
-              <div className="lobby-setting-item">
-                <span className="lobby-setting-label">Bot Zorluğu</span>
-                <SegmentedControl
-                  ariaLabel="Bot Zorluğu"
-                  compact
-                  options={BOT_DIFFICULTY_OPTIONS}
-                  value={room.botDifficulty}
-                  onChange={(botDifficulty) => void handleSettingUpdate({ botDifficulty })}
-                />
-              </div>
-            </>
+        <div className="chat-messages">
+          {room.chat.length === 0 ? (
+            <div className="chat-msg chat-msg-system">
+              Lobiye hoş geldin. Takımını ve silahını seçip maça hazırlan.
+            </div>
           ) : (
-            <>
-              <div className="lobby-setting-item">
-                <span className="lobby-setting-label">Format</span>
-                <span className="badge badge-format">{room.format}</span>
-              </div>
-              <div className="lobby-setting-item">
-                <span className="lobby-setting-label">Oyun Modu</span>
-                {room.gameMode === 'shotgun_only' ? (
-                  <span
-                    className="badge-destructive-mode"
-                    title="Yıkıcı Mod · Sadece Pompalı"
-                  >
-                    Yıkıcı Mod
-                  </span>
+            room.chat.map((msg) => (
+              <div
+                key={msg.id}
+                className={`chat-msg${msg.isSystem ? ' chat-msg-system' : ''}`}
+              >
+                {msg.isSystem ? (
+                  <span>{msg.message}</span>
                 ) : (
-                  <span className="badge badge-muted">Standart</span>
+                  <>
+                    <span className={`chat-msg-sender role-${msg.senderRole}`}>
+                      {msg.senderName}:
+                    </span>
+                    <span>{msg.message}</span>
+                  </>
                 )}
               </div>
-              <div className="lobby-setting-item">
-                <span className="lobby-setting-label">Bitiş Koşulu</span>
-                <span className="badge badge-muted">{endCfg.label}</span>
-              </div>
-              <div className="lobby-setting-item">
-                <span className="lobby-setting-label">Bot Zorluğu</span>
-                <BotDifficultyBadge difficulty={room.botDifficulty} />
-              </div>
-            </>
+            ))
           )}
+          <div ref={chatEndRef} />
         </div>
 
-        <div className="lobby-start-wrap">
-          {!canStart && (
-            <span className="lobby-start-hint">
-              Başlamak için her iki takımda en az 1 oyuncu gerekir.
-            </span>
+        <form className="chat-input-area" onSubmit={handleSendChat}>
+          {chatError && (
+            <div className="field-error" role="alert" style={{ fontSize: 12 }}>
+              <AlertIcon size={13} />
+              <span>{chatError}</span>
+            </div>
           )}
-          {isHost ? (
+          <div className="chat-input-row">
+            <input
+              ref={chatInputRef}
+              type="text"
+              className="input"
+              placeholder="Mesaj yaz..."
+              maxLength={VALIDATION.chatMaxLength}
+              value={chatText}
+              onChange={(e) => setChatText(e.target.value)}
+              aria-label="Lobi sohbet mesajı"
+              tabIndex={chatOpen ? 0 : -1}
+            />
             <button
-              type="button"
-              className="btn btn-primary btn-lg"
-              disabled={!canStart || starting}
-              onClick={() => void handleStartMatch()}
+              type="submit"
+              className="icon-btn"
+              style={{ width: 38, height: 38 }}
+              disabled={!chatText.trim()}
+              aria-label="Mesaj gönder"
+              tabIndex={chatOpen ? 0 : -1}
             >
-              {starting ? (
-                <span className="spinner" aria-hidden="true" />
-              ) : (
-                <PlayIcon size={15} />
-              )}
-              Maçı Başlat
+              <SendIcon />
             </button>
-          ) : (
-            <span className="badge badge-muted" style={{ height: 36, padding: '0 14px' }}>
-              Host maçı başlattığında oyun açılacak
-            </span>
-          )}
-        </div>
-      </footer>
+          </div>
+        </form>
+      </aside>
     </div>
   );
 }
