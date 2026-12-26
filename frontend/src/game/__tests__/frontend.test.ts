@@ -1237,13 +1237,13 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v1.3.1 Paylaşımlı sözleşme uyumu (AVM 1v1/2v2, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi, Silah dengesi & korunan kurallar)', () => {
-  it('v1.3.1 sürümünü, AVM format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
+describe('v1.3.2 Paylaşımlı sözleşme uyumu (AVM 1v1/2v2, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi, Silah dengesi & korunan kurallar)', () => {
+  it('v1.3.2 sürümünü, AVM format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
     const frontendPkg = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
-    expect(APP_VERSION).toBe('v1.3.1');
-    expect(frontendPkg.version).toBe('1.3.1');
+    expect(APP_VERSION).toBe('v1.3.2');
+    expect(frontendPkg.version).toBe('1.3.2');
     expect(BOT_DIFFICULTIES).toEqual(['easy', 'medium', 'hard']);
     expect(DEFAULT_BOT_DIFFICULTY).toBe('medium');
     expect(BOT_DIFFICULTY_CONFIG.easy.label).toBe('Kolay');
@@ -1940,7 +1940,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v1.3.1');
+    expect(escPoligonMarkup).toContain('v1.3.2');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/125');
     expect(escPoligonMarkup).toContain('Q iğne');
     expect(escPoligonMarkup).not.toContain('/sn');
@@ -2842,7 +2842,7 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
 
     const markup = renderToStaticMarkup(homeEl);
     expect(markup).toContain('AYARLAR');
-    expect(markup).toContain('v1.3.1');
+    expect(markup).toContain('v1.3.2');
     expect(markup).toContain('Fare / Dokunmatik Hassasiyeti');
     expect(markup).toContain('Ses Düzeyi');
     expect(markup).toContain('Grafik Ölçeği');
@@ -2868,7 +2868,7 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
   });
 });
 
-describe('v1.3.1 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Bölgeli OYNA, Holografik Vitrin & Alt Sekmeler)', () => {
+describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Bölgeli OYNA, Holografik Vitrin & Alt Sekmeler)', () => {
   const renderHomeWithProviders = (props: Parameters<typeof HomePage>[0]) =>
     renderToStaticMarkup(
       createElement(
@@ -2894,14 +2894,14 @@ describe('v1.3.1 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(roomBg).toContain('src="/avm-hero-bg.webp"');
   });
 
-  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, artı ikonu ve v1.3.1 rozeti çizer', () => {
+  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, artı ikonu ve v1.3.2 rozeti çizer', () => {
     const markup = renderToStaticMarkup(
       createElement(BrandMark, { variant: 'tactical' })
     );
     expect(markup).toContain('brand-word-break">break</span>');
     expect(markup).toContain('brand-word-shooter">shooter</span>');
     expect(markup).toContain('brand-crosshair-plus');
-    expect(markup).toContain('v1.3.1');
+    expect(markup).toContain('v1.3.2');
   });
 
   it('PixelOperatorAvatar 44×44 crispEdges ve RankChevronGlyph çelik rütbe şeridini çizer', () => {
@@ -2955,19 +2955,33 @@ describe('v1.3.1 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('src="/assets/home-hero-bg.jpg"');
     expect(markup).not.toContain('<canvas');
 
-    // 2 katmanlı üst navigasyon
+    // 2 katmanlı üst navigasyon (9 öğe, soldan sağa tam sıra)
     expect(markup).toContain('home-topbar');
     expect(markup).toContain('home-subnav');
-    expect(markup).toContain('v1.3.1');
+    expect(markup).toContain('v1.3.2');
     expect(markup).toContain('NASIL OYNANIR');
-    expect(markup).toContain('OYNA');
-    expect(markup).toContain('SİLAHLAR');
-    expect(markup).toContain('OPERATÖRLER');
-    expect(markup).toContain('ANTRENMAN');
-    expect(markup).toContain('ODALAR');
-    expect(markup).toContain('MAĞAZA');
-    expect(markup).toContain('AYARLAR');
-    expect(markup).toContain('Yakında');
+
+    const subnavHtml = markup.match(/<nav[^>]*class="home-subnav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
+    const expectedNavLabels = [
+      'OYNA',
+      'ODALAR',
+      'SİLAHLAR',
+      'OPERATÖRLER',
+      'POLİGON',
+      'HARİTALAR',
+      'SIRALAMA',
+      'MAĞAZA',
+      'AYARLAR',
+    ];
+    let prevNavIdx = -1;
+    for (const label of expectedNavLabels) {
+      const idx = subnavHtml.indexOf(label);
+      expect(idx).toBeGreaterThan(prevNavIdx);
+      prevNavIdx = idx;
+    }
+    expect(subnavHtml).not.toContain('ANTRENMAN');
+    expect((subnavHtml.match(/nav-soon-badge/g) ?? []).length).toBe(3);
+    expect(subnavHtml).toContain('Yakında');
 
     // Sol + orta + sağ bölge Türkçe metinler
     expect(markup).toContain('OYUNCU KİMLİĞİ');
@@ -3006,7 +3020,7 @@ describe('v1.3.1 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).not.toContain('CREATE LOBBY');
   });
 
-  it('HomePage SİLAHLAR, ODALAR, OPERATÖRLER ve MAĞAZA alt sekmelerini doğru render eder', () => {
+  it('HomePage SİLAHLAR, ODALAR, OPERATÖRLER, HARİTALAR, SIRALAMA ve MAĞAZA alt sekmelerini doğru render eder', () => {
     const baseProps = {
       nickname: 'Kaptan',
       preferredWeapon: 'rifle' as const,
@@ -3038,6 +3052,20 @@ describe('v1.3.1 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(operatorsMarkup).toContain('Şahin');
     expect(operatorsMarkup).toContain('operator-card-portrait');
     expect(operatorsMarkup).toContain('aria-label="Operatör seçimi"');
+
+    const mapsMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'maps' });
+    expect(mapsMarkup).toContain('home-stage--soon');
+    expect(mapsMarkup).toContain('YAKINDA');
+    expect(mapsMarkup).toContain('HARİTALAR');
+    expect(mapsMarkup).toContain('AVM Arena');
+    expect(mapsMarkup).toContain('OYNA Sekmesine Dön');
+
+    const leaderboardMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'leaderboard' });
+    expect(leaderboardMarkup).toContain('home-stage--soon');
+    expect(leaderboardMarkup).toContain('YAKINDA');
+    expect(leaderboardMarkup).toContain('SIRALAMA');
+    expect(leaderboardMarkup).toContain('Küresel liderlik tablosu');
+    expect(leaderboardMarkup).toContain('OYNA Sekmesine Dön');
 
     const storeMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'store' });
     expect(storeMarkup).toContain('YAKINDA');

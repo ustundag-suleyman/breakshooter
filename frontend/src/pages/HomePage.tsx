@@ -56,7 +56,14 @@ import { useToast } from '../context/ToastContext.tsx';
 import { extractRoomCodeInput } from '../utils/format.ts';
 
 type RoomFilter = 'all' | 'waiting' | 'open';
-export type HomeTab = 'play' | 'weapons' | 'operators' | 'rooms' | 'store';
+export type HomeTab =
+  | 'play'
+  | 'rooms'
+  | 'weapons'
+  | 'operators'
+  | 'maps'
+  | 'leaderboard'
+  | 'store';
 
 const FILTER_OPTIONS: readonly { id: RoomFilter; label: string }[] = [
   { id: 'all', label: 'TÜMÜ' },
@@ -545,7 +552,7 @@ export function HomePage({
         ? ' home-stage--subview home-stage--rooms'
         : activeTab === 'operators'
           ? ' home-stage--subview home-stage--operators'
-          : activeTab === 'store'
+          : activeTab === 'maps' || activeTab === 'leaderboard' || activeTab === 'store'
             ? ' home-stage--subview home-stage--soon'
             : ' home-stage--subview';
 
@@ -632,6 +639,15 @@ export function HomePage({
 
           <button
             type="button"
+            className={`home-subnav-item${activeTab === 'rooms' ? ' is-active' : ''}`}
+            aria-current={activeTab === 'rooms' ? 'page' : undefined}
+            onClick={() => setActiveTab('rooms')}
+          >
+            ODALAR
+          </button>
+
+          <button
+            type="button"
             className={`home-subnav-item${activeTab === 'weapons' ? ' is-active' : ''}`}
             aria-current={activeTab === 'weapons' ? 'page' : undefined}
             onClick={() => setActiveTab('weapons')}
@@ -653,16 +669,27 @@ export function HomePage({
             className="home-subnav-item"
             onClick={onNavigatePoligon}
           >
-            ANTRENMAN
+            POLİGON
           </button>
 
           <button
             type="button"
-            className={`home-subnav-item${activeTab === 'rooms' ? ' is-active' : ''}`}
-            aria-current={activeTab === 'rooms' ? 'page' : undefined}
-            onClick={() => setActiveTab('rooms')}
+            className={`home-subnav-item${activeTab === 'maps' ? ' is-active' : ''}`}
+            aria-current={activeTab === 'maps' ? 'page' : undefined}
+            onClick={() => setActiveTab('maps')}
           >
-            ODALAR
+            <span>HARİTALAR</span>
+            <span className="nav-soon-badge">Yakında</span>
+          </button>
+
+          <button
+            type="button"
+            className={`home-subnav-item${activeTab === 'leaderboard' ? ' is-active' : ''}`}
+            aria-current={activeTab === 'leaderboard' ? 'page' : undefined}
+            onClick={() => setActiveTab('leaderboard')}
+          >
+            <span>SIRALAMA</span>
+            <span className="nav-soon-badge">Yakında</span>
           </button>
 
           <button
@@ -1329,6 +1356,62 @@ export function HomePage({
                 selectedOperatorId={preferredOperator}
                 onSelect={(next) => onOperatorChange?.(next)}
               />
+            </section>
+
+            <aside className="home-col-hero" aria-hidden="true" />
+          </>
+        )}
+
+        {activeTab === 'maps' && (
+          <>
+            <section
+              className="tactical-card home-subview-main home-soon-panel"
+              aria-label="Haritalar yakında"
+            >
+              <span className="home-soon-pill">YAKINDA</span>
+              <h1 className="home-subview-title">HARİTALAR</h1>
+              <p className="home-subview-desc">
+                AVM Arena şu an aktif; yeni haritalar ve büyük harita (4v4 / 6v6 / 8v8) seçimi
+                sonraki güncellemelerde eklenecek.
+              </p>
+              <div className="home-soon-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setActiveTab('play')}
+                >
+                  <ArrowLeftIcon size={14} />
+                  <span>OYNA Sekmesine Dön</span>
+                </button>
+              </div>
+            </section>
+
+            <aside className="home-col-hero" aria-hidden="true" />
+          </>
+        )}
+
+        {activeTab === 'leaderboard' && (
+          <>
+            <section
+              className="tactical-card home-subview-main home-soon-panel"
+              aria-label="Sıralama yakında"
+            >
+              <span className="home-soon-pill">YAKINDA</span>
+              <h1 className="home-subview-title">SIRALAMA</h1>
+              <p className="home-subview-desc">
+                Küresel liderlik tablosu, sezon sıralaması ve oyuncu istatistikleri sonraki
+                güncellemelerde eklenecek.
+              </p>
+              <div className="home-soon-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setActiveTab('play')}
+                >
+                  <ArrowLeftIcon size={14} />
+                  <span>OYNA Sekmesine Dön</span>
+                </button>
+              </div>
             </section>
 
             <aside className="home-col-hero" aria-hidden="true" />
