@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import {
+  DEFAULT_OPERATOR_ID,
   GRENADE_CONFIG,
   WEAPONS,
   type EquipmentSlot,
   type FirearmId,
+  type OperatorId,
+  type TeamId,
   type WeaponId,
 } from '@breakshooter/shared';
 import { createShotgunShellTexture } from './TextureAtlas.ts';
@@ -113,9 +116,24 @@ const WEAPON_VIEWMODEL_SPECS: Record<FirearmId, WeaponRestSpec> = {
     recoverRate: 16.5,
     flashDuration: 0.04,
   },
+  sniper: {
+    restPos: new THREE.Vector3(0.27, -0.25, -0.5).multiplyScalar(VIEWMODEL_SCALE),
+    adsPos: new THREE.Vector3(0.0, -0.14, -0.36).multiplyScalar(VIEWMODEL_SCALE),
+    adsRot: new THREE.Euler(0.008, 0.015, 0),
+    recoilZ: 0.145 * VIEWMODEL_SCALE,
+    recoilPitch: 0.21,
+    recoverRate: 6.5,
+    flashDuration: 0.075,
+  },
 };
 
-const ALL_FIREARM_IDS: readonly FirearmId[] = ['shotgun', 'rifle', 'smg', 'pistol'] as const;
+const ALL_FIREARM_IDS: readonly FirearmId[] = [
+  'shotgun',
+  'rifle',
+  'smg',
+  'sniper',
+  'pistol',
+] as const;
 
 const KNIFE_REST_POS = new THREE.Vector3(0.24, -0.22, -0.34).multiplyScalar(VIEWMODEL_SCALE);
 const KNIFE_REST_ROT = new THREE.Euler(0.28, 0.42, 0.18);
@@ -145,7 +163,21 @@ function makeMuzzleFlash(weaponId: FirearmId): THREE.Group {
   const flash = new THREE.Group();
   flash.visible = false;
 
-  if (weaponId === 'shotgun') {
+  if (weaponId === 'sniper') {
+    const core = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.14, 0.12),
+      new THREE.MeshBasicMaterial({ color: 0xfffbeb })
+    );
+    const barH = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.065, 0.055),
+      new THREE.MeshBasicMaterial({ color: 0xfb923c })
+    );
+    const barV = new THREE.Mesh(
+      new THREE.BoxGeometry(0.065, 0.26, 0.055),
+      new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+    );
+    flash.add(core, barH, barV);
+  } else if (weaponId === 'shotgun') {
     const core = new THREE.Mesh(
       new THREE.BoxGeometry(0.11, 0.11, 0.09),
       new THREE.MeshBasicMaterial({ color: 0xfff3b0 })
@@ -521,6 +553,70 @@ export function buildWeaponMesh(weaponId: FirearmId): WeaponBuildResult {
     muzzleZ = -0.62;
     muzzleY = 0.024;
     structuralPartCount = 14;
+  } else if (weaponId === 'sniper') {
+    // v1.3.0 Barrett M82 (DESIGN_SYSTEM.md §6.1.1, 12 yapısal blok, namlu -Z)
+    const muzzleBrake = makeBox(0.072, 0.056, 0.115, 0x2b313c, 0, 0.044, -0.785);
+    const brakeVent = makeBox(0.076, 0.028, 0.042, 0x12151b, 0, 0, -0.01);
+    muzzleBrake.add(brakeVent);
+
+    const barrelMain = makeBox(0.032, 0.032, 0.44, 0x252a33, 0, 0.044, -0.51);
+    const handguard = makeBox(0.054, 0.052, 0.21, 0x333a47, 0, 0.038, -0.265);
+    const bipod = makeBox(0.058, 0.024, 0.195, 0x1b2028, 0, 0.002, -0.34);
+    const receiverMain = makeBox(0.064, 0.088, 0.41, 0x2c323d, 0, 0.034, 0.025);
+    const topRail = makeBox(0.03, 0.012, 0.38, 0x4e5869, 0, 0.082, -0.01);
+
+    const scopeGroup = new THREE.Group();
+    scopeGroup.name = 'barrett_scope_group';
+    const scopeMountFront = makeBox(0.024, 0.036, 0.026, 0x1c2028, 0, 0.098, -0.09);
+    const scopeMountRear = makeBox(0.024, 0.036, 0.026, 0x1c2028, 0, 0.098, 0.06);
+    const scopeTube = makeBox(0.036, 0.036, 0.32, 0x1f242d, 0, 0.124, -0.02);
+    const scopeObj = makeBox(0.052, 0.052, 0.068, 0x2d3542, 0, 0.124, -0.195);
+    const scopeObjLens = makeBox(0.042, 0.042, 0.008, 0x38bdf8, 0, 0.124, -0.23);
+    const scopeOcular = makeBox(0.044, 0.044, 0.052, 0x2d3542, 0, 0.124, 0.15);
+    const scopeOcularLens = makeBox(0.034, 0.034, 0.008, 0x38bdf8, 0, 0.124, 0.177);
+    scopeGroup.add(
+      scopeMountFront,
+      scopeMountRear,
+      scopeTube,
+      scopeObj,
+      scopeObjLens,
+      scopeOcular,
+      scopeOcularLens
+    );
+
+    const boltHandle = makeBox(0.046, 0.018, 0.034, 0x8c96a6, 0.042, 0.048, 0.085);
+    const mag5 = makeBox(0.046, 0.145, 0.128, 0x1d222b, 0, -0.072, -0.055);
+    const magBase = makeBox(0.05, 0.016, 0.134, 0x4e5869, 0, -0.072, 0);
+    mag5.add(magBase);
+
+    const pistolGrip = makeBox(0.036, 0.118, 0.052, 0x1a1e26, 0, -0.056, 0.125, -0.2);
+    const triggerGuard = makeBox(0.026, 0.036, 0.074, 0x2f3642, 0, -0.026, 0.068);
+    const stockMain = makeBox(0.056, 0.098, 0.245, 0x252a33, 0, 0.026, 0.34);
+    const stockPad = makeBox(0.06, 0.11, 0.024, 0x14171d, 0, 0.024, 0.468);
+    const cheekRest = makeBox(0.048, 0.018, 0.115, 0x4a5363, 0, 0.08, 0.31);
+
+    group.add(
+      muzzleBrake,
+      barrelMain,
+      handguard,
+      bipod,
+      receiverMain,
+      topRail,
+      scopeGroup,
+      boltHandle,
+      mag5,
+      pistolGrip,
+      triggerGuard,
+      stockMain,
+      stockPad,
+      cheekRest
+    );
+
+    magazinePart = mag5;
+    chargingPart = boltHandle;
+    muzzleZ = -0.855;
+    muzzleY = 0.044;
+    structuralPartCount = 12;
   } else {
     const boxReceiver = makeBox(0.066, 0.084, 0.26, 0x272b33, 0, 0.014, -0.02);
     const receiverRib = makeBox(0.07, 0.024, 0.21, 0x3f4652, 0, 0.014, -0.02);
@@ -621,6 +717,19 @@ export class ViewmodelController {
   private readonly shotgunShell: ShotgunShellBuildResult;
   private readonly healInjector: HealInjectorBuildResult;
 
+  // v1.3.0 1P el/kol görünümü (seçili operatöre ve takıma göre güncellenir)
+  private readonly fpArmsGroup = new THREE.Group();
+  private readonly fpLeftSleeveMat = new THREE.MeshLambertMaterial({ color: 0x2a313d });
+  private readonly fpRightSleeveMat = new THREE.MeshLambertMaterial({ color: 0x2a313d });
+  private readonly fpWristMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+  private readonly fpGloveMat = new THREE.MeshLambertMaterial({ color: 0x171a21 });
+  private readonly fpFingerMat = new THREE.MeshLambertMaterial({ color: 0x171a21 });
+  private readonly fpAccentMat = new THREE.MeshLambertMaterial({ color: 0xda463e });
+  private operatorId: OperatorId = DEFAULT_OPERATOR_ID;
+  private team: TeamId = 'red';
+  private scopeHidden = false;
+  private sniperBoltCycleElapsed = 99;
+
   private readonly magBaseY: Record<FirearmId, number>;
   private readonly magBaseZ: Record<FirearmId, number>;
   private readonly magBaseRotX: Record<FirearmId, number>;
@@ -672,6 +781,7 @@ export class ViewmodelController {
       shotgun: buildWeaponMesh('shotgun'),
       rifle: buildWeaponMesh('rifle'),
       smg: buildWeaponMesh('smg'),
+      sniper: buildWeaponMesh('sniper'),
       pistol: buildWeaponMesh('pistol'),
     };
     this.knifeModel = buildKnifeMesh();
@@ -690,30 +800,35 @@ export class ViewmodelController {
       shotgun: this.models.shotgun.magazinePart?.position.y ?? 0,
       rifle: this.models.rifle.magazinePart?.position.y ?? 0,
       smg: this.models.smg.magazinePart?.position.y ?? 0,
+      sniper: this.models.sniper.magazinePart?.position.y ?? 0,
       pistol: this.models.pistol.magazinePart?.position.y ?? 0,
     };
     this.magBaseZ = {
       shotgun: this.models.shotgun.magazinePart?.position.z ?? 0,
       rifle: this.models.rifle.magazinePart?.position.z ?? 0,
       smg: this.models.smg.magazinePart?.position.z ?? 0,
+      sniper: this.models.sniper.magazinePart?.position.z ?? 0,
       pistol: this.models.pistol.magazinePart?.position.z ?? 0,
     };
     this.magBaseRotX = {
       shotgun: this.models.shotgun.magazinePart?.rotation.x ?? 0,
       rifle: this.models.rifle.magazinePart?.rotation.x ?? 0,
       smg: this.models.smg.magazinePart?.rotation.x ?? 0,
+      sniper: this.models.sniper.magazinePart?.rotation.x ?? 0,
       pistol: this.models.pistol.magazinePart?.rotation.x ?? 0,
     };
     this.chargingBaseZ = {
       shotgun: this.models.shotgun.chargingPart?.position.z ?? 0,
       rifle: this.models.rifle.chargingPart?.position.z ?? 0,
       smg: this.models.smg.chargingPart?.position.z ?? 0,
+      sniper: this.models.sniper.chargingPart?.position.z ?? 0,
       pistol: this.models.pistol.chargingPart?.position.z ?? 0,
     };
     this.slideBaseZ = {
       shotgun: this.models.shotgun.slideGroup?.position.z ?? 0,
       rifle: this.models.rifle.slideGroup?.position.z ?? 0,
       smg: this.models.smg.slideGroup?.position.z ?? 0,
+      sniper: this.models.sniper.slideGroup?.position.z ?? 0,
       pistol: this.models.pistol.slideGroup?.position.z ?? 0,
     };
 
@@ -734,7 +849,134 @@ export class ViewmodelController {
 
     this.root.add(this.healInjector.group);
 
+    // v1.3.0 1P el/kol grubu (sağ tutuş eli + sol destek önkolu, operatöre göre renklenir)
+    this.buildFirstPersonArms();
+    this.setOperatorAppearance(this.operatorId, this.team);
+    this.root.add(this.fpArmsGroup);
+
     this.applyTransform(0, 0, false, false);
+  }
+
+  private buildFirstPersonArms(): void {
+    this.fpArmsGroup.name = 'fp_operator_arms';
+    this.fpArmsGroup.scale.setScalar(VIEWMODEL_SCALE);
+
+    const rightForearm = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.1, 0.32),
+      this.fpRightSleeveMat
+    );
+    rightForearm.position.set(0.055, -0.145, 0.27);
+    rightForearm.rotation.set(0.18, -0.16, 0.08);
+
+    const rightWrist = new THREE.Mesh(
+      new THREE.BoxGeometry(0.118, 0.106, 0.055),
+      this.fpWristMat
+    );
+    rightWrist.position.set(0.032, -0.115, 0.13);
+    rightWrist.rotation.set(0.15, -0.12, 0.08);
+
+    const rightStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(0.122, 0.108, 0.035),
+      this.fpAccentMat
+    );
+    rightStripe.position.set(0.048, -0.135, 0.21);
+    rightStripe.rotation.set(0.18, -0.16, 0.08);
+
+    const rightHand = new THREE.Mesh(
+      new THREE.BoxGeometry(0.088, 0.085, 0.1),
+      this.fpGloveMat
+    );
+    rightHand.position.set(0.015, -0.095, 0.075);
+
+    const rightFingers = new THREE.Mesh(
+      new THREE.BoxGeometry(0.078, 0.045, 0.055),
+      this.fpFingerMat
+    );
+    rightFingers.position.set(0.005, -0.095, 0.028);
+
+    const leftForearm = new THREE.Mesh(
+      new THREE.BoxGeometry(0.105, 0.095, 0.34),
+      this.fpLeftSleeveMat
+    );
+    leftForearm.position.set(-0.22, -0.175, 0.04);
+    leftForearm.rotation.set(0.24, 0.56, -0.22);
+
+    const leftWrist = new THREE.Mesh(
+      new THREE.BoxGeometry(0.112, 0.1, 0.05),
+      this.fpWristMat
+    );
+    leftWrist.position.set(-0.11, -0.115, -0.1);
+    leftWrist.rotation.set(0.22, 0.5, -0.18);
+
+    const leftHand = new THREE.Mesh(
+      new THREE.BoxGeometry(0.086, 0.074, 0.096),
+      this.fpGloveMat
+    );
+    leftHand.position.set(-0.04, -0.078, -0.175);
+
+    const leftFingers = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.04, 0.056),
+      this.fpFingerMat
+    );
+    leftFingers.position.set(-0.015, -0.072, -0.215);
+
+    this.fpArmsGroup.add(
+      rightForearm,
+      rightWrist,
+      rightStripe,
+      rightHand,
+      rightFingers,
+      leftForearm,
+      leftWrist,
+      leftHand,
+      leftFingers
+    );
+  }
+
+  /**
+   * v1.3.0 1P el ve kol görünümünü seçili operatöre ve takım rengine uyarlar (DESIGN_SYSTEM.md §5.3 B).
+   */
+  public setOperatorAppearance(operatorId: OperatorId, team: TeamId): void {
+    this.operatorId = operatorId;
+    this.team = team;
+    const isBlue = team === 'blue';
+    const accentHex = isBlue ? 0x3b82f6 : 0xda463e;
+    const camoHex = isBlue ? 0x2f4146 : 0x2b323f;
+    const skinHex = 0xe3a373;
+
+    this.fpAccentMat.color.setHex(accentHex);
+
+    if (operatorId === 'kurt') {
+      this.fpLeftSleeveMat.color.setHex(skinHex);
+      this.fpRightSleeveMat.color.setHex(skinHex);
+      this.fpWristMat.color.setHex(accentHex);
+      this.fpGloveMat.color.setHex(0x1d2129);
+      this.fpFingerMat.color.setHex(skinHex);
+    } else if (operatorId === 'tilki') {
+      this.fpLeftSleeveMat.color.setHex(skinHex);
+      this.fpRightSleeveMat.color.setHex(camoHex);
+      this.fpWristMat.color.setHex(0x1f242d);
+      this.fpGloveMat.color.setHex(0x282f3a);
+      this.fpFingerMat.color.setHex(skinHex);
+    } else if (operatorId === 'sahin') {
+      this.fpLeftSleeveMat.color.setHex(camoHex);
+      this.fpRightSleeveMat.color.setHex(camoHex);
+      this.fpWristMat.color.setHex(0x475569);
+      this.fpGloveMat.color.setHex(0x14171e);
+      this.fpFingerMat.color.setHex(0x262c38);
+    } else {
+      this.fpLeftSleeveMat.color.setHex(camoHex);
+      this.fpRightSleeveMat.color.setHex(camoHex);
+      this.fpWristMat.color.setHex(0x3b4454);
+      this.fpGloveMat.color.setHex(0x15181f);
+      this.fpFingerMat.color.setHex(0x15181f);
+    }
+  }
+
+  public setScopeHidden(hidden: boolean): void {
+    if (this.scopeHidden === hidden) return;
+    this.scopeHidden = hidden;
+    this.syncSlotVisibility();
   }
 
   public setReducedMotion(reduced: boolean): void {
@@ -764,10 +1006,11 @@ export class ViewmodelController {
   private syncSlotVisibility(): void {
     const displaySlot: EquipmentSlot =
       this.grenadeThrowAnimRemSec > 0 ? 'grenade' : this.activeSlot;
+    const canShow = this.deathDropVisible && !this.scopeHidden;
 
     for (const id of ALL_FIREARM_IDS) {
       const show =
-        this.deathDropVisible &&
+        canShow &&
         ((displaySlot === 'primary' && id === this.currentWeapon) ||
           (displaySlot === 'pistol' && id === 'pistol'));
       this.models[id].group.visible = show;
@@ -775,9 +1018,10 @@ export class ViewmodelController {
         this.models[id].muzzleFlash.visible = false;
       }
     }
-    this.knifeModel.group.visible = this.deathDropVisible && displaySlot === 'knife';
-    this.grenadeModel.group.visible = this.deathDropVisible && displaySlot === 'grenade';
-    if (!this.deathDropVisible) {
+    this.knifeModel.group.visible = canShow && displaySlot === 'knife';
+    this.grenadeModel.group.visible = canShow && displaySlot === 'grenade';
+    this.fpArmsGroup.visible = canShow && !this.healAnimActive;
+    if (!canShow) {
       this.healInjector.group.visible = false;
     }
   }
@@ -879,11 +1123,15 @@ export class ViewmodelController {
 
     if (firearmId === 'pistol') {
       this.pistolSlideKickZ = PISTOL_SLIDE_KICK_Z;
+    } else if (firearmId === 'sniper') {
+      this.sniperBoltCycleElapsed = 0;
     }
 
-    const flash = this.models[firearmId].muzzleFlash;
-    flash.visible = true;
-    flash.rotation.z = Math.random() * Math.PI * 2;
+    if (!this.scopeHidden) {
+      const flash = this.models[firearmId].muzzleFlash;
+      flash.visible = true;
+      flash.rotation.z = Math.random() * Math.PI * 2;
+    }
   }
 
   public triggerMelee(): void {
@@ -963,6 +1211,9 @@ export class ViewmodelController {
     if (this.pistolSlideKickZ > 0.0001) {
       this.pistolSlideKickZ *= Math.exp(-PISTOL_SLIDE_RECOVER_RATE * dt);
       if (this.pistolSlideKickZ < 0.0001) this.pistolSlideKickZ = 0;
+    }
+    if (this.sniperBoltCycleElapsed < 1.0) {
+      this.sniperBoltCycleElapsed += dt;
     }
 
     // Namlu parlaması zamanlayıcısı
@@ -1165,25 +1416,34 @@ export class ViewmodelController {
     };
 
     this.applyHealInjectorTransform();
+    this.fpArmsGroup.visible =
+      this.deathDropVisible && !this.scopeHidden && !this.healAnimActive;
 
     if (displaySlot === 'knife') {
       this.applyKnifeTransform(speedFactor, isCrouching, isSlowWalking, motionScale, draw);
+      this.fpArmsGroup.position.copy(this.knifeModel.group.position);
+      this.fpArmsGroup.rotation.copy(this.knifeModel.group.rotation);
       return;
     }
 
     if (displaySlot === 'grenade') {
       this.applyGrenadeTransform(speedFactor, isCrouching, isSlowWalking, motionScale, draw);
+      this.fpArmsGroup.position.copy(this.grenadeModel.group.position);
+      this.fpArmsGroup.rotation.copy(this.grenadeModel.group.rotation);
       return;
     }
 
+    const activeFirearmId: FirearmId = displaySlot === 'pistol' ? 'pistol' : this.currentWeapon;
     this.applyFirearmTransform(
-      displaySlot === 'pistol' ? 'pistol' : this.currentWeapon,
+      activeFirearmId,
       speedFactor,
       isCrouching,
       isSlowWalking,
       motionScale,
       draw
     );
+    this.fpArmsGroup.position.copy(this.models[activeFirearmId].group.position);
+    this.fpArmsGroup.rotation.copy(this.models[activeFirearmId].group.rotation);
   }
 
   private applyKnifeTransform(
@@ -1481,6 +1741,33 @@ export class ViewmodelController {
         }
         const boltPulse = Math.exp(-Math.pow((p - 0.89) / 0.025, 2));
         reloadZ += boltPulse * 0.016 * VIEWMODEL_SCALE;
+      } else if (id === 'sniper') {
+        // v1.3.0 Barrett M82 (2.60s, DESIGN_SYSTEM.md §6.1.1)
+        let tilt = 1;
+        if (p < 0.14) tilt = smoothstep01(p / 0.14);
+        else if (p > 0.92) tilt = 1 - smoothstep01((p - 0.92) / 0.08);
+
+        reloadRoll = 0.28 * tilt;
+        reloadPitch = 0.14 * tilt;
+        reloadY = -0.045 * VIEWMODEL_SCALE * tilt;
+
+        if (p >= 0.14 && p < 0.44) {
+          magOffsetY = -0.24 * smoothstep01((p - 0.14) / 0.3);
+        } else if (p >= 0.44 && p < 0.74) {
+          magOffsetY = -0.24 * (1 - smoothstep01((p - 0.44) / 0.3));
+        }
+
+        const seatPulse = Math.exp(-Math.pow((p - 0.68) / 0.032, 2));
+        reloadY += seatPulse * 0.022 * VIEWMODEL_SCALE;
+        reloadPitch -= seatPulse * 0.03;
+
+        if (p >= 0.74 && p < 0.83) {
+          chargingOffsetZ = 0.075 * smoothstep01((p - 0.74) / 0.09);
+        } else if (p >= 0.83 && p < 0.92) {
+          chargingOffsetZ = 0.075 * (1 - smoothstep01((p - 0.83) / 0.09));
+        }
+        const boltPulse = Math.exp(-Math.pow((p - 0.9) / 0.025, 2));
+        reloadZ += boltPulse * 0.018 * VIEWMODEL_SCALE;
       } else {
         let tilt = 1;
         if (p < 0.14) tilt = smoothstep01(p / 0.14);
@@ -1507,6 +1794,17 @@ export class ViewmodelController {
         const boltPulse = Math.exp(-Math.pow((p - 0.87) / 0.025, 2));
         reloadZ += boltPulse * 0.014 * VIEWMODEL_SCALE;
       }
+    }
+
+    // Barrett M82 atış sonrası mekanik sürgü döngüsü (t ≈ 0.38–0.64 sn)
+    if (
+      !this.reloadActive &&
+      id === 'sniper' &&
+      this.sniperBoltCycleElapsed >= 0.38 &&
+      this.sniperBoltCycleElapsed < 0.64
+    ) {
+      const u = (this.sniperBoltCycleElapsed - 0.38) / 0.26;
+      chargingOffsetZ = 0.068 * Math.sin(Math.PI * clamp01(u));
     }
 
     const effectiveRecoilPitch = this.recoilPitch * (1 - 0.22 * effectiveAds);

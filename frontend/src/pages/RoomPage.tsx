@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  DEFAULT_OPERATOR_ID,
   validateNickname,
   type ErrorCode,
+  type OperatorId,
   type RoomSummary,
   type WeaponId,
 } from '@breakshooter/shared';
@@ -19,8 +21,10 @@ interface RoomPageProps {
   code: string;
   nickname: string;
   preferredWeapon: WeaponId;
+  preferredOperator?: OperatorId;
   onNicknameChange: (next: string) => void;
   onWeaponChange: (next: WeaponId) => void;
+  onOperatorChange?: (next: OperatorId) => void;
   onNavigateHome: () => void;
 }
 
@@ -36,8 +40,10 @@ export function RoomPage({
   code,
   nickname,
   preferredWeapon,
+  preferredOperator = DEFAULT_OPERATOR_ID,
   onNicknameChange,
   onWeaponChange,
+  onOperatorChange,
   onNavigateHome,
 }: RoomPageProps) {
   const {
@@ -81,6 +87,7 @@ export function RoomPage({
         code,
         password,
         weaponId: preferredWeapon,
+        operatorId: preferredOperator,
       });
 
       if (res.ok) {
@@ -105,7 +112,7 @@ export function RoomPage({
       setFlow({ kind: 'error', message: res.error.message });
       return { ok: false as const, errorCode: res.error.code, message: res.error.message };
     },
-    [code, joinRoom, preferredWeapon]
+    [code, joinRoom, preferredWeapon, preferredOperator]
   );
 
   useEffect(() => {
@@ -183,6 +190,7 @@ export function RoomPage({
       code,
       password,
       weaponId: preferredWeapon,
+      operatorId: preferredOperator,
     });
 
     if (res.ok) {
@@ -207,6 +215,7 @@ export function RoomPage({
           room={currentRoom}
           localPlayerId={playerId}
           initialWeaponId={myLobbyPlayer?.weaponId ?? preferredWeapon}
+          initialOperatorId={myLobbyPlayer?.operatorId ?? preferredOperator}
           onExit={() => void handleLeave()}
         />
       );
@@ -217,7 +226,9 @@ export function RoomPage({
         room={currentRoom}
         playerId={playerId}
         preferredWeapon={preferredWeapon}
+        preferredOperator={preferredOperator}
         onWeaponChange={onWeaponChange}
+        onOperatorChange={onOperatorChange}
         onLeave={() => void handleLeave()}
       />
     );

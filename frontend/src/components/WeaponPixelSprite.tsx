@@ -225,6 +225,55 @@ export function WeaponPixelSprite({
     );
   }
 
+  if (weaponId === 'sniper') {
+    // Keskin Nişancı Tüfeği — Barrett M82 (DESIGN_SYSTEM.md §4.2 E, 64×24, namlu sola -X)
+    return (
+      <svg
+        width={width}
+        height={height}
+        viewBox="0 0 64 24"
+        preserveAspectRatio="none"
+        shapeRendering="crispEdges"
+        className={className}
+        aria-hidden="true"
+      >
+        {/* Büyük kare namlu ağzı freni + iç yarıklar */}
+        <rect x="1" y="8" width="7" height="5" fill="#2B313C" />
+        <rect x="1" y="8" width="7" height="1" fill="#586375" />
+        <rect x="2" y="9" width="2" height="3" fill="#0D1016" />
+        <rect x="5" y="9" width="1" height="3" fill="#0D1016" />
+        {/* Uzun ağır oluklu namlu */}
+        <rect x="8" y="9" width="19" height="3" fill="#252A33" />
+        <rect x="8" y="9" width="19" height="1" fill="#4E5869" />
+        {/* Katlı ön çatal ayak (bipod) */}
+        <rect x="19" y="12" width="8" height="2" fill="#1B2028" />
+        <rect x="25" y="11" width="2" height="2" fill="#3C4452" />
+        {/* Üst optik dürbün & ayaklar */}
+        <rect x="31" y="7" width="2" height="2" fill="#1C2028" />
+        <rect x="41" y="7" width="2" height="2" fill="#1C2028" />
+        <rect x="27" y="4" width="19" height="3" fill="#1F242D" />
+        <rect x="24" y="3" width="4" height="5" fill="#2D3542" />
+        <rect x="24" y="4" width="1" height="3" fill="#38BDF8" />
+        <rect x="45" y="3" width="3" height="4" fill="#2D3542" />
+        {/* Ağır üst/alt çelik gövde + sürgü kolu */}
+        <rect x="27" y="8" width="24" height="6" fill="#2C323D" />
+        <rect x="27" y="8" width="22" height="1" fill="#525C6E" />
+        <rect x="44" y="10" width="3" height="2" fill="#8C96A6" />
+        {/* 5'lik ağır kutu şarjör */}
+        <rect x="33" y="14" width="8" height="7" fill="#1D222B" />
+        <rect x="35" y="15" width="1" height="5" fill="#3A4250" />
+        <rect x="38" y="15" width="1" height="5" fill="#3A4250" />
+        <rect x="33" y="20" width="8" height="1" fill="#4E5869" />
+        {/* Kabza, tetik & ağır dipçik */}
+        <rect x="41" y="14" width="3" height="3" fill="#2F3642" />
+        <rect x="44" y="14" width="4" height="6" fill="#1A1E26" />
+        <rect x="51" y="8" width="12" height="7" fill="#252A33" />
+        <rect x="53" y="7" width="6" height="1" fill="#4A5363" />
+        <rect x="61" y="8" width="2" height="8" fill="#14171D" />
+      </svg>
+    );
+  }
+
   // Hafif Makineli Tüfek — Kwc M11 Uzi
   return (
     <svg

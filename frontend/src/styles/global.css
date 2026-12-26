@@ -1623,8 +1623,14 @@ kbd {
 
 .weapon-card-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+
+@media (min-width: 1280px) {
+  .weapon-strip-panel .weapon-card-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .weapon-card {
@@ -2174,6 +2180,58 @@ kbd {
   will-change: opacity;
 }
 
+/* v1.3.0: Barrett M82 Tam Ekran Keskin Nişancı Dürbünü (z-index: 2, tüm çekirdek HUD üstünde kalır) */
+.sniper-scope-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(
+    circle min(38vh, 38vw) at 50% 50%,
+    transparent 0%,
+    transparent 91%,
+    rgba(5, 6, 8, 0.56) 96%,
+    #050608 100%
+  );
+}
+
+.sniper-scope-lens {
+  position: relative;
+  width: min(76vh, 76vw);
+  height: min(76vh, 76vw);
+  border-radius: 50%;
+  border: 6px solid #11151d;
+  box-shadow:
+    0 0 0 100vmax #050608,
+    inset 0 0 42px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sniper-scope-reticle {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sniper-scope-telemetry {
+  position: absolute;
+  bottom: 8%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: rgba(243, 245, 248, 0.42);
+  white-space: nowrap;
+}
+
 /* v0.4: Subtle Silah Bazlı ADS Focus Frame */
 .ads-focus-vignette {
   position: absolute;
@@ -2318,6 +2376,7 @@ kbd {
   top: 16px;
   left: 50%;
   transform: translateX(-50%);
+  z-index: 5;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -8016,6 +8075,252 @@ kbd {
 
   .home-subview-main {
     padding: 14px 12px;
+  }
+}
+
+/* === v1.3.0: Canlı OPERATÖRLER Sekmesi, 4 Portre Kartı, Kimlik & Lobi Operatör Entegrasyonu === */
+.identity-operator-tag {
+  padding: 2px 7px;
+  border-radius: var(--carbon-radius-xs);
+  background: var(--carbon-accent-tint);
+  border: 1px solid rgba(218, 70, 62, 0.42);
+  color: var(--carbon-accent-text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: background-color var(--duration-fast), border-color var(--duration-fast);
+}
+
+.identity-operator-tag:hover {
+  background: rgba(218, 70, 62, 0.28);
+  border-color: var(--carbon-accent);
+}
+
+.identity-avatar-btn {
+  padding: 0;
+  cursor: pointer;
+  transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
+}
+
+.identity-avatar-btn:hover {
+  border-color: var(--carbon-accent);
+  box-shadow: 0 0 12px rgba(218, 70, 62, 0.32);
+}
+
+.home-operators-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.operator-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.operator-card {
+  position: relative;
+  text-align: left;
+  padding: 0;
+  border-radius: var(--carbon-radius-md);
+  background: var(--carbon-weapon-body);
+  border: 1.5px solid var(--carbon-border-default);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast),
+    background-color var(--duration-fast),
+    transform var(--duration-fast),
+    box-shadow var(--duration-fast);
+}
+
+.operator-card:hover:not(:disabled) {
+  border-color: var(--carbon-border-strong);
+  transform: translateY(-1px);
+}
+
+.operator-card.selected {
+  border-color: var(--carbon-accent);
+  box-shadow:
+    0 0 0 1px rgba(218, 70, 62, 0.48),
+    0 8px 24px rgba(218, 70, 62, 0.22);
+}
+
+.operator-card.selected:hover:not(:disabled) {
+  border-color: var(--carbon-accent);
+  box-shadow:
+    0 0 0 1px rgba(218, 70, 62, 0.62),
+    0 10px 28px rgba(218, 70, 62, 0.28);
+}
+
+.operator-card-band {
+  width: 100%;
+  padding: 7px 11px;
+  background: var(--carbon-weapon-band);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.1);
+  border-left: 3px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.operator-card.selected .operator-card-band {
+  border-left-color: var(--carbon-accent);
+  background-image: linear-gradient(
+    90deg,
+    rgba(218, 70, 62, 0.22) 0%,
+    var(--carbon-weapon-band) 68%
+  );
+}
+
+.operator-card-role-badge {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--carbon-text-secondary);
+}
+
+.operator-card.selected .operator-card-role-badge {
+  color: var(--carbon-accent-text);
+}
+
+.operator-card-selected-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  background: var(--carbon-accent);
+  padding: 2px 6px;
+  border-radius: var(--carbon-radius-xs);
+  white-space: nowrap;
+}
+
+.operator-card-portrait {
+  height: 116px;
+  padding: 10px;
+  background:
+    radial-gradient(circle at 50% 48%, rgba(56, 189, 248, 0.08), transparent 68%),
+    var(--carbon-bg-deep);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.operator-card.selected .operator-card-portrait {
+  background:
+    radial-gradient(circle at 50% 48%, rgba(218, 70, 62, 0.24), transparent 72%),
+    var(--carbon-bg-deep);
+}
+
+.operator-card-portrait svg {
+  display: block;
+  border: 1px solid rgba(226, 232, 240, 0.16);
+  border-radius: var(--carbon-radius-xs);
+  image-rendering: pixelated;
+}
+
+.operator-card-body {
+  padding: 11px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+}
+
+.operator-card-name {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--carbon-text-primary);
+  line-height: 1.2;
+}
+
+.operator-card-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.42;
+  color: var(--carbon-text-secondary);
+}
+
+.operator-card-team-row {
+  margin-top: auto;
+  padding-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--carbon-text-muted);
+}
+
+.operator-team-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.operator-team-swatch.is-red {
+  background: var(--carbon-team-red);
+}
+
+.operator-team-swatch.is-blue {
+  background: var(--carbon-team-blue);
+}
+
+/* Bekleme Lobisi: Mini Operatör Avatarı & Operatör Seçici */
+.lobby-player-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--carbon-radius-xs);
+  overflow: hidden;
+  border: 1px solid rgba(226, 232, 240, 0.18);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.lobby-player-avatar svg {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.weapon-strip-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lobby-operator-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+  .operator-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .operator-card-portrait {
+    height: 96px;
+  }
+
+  .operator-card-portrait svg {
+    width: 80px;
+    height: 80px;
   }
 }
 

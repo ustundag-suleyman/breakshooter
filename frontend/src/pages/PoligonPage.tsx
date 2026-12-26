@@ -1,13 +1,18 @@
 import { useEffect } from 'react';
-import type { WeaponId } from '@breakshooter/shared';
+import { DEFAULT_OPERATOR_ID, type OperatorId, type WeaponId } from '@breakshooter/shared';
 import { GameView } from '../components/GameView.tsx';
 
 interface PoligonPageProps {
   initialWeaponId: WeaponId;
+  initialOperatorId?: OperatorId;
   onExitHome: () => void;
 }
 
-export function PoligonPage({ initialWeaponId, onExitHome }: PoligonPageProps) {
+export function PoligonPage({
+  initialWeaponId,
+  initialOperatorId = DEFAULT_OPERATOR_ID,
+  onExitHome,
+}: PoligonPageProps) {
   useEffect(() => {
     document.title = 'Poligon Antrenman · breakshooter';
     return () => {
@@ -20,6 +25,7 @@ export function PoligonPage({ initialWeaponId, onExitHome }: PoligonPageProps) {
       mode="poligon"
       localPlayerId="poligon_local"
       initialWeaponId={initialWeaponId}
+      initialOperatorId={initialOperatorId}
       onExit={onExitHome}
     />
   );

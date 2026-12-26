@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { isValidWeaponId, validateNickname, type WeaponId } from '@breakshooter/shared';
+import {
+  isValidOperatorId,
+  isValidWeaponId,
+  validateNickname,
+  type OperatorId,
+  type WeaponId,
+} from '@breakshooter/shared';
 import { SettingsProvider } from './context/SettingsContext.tsx';
 import { SocketProvider, useSocket } from './context/SocketContext.tsx';
 import { ToastProvider } from './context/ToastContext.tsx';
@@ -9,8 +15,10 @@ import { RoomPage } from './pages/RoomPage.tsx';
 import { useAppRouter } from './utils/router.ts';
 import {
   loadStoredNickname,
+  loadStoredOperator,
   loadStoredWeapon,
   saveStoredNickname,
+  saveStoredOperator,
   saveStoredWeapon,
 } from './utils/storage.ts';
 
@@ -20,6 +28,9 @@ function BreakshooterAppContent() {
   const [nickname, setNicknameState] = useState<string>(() => loadStoredNickname());
   const [preferredWeapon, setPreferredWeaponState] = useState<WeaponId>(() =>
     loadStoredWeapon()
+  );
+  const [preferredOperator, setPreferredOperatorState] = useState<OperatorId>(() =>
+    loadStoredOperator()
   );
 
   const handleNicknameChange = useCallback((next: string) => {
@@ -36,6 +47,12 @@ function BreakshooterAppContent() {
     saveStoredWeapon(next);
   }, []);
 
+  const handleOperatorChange = useCallback((next: OperatorId) => {
+    if (!isValidOperatorId(next)) return;
+    setPreferredOperatorState(next);
+    saveStoredOperator(next);
+  }, []);
+
   // Tarayıcı geri tuşuyla odadan çıkıldığında sunucudan da temiz çık
   useEffect(() => {
     if (route.page !== 'room' && currentRoom !== null) {
@@ -47,6 +64,7 @@ function BreakshooterAppContent() {
     return (
       <PoligonPage
         initialWeaponId={preferredWeapon}
+        initialOperatorId={preferredOperator}
         onExitHome={() => navigate('/', false)}
       />
     );
@@ -58,8 +76,10 @@ function BreakshooterAppContent() {
         code={route.code}
         nickname={nickname}
         preferredWeapon={preferredWeapon}
+        preferredOperator={preferredOperator}
         onNicknameChange={handleNicknameChange}
         onWeaponChange={handleWeaponChange}
+        onOperatorChange={handleOperatorChange}
         onNavigateHome={() => navigate('/', false)}
       />
     );
@@ -69,8 +89,10 @@ function BreakshooterAppContent() {
     <HomePage
       nickname={nickname}
       preferredWeapon={preferredWeapon}
+      preferredOperator={preferredOperator}
       onNicknameChange={handleNicknameChange}
       onWeaponChange={handleWeaponChange}
+      onOperatorChange={handleOperatorChange}
       onNavigateRoom={(code) => navigate(`/room/${code}`, false)}
       onNavigatePoligon={() => navigate('/poligon', false)}
     />

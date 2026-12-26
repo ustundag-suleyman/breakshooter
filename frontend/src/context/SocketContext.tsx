@@ -29,6 +29,7 @@ import type {
   MatchOvertimeEvent,
   MatchShotEvent,
   MatchSnapshot,
+  OperatorId,
   PlayerInputPacket,
   PlayerShootPacket,
   QuickMatchPayload,
@@ -92,6 +93,9 @@ interface SocketContextValue {
   leaveRoom: () => Promise<void>;
   setRole: (role: LobbyRole, targetPlayerId?: string) => Promise<AckResponse<{ ok: true }>>;
   selectLobbyWeapon: (weaponId: WeaponId) => Promise<AckResponse<{ weaponId: WeaponId }>>;
+  selectLobbyOperator: (
+    operatorId: OperatorId
+  ) => Promise<AckResponse<{ operatorId: OperatorId }>>;
   updateRoomSettings: (
     payload: UpdateRoomSettingsPayload
   ) => Promise<AckResponse<{ ok: true }>>;
@@ -555,6 +559,14 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     [emitWithAck]
   );
 
+  const selectLobbyOperator = useCallback(
+    (operatorId: OperatorId) =>
+      emitWithAck<{ operatorId: OperatorId }>((socket, done) => {
+        socket.emit('lobby:select_operator', { operatorId }, done);
+      }),
+    [emitWithAck]
+  );
+
   const updateRoomSettings = useCallback(
     (payload: UpdateRoomSettingsPayload) =>
       emitWithAck<{ ok: true }>((socket, done) => {
@@ -732,6 +744,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       leaveRoom,
       setRole,
       selectLobbyWeapon,
+      selectLobbyOperator,
       updateRoomSettings,
       addBot,
       removeBot,
@@ -774,6 +787,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       leaveRoom,
       setRole,
       selectLobbyWeapon,
+      selectLobbyOperator,
       updateRoomSettings,
       addBot,
       removeBot,

@@ -1,5 +1,12 @@
 import * as THREE from 'three';
-import type { EquipmentSlot, FirearmId, TeamId, WeaponId } from '@breakshooter/shared';
+import {
+  DEFAULT_OPERATOR_ID,
+  type EquipmentSlot,
+  type FirearmId,
+  type OperatorId,
+  type TeamId,
+  type WeaponId,
+} from '@breakshooter/shared';
 import { evaluateDeathFall3P } from './equipment.ts';
 import type { TextureAtlas } from './TextureAtlas.ts';
 import {
@@ -91,18 +98,32 @@ function createNameplateSprite(
 }
 
 const MELEE_3P_SWING_DURATION_SEC = 0.28;
-const ALL_FIREARM_IDS: readonly FirearmId[] = ['shotgun', 'rifle', 'smg', 'pistol'] as const;
+const ALL_FIREARM_IDS: readonly FirearmId[] = [
+  'shotgun',
+  'rifle',
+  'smg',
+  'sniper',
+  'pistol',
+] as const;
+
+interface TrackedMaterial {
+  material: THREE.MeshLambertMaterial;
+  baseEmissiveHex: number;
+  baseEmissiveIntensity: number;
+}
 
 /**
- * Gerçek insan oranlı (1.80m ayakta / 1.25m eğilirken) eklemli 3D pixel-art karakter.
- * v0.4:
- * - 3P elde Tisaş M1911 + 3 ana silah + Taktik Bıçak + El Bombası
- * - 3.0 sn doğuş koruması kalkanı
- * - 2.20 sn 3P ölümde yere devrilme yaşam döngüsü (0–0.45 devrilme, 0.45–1.85 yerde kalma, 1.85–2.20 kaybolma)
+ * Gerçek insan oranlı (1.80m ayakta / 1.25m eğilirken) eklemli 3D pixel-art operatör rig'i.
+ * v1.3.0:
+ * - 4 benzersiz 3D operatör (Kaplan miğferli, Tilki saç+kulaklık/mikrofon, Kurt bandana+bağcık+açık kol, Şahin bere+sakal+ağır omuzluk)
+ * - Katmanlı 3D hücum yeleği, 3'lü şarjör cebi, omuzluk, dizlik, taktik bot & 32×32 dijital kamuflaj
+ * - 3P elde Barrett M82 (sniper) dahil tüm 5 ateşli silah + Taktik Bıçak + El Bombası
+ * - 3.0 sn doğuş koruması kalkanı & 2.20 sn 3P ölümde yere devrilme
  */
 export class CharacterRig {
   public readonly root = new THREE.Group();
   public readonly team: TeamId;
+  public readonly operatorId: OperatorId;
   public readonly isTeammate: boolean;
   public readonly isBot: boolean;
 
@@ -115,11 +136,13 @@ export class CharacterRig {
   private readonly weaponSocket = new THREE.Group();
   private readonly shieldMesh: THREE.Mesh;
   private readonly shieldMaterial: THREE.MeshBasicMaterial;
-  private readonly bodyMaterials: THREE.MeshLambertMaterial[] = [];
+  private readonly trackedMaterials: TrackedMaterial[] = [];
   private readonly weaponMeshes: Record<FirearmId, ReturnType<typeof buildWeaponMesh>>;
   private readonly knifeMesh: ReturnType<typeof buildKnifeMesh>;
   private readonly grenadeMesh: ReturnType<typeof buildGrenadeMesh>;
   private readonly nameplate: THREE.Sprite | null;
+  private bandanaTailLeft: THREE.Mesh | null = null;
+  private bandanaTailRight: THREE.Mesh | null = null;
 
   private currentWeapon: WeaponId = 'rifle';
   private currentSlot: EquipmentSlot = 'primary';
@@ -130,7 +153,7 @@ export class CharacterRig {
   private meleeSwingRemaining = 0;
   private shieldPulse = 0;
 
-  // v0.4 3P ölüm devrilme durumu
+  // 3P ölüm devrilme durumu
   private prevAlive: boolean | null = null;
   private deathFallActive = false;
   private deathFallElapsedSec = 0;
@@ -149,40 +172,110 @@ export class CharacterRig {
     team: TeamId,
     nickname: string,
     isTeammate: boolean,
-    isBot = false
+    isBot = false,
+    operatorId: OperatorId = DEFAULT_OPERATOR_ID
   ) {
     this.team = team;
+    this.operatorId = operatorId;
     this.isTeammate = isTeammate;
     this.isBot = isBot;
-    const skin = atlas.getTeamSkin(team);
+    const skin = atlas.getTeamSkin(team, operatorId);
 
-    const makeBodyMat = (map: THREE.CanvasTexture) => {
-      const mat = new THREE.MeshLambertMaterial({ map });
-      this.bodyMaterials.push(mat);
+    const isRed = team === 'red';
+    const accentHex = isRed ? 0xda463e : 0x3b82f6;
+    const rimEmissiveHex = isRed ? 0x351414 : 0x12223c;
+    const vestHex = isRed ? 0x363b38 : 0x2e3b3e;
+    const vestDarkHex = isRed ? 0x232826 : 0x1e282b;
+    const gearDarkHex = 0x1b2028;
+    const gearMidHex = 0x373f4d;
+
+    const makeBodyMat = (
+      map: THREE.CanvasTexture,
+      emissiveHex = rimEmissiveHex,
+      emissiveIntensity = 0.09
+    ) => {
+      const mat = new THREE.MeshLambertMaterial({
+        map,
+        emissive: emissiveHex,
+        emissiveIntensity,
+      });
+      this.trackedMaterials.push({
+        material: mat,
+        baseEmissiveHex: emissiveHex,
+        baseEmissiveIntensity: emissiveIntensity,
+      });
       return mat;
+    };
+
+    const makeColorMat = (
+      colorHex: number,
+      emissiveHex = rimEmissiveHex,
+      emissiveIntensity = 0.08
+    ) => {
+      const mat = new THREE.MeshLambertMaterial({
+        color: colorHex,
+        emissive: emissiveHex,
+        emissiveIntensity,
+      });
+      this.trackedMaterials.push({
+        material: mat,
+        baseEmissiveHex: emissiveHex,
+        baseEmissiveIntensity: emissiveIntensity,
+      });
+      return mat;
+    };
+
+    const addGearBox = (
+      parent: THREE.Object3D,
+      w: number,
+      h: number,
+      d: number,
+      mat: THREE.MeshLambertMaterial,
+      x: number,
+      y: number,
+      z: number,
+      rotX = 0,
+      rotY = 0,
+      rotZ = 0
+    ): THREE.Mesh => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      mesh.rotation.set(rotX, rotY, rotZ);
+      parent.add(mesh);
+      return mesh;
     };
 
     const pantsMat = makeBodyMat(skin.pants);
     const torsoMat = makeBodyMat(skin.torso);
     const limbMat = makeBodyMat(skin.limb);
-    const headSideMat = makeBodyMat(skin.headSide);
-    const headFrontMat = makeBodyMat(skin.headFront);
+    const headSideMat = makeBodyMat(skin.headSide, 0x1a1412, 0.08);
+    const headFrontMat = makeBodyMat(skin.headFront, 0x1f1713, 0.1);
 
-    // Sol & Sağ Bacak (0.22 × 0.80 × 0.24 m), pivot Y = 0.80
+    const vestMat = makeColorMat(vestHex);
+    const vestDarkMat = makeColorMat(vestDarkHex);
+    const gearDarkMat = makeColorMat(gearDarkHex);
+    const gearMidMat = makeColorMat(gearMidHex);
+    const accentMat = makeColorMat(accentHex, accentHex, 0.24);
+
+    // Sol & Sağ Bacak (0.22 × 0.80 × 0.24 m), pivot Y = 0.80 + 3D dizlik + ağır taktik bot
     const legGeom = new THREE.BoxGeometry(0.22, 0.8, 0.24);
     this.leftLegPivot.position.set(-0.13, 0.8, 0);
     const leftLegMesh = new THREE.Mesh(legGeom, pantsMat);
     leftLegMesh.position.y = -0.4;
     this.leftLegPivot.add(leftLegMesh);
+    addGearBox(this.leftLegPivot, 0.16, 0.14, 0.05, gearDarkMat, 0, -0.34, -0.13); // dizlik
+    addGearBox(this.leftLegPivot, 0.24, 0.16, 0.29, gearDarkMat, 0, -0.72, -0.02); // bot
 
     this.rightLegPivot.position.set(0.13, 0.8, 0);
     const rightLegMesh = new THREE.Mesh(legGeom, pantsMat);
     rightLegMesh.position.y = -0.4;
     this.rightLegPivot.add(rightLegMesh);
+    addGearBox(this.rightLegPivot, 0.16, 0.14, 0.05, gearDarkMat, 0, -0.34, -0.13); // dizlik
+    addGearBox(this.rightLegPivot, 0.24, 0.16, 0.29, gearDarkMat, 0, -0.72, -0.02); // bot
 
     this.root.add(this.leftLegPivot, this.rightLegPivot, this.upperRoot);
 
-    // Gövde (0.50 × 0.62 × 0.28 m), Y = 0.80..1.42
+    // Ana Gövde (0.50 × 0.62 × 0.28 m), Y = 0.80..1.42
     const torsoMesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.5, 0.62, 0.28),
       torsoMat
@@ -190,9 +283,54 @@ export class CharacterRig {
     torsoMesh.position.y = 1.11;
     this.upperRoot.add(torsoMesh);
 
-    // Kafa + Kask (0.36 × 0.38 × 0.36 m)
+    // Katmanlı 3D Hücum Yeleği + 3'lü Şarjör Cepleri + Sırt Plakası + Takım Göğüs Şeridi
+    const vestDepth = operatorId === 'tilki' ? 0.31 : operatorId === 'sahin' ? 0.36 : 0.34;
+    const vestWidth = operatorId === 'tilki' ? 0.48 : operatorId === 'sahin' ? 0.56 : 0.53;
+    const vestHeight = operatorId === 'tilki' ? 0.44 : 0.49;
+    addGearBox(this.upperRoot, vestWidth, vestHeight, vestDepth, vestMat, 0, 1.14, 0);
+    // Ön göğüs takım şeridi
+    addGearBox(
+      this.upperRoot,
+      0.34,
+      0.055,
+      0.025,
+      accentMat,
+      0,
+      1.29,
+      -(vestDepth / 2 + 0.01)
+    );
+    // Sırt takım şeridi
+    addGearBox(
+      this.upperRoot,
+      0.32,
+      0.055,
+      0.025,
+      accentMat,
+      0,
+      1.28,
+      vestDepth / 2 + 0.01
+    );
+    // 3'lü çıkıntılı ön şarjör cepleri
+    for (let i = -1; i <= 1; i += 1) {
+      addGearBox(
+        this.upperRoot,
+        0.105,
+        0.15,
+        0.055,
+        vestDarkMat,
+        i * 0.135,
+        1.03,
+        -(vestDepth / 2 + 0.026)
+      );
+    }
+    // Şahin için ekstra ağır zırhlı göğüs plakası
+    if (operatorId === 'sahin') {
+      addGearBox(this.upperRoot, 0.46, 0.2, 0.05, gearMidMat, 0, 1.24, -(vestDepth / 2 + 0.02));
+    }
+
+    // Kafa (0.34 × 0.34 × 0.34 m) — 1.42..1.76 m (aksesuarla tam 1.80 m sınırında)
     this.headPivot.position.set(0, 1.42, 0);
-    const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.38, 0.36), [
+    const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.34), [
       headSideMat,
       headSideMat,
       headSideMat,
@@ -200,34 +338,131 @@ export class CharacterRig {
       headSideMat,
       headFrontMat,
     ]);
-    headMesh.position.y = 0.19;
+    headMesh.position.y = 0.17;
     this.headPivot.add(headMesh);
+
+    // 4 Operatöre Özel 3D Baş / Yüz Aksesuarları
+    if (operatorId === 'kaplan') {
+      // Kaplan: 3D taktik miğfer (üst kubbe + ön vizör siperliği + yan raylar + takım şeridi + çene kayışı)
+      const helmetMat = makeColorMat(0x2e353d);
+      const helmetHiMat = makeColorMat(0x454f5b);
+      addGearBox(this.headPivot, 0.39, 0.14, 0.4, helmetMat, 0, 0.31, 0.01); // kubbe
+      addGearBox(this.headPivot, 0.35, 0.05, 0.36, helmetHiMat, 0, 0.385, 0.01); // tepe
+      addGearBox(this.headPivot, 0.38, 0.04, 0.09, gearDarkMat, 0, 0.26, -0.21); // vizör siperliği
+      addGearBox(this.headPivot, 0.405, 0.036, 0.415, accentMat, 0, 0.295, 0.01); // takım şeridi
+      addGearBox(this.headPivot, 0.03, 0.06, 0.22, gearMidMat, -0.2, 0.28, 0.02); // sol ray
+      addGearBox(this.headPivot, 0.03, 0.06, 0.22, gearMidMat, 0.2, 0.28, 0.02); // sağ ray
+      addGearBox(this.headPivot, 0.36, 0.03, 0.04, gearDarkMat, 0, 0.02, -0.15); // çene kayışı
+    } else if (operatorId === 'tilki') {
+      // Tilki: Miğfersiz 3D kısa dik piksel saç + aktif kulaklıklar + kafa bandı + boom mikrofon
+      const hairDarkMat = makeColorMat(0x2a221e);
+      const hairHiMat = makeColorMat(0x42352e);
+      addGearBox(this.headPivot, 0.35, 0.08, 0.35, hairDarkMat, 0, 0.35, 0.01);
+      addGearBox(this.headPivot, 0.1, 0.06, 0.22, hairHiMat, -0.09, 0.395, -0.02, 0.18);
+      addGearBox(this.headPivot, 0.1, 0.07, 0.24, hairDarkMat, 0.01, 0.4, -0.01, 0.1);
+      addGearBox(this.headPivot, 0.09, 0.055, 0.2, hairHiMat, 0.1, 0.39, -0.02, 0.15);
+      // Kafa bandı + iki kulak kapsülü
+      addGearBox(this.headPivot, 0.39, 0.035, 0.05, gearMidMat, 0, 0.38, 0.02);
+      addGearBox(this.headPivot, 0.065, 0.14, 0.12, gearDarkMat, -0.195, 0.19, 0.02);
+      addGearBox(this.headPivot, 0.025, 0.08, 0.07, accentMat, -0.22, 0.19, 0.02);
+      addGearBox(this.headPivot, 0.065, 0.14, 0.12, gearDarkMat, 0.195, 0.19, 0.02);
+      addGearBox(this.headPivot, 0.025, 0.08, 0.07, accentMat, 0.22, 0.19, 0.02);
+      // Sol yanaktan ağza uzanan ince boom mikrofon
+      addGearBox(this.headPivot, 0.025, 0.025, 0.2, gearDarkMat, -0.18, 0.1, -0.1);
+      addGearBox(this.headPivot, 0.12, 0.025, 0.025, gearMidMat, -0.12, 0.09, -0.19);
+    } else if (operatorId === 'kurt') {
+      // Kurt: Alnı saran takım renginde 3D bandana + arkadan sarkan 2 bağcık + dağınık üst saç
+      const hairMat = makeColorMat(0x1f1916);
+      addGearBox(this.headPivot, 0.35, 0.07, 0.35, hairMat, 0, 0.35, 0.01);
+      addGearBox(this.headPivot, 0.38, 0.075, 0.38, accentMat, 0, 0.275, 0); // alın bandanası
+      // Ense arkasından serbest sarkan 2 bağcık (update içinde hafif salınır)
+      this.bandanaTailLeft = addGearBox(
+        this.headPivot,
+        0.045,
+        0.24,
+        0.035,
+        accentMat,
+        -0.055,
+        0.16,
+        0.215,
+        0.26,
+        0,
+        -0.12
+      );
+      this.bandanaTailRight = addGearBox(
+        this.headPivot,
+        0.045,
+        0.28,
+        0.035,
+        accentMat,
+        0.055,
+        0.14,
+        0.215,
+        0.32,
+        0,
+        0.14
+      );
+    } else if (operatorId === 'sahin') {
+      // Şahin: Yana yatık 3D taktik bere + takım şeridi + metalik rozet + çıkıntılı 3D gür sakal/bıyık
+      const beretMat = makeColorMat(0x262b34);
+      const badgeMat = makeColorMat(0xfbbf24, 0xfbbf24, 0.2);
+      const beardMat = makeColorMat(0x3a2c22);
+      const beardHiMat = makeColorMat(0x524034);
+      // Yana yatık bere
+      addGearBox(this.headPivot, 0.37, 0.045, 0.37, accentMat, 0, 0.31, 0); // bere bandı
+      addGearBox(this.headPivot, 0.41, 0.1, 0.39, beretMat, 0.035, 0.365, 0.01, 0, 0, -0.14);
+      addGearBox(this.headPivot, 0.055, 0.055, 0.02, badgeMat, -0.06, 0.35, -0.195); // rozet
+      // Gür çıkıntılı 3D piksel sakal & bıyık
+      addGearBox(this.headPivot, 0.355, 0.12, 0.07, beardMat, 0, 0.06, -0.165); // ana sakal
+      addGearBox(this.headPivot, 0.24, 0.06, 0.065, beardMat, 0, -0.01, -0.16); // çene ucu
+      addGearBox(this.headPivot, 0.22, 0.04, 0.03, beardHiMat, 0, 0.115, -0.19); // bıyık
+    }
+
     this.upperRoot.add(this.headPivot);
 
-    // Sol & Sağ Kol
+    // Sol & Sağ Kol + Omuzluklar (Şahin'de ekstra kalın, Tilki'de hafif, Kurt'ta açık kaslı kol)
     const armGeom = new THREE.BoxGeometry(0.18, 0.6, 0.18);
+    const padW = operatorId === 'sahin' ? 0.25 : operatorId === 'tilki' ? 0.19 : 0.22;
+    const padH = operatorId === 'sahin' ? 0.2 : operatorId === 'tilki' ? 0.13 : 0.17;
+    const padD = operatorId === 'sahin' ? 0.25 : 0.22;
+
     this.leftArmPivot.position.set(-0.34, 1.36, 0);
     const leftArmMesh = new THREE.Mesh(armGeom, limbMat);
     leftArmMesh.position.y = -0.26;
     this.leftArmPivot.add(leftArmMesh);
+    if (operatorId !== 'kurt') {
+      addGearBox(this.leftArmPivot, padW, padH, padD, gearMidMat, -0.01, -0.03, 0);
+      addGearBox(this.leftArmPivot, padW + 0.01, 0.04, padD + 0.01, accentMat, -0.01, -0.14, 0);
+    } else {
+      addGearBox(this.leftArmPivot, 0.2, 0.05, 0.2, accentMat, 0, -0.12, 0);
+    }
     this.leftArmPivot.rotation.set(1.05, 0, -0.25);
 
     this.rightArmPivot.position.set(0.34, 1.36, 0);
     const rightArmMesh = new THREE.Mesh(armGeom, limbMat);
     rightArmMesh.position.y = -0.26;
     this.rightArmPivot.add(rightArmMesh);
+    if (operatorId !== 'kurt') {
+      addGearBox(this.rightArmPivot, padW, padH, padD, gearMidMat, 0.01, -0.03, 0);
+      addGearBox(this.rightArmPivot, padW + 0.01, 0.04, padD + 0.01, accentMat, 0.01, -0.14, 0);
+    } else {
+      addGearBox(this.rightArmPivot, 0.2, 0.05, 0.2, accentMat, 0, -0.12, 0);
+    }
     this.rightArmPivot.rotation.set(1.15, 0, 0.05);
 
-    // 3P Silah & Ekipman Yuvası (DESIGN_SYSTEM.md §5.1)
+    // 3P Silah & Ekipman Yuvası (DESIGN_SYSTEM.md §5.1 — Barrett M82 dahil)
     this.weaponSocket.position.set(0.24, 1.18, -0.36);
     this.weaponMeshes = {
       shotgun: buildWeaponMesh('shotgun'),
       rifle: buildWeaponMesh('rifle'),
       smg: buildWeaponMesh('smg'),
+      sniper: buildWeaponMesh('sniper'),
       pistol: buildWeaponMesh('pistol'),
     };
     this.weaponMeshes.pistol.group.scale.setScalar(1.15);
     this.weaponMeshes.pistol.group.position.set(0.04, 0.01, -0.02);
+    this.weaponMeshes.sniper.group.scale.setScalar(0.95);
+    this.weaponMeshes.sniper.group.position.set(0, 0.01, -0.04);
 
     for (const id of ALL_FIREARM_IDS) {
       this.weaponMeshes[id].group.visible = id === this.currentWeapon;
@@ -325,7 +560,6 @@ export class CharacterRig {
     this.deathYaw = yaw;
     this.deathFallSide = Math.sin(yaw * 3.7 + x * 1.3 + z * 0.7) >= 0 ? 1 : -1;
 
-    // İsim etiketi, elde silah ve kalkan ölüm anında gizlenir
     this.weaponSocket.visible = false;
     this.shieldMesh.visible = false;
     if (this.nameplate) {
@@ -339,17 +573,18 @@ export class CharacterRig {
 
   public triggerHitFlash(): void {
     this.hitFlashRemaining = 0.09; // 90 ms
-    for (let i = 0; i < this.bodyMaterials.length; i += 1) {
-      this.bodyMaterials[i].emissive.setHex(0xffffff);
-      this.bodyMaterials[i].emissiveIntensity = 0.65;
+    for (let i = 0; i < this.trackedMaterials.length; i += 1) {
+      const m = this.trackedMaterials[i].material;
+      m.emissive.setHex(0xffffff);
+      m.emissiveIntensity = 0.65;
     }
   }
 
   public triggerMuzzleFlash(): void {
     if (this.currentSlot !== 'primary' && this.currentSlot !== 'pistol') return;
-    this.muzzleFlashRemaining = 0.05;
     const firearmId: FirearmId =
       this.currentSlot === 'pistol' ? 'pistol' : this.currentWeapon;
+    this.muzzleFlashRemaining = firearmId === 'sniper' ? 0.075 : 0.05;
     const flash = this.weaponMeshes[firearmId].muzzleFlash;
     flash.visible = true;
     flash.rotation.z = Math.random() * Math.PI * 2;
@@ -375,13 +610,14 @@ export class CharacterRig {
       spawnProtected: boolean;
     }
   ): void {
-    // 90 ms hit flash sönümü ölüm düşüşünde de temizlenir
+    // 90 ms hit flash sönümü ölüm düşüşünde de baz emissive değerlerine döner
     if (this.hitFlashRemaining > 0) {
       this.hitFlashRemaining -= dt;
       if (this.hitFlashRemaining <= 0) {
-        for (let i = 0; i < this.bodyMaterials.length; i += 1) {
-          this.bodyMaterials[i].emissive.setHex(0x000000);
-          this.bodyMaterials[i].emissiveIntensity = 0;
+        for (let i = 0; i < this.trackedMaterials.length; i += 1) {
+          const entry = this.trackedMaterials[i];
+          entry.material.emissive.setHex(entry.baseEmissiveHex);
+          entry.material.emissiveIntensity = entry.baseEmissiveIntensity;
         }
       }
     }
@@ -434,7 +670,6 @@ export class CharacterRig {
       return;
     }
 
-    // Canlıya geçiş: varsa devrilmeyi anında sıfırla
     if (this.deathFallActive) {
       this.resetDeathFall();
     }
@@ -477,10 +712,20 @@ export class CharacterRig {
       const swing = Math.sin(this.walkPhase) * amp;
       this.leftLegPivot.rotation.set(swing + this.crouchBlend * 0.22, 0, 0);
       this.rightLegPivot.rotation.set(-swing - this.crouchBlend * 0.14, 0, 0);
-      torsoBob = Math.abs(Math.sin(this.walkPhase)) * 0.028 * speedRatio * (1 - this.crouchBlend * 0.4);
+      torsoBob =
+        Math.abs(Math.sin(this.walkPhase)) * 0.028 * speedRatio * (1 - this.crouchBlend * 0.4);
     } else {
       this.leftLegPivot.rotation.set(this.crouchBlend * 0.28, 0, 0);
       this.rightLegPivot.rotation.set(-this.crouchBlend * 0.18, 0, 0);
+    }
+
+    // Kurt bandana bağcıkları hareketle hafif salınır
+    if (this.bandanaTailLeft && this.bandanaTailRight) {
+      const moveRatio = Math.min(1, pose.speedHoriz / 5.5);
+      const sway = Math.sin(this.walkPhase * 1.1) * 0.16 * moveRatio;
+      const lift = 0.26 + 0.28 * moveRatio;
+      this.bandanaTailLeft.rotation.set(lift + sway, 0, -0.12 - sway * 0.4);
+      this.bandanaTailRight.rotation.set(lift + 0.06 - sway, 0, 0.14 + sway * 0.4);
     }
 
     this.upperRoot.position.y = -0.55 * this.crouchBlend + torsoBob;

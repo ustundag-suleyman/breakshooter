@@ -3,6 +3,7 @@ import {
   AVM_MAP_COLLIDERS,
   DEFAULT_BOT_DIFFICULTY,
   DEFAULT_GAME_MODE,
+  DEFAULT_OPERATOR_ID,
   DEPLOY_TIMEOUT_SECONDS,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
@@ -55,6 +56,7 @@ import {
   type MatchOvertimeEvent,
   type MatchShotEvent,
   type MatchSnapshot,
+  type OperatorId,
   type PlayerDeathInfo,
   type PlayerInputPacket,
   type PlayerMatchStat,
@@ -78,6 +80,7 @@ export interface MatchPlayerInit {
   nickname: string;
   team: TeamId;
   weaponId: WeaponId;
+  operatorId?: OperatorId;
   ping?: number;
   isBot?: boolean;
 }
@@ -112,6 +115,7 @@ interface InternalPlayer {
   id: string;
   nickname: string;
   team: TeamId;
+  operatorId: OperatorId;
   isBot: boolean;
   x: number;
   y: number;
@@ -312,6 +316,7 @@ export class MatchEngine {
       id: init.id,
       nickname: init.nickname,
       team: init.team,
+      operatorId: init.operatorId ?? DEFAULT_OPERATOR_ID,
       isBot: Boolean(init.isBot),
       x: previewSpawn.x,
       y: previewSpawn.y,
@@ -445,6 +450,13 @@ export class MatchEngine {
     const player = this.players.get(playerId);
     if (!player) return;
     player.ping = Math.max(0, Math.min(999, Math.round(ping)));
+  }
+
+  public setPlayerOperator(playerId: string, operatorId: OperatorId): boolean {
+    const player = this.players.get(playerId);
+    if (!player) return false;
+    player.operatorId = operatorId;
+    return true;
   }
 
   /**
@@ -794,6 +806,13 @@ export class MatchEngine {
       shooter.spawnProtectionRemainingMs = 0;
     }
 
+    // Atış anındaki sunucu otoriter dürbün (ADS) durumunu otomatik şarjör değişiminden önce yakala
+    const effectiveShotAds =
+      shooter.isAds &&
+      !shooter.isReloading &&
+      !shooter.isHealing &&
+      shooter.activeSlot === 'primary';
+
     // Şarjör boşaldıysa ve yedek mermi varsa otomatik şarjör doldurma başlat
     const remainingAmmo = isPistol ? shooter.pistolAmmo : shooter.ammo;
     if (remainingAmmo === 0 && currentReserve > 0) {
@@ -816,7 +835,8 @@ export class MatchEngine {
       shooter.isCrouching,
       shooter.isGrounded,
       this.rng,
-      shooterHorizontalSpeed
+      shooterHorizontalSpeed,
+      effectiveShotAds
     );
 
     const rewoundPoses = this.getRewoundPoses(packet.clientTimeMs, nowMs, shooter.ping);
@@ -2188,6 +2208,7 @@ export class MatchEngine {
       id: p.id,
       nickname: p.nickname,
       team: p.team,
+      operatorId: p.operatorId,
       isBot: p.isBot,
       x: round3(p.x),
       y: round3(p.y),

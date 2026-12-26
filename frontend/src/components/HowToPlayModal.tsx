@@ -83,8 +83,10 @@ export function HowToPlayModal({ open, onClose }: HowToPlayModalProps) {
 
           <div className="how-to-play-item">
             <div className="how-to-play-item-head">
-              <span className="how-to-play-label">Yakınlaştır</span>
-              <span className="how-to-play-note">1.10x–1.25x · -%20 hareket hızı</span>
+              <span className="how-to-play-label">Yakınlaştır / Dürbün</span>
+              <span className="how-to-play-note">
+                1.10x–3.20x (Barrett M82 Tam Ekran Dürbün) · -%20 hız
+              </span>
             </div>
             <span className="control-keys">
               <kbd>Sağ Tık</kbd>

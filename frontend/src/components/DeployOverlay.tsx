@@ -48,8 +48,8 @@ export function DeployOverlay({
               </>
             ) : (
               <>
-                Lobide seçtiğin silah hazır. İstersen <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> ile
-                değiştirip hemen maça gir.
+                Lobide seçtiğin silah hazır. İstersen <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>{' '}
+                <kbd>4</kbd> ile değiştirip hemen maça gir.
               </>
             )}
           </div>

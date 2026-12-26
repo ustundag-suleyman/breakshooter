@@ -584,15 +584,17 @@ export function applySpreadToDirection(
 }
 
 /**
- * Silahın duruş, yer/hava durumu ve yatay hareket hızına göre efektif mermi dağılım açısını (radyan) hesaplar.
- * - Havada (isGrounded === false): airSpreadMultiplier uygulanır (Sarsılmaz MPT-76 için min 0.032 rad), eğilme/hareket indirimi uygulanmaz.
- * - Yerde (isGrounded === true): eğilmede taban dağılım %25 daralır; `moveSpreadRad` tanımlı silahlarda (MPT-76) yatay hıza bağlı dağılım eklenir.
+ * Silahın duruş, yer/hava durumu, yatay hareket hızı ve dürbün (ADS) durumuna göre efektif mermi dağılım açısını (radyan) hesaplar.
+ * - Havada (isGrounded === false): airSpreadMultiplier uygulanır (Sarsılmaz MPT-76 için min 0.032 rad), eğilme/hareket/ADS indirimi uygulanmaz.
+ * - Yerde + dürbün açık (isAds && adsSpreadRad tanımlı): sabit durumda `adsSpreadRad`, yürürken `adsSpreadRad + (moveSpreadRad ?? 0) * speedRatio * 0.25`.
+ * - Yerde (dürbünsüz veya adsSpreadRad tanımsız): eğilmede taban dağılım %25 daralır; `moveSpreadRad` tanımlı silahlarda yatay hıza bağlı dağılım eklenir.
  */
 export function computeEffectiveSpreadRad(
   weapon: FirearmConfig,
   isCrouching: boolean,
   isGrounded = true,
-  horizontalSpeed = 0
+  horizontalSpeed = 0,
+  isAds = false
 ): number {
   if (!isGrounded) {
     let effectiveSpread = weapon.baseSpreadRad * weapon.airSpreadMultiplier;
@@ -602,19 +604,24 @@ export function computeEffectiveSpreadRad(
     return effectiveSpread;
   }
 
-  const base = isCrouching ? weapon.baseSpreadRad * 0.75 : weapon.baseSpreadRad;
   const safeSpeed =
     Number.isFinite(horizontalSpeed) && horizontalSpeed > 0 ? horizontalSpeed : 0;
   const speedRatio =
     safeSpeed < 0.15 ? 0 : Math.min(1, safeSpeed / PLAYER_PHYSICS.walkSpeed);
+
+  if (isAds && weapon.adsSpreadRad !== undefined) {
+    return weapon.adsSpreadRad + (weapon.moveSpreadRad ?? 0) * speedRatio * 0.25;
+  }
+
+  const base = isCrouching ? weapon.baseSpreadRad * 0.75 : weapon.baseSpreadRad;
   const crouchMoveFactor = isCrouching ? 0.75 : 1.0;
   return base + (weapon.moveSpreadRad ?? 0) * speedRatio * crouchMoveFactor;
 }
 
 /**
  * Silahın tek bir atışında üreteceği tüm mermi/saçma yön vektörlerini oluşturur.
- * - Yerde (isGrounded === true): eğilmede %25 daha dar taban dağılım + varsa yatay hız kaynaklı `moveSpreadRad`.
- * - Havada (isGrounded === false): airSpreadMultiplier uygulanır (Sarsılmaz MPT-76 için min 0.032 rad), eğilme indirimi uygulanmaz.
+ * - Yerde (isGrounded === true): `isAds` açık ve `adsSpreadRad` tanımlıysa dürbün dağılımı, aksi halde eğilmede %25 daha dar taban dağılım + varsa yatay hız kaynaklı `moveSpreadRad`.
+ * - Havada (isGrounded === false): airSpreadMultiplier uygulanır (Sarsılmaz MPT-76 için min 0.032 rad), eğilme/ADS indirimi uygulanmaz.
  */
 export function generatePelletDirections(
   baseDir: Vec3,
@@ -622,13 +629,15 @@ export function generatePelletDirections(
   isCrouching: boolean,
   isGrounded = true,
   rng: () => number = Math.random,
-  horizontalSpeed = 0
+  horizontalSpeed = 0,
+  isAds = false
 ): Vec3[] {
   const effectiveSpread = computeEffectiveSpreadRad(
     weapon,
     isCrouching,
     isGrounded,
-    horizontalSpeed
+    horizontalSpeed,
+    isAds
   );
 
   if (weapon.pellets <= 1) {

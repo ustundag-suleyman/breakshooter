@@ -17,6 +17,7 @@ import type {
   MatchOvertimeEvent,
   MatchShotEvent,
   MatchSnapshot,
+  OperatorId,
   PlayerInputPacket,
   PlayerShootPacket,
   RoomPlayer,
@@ -35,6 +36,7 @@ export interface CreateRoomPayload {
   botDifficulty?: BotDifficulty;
   password?: string;
   weaponId?: WeaponId;
+  operatorId?: OperatorId;
 }
 
 export interface CreateBotMatchPayload {
@@ -44,6 +46,7 @@ export interface CreateBotMatchPayload {
   gameMode?: GameMode;
   botDifficulty?: BotDifficulty;
   weaponId?: WeaponId;
+  operatorId?: OperatorId;
 }
 
 export interface JoinRoomPayload {
@@ -51,12 +54,14 @@ export interface JoinRoomPayload {
   code: string;
   password?: string;
   weaponId?: WeaponId;
+  operatorId?: OperatorId;
 }
 
 export interface QuickMatchPayload {
   nickname: string;
   format: MatchFormat;
   weaponId?: WeaponId;
+  operatorId?: OperatorId;
 }
 
 export interface SetRolePayload {
@@ -119,6 +124,12 @@ export interface ClientToServerEvents {
   'lobby:select_weapon': (
     payload: { weaponId: WeaponId },
     ack?: AckCallback<{ weaponId: WeaponId }>
+  ) => void;
+
+  /** Oyuncunun seçili 3D operatörünü günceller ve odaya yayınlar */
+  'lobby:select_operator': (
+    payload: { operatorId: OperatorId },
+    ack?: AckCallback<{ operatorId: OperatorId }>
   ) => void;
 
   /** Yalnızca host: oda formatı, bitiş koşulu, zorluk veya oda adını günceller */

@@ -22,6 +22,8 @@ import {
 export const BASE_CAMERA_FOV_DEG = 75;
 export const ADS_CAMERA_FOV_DEG = BASE_CAMERA_FOV_DEG / ADS_ZOOM_FACTOR; // 60° (uyumluluk sabiti)
 export const ADS_SENSITIVITY_MULTIPLIER = 1 / ADS_ZOOM_FACTOR; // 0.80 (uyumluluk sabiti)
+export const SNIPER_SCOPE_ADS_THRESHOLD = 0.55;
+export const SNIPER_ADS_SENSITIVITY_MULTIPLIER = 0.42;
 export const WHEEL_SWITCH_DEBOUNCE_MS = 85;
 export const WHEEL_MIN_DELTA_Y = 4;
 
@@ -48,7 +50,7 @@ export const FOOTSTEP_MIN_SPEED = 0.8;
 
 export type WalkCameraBobStance = 'walk' | 'slowWalk' | 'crouch';
 
-/** v0.7.4: MPT-76 hareket artısı (tam hızda +25.12 -> ~29.9 px); diğer silahlar korunur. */
+/** v0.7.4 + v1.3.0: MPT-76 tam hızda +25.12 (~29.9 px); Barrett M82 yürürken geniş hip-fire açılımı (~42 px). */
 export function computeCrosshairMoveSpreadPx(
   weaponId: WeaponId,
   activeSlot: EquipmentSlot,
@@ -60,6 +62,12 @@ export function computeCrosshairMoveSpreadPx(
       ? 0
       : Math.min(1, speed / PLAYER_PHYSICS.walkSpeed);
     return isCrouching ? -2 + 25.12 * moveRatio * 0.75 : 25.12 * moveRatio;
+  }
+  if (activeSlot === 'primary' && weaponId === 'sniper') {
+    const moveRatio = !Number.isFinite(speed) || speed < 0.15
+      ? 0
+      : Math.min(1, speed / PLAYER_PHYSICS.walkSpeed);
+    return isCrouching ? -3 + 18 * moveRatio : 22 * moveRatio;
   }
   return isCrouching ? -2 : Math.min(6, speed * 0.7);
 }
@@ -230,12 +238,16 @@ export function getAdsCameraFovDeg(
 }
 
 /**
- * Silah bazlı ADS fare hassasiyet çarpanı (1 / adsZoomFactor).
+ * Silah bazlı ADS fare hassasiyet çarpanı:
+ * Barrett M82 (sniper) dürbünde yumuşatılmış 0.42×; diğer ateşli silahlarda 1 / adsZoomFactor.
  */
 export function getAdsSensitivityMultiplier(
   weaponId: WeaponId,
   activeSlot: EquipmentSlot
 ): number {
+  if (activeSlot === 'primary' && weaponId === 'sniper') {
+    return SNIPER_ADS_SENSITIVITY_MULTIPLIER;
+  }
   const zoom = getFirearmAdsZoomFactor(weaponId, activeSlot);
   return 1 / Math.max(1, zoom);
 }

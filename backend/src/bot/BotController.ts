@@ -55,6 +55,7 @@ export interface BotPlayerView {
   pistolReserveAmmo: number;
   grenades: number;
   healCharges: number;
+  isAds?: boolean;
   isHealing: boolean;
   isReloading: boolean;
   spawnProtected: boolean;
@@ -138,6 +139,7 @@ const WEAPON_COMBAT_RANGES: Readonly<Record<WeaponId, WeaponCombatRange>> = {
   shotgun: { minDist: 2.8, idealDist: 6.5, maxDist: 10.5 },
   smg: { minDist: 4.5, idealDist: 11.0, maxDist: 16.5 },
   rifle: { minDist: 7.5, idealDist: 17.5, maxDist: 25.0 },
+  sniper: { minDist: 12.0, idealDist: 24.0, maxDist: 38.0 },
 };
 
 function computeYawTo(dx: number, dz: number): number {
@@ -788,24 +790,37 @@ export class BotController {
       return;
     }
 
-    // Kontrollü seri atış (burst) molası
+    const isSniperPrimary =
+      bot.activeSlot === 'primary' && bot.weaponId === 'sniper';
+
+    // Keskin nişancı tüfeği dürbün (ADS) oturmadan ateş etme
+    if (isSniperPrimary && bot.isAds === false) {
+      return;
+    }
+
+    // Kontrollü seri atış (burst) veya keskin nişancı tekil atış molası
     const dist = Math.hypot(enemy.x - bot.x, enemy.z - bot.z);
-    if (brain.burstPauseRemainingMs > 0 && dist > 6.5) {
+    if (brain.burstPauseRemainingMs > 0 && (dist > 6.5 || isSniperPrimary)) {
       return;
     }
 
     // Nişan hizalama kontrolü
     const yawErr = Math.abs(normalizeYaw(brain.desiredYaw - currentYaw));
     const pitchErr = Math.abs(brain.desiredPitch - currentPitch);
-    const yawTolerance = Math.max(0.16, this.config.aimSpreadRad * 2.4);
-    if (yawErr > yawTolerance || pitchErr > 0.28) {
+    const yawTolerance = isSniperPrimary
+      ? Math.max(0.08, this.config.aimSpreadRad * 1.6)
+      : Math.max(0.16, this.config.aimSpreadRad * 2.4);
+    const pitchTolerance = isSniperPrimary ? 0.16 : 0.28;
+    if (yawErr > yawTolerance || pitchErr > pitchTolerance) {
       return;
     }
 
     // Kontrollü nişan sapması (üçgen dağılım: merkeze yakın, hile hissi vermeyen insan sapması)
-    const spreadYaw = (this.rng() + this.rng() - 1) * this.config.aimSpreadRad;
+    const aimScale = isSniperPrimary ? 0.75 : 1.0;
+    const spreadYaw =
+      (this.rng() + this.rng() - 1) * this.config.aimSpreadRad * aimScale;
     const spreadPitch =
-      (this.rng() + this.rng() - 1) * this.config.aimSpreadRad * 0.7;
+      (this.rng() + this.rng() - 1) * this.config.aimSpreadRad * 0.7 * aimScale;
 
     brain.shootSeq += 1;
     const fired = bridge.shoot(
@@ -820,10 +835,17 @@ export class BotController {
     );
 
     if (fired && bot.activeSlot === 'primary' && bot.weaponId !== 'shotgun') {
-      brain.burstShotsRemaining -= 1;
-      if (brain.burstShotsRemaining <= 0) {
-        brain.burstShotsRemaining = this.rollBurstSize();
-        brain.burstPauseRemainingMs = this.config.burstPauseMs;
+      if (isSniperPrimary) {
+        brain.burstShotsRemaining = 1;
+        brain.burstPauseRemainingMs = Math.round(
+          1000 / WEAPONS.sniper.fireRatePerSec + this.config.burstPauseMs
+        );
+      } else {
+        brain.burstShotsRemaining -= 1;
+        if (brain.burstShotsRemaining <= 0) {
+          brain.burstShotsRemaining = this.rollBurstSize();
+          brain.burstPauseRemainingMs = this.config.burstPauseMs;
+        }
       }
     }
   }
@@ -922,9 +944,26 @@ export class BotController {
         }
       }
 
-      // Uzun mesafede tüfekle hafif ADS
-      if (bot.weaponId === 'rifle' && dist >= 16 && bot.activeSlot === 'primary') {
+      // Uzun mesafede tüfekle hafif ADS; keskin nişancı tüfeğinde nişan alırken daima dürbün (ADS)
+      if (
+        bot.activeSlot === 'primary' &&
+        !bot.isReloading &&
+        !bot.isHealing &&
+        (bot.weaponId === 'sniper' || (bot.weaponId === 'rifle' && dist >= 16))
+      ) {
         ads = true;
+      }
+
+      // Keskin nişancı dürbündeyken ve ideal mesafedeyken atış isabeti için sabit nişan tut
+      if (
+        bot.weaponId === 'sniper' &&
+        ads &&
+        dist >= range.minDist &&
+        dist <= range.maxDist
+      ) {
+        moveWorldX = 0;
+        moveWorldZ = 0;
+        wantsMove = false;
       }
     } else {
       const step = this.followPath(bot, brain);

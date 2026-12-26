@@ -1,12 +1,14 @@
 import {
   BOT_DIFFICULTIES,
   COMBAT_SOURCE_IDS,
+  DEFAULT_OPERATOR_ID,
   EQUIPMENT_SLOTS,
   FIREARM_IDS,
   GAME_MODES,
   LOBBY_ROLES,
   MATCH_END_CONDITIONS,
   MATCH_FORMATS,
+  OPERATOR_IDS,
   PLAYER_PHYSICS,
   TEAM_IDS,
   VALIDATION,
@@ -22,6 +24,7 @@ import type {
   LobbyRole,
   MatchEndCondition,
   MatchFormat,
+  OperatorId,
   PlayerInputPacket,
   PlayerShootPacket,
   TeamId,
@@ -187,6 +190,26 @@ export function isValidGameMode(value: unknown): value is GameMode {
 
 export function isValidWeaponId(value: unknown): value is WeaponId {
   return typeof value === 'string' && (WEAPON_IDS as readonly string[]).includes(value);
+}
+
+export function isValidOperatorId(value: unknown): value is OperatorId {
+  return (
+    typeof value === 'string' && (OPERATOR_IDS as readonly string[]).includes(value)
+  );
+}
+
+export function validateOperatorId(raw: unknown): ValidationResult<OperatorId> {
+  if (raw === undefined) {
+    return { valid: true, value: DEFAULT_OPERATOR_ID };
+  }
+  if (isValidOperatorId(raw)) {
+    return { valid: true, value: raw };
+  }
+  return {
+    valid: false,
+    value: DEFAULT_OPERATOR_ID,
+    error: 'Geçersiz operatör seçimi.',
+  };
 }
 
 export function isValidFirearmId(value: unknown): value is FirearmId {

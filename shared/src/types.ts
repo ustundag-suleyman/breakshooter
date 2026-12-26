@@ -4,12 +4,20 @@ export type MatchFormat = '1v1' | '2v2';
 export type MatchEndCondition = 'kills_10' | 'kills_25' | 'time_300' | 'time_600';
 export type GameMode = 'standard' | 'shotgun_only';
 export type RoomStatus = 'waiting' | 'playing' | 'overtime' | 'finished';
-export type WeaponId = 'shotgun' | 'rifle' | 'smg';
+export type OperatorId = 'kaplan' | 'tilki' | 'kurt' | 'sahin';
+export type WeaponId = 'shotgun' | 'rifle' | 'smg' | 'sniper';
 export type FirearmId = WeaponId | 'pistol';
 export type EquipmentSlot = 'primary' | 'pistol' | 'knife' | 'grenade';
 export type CombatSourceId = WeaponId | 'pistol' | 'knife' | 'grenade';
 export type HitZone = 'head' | 'upper' | 'lower';
 export type BotDifficulty = 'easy' | 'medium' | 'hard';
+
+export interface OperatorConfig {
+  id: OperatorId;
+  name: string;
+  badgeLabel: string;
+  shortDescription: string;
+}
 
 export interface BotDifficultyConfig {
   id: BotDifficulty;
@@ -132,6 +140,7 @@ export interface FirearmConfig {
   reloadSeconds: number;
   moveSpeedMultiplier: number;
   adsZoomFactor: number;
+  adsSpreadRad?: number;
   baseSpreadRad: number;
   moveSpreadRad?: number;
   airSpreadMultiplier: number;
@@ -277,6 +286,7 @@ export type ErrorCode =
   | 'INVALID_PASSWORD'
   | 'INVALID_SETTINGS'
   | 'INVALID_WEAPON'
+  | 'INVALID_OPERATOR'
   | 'INVALID_SLOT'
   | 'INVALID_ROLE'
   | 'INVALID_MESSAGE'
@@ -310,6 +320,7 @@ export interface RoomPlayer {
   nickname: string;
   role: LobbyRole;
   weaponId: WeaponId;
+  operatorId: OperatorId;
   isHost: boolean;
   isBot: boolean;
   ping: number;
@@ -396,6 +407,7 @@ export interface PlayerNetState {
   id: string;
   nickname: string;
   team: TeamId;
+  operatorId: OperatorId;
   isBot: boolean;
   x: number;
   y: number;

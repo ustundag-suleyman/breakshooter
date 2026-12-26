@@ -15,6 +15,8 @@ import type {
   MatchEndCondition,
   MatchEndConfig,
   MatchFormat,
+  OperatorConfig,
+  OperatorId,
   PistolConfig,
   RadarConfig,
   TeamId,
@@ -22,7 +24,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v1.2.0' as const;
+export const APP_VERSION = 'v1.3.0' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -45,11 +47,23 @@ export const MATCH_END_CONDITIONS: readonly MatchEndCondition[] = [
   'time_600',
 ] as const;
 export const GAME_MODES: readonly GameMode[] = ['standard', 'shotgun_only'] as const;
-export const WEAPON_IDS: readonly WeaponId[] = ['shotgun', 'rifle', 'smg'] as const;
+export const OPERATOR_IDS: readonly OperatorId[] = [
+  'kaplan',
+  'tilki',
+  'kurt',
+  'sahin',
+] as const;
+export const WEAPON_IDS: readonly WeaponId[] = [
+  'shotgun',
+  'rifle',
+  'smg',
+  'sniper',
+] as const;
 export const FIREARM_IDS: readonly FirearmId[] = [
   'shotgun',
   'rifle',
   'smg',
+  'sniper',
   'pistol',
 ] as const;
 export const EQUIPMENT_SLOTS: readonly EquipmentSlot[] = [
@@ -62,6 +76,7 @@ export const COMBAT_SOURCE_IDS: readonly CombatSourceId[] = [
   'shotgun',
   'rifle',
   'smg',
+  'sniper',
   'pistol',
   'knife',
   'grenade',
@@ -110,7 +125,46 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
 export const DEFAULT_MATCH_FORMAT: MatchFormat = '2v2';
 export const DEFAULT_MATCH_END_CONDITION: MatchEndCondition = 'kills_25';
 export const DEFAULT_GAME_MODE: GameMode = 'standard';
+export const DEFAULT_OPERATOR_ID: OperatorId = 'kaplan';
 export const DEFAULT_WEAPON_ID: WeaponId = 'rifle';
+
+export const OPERATORS: Readonly<Record<OperatorId, OperatorConfig>> = {
+  kaplan: {
+    id: 'kaplan',
+    name: 'Kaplan',
+    badgeLabel: 'MİĞFERLİ',
+    shortDescription: '3D taktik miğfer, çene kayışı, ağır hücum yeleği ve siyah eldiven',
+  },
+  tilki: {
+    id: 'tilki',
+    name: 'Tilki',
+    badgeLabel: 'MİĞFERSİZ',
+    shortDescription: 'Kısa dik piksel saç, taktik kulaklık/mikrofon ve hafif keşif yeleği',
+  },
+  kurt: {
+    id: 'kurt',
+    name: 'Kurt',
+    badgeLabel: 'BANDANALI',
+    shortDescription: 'Takım renginde sarkan bağcıklı bandana, açık kaslı kol ve komando bakışı',
+  },
+  sahin: {
+    id: 'sahin',
+    name: 'Şahin',
+    badgeLabel: 'SAKALLI & BERELİ',
+    shortDescription: '3D taktik bere, gür piksel sakal/bıyık ve ağır zırhlı omuzluk',
+  },
+} as const;
+
+export const OPERATOR_LIST: readonly OperatorConfig[] = [
+  OPERATORS.kaplan,
+  OPERATORS.tilki,
+  OPERATORS.kurt,
+  OPERATORS.sahin,
+] as const;
+
+export function getOperatorConfig(id: OperatorId): OperatorConfig {
+  return OPERATORS[id];
+}
 
 export const GAME_MODE_LABELS: Readonly<Record<GameMode, string>> = {
   standard: 'Standart',
@@ -277,12 +331,41 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     minDamageRatio: 0.75,
     maxRangeMeters: 65,
   },
+  sniper: {
+    id: 'sniper',
+    typeLabel: 'Keskin Nişancı Tüfeği',
+    name: 'Barrett M82',
+    shortName: 'Barrett M82',
+    damagePerPellet: 80,
+    zoneDamage: {
+      head: 100,
+      upper: 80,
+      lower: 70,
+    },
+    pellets: 1,
+    semiAuto: true,
+    fireRatePerSec: 0.75,
+    magazineSize: 5,
+    reserveAmmo: 25,
+    reloadSeconds: 2.6,
+    moveSpeedMultiplier: 0.9,
+    adsZoomFactor: 3.2,
+    adsSpreadRad: 0.0006,
+    baseSpreadRad: 0.045,
+    moveSpreadRad: 0.075,
+    airSpreadMultiplier: 3.0,
+    falloffStartMeters: 55,
+    falloffEndMeters: 80,
+    minDamageRatio: 0.95,
+    maxRangeMeters: 85,
+  },
 } as const;
 
 export const WEAPON_LIST: readonly WeaponConfig[] = [
   WEAPONS.shotgun,
   WEAPONS.rifle,
   WEAPONS.smg,
+  WEAPONS.sniper,
 ] as const;
 
 export const PISTOL_CONFIG: Readonly<PistolConfig> = {
@@ -394,6 +477,12 @@ export const COMBAT_SOURCES: Readonly<Record<CombatSourceId, CombatSourceMeta>> 
     typeLabel: WEAPONS.smg.typeLabel,
     name: WEAPONS.smg.name,
     shortName: WEAPONS.smg.shortName,
+  },
+  sniper: {
+    id: 'sniper',
+    typeLabel: WEAPONS.sniper.typeLabel,
+    name: WEAPONS.sniper.name,
+    shortName: WEAPONS.sniper.shortName,
   },
   pistol: {
     id: PISTOL_CONFIG.id,

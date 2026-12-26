@@ -29,6 +29,10 @@ const WEAPON_META: Record<WeaponId, { role: string; keyLabel: string }> = {
     role: 'Yakın-Orta · Çok Seri',
     keyLabel: '3',
   },
+  sniper: {
+    role: 'Uzak Mesafe · Keskin Dürbün',
+    keyLabel: '4',
+  },
 };
 
 function formatCompactWeaponStats(weapon: WeaponConfig): string {

@@ -64,7 +64,7 @@ export function DeathOverlay({
           <span className="section-eyebrow">
             {isShotgunOnly
               ? 'Yıkıcı Mod · Yalnızca Beretta DT11 aktif'
-              : 'Bir sonraki yaşam için silahını seç ([1] [2] [3] veya tıkla)'}
+              : 'Bir sonraki yaşam için silahını seç ([1] [2] [3] [4] veya tıkla)'}
           </span>
           <WeaponCardGrid
             selectedWeaponId={selectedWeaponId}

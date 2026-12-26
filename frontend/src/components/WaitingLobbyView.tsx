@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   BOT_DIFFICULTIES,
   BOT_DIFFICULTY_CONFIG,
+  DEFAULT_OPERATOR_ID,
   FORMAT_TEAM_CAPACITY,
   GAME_MODES,
   GAME_MODE_DESCRIPTIONS,
@@ -9,6 +10,8 @@ import {
   MATCH_END_CONDITIONS,
   MATCH_END_CONFIG,
   MATCH_FORMATS,
+  OPERATORS,
+  OPERATOR_LIST,
   VALIDATION,
   WEAPONS,
   type BotDifficulty,
@@ -16,6 +19,7 @@ import {
   type LobbyRole,
   type MatchEndCondition,
   type MatchFormat,
+  type OperatorId,
   type RoomPlayer,
   type RoomState,
   type TeamId,
@@ -42,6 +46,7 @@ import {
   VolumeOffIcon,
   VolumeOnIcon,
 } from './Icons.tsx';
+import { PixelOperatorAvatar } from './PixelOperatorAvatar.tsx';
 import { SegmentedControl } from './SegmentedControl.tsx';
 import { WeaponCardGrid } from './WeaponCardGrid.tsx';
 
@@ -49,7 +54,9 @@ interface WaitingLobbyViewProps {
   room: RoomState;
   playerId: string;
   preferredWeapon: WeaponId;
+  preferredOperator?: OperatorId;
   onWeaponChange: (weaponId: WeaponId) => void;
+  onOperatorChange?: (operatorId: OperatorId) => void;
   onLeave: () => void;
 }
 
@@ -69,16 +76,25 @@ const BOT_DIFFICULTY_OPTIONS = BOT_DIFFICULTIES.map((d) => ({
   label: BOT_DIFFICULTY_CONFIG[d].label,
 }));
 
+const OPERATOR_OPTIONS = OPERATOR_LIST.map((op) => ({
+  value: op.id,
+  label: op.name,
+  title: `${op.badgeLabel} · ${op.shortDescription}`,
+}));
+
 export function WaitingLobbyView({
   room,
   playerId,
   preferredWeapon,
+  preferredOperator = DEFAULT_OPERATOR_ID,
   onWeaponChange,
+  onOperatorChange,
   onLeave,
 }: WaitingLobbyViewProps) {
   const {
     setRole,
     selectLobbyWeapon,
+    selectLobbyOperator,
     updateRoomSettings,
     addBot,
     removeBot,
@@ -128,6 +144,7 @@ export function WaitingLobbyView({
 
   const canStart = redPlayers.length >= 1 && bluePlayers.length >= 1;
   const activeWeapon: WeaponId = myPlayer?.weaponId ?? preferredWeapon;
+  const activeOperator: OperatorId = myPlayer?.operatorId ?? preferredOperator;
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -163,6 +180,14 @@ export function WaitingLobbyView({
   const handleSelectWeapon = async (weaponId: WeaponId) => {
     onWeaponChange(weaponId);
     const res = await selectLobbyWeapon(weaponId);
+    if (!res.ok) {
+      pushToast(res.error.message, 'warning');
+    }
+  };
+
+  const handleSelectOperator = async (operatorId: OperatorId) => {
+    onOperatorChange?.(operatorId);
+    const res = await selectLobbyOperator(operatorId);
     if (!res.ok) {
       pushToast(res.error.message, 'warning');
     }
@@ -256,6 +281,8 @@ export function WaitingLobbyView({
     const isBot = Boolean(player.isBot);
     const isSelf = !isBot && player.id === playerId;
     const confirmingKick = !isBot && kickConfirmId === player.id;
+    const opId: OperatorId = player.operatorId ?? DEFAULT_OPERATOR_ID;
+    const opMeta = OPERATORS[opId];
 
     return (
       <div
@@ -264,7 +291,13 @@ export function WaitingLobbyView({
       >
         <div className="player-row-top">
           <div className="player-ident">
-            <span className={`team-dot ${player.role}`} />
+            <span className="lobby-player-avatar">
+              <PixelOperatorAvatar
+                operatorId={opId}
+                team={player.role === 'blue' ? 'blue' : 'red'}
+                size={24}
+              />
+            </span>
             <span className="player-nick">{player.nickname}</span>
             {isBot && <BotBadge />}
             {isSelf && <span className="self-tag">(Sen)</span>}
@@ -281,7 +314,9 @@ export function WaitingLobbyView({
         </div>
 
         {player.role !== 'spectator' && (
-          <div className="player-weapon-sub">{WEAPONS[player.weaponId].name}</div>
+          <div className="player-weapon-sub">
+            {WEAPONS[player.weaponId].name} · {opMeta.name}
+          </div>
         )}
 
         {isHost && (
@@ -633,13 +668,25 @@ export function WaitingLobbyView({
             </div>
           </section>
 
-          {/* Başlangıç Silahı Seçimi */}
-          <section className="panel weapon-strip-panel" aria-label="Başlangıç silahı seçimi">
+          {/* Başlangıç Silahı & Operatör Seçimi */}
+          <section className="panel weapon-strip-panel" aria-label="Başlangıç silahı ve operatör seçimi">
             <div className="weapon-strip-head">
-              <span className="section-eyebrow">Başlangıç Silahın</span>
-              <span className="field-hint">
-                Maç içinde yalnızca ölüm ekranında değiştirilebilir
-              </span>
+              <div className="weapon-strip-title-group">
+                <span className="section-eyebrow">Başlangıç Silahın</span>
+                <span className="field-hint">
+                  Maç içinde yalnızca ölüm ekranında değiştirilebilir
+                </span>
+              </div>
+              <div className="lobby-operator-picker">
+                <span className="lobby-setting-label">Operatör</span>
+                <SegmentedControl
+                  ariaLabel="Operatör seçimi"
+                  compact
+                  options={OPERATOR_OPTIONS}
+                  value={activeOperator}
+                  onChange={(op) => void handleSelectOperator(op)}
+                />
+              </div>
             </div>
             <WeaponCardGrid
               selectedWeaponId={activeWeapon}

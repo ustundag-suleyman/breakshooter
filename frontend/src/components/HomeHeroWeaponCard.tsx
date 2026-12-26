@@ -16,6 +16,7 @@ export const HOME_WEAPON_BAR_STATS: Record<WeaponId, WeaponBarStats> = {
   shotgun: { damage: 92, fireRate: 35, range: 42 },
   rifle: { damage: 76, fireRate: 74, range: 92 },
   smg: { damage: 64, fireRate: 94, range: 58 },
+  sniper: { damage: 100, fireRate: 22, range: 100 },
 };
 
 interface HomeHeroWeaponCardProps {

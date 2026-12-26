@@ -10,7 +10,11 @@ import {
   type MatchKillFeedEvent,
   type WeaponId,
 } from '@breakshooter/shared';
-import { computeCrosshairGapPx, getWeaponDisplayName } from '../game/equipment.ts';
+import {
+  SNIPER_SCOPE_ADS_THRESHOLD,
+  computeCrosshairGapPx,
+  getWeaponDisplayName,
+} from '../game/equipment.ts';
 import type { FloatingDamageEvent, HudTelemetry } from '../game/GameEngine.ts';
 import {
   formatClock,
@@ -217,6 +221,40 @@ function DynamicCrosshair({
     );
   }
 
+  if (weaponId === 'sniper') {
+    // v1.3.0 Barrett M82 hip-fire nişangâhı: geniş 4 çizgi (baseGap 18.0 -> yürürken ~42 px, dürbün açıkken gizlenir)
+    const gap = Math.max(12, Math.min(54, 18.0 + spreadPx * 1.1));
+    const len = 10.0;
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        data-crosshair-weapon="sniper"
+        style={{
+          position: 'absolute',
+          pointerEvents: 'none',
+          opacity,
+          transition: 'opacity 100ms linear',
+        }}
+        aria-hidden="true"
+      >
+        <g
+          stroke="#FAF7F5"
+          strokeWidth="2.2"
+          strokeLinecap="square"
+          style={{ filter: 'drop-shadow(0 0 1.5px rgba(0,0,0,0.9))' }}
+        >
+          <line x1={c} y1={c - gap - len} x2={c} y2={c - gap} />
+          <line x1={c} y1={c + gap} x2={c} y2={c + gap + len} />
+          <line x1={c - gap - len} y1={c} x2={c - gap} y2={c} />
+          <line x1={c + gap} y1={c} x2={c + gap + len} y2={c} />
+        </g>
+        <circle cx={c} cy={c} r="1.4" fill="#FAF7F5" />
+      </svg>
+    );
+  }
+
   const isSmg = weaponId === 'smg';
   // v0.7.4 MPT-76 (1.25x): gap 8.5->5.5 / len 11.0->9.0; Kwc M11 Uzi (1.20x): gap 11.0->7.5 / len 9.0->7.5
   const baseGap = isSmg ? 11.0 - 3.5 * adsBlend : 8.5 - 3.0 * adsBlend;
@@ -290,6 +328,77 @@ function CenterReloadRing({ progress }: { progress: number }) {
         style={{ filter: 'drop-shadow(0 0 2px rgba(0,0,0,0.85))' }}
       />
     </svg>
+  );
+}
+
+function SniperScopeOverlay() {
+  const milOffsets = [18, 36, 54, 72] as const;
+  return (
+    <div
+      className="sniper-scope-overlay"
+      data-sniper-scope="active"
+      aria-hidden="true"
+    >
+      <div className="sniper-scope-lens">
+        <svg
+          className="sniper-scope-reticle"
+          viewBox="-200 -200 400 400"
+          preserveAspectRatio="xMidYMid meet"
+        >
+          {/* Dış kalın stadia barları (4 yön) */}
+          <g stroke="#080A0E" strokeWidth="3.2" vectorEffect="non-scaling-stroke">
+            <line x1="-200" y1="0" x2="-88" y2="0" />
+            <line x1="88" y1="0" x2="200" y2="0" />
+            <line x1="0" y1="-200" x2="0" y2="-88" />
+            <line x1="0" y1="88" x2="0" y2="200" />
+          </g>
+
+          {/* Düşük ışıklı endüstriyel harita için ince kontrast haleli artı kılı */}
+          <g
+            stroke="rgba(243, 245, 248, 0.28)"
+            strokeWidth="2.2"
+            vectorEffect="non-scaling-stroke"
+          >
+            <line x1="-88" y1="0" x2="88" y2="0" />
+            <line x1="0" y1="-88" x2="0" y2="88" />
+          </g>
+          <g stroke="#0D1117" strokeWidth="1.2" vectorEffect="non-scaling-stroke">
+            <line x1="-88" y1="0" x2="88" y2="0" />
+            <line x1="0" y1="-88" x2="0" y2="88" />
+          </g>
+
+          {/* 4 yön mil-dot kademeleri (18, 36, 54, 72) */}
+          <g fill="#0D1117" stroke="rgba(243, 245, 248, 0.35)" strokeWidth="0.6">
+            {milOffsets.map((d) => (
+              <g key={d}>
+                <circle cx={-d} cy={0} r="1.8" />
+                <circle cx={d} cy={0} r="1.8" />
+                <circle cx={0} cy={-d} r="1.8" />
+                <line
+                  x1={-4.5}
+                  y1={d}
+                  x2={4.5}
+                  y2={d}
+                  stroke="#0D1117"
+                  strokeWidth="1.5"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </g>
+            ))}
+          </g>
+
+          {/* Kırmızı merkez hedef noktası (#FF3B30) */}
+          <circle
+            cx="0"
+            cy="0"
+            r="2.2"
+            fill="#FF3B30"
+            style={{ filter: 'drop-shadow(0 0 4px rgba(255, 59, 48, 0.85))' }}
+          />
+        </svg>
+        <span className="sniper-scope-telemetry">3.2× · .50 BMG</span>
+      </div>
+    </div>
   );
 }
 
@@ -369,9 +478,13 @@ export function MatchHud({
         ? shownAmmo <= 2
           ? 'low'
           : ''
-        : ammoRatio <= 0.25
-          ? 'low'
-          : '';
+        : hud.weaponId === 'sniper'
+          ? shownAmmo <= 1
+            ? 'low'
+            : ''
+          : ammoRatio <= 0.25
+            ? 'low'
+            : '';
 
   const shieldPercent = Math.max(
     0,
@@ -406,9 +519,17 @@ export function MatchHud({
     !hud.deathFallActive &&
     hud.hp <= 30;
 
+  const sniperScopeActive =
+    showCombatPanels &&
+    hud.activeSlot === 'primary' &&
+    hud.weaponId === 'sniper' &&
+    hud.adsBlend > SNIPER_SCOPE_ADS_THRESHOLD;
+
   const adsFocusOpacity =
-    hud.adsBlend *
-    Math.max(0.25, Math.min(1, (Math.max(1, hud.activeAdsZoomFactor) - 1) / 0.25));
+    sniperScopeActive
+      ? 0
+      : hud.adsBlend *
+        Math.max(0.25, Math.min(1, (Math.max(1, hud.activeAdsZoomFactor) - 1) / 0.25));
 
   const healSlotStateClass = hud.isHealing
     ? 'is-healing'
@@ -466,8 +587,11 @@ export function MatchHud({
         />
       )}
 
+      {/* v1.3.0 Barrett M82 Tam Ekran Keskin Nişancı Dürbünü (z-index: 3, çekirdek HUD üzerinde kalır) */}
+      {sniperScopeActive && <SniperScopeOverlay />}
+
       {/* v0.4: Silah Bazlı ADS Hafif Odak Çerçevesi */}
-      {hud.adsBlend > 0.01 && (
+      {!sniperScopeActive && hud.adsBlend > 0.01 && (
         <div
           className="ads-focus-vignette"
           style={{ opacity: adsFocusOpacity }}
@@ -563,7 +687,7 @@ export function MatchHud({
                   onSelectSlot?.('pistol');
                 }}
               >
-                <span className="hud-poligon-weapon-key">[4]</span> {PISTOL_CONFIG.shortName}
+                <span className="hud-poligon-weapon-key">[5]</span> {PISTOL_CONFIG.shortName}
               </button>
               <button
                 type="button"
@@ -577,7 +701,7 @@ export function MatchHud({
                   onSelectSlot?.('knife');
                 }}
               >
-                <span className="hud-poligon-weapon-key">[5]</span> Bıçak
+                <span className="hud-poligon-weapon-key">[6]</span> Bıçak
               </button>
               <button
                 type="button"
@@ -592,7 +716,7 @@ export function MatchHud({
                   onSelectSlot?.('grenade');
                 }}
               >
-                <span className="hud-poligon-weapon-key">[6]</span> Bomba ×{hud.grenades}
+                <span className="hud-poligon-weapon-key">[7]</span> Bomba ×{hud.grenades}
               </button>
             </div>
           </div>
@@ -760,14 +884,16 @@ export function MatchHud({
       {/* Merkez: Dinamik Nişangah, Dairesel Reload Halkası, Hitmarker, Kayan Hasar & Hasar Yön Yayı */}
       {showCombatPanels && (
         <div className="hud-center-reticle">
-          <DynamicCrosshair
-            activeSlot={hud.activeSlot}
-            weaponId={hud.weaponId}
-            spreadPx={hud.crosshairSpreadPx}
-            adsBlend={hud.adsBlend}
-            meleeSwingActive={hud.meleeSwingActive}
-            dimmed={hud.isReloading}
-          />
+          {!sniperScopeActive && (
+            <DynamicCrosshair
+              activeSlot={hud.activeSlot}
+              weaponId={hud.weaponId}
+              spreadPx={hud.crosshairSpreadPx}
+              adsBlend={hud.adsBlend}
+              meleeSwingActive={hud.meleeSwingActive}
+              dimmed={hud.isReloading}
+            />
+          )}
 
           {hud.isReloading && <CenterReloadRing progress={hud.reloadProgress} />}
 
@@ -964,7 +1090,7 @@ export function MatchHud({
                   className={`hud-slot-item${hud.activeSlot === 'primary' ? ' active' : ''}`}
                 >
                   <span className="hud-slot-key">
-                    {hud.mode === 'poligon' ? '[1-3]' : '[1]'}
+                    {hud.mode === 'poligon' ? '[1-4]' : '[1]'}
                   </span>
                   <WeaponPixelSprite weaponId={hud.weaponId} width={26} height={11} />
                 </div>
@@ -974,7 +1100,7 @@ export function MatchHud({
                     className={`hud-slot-item${hud.activeSlot === 'pistol' ? ' active' : ''}`}
                   >
                     <span className="hud-slot-key">
-                      {hud.mode === 'poligon' ? '[4]' : '[2]'}
+                      {hud.mode === 'poligon' ? '[5]' : '[2]'}
                     </span>
                     <WeaponPixelSprite weaponId="pistol" width={22} height={11} />
                   </div>
@@ -984,7 +1110,7 @@ export function MatchHud({
                   className={`hud-slot-item${hud.activeSlot === 'knife' ? ' active' : ''}`}
                 >
                   <span className="hud-slot-key">
-                    {hud.mode === 'poligon' ? '[5]' : '[3]'}
+                    {hud.mode === 'poligon' ? '[6]' : '[3]'}
                   </span>
                   <WeaponPixelSprite weaponId="knife" width={20} height={11} />
                 </div>
@@ -996,7 +1122,7 @@ export function MatchHud({
                     }`}
                   >
                     <span className="hud-slot-key">
-                      {hud.mode === 'poligon' ? '[6]' : '[4]'}
+                      {hud.mode === 'poligon' ? '[7]' : '[4]'}
                     </span>
                     <WeaponPixelSprite weaponId="grenade" width={15} height={11} />
                     <span

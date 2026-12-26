@@ -198,7 +198,11 @@ export class EffectsPool {
     let colorHex = 0xfef3c7;
     let duration = 0.085;
 
-    if (weaponId === 'shotgun') {
+    if (weaponId === 'sniper') {
+      thickness = 0.025;
+      colorHex = 0xfffbeb;
+      duration = 0.135;
+    } else if (weaponId === 'shotgun') {
       thickness = 0.014;
       colorHex = 0xfde68a;
       duration = 0.075;

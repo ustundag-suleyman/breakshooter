@@ -465,6 +465,24 @@ export function createBreakshooterServer(
         ack?.(result);
       });
 
+      socket.on('lobby:select_operator', (payload, ack) => {
+        if (!rateLimiter.allowAction(socket.id)) {
+          ack?.({
+            ok: false,
+            error: {
+              code: 'RATE_LIMITED',
+              message: 'Çok fazla istek gönderdin. Lütfen biraz bekle.',
+            },
+          });
+          return;
+        }
+        const result = roomManager.selectLobbyOperator(
+          socket.id,
+          payload?.operatorId
+        );
+        ack?.(result);
+      });
+
       socket.on('lobby:update_settings', (payload, ack) => {
         if (!rateLimiter.allowAction(socket.id)) {
           ack?.({

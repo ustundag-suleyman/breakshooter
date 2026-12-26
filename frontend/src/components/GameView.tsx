@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AFK_HOST_TIMEOUT_SECONDS,
   DEFAULT_GAME_MODE,
+  DEFAULT_OPERATOR_ID,
   FORMAT_TEAM_CAPACITY,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
@@ -14,6 +15,7 @@ import {
   type MatchEndedEvent,
   type MatchKillFeedEvent,
   type MatchSnapshot,
+  type OperatorId,
   type PlayerMatchStat,
   type RoomState,
   type TeamId,
@@ -43,6 +45,7 @@ interface GameViewProps {
   room?: RoomState;
   localPlayerId: string;
   initialWeaponId: WeaponId;
+  initialOperatorId?: OperatorId;
   onExit: () => void;
 }
 
@@ -161,6 +164,7 @@ export function GameView({
   room,
   localPlayerId,
   initialWeaponId,
+  initialOperatorId = DEFAULT_OPERATOR_ID,
   onExit,
 }: GameViewProps) {
   const { settings, audioEngine, updateSettings } = useSettings();
@@ -370,6 +374,7 @@ export function GameView({
         initialGameMode === 'shotgun_only' && mode === 'multiplayer'
           ? 'shotgun'
           : initialWeaponId,
+      initialOperatorId,
       settings,
       audio: audioEngine,
       initialSnapshot: mode === 'multiplayer' ? latestSnapshotRef.current : null,
@@ -615,6 +620,8 @@ export function GameView({
           void handleSelectWeapon('rifle');
         } else if ((e.code === 'Digit3' || e.key === '3') && effectiveGameMode !== 'shotgun_only') {
           void handleSelectWeapon('smg');
+        } else if ((e.code === 'Digit4' || e.key === '4') && effectiveGameMode !== 'shotgun_only') {
+          void handleSelectWeapon('sniper');
         } else if ((e.code === 'Enter' || e.key === 'Enter') && showDeployOverlay) {
           void handleDeploy();
         }
@@ -832,10 +839,10 @@ export function GameView({
             <div className="pointer-lock-title">Nişan almak için ekrana tıkla</div>
             <div className="pointer-lock-sub">
               {mode === 'poligon'
-                ? 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · Q can iğnesi (+30 HP) · Sağ tık yakınlaştır · Scroll ekipman · 1-3 silah · 4 M1911 · 5 bıçak · 6 bomba · ESC menü'
+                ? 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · Q can iğnesi (+30 HP) · Sağ tık yakınlaştır / dürbün · Scroll ekipman · 1-4 silah · 5 M1911 · 6 bıçak · 7 bomba · ESC menü'
                 : hud.isSpectator
                   ? 'Sol/Sağ tık oyuncu değiştir · Tab skor · F tam ekran · ESC menü'
-                  : 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · Q can iğnesi (+30 HP) · Sağ tık yakınlaştır · Scroll ekipman · R şarjör · Tab skor · ESC menü'}
+                  : 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · Q can iğnesi (+30 HP) · Sağ tık yakınlaştır / dürbün · Scroll ekipman · R şarjör · Tab skor · ESC menü'}
             </div>
           </div>
         </div>

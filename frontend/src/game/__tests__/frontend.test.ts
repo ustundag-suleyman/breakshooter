@@ -200,6 +200,7 @@ function makeNetPlayer(overrides: Partial<PlayerNetState> = {}): PlayerNetState 
     id: 'p1',
     nickname: 'Kaptan',
     team: 'red',
+    operatorId: 'kaplan',
     isBot: false,
     x: 0,
     y: 0,
@@ -2501,11 +2502,11 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
       hostId: 'h1',
       maxTeamSize: 2,
       players: [
-        { id: 'h1', nickname: 'Kaptan', role: 'red', weaponId: 'rifle', isHost: true, isBot: false, ping: 20, joinedAt: 1 },
-        { id: 'b1', nickname: 'Kaya', role: 'red', weaponId: 'smg', isHost: false, isBot: true, ping: 0, joinedAt: 2 },
-        { id: 'b2', nickname: 'Bora', role: 'blue', weaponId: 'shotgun', isHost: false, isBot: true, ping: 0, joinedAt: 3 },
-        { id: 'b3', nickname: 'Mert', role: 'blue', weaponId: 'rifle', isHost: false, isBot: true, ping: 0, joinedAt: 4 },
-        { id: 's1', nickname: 'Selin', role: 'spectator', weaponId: 'rifle', isHost: false, isBot: false, ping: 25, joinedAt: 5 },
+        { id: 'h1', nickname: 'Kaptan', role: 'red', weaponId: 'rifle', operatorId: 'kaplan', isHost: true, isBot: false, ping: 20, joinedAt: 1 },
+        { id: 'b1', nickname: 'Kaya', role: 'red', weaponId: 'smg', operatorId: 'tilki', isHost: false, isBot: true, ping: 0, joinedAt: 2 },
+        { id: 'b2', nickname: 'Bora', role: 'blue', weaponId: 'shotgun', operatorId: 'kurt', isHost: false, isBot: true, ping: 0, joinedAt: 3 },
+        { id: 'b3', nickname: 'Mert', role: 'blue', weaponId: 'rifle', operatorId: 'sahin', isHost: false, isBot: true, ping: 0, joinedAt: 4 },
+        { id: 's1', nickname: 'Selin', role: 'spectator', weaponId: 'rifle', operatorId: 'kaplan', isHost: false, isBot: false, ping: 25, joinedAt: 5 },
       ],
       chat: [],
       createdAt: 1000,
@@ -2525,8 +2526,8 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
           format: '1v1',
           maxTeamSize: 1,
           players: [
-            { id: 'h1', nickname: 'Kaptan', role: 'red', weaponId: 'rifle', isHost: true, isBot: false, ping: 20, joinedAt: 1 },
-            { id: 'h2', nickname: 'Ali', role: 'blue', weaponId: 'rifle', isHost: false, isBot: false, ping: 24, joinedAt: 2 },
+            { id: 'h1', nickname: 'Kaptan', role: 'red', weaponId: 'rifle', operatorId: 'kaplan', isHost: true, isBot: false, ping: 20, joinedAt: 1 },
+            { id: 'h2', nickname: 'Ali', role: 'blue', weaponId: 'rifle', operatorId: 'tilki', isHost: false, isBot: false, ping: 24, joinedAt: 2 },
           ],
         })
       )

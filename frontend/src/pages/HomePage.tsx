@@ -5,10 +5,12 @@ import {
   DEFAULT_BOT_DIFFICULTY,
   DEFAULT_GAME_MODE,
   DEFAULT_MATCH_FORMAT,
+  DEFAULT_OPERATOR_ID,
   GAME_MODES,
   GAME_MODE_DESCRIPTIONS,
   MATCH_END_CONFIG,
   MATCH_FORMATS,
+  OPERATORS,
   VALIDATION,
   validateNickname,
   type BotDifficulty,
@@ -16,6 +18,7 @@ import {
   type GameMode,
   type MatchEndCondition,
   type MatchFormat,
+  type OperatorId,
   type RoomSummary,
   type WeaponId,
 } from '@breakshooter/shared';
@@ -39,6 +42,7 @@ import {
   VolumeOffIcon,
   VolumeOnIcon,
 } from '../components/Icons.tsx';
+import { OperatorCardGrid } from '../components/OperatorCardGrid.tsx';
 import { PasswordPromptModal } from '../components/PasswordPromptModal.tsx';
 import {
   PixelOperatorAvatar,
@@ -87,8 +91,10 @@ export function getRoomJoinActionState(room: RoomSummary): {
 interface HomePageProps {
   nickname: string;
   preferredWeapon: WeaponId;
+  preferredOperator?: OperatorId;
   onNicknameChange: (next: string) => void;
   onWeaponChange: (next: WeaponId) => void;
+  onOperatorChange?: (next: OperatorId) => void;
   onNavigateRoom: (code: string) => void;
   onNavigatePoligon: () => void;
   initialTab?: HomeTab;
@@ -97,8 +103,10 @@ interface HomePageProps {
 export function HomePage({
   nickname,
   preferredWeapon,
+  preferredOperator = DEFAULT_OPERATOR_ID,
   onNicknameChange,
   onWeaponChange,
+  onOperatorChange,
   onNavigateRoom,
   onNavigatePoligon,
   initialTab = 'play',
@@ -209,6 +217,7 @@ export function HomePage({
       nickname: validNick,
       format: quickMatchFormat,
       weaponId: preferredWeapon,
+      operatorId: preferredOperator,
     });
     setQuickMatching(false);
 
@@ -247,6 +256,7 @@ export function HomePage({
       gameMode: botGameMode,
       botDifficulty,
       weaponId: botGameMode === 'shotgun_only' ? 'shotgun' : preferredWeapon,
+      operatorId: preferredOperator,
     });
     setCreatingBotMatch(false);
 
@@ -289,6 +299,7 @@ export function HomePage({
       gameMode: payload.gameMode,
       password: payload.password,
       weaponId: payload.gameMode === 'shotgun_only' ? 'shotgun' : preferredWeapon,
+      operatorId: preferredOperator,
     });
 
     if (res.ok) {
@@ -338,6 +349,7 @@ export function HomePage({
       nickname: validNick,
       code: summary.code,
       weaponId: preferredWeapon,
+      operatorId: preferredOperator,
     });
     setJoiningCode(null);
 
@@ -384,6 +396,7 @@ export function HomePage({
       code: passwordTarget.code,
       password,
       weaponId: preferredWeapon,
+      operatorId: preferredOperator,
     });
 
     if (res.ok) {
@@ -526,7 +539,7 @@ export function HomePage({
       ? ''
       : activeTab === 'rooms'
         ? ' home-stage--subview home-stage--rooms'
-        : activeTab === 'operators' || activeTab === 'store'
+        : activeTab === 'store'
           ? ' home-stage--subview home-stage--soon'
           : ' home-stage--subview';
 
@@ -626,8 +639,7 @@ export function HomePage({
             aria-current={activeTab === 'operators' ? 'page' : undefined}
             onClick={() => setActiveTab('operators')}
           >
-            <span>OPERATÖRLER</span>
-            <span className="nav-soon-badge">Yakında</span>
+            OPERATÖRLER
           </button>
 
           <button
@@ -680,15 +692,26 @@ export function HomePage({
               <section className="tactical-card identity-tile" aria-label="Oyuncu kimliği">
                 <div className="tactical-card-head">
                   <p className="tactical-card-eyebrow">OYUNCU KİMLİĞİ</p>
-                  <span className="field-optional tabular-nums">
-                    {nickname.trim().length}/{VALIDATION.nicknameMaxLength}
-                  </span>
+                  <button
+                    type="button"
+                    className="identity-operator-tag"
+                    title="Operatörü değiştir"
+                    onClick={() => setActiveTab('operators')}
+                  >
+                    {OPERATORS[preferredOperator].name.toLocaleUpperCase('tr-TR')}
+                  </button>
                 </div>
 
                 <div className="identity-tile-row">
-                  <div className="identity-avatar-frame">
-                    <PixelOperatorAvatar size={44} />
-                  </div>
+                  <button
+                    type="button"
+                    className="identity-avatar-frame identity-avatar-btn"
+                    onClick={() => setActiveTab('operators')}
+                    aria-label={`Seçili operatör: ${OPERATORS[preferredOperator].name}. Değiştirmek için tıkla.`}
+                    title={`Operatör: ${OPERATORS[preferredOperator].name} (Değiştir)`}
+                  >
+                    <PixelOperatorAvatar operatorId={preferredOperator} size={44} />
+                  </button>
 
                   <div className="identity-tile-fields">
                     <label htmlFor="nickname-input" className="sr-only">
@@ -1271,22 +1294,52 @@ export function HomePage({
           </>
         )}
 
-        {(activeTab === 'operators' || activeTab === 'store') && (
+        {activeTab === 'operators' && (
+          <>
+            <section
+              className="tactical-card home-subview-main home-operators-panel"
+              aria-label="Operatör seçimi"
+            >
+              <div className="home-subview-head">
+                <div className="home-subview-heading">
+                  <p className="tactical-card-eyebrow">KARAKTER KADROSU</p>
+                  <h1 className="home-subview-title">OPERATÖRLER</h1>
+                  <p className="home-subview-desc">
+                    Tamamen kozmetik · Can, hız ve hitbox tüm operatörlerde eşittir · Seçim
+                    maçta tüm oyunculara görünür
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="home-subview-back"
+                  onClick={() => setActiveTab('play')}
+                >
+                  <ArrowLeftIcon size={13} />
+                  <span>OYNA</span>
+                </button>
+              </div>
+
+              <OperatorCardGrid
+                selectedOperatorId={preferredOperator}
+                onSelect={(next) => onOperatorChange?.(next)}
+              />
+            </section>
+
+            <aside className="home-col-hero" aria-hidden="true" />
+          </>
+        )}
+
+        {activeTab === 'store' && (
           <>
             <section
               className="tactical-card home-subview-main home-soon-panel"
-              aria-label={activeTab === 'operators' ? 'Operatörler yakında' : 'Mağaza yakında'}
+              aria-label="Mağaza yakında"
             >
               <span className="home-soon-pill">YAKINDA</span>
-              <h1 className="home-subview-title">
-                {activeTab === 'operators'
-                  ? 'OPERATÖR SEÇİMİ VE GÖRÜNÜMLER'
-                  : 'KOZMETİK MAĞAZA'}
-              </h1>
+              <h1 className="home-subview-title">KOZMETİK MAĞAZA</h1>
               <p className="home-subview-desc">
-                {activeTab === 'operators'
-                  ? 'Özel piksel operatör karakterleri, taktik üniforma varyantları ve takım rozetleri sonraki güncellemelerde yerini alacak.'
-                  : 'Silah kaplamaları, nişangâh temaları ve taktik kozmetik paketler sonraki güncellemelerde mağazaya eklenecek.'}
+                Silah kaplamaları, nişangâh temaları ve taktik kozmetik paketler sonraki
+                güncellemelerde mağazaya eklenecek.
               </p>
               <div className="home-soon-actions">
                 <button

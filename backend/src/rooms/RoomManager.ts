@@ -8,6 +8,7 @@ import {
   DEFAULT_MATCH_FORMAT,
   DEFAULT_WEAPON_ID,
   FORMAT_TEAM_CAPACITY,
+  OPERATOR_IDS,
   ROOM_CODE_ALPHABET,
   SERVER_TICK_DT,
   SNAPSHOT_TICK_INTERVAL,
@@ -18,11 +19,13 @@ import {
   isValidLobbyRole,
   isValidMatchEndCondition,
   isValidMatchFormat,
+  isValidOperatorId,
   isValidTeamId,
   isValidWeaponId,
   normalizeRoomCode,
   validateChatMessage,
   validateNickname,
+  validateOperatorId,
   validateRoomName,
   validateRoomPassword,
   type AckResponse,
@@ -47,6 +50,7 @@ import {
   type MatchOvertimeEvent,
   type MatchShotEvent,
   type MatchSnapshot,
+  type OperatorId,
   type QuickMatchPayload,
   type RoomPlayer,
   type RoomState,
@@ -227,6 +231,11 @@ export class RoomManager {
       return fail('INVALID_PASSWORD', passwordCheck.error ?? 'Geçersiz oda şifresi.');
     }
 
+    const operatorCheck = validateOperatorId(payload?.operatorId);
+    if (!operatorCheck.valid) {
+      return fail('INVALID_OPERATOR', operatorCheck.error ?? 'Geçersiz operatör seçimi.');
+    }
+
     const weaponId: WeaponId =
       gameMode === 'shotgun_only'
         ? 'shotgun'
@@ -245,6 +254,7 @@ export class RoomManager {
       nickname: nickCheck.value,
       role: 'red',
       weaponId,
+      operatorId: operatorCheck.value,
       isHost: true,
       isBot: false,
       ping: 0,
@@ -316,6 +326,11 @@ export class RoomManager {
       return fail('INVALID_SETTINGS', 'Geçersiz bot zorluk seviyesi.');
     }
 
+    const operatorCheck = validateOperatorId(payload?.operatorId);
+    if (!operatorCheck.valid) {
+      return fail('INVALID_OPERATOR', operatorCheck.error ?? 'Geçersiz operatör seçimi.');
+    }
+
     const weaponId: WeaponId =
       gameMode === 'shotgun_only'
         ? 'shotgun'
@@ -340,6 +355,7 @@ export class RoomManager {
       nickname: nickCheck.value,
       role: 'red',
       weaponId,
+      operatorId: operatorCheck.value,
       isHost: true,
       isBot: false,
       ping: 0,
@@ -401,6 +417,11 @@ export class RoomManager {
       return fail('INVALID_NICKNAME', nickCheck.error ?? 'Geçersiz kullanıcı adı.');
     }
 
+    const operatorCheck = validateOperatorId(payload?.operatorId);
+    if (!operatorCheck.valid) {
+      return fail('INVALID_OPERATOR', operatorCheck.error ?? 'Geçersiz operatör seçimi.');
+    }
+
     const code = normalizeRoomCode(payload?.code);
     const room = this.rooms.get(code);
     if (!room) {
@@ -453,6 +474,7 @@ export class RoomManager {
       nickname: nickCheck.value,
       role: joinPlan.role,
       weaponId,
+      operatorId: operatorCheck.value,
       isHost: false,
       isBot: false,
       ping: 0,
@@ -476,6 +498,7 @@ export class RoomManager {
         nickname: player.nickname,
         team: player.role,
         weaponId: player.weaponId,
+        operatorId: player.operatorId,
         ping: player.ping,
         isBot: false,
       };
@@ -542,6 +565,11 @@ export class RoomManager {
       return fail('INVALID_SETTINGS', 'Geçersiz maç formatı.');
     }
 
+    const operatorCheck = validateOperatorId(payload?.operatorId);
+    if (!operatorCheck.valid) {
+      return fail('INVALID_OPERATOR', operatorCheck.error ?? 'Geçersiz operatör seçimi.');
+    }
+
     const maxActivePlayers = FORMAT_TEAM_CAPACITY[format] * 2;
     const candidates: InternalRoom[] = [];
 
@@ -602,6 +630,7 @@ export class RoomManager {
       nickname: nickCheck.value,
       role: slotPlan.team,
       weaponId,
+      operatorId: operatorCheck.value,
       isHost: false,
       isBot: false,
       ping: 0,
@@ -713,6 +742,7 @@ export class RoomManager {
         nickname: target.nickname,
         team: role,
         weaponId: target.weaponId,
+        operatorId: target.operatorId,
         ping: target.ping,
         isBot: false,
       };
@@ -972,6 +1002,34 @@ export class RoomManager {
     return ok({ weaponId });
   }
 
+  public selectLobbyOperator(
+    playerId: string,
+    operatorId: OperatorId
+  ): AckResponse<{ operatorId: OperatorId }> {
+    const room = this.getRoomForPlayer(playerId);
+    if (!room) {
+      return fail('NOT_IN_ROOM', 'Bir odada değilsin.');
+    }
+
+    if (!isValidOperatorId(operatorId)) {
+      return fail('INVALID_OPERATOR', 'Geçersiz operatör seçimi.');
+    }
+
+    const player = room.players.get(playerId);
+    if (!player) {
+      return fail('PLAYER_NOT_FOUND', 'Oyuncu odada bulunamadı.');
+    }
+
+    player.operatorId = operatorId;
+    if (room.engine && room.engine.setPlayerOperator(playerId, operatorId)) {
+      this.hooks.onMatchSnapshot?.(room.code, room.engine.getSnapshot(), {
+        volatile: false,
+      });
+    }
+    this.emitRoomState(room);
+    return ok({ operatorId });
+  }
+
   public updateSettings(
     actorId: string,
     payload: UpdateRoomSettingsPayload
@@ -1214,6 +1272,7 @@ export class RoomManager {
           nickname: p.nickname,
           team: p.role,
           weaponId: room.gameMode === 'shotgun_only' ? 'shotgun' : p.weaponId,
+          operatorId: p.operatorId,
           ping: p.isBot ? 0 : p.ping,
           isBot: p.isBot,
         });
@@ -1620,11 +1679,16 @@ export class RoomManager {
       nickname: this.pickBotName(room),
       role: team,
       weaponId,
+      operatorId: this.pickRandomBotOperator(),
       isHost: false,
       isBot: true,
       ping: 0,
       joinedAt: ++this.joinSequence,
     };
+  }
+
+  private pickRandomBotOperator(): OperatorId {
+    return OPERATOR_IDS[randomInt(0, OPERATOR_IDS.length)];
   }
 
   private pickBotName(room: InternalRoom): string {
@@ -1645,21 +1709,29 @@ export class RoomManager {
     if (room.gameMode === 'shotgun_only') {
       return 'shotgun';
     }
-    const counts: Record<WeaponId, number> = { rifle: 0, smg: 0, shotgun: 0 };
+    const counts: Record<WeaponId, number> = {
+      rifle: 0,
+      smg: 0,
+      shotgun: 0,
+      sniper: 0,
+    };
     for (const p of room.players.values()) {
       if (p.role === team) {
         counts[p.weaponId] += 1;
       }
     }
-    const preferredOrder: readonly WeaponId[] = ['rifle', 'smg', 'shotgun'];
-    let bestWeapon: WeaponId = preferredOrder[0];
-    let bestCount = counts[bestWeapon];
+    const preferredOrder: readonly WeaponId[] = ['rifle', 'smg', 'shotgun', 'sniper'];
+    let bestCount = Infinity;
     for (const w of preferredOrder) {
       if (counts[w] < bestCount) {
         bestCount = counts[w];
-        bestWeapon = w;
       }
     }
+    const leastUsed = preferredOrder.filter((w) => counts[w] === bestCount);
+    const bestWeapon =
+      leastUsed.length > 0
+        ? leastUsed[randomInt(0, leastUsed.length)]
+        : DEFAULT_WEAPON_ID;
     return WEAPON_IDS.includes(bestWeapon) ? bestWeapon : DEFAULT_WEAPON_ID;
   }
 

@@ -182,6 +182,26 @@ export class AudioEngine {
     const now = ctx.currentTime;
     const g = Math.max(0.05, Math.min(1, distanceAttenuation));
 
+    if (weaponId === 'sniper') {
+      // v1.3.0 Barrett M82 (.50 BMG, DESIGN_SYSTEM.md §7):
+      // 1) Ağır göğüs bası (135 -> 38 Hz, 240 ms)
+      this.scheduleTone(ctx, now, 0.24, 'sine', 135, 38, 0.48 * g);
+      this.scheduleTone(ctx, now, 0.22, 'triangle', 120, 36, 0.36 * g);
+      // 2) Süpersonik patlama çatlağı (highpass 950 Hz + bandpass 2400 -> 750 Hz, 180 ms)
+      this.scheduleNoiseBurst(ctx, now, 0.085, 'highpass', 950, 950, 0.44 * g, 0.9);
+      this.scheduleNoiseBurst(ctx, now, 0.18, 'bandpass', 2400, 750, 0.44 * g, 1.0);
+      // 3) Endüstriyel yankı kuyruğu (t = 0.04s, lowpass 1100 -> 280 Hz, 420 ms)
+      this.scheduleNoiseBurst(ctx, now + 0.04, 0.42, 'lowpass', 1100, 280, 0.24 * g, 0.75);
+      // 4) t = 0.42s mekanik sürgü döngüsü (2 aşamalı metalik klik + kısa sürtünme)
+      if (g >= 0.35) {
+        this.scheduleTone(ctx, now + 0.42, 0.028, 'square', 1450, 920, 0.18 * g);
+        this.scheduleNoiseBurst(ctx, now + 0.43, 0.065, 'bandpass', 2200, 1400, 0.14 * g, 1.8);
+        this.scheduleTone(ctx, now + 0.56, 0.032, 'square', 1120, 1680, 0.18 * g);
+        this.scheduleNoiseBurst(ctx, now + 0.56, 0.045, 'bandpass', 1800, 2600, 0.13 * g, 1.6);
+      }
+      return;
+    }
+
     if (weaponId === 'shotgun') {
       this.scheduleTone(ctx, now, 0.17, 'triangle', 115, 34, 0.72 * g);
       this.scheduleTone(ctx, now, 0.08, 'sine', 78, 28, 0.45 * g);
@@ -257,6 +277,27 @@ export class AudioEngine {
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
 
     const now = ctx.currentTime;
+
+    if (weaponId === 'sniper') {
+      // v1.3.0 Barrett M82 (2.60s): 0.14s mandal -> 0.40s ağır kutu şarjör çıkarma ->
+      // 1.72s ağır kilit darbesi -> 2.00s/2.26s mekanik sürgü çekiş & bırakma
+      this.scheduleTone(ctx, now + 0.14, 0.026, 'square', 1240, 760, 0.18, true);
+      this.scheduleNoiseBurst(ctx, now + 0.40, 0.14, 'bandpass', 1650, 820, 0.17, 2.0, true);
+      this.scheduleTone(ctx, now + 0.42, 0.055, 'triangle', 420, 220, 0.18, true);
+
+      // 1.72s: Yeni 5'lik ağır .50 BMG kutu şarjörü sertçe oturur
+      this.scheduleTone(ctx, now + 1.72, 0.068, 'triangle', 290, 115, 0.34, true);
+      this.scheduleTone(ctx, now + 1.73, 0.032, 'square', 1020, 640, 0.22, true);
+      this.scheduleNoiseBurst(ctx, now + 1.72, 0.055, 'bandpass', 1400, 760, 0.21, 1.6, true);
+
+      // 2.00s ağır sürgü çekiş -> 2.26s yaylı metalik şaklama
+      this.scheduleNoiseBurst(ctx, now + 2.00, 0.09, 'bandpass', 2200, 1500, 0.18, 1.5, true);
+      this.scheduleTone(ctx, now + 2.01, 0.038, 'square', 1480, 960, 0.2, true);
+      this.scheduleTone(ctx, now + 2.26, 0.048, 'square', 1180, 740, 0.26, true);
+      this.scheduleTone(ctx, now + 2.265, 0.042, 'triangle', 460, 210, 0.24, true);
+      this.scheduleNoiseBurst(ctx, now + 2.26, 0.058, 'bandpass', 2500, 1200, 0.22, 1.6, true);
+      return;
+    }
 
     if (weaponId === 'pistol') {
       // Tisaş M1911 (1.35s): 0.08s kilit -> 0.24s çıkarma -> 0.92s oturtma -> 1.04s/1.16s sürgü şaklaması
@@ -358,6 +399,24 @@ export class AudioEngine {
     const now = ctx.currentTime;
     this.scheduleTone(ctx, now, 0.024, 'triangle', 920, 1380, 0.15);
     this.scheduleTone(ctx, now + 0.032, 0.022, 'square', 1680, 1200, 0.12);
+  }
+
+  /** v1.3.0 Barrett M82 dürbün açılış/kapanış çok hafif 15 ms optik tıkı */
+  public playScopeToggle(opening: boolean): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    this.scheduleTone(
+      ctx,
+      now,
+      0.015,
+      'triangle',
+      opening ? 1480 : 1220,
+      opening ? 1960 : 920,
+      0.11
+    );
   }
 
   /**

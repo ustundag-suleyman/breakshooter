@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   AVM_MAP_COLLIDERS,
   DEFAULT_GAME_MODE,
+  DEFAULT_OPERATOR_ID,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
   KNIFE_CONFIG,
@@ -42,6 +43,7 @@ import {
   type MatchMeleeEvent,
   type MatchShotEvent,
   type MatchSnapshot,
+  type OperatorId,
   type PlayerInputPacket,
   type PlayerNetState,
   type PlayerPhysicsState,
@@ -59,6 +61,8 @@ import {
   CAMERA_LANDING_DIP_MAX,
   DEATH_FALL_REDUCED_SOUND_AT_SEC,
   DEATH_FALL_SOUND_AT_SEC,
+  SNIPER_ADS_SENSITIVITY_MULTIPLIER,
+  SNIPER_SCOPE_ADS_THRESHOLD,
   WHEEL_MIN_DELTA_Y,
   WHEEL_SWITCH_DEBOUNCE_MS,
   canUseAds,
@@ -194,6 +198,7 @@ export interface GameEngineOptions {
   gameMode?: GameMode;
   localPlayerId: string;
   initialWeaponId: WeaponId;
+  initialOperatorId?: OperatorId;
   settings: GameSettings;
   audio: AudioEngine;
   callbacks: GameEngineCallbacks;
@@ -256,7 +261,12 @@ export class GameEngine {
   private readonly mapScene: BuiltMapScene;
   private readonly viewmodel: ViewmodelController;
   private readonly effects: EffectsPool;
+  private readonly accentPointLights: THREE.PointLight[] = [];
   private readonly worldGrenadePool: GrenadeBuildResult[] = [];
+  private localOperatorId: OperatorId;
+  private lastAppliedFpOperator: OperatorId | null = null;
+  private lastAppliedFpTeam: TeamId | null = null;
+  private prevSniperScopeActive = false;
   private readonly minimapRenderer = new MinimapRenderer();
   private minimapCanvas: HTMLCanvasElement | null = null;
   private readonly enemyShotPings = new Map<
@@ -482,6 +492,7 @@ export class GameEngine {
     this.audio = options.audio;
     this.callbacks = options.callbacks;
     this.mpLocalWeaponId = options.initialWeaponId;
+    this.localOperatorId = options.initialOperatorId ?? DEFAULT_OPERATOR_ID;
     this.poligonWeaponId = options.initialWeaponId;
     this.poligonAmmo = WEAPONS[options.initialWeaponId].magazineSize;
     this.poligonReserveAmmo = WEAPONS[options.initialWeaponId].reserveAmmo;
@@ -505,9 +516,10 @@ export class GameEngine {
     );
     this.container.appendChild(this.renderer.domElement);
 
-    // 2. Sahne & Kamera (75° taban FOV, silah bazlı 68.18° / 65.22° / 62.50° / 60.00°)
+    // 2. Sahne & Kamera (v1.3.0 endüstriyel arena atmosferi + hafif sis)
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x1c1818);
+    this.scene.background = new THREE.Color(0x13161d);
+    this.scene.fog = new THREE.FogExp2(0x181c24, 0.0115);
 
     const aspect =
       Math.max(1, this.container.clientWidth) /
@@ -516,15 +528,25 @@ export class GameEngine {
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
-    // 3. Hafif 3-noktalı AVM ışıklandırması
-    const hemi = new THREE.HemisphereLight(0xfffdf5, 0x5c534e, 1.15);
-    const dirKey = new THREE.DirectionalLight(0xfff6e8, 0.72);
-    dirKey.position.set(0.45, 1.0, 0.35);
+    // 3. v1.3.0 3 Noktalı Endüstriyel Taktik Işık Dengesi (DESIGN_SYSTEM.md §5.4)
+    const hemi = new THREE.HemisphereLight(0xdce6f5, 0x3b3330, 0.95);
+    const dirKey = new THREE.DirectionalLight(0xffcfa3, 0.85);
+    dirKey.position.set(14, 24, 12);
     dirKey.castShadow = false;
-    const dirFill = new THREE.DirectionalLight(0xcfe8ff, 0.25);
-    dirFill.position.set(-0.4, 0.6, -0.5);
-    dirFill.castShadow = false;
-    this.scene.add(hemi, dirKey, dirFill);
+    const dirRim = new THREE.DirectionalLight(0x8bb8e8, 0.42);
+    dirRim.position.set(-16, 16, -18);
+    dirRim.castShadow = false;
+    this.scene.add(hemi, dirKey, dirRim);
+
+    const warmAtriumN = new THREE.PointLight(0xff6b3d, 0.65, 18);
+    warmAtriumN.position.set(0, 4.2, -10);
+    const warmAtriumS = new THREE.PointLight(0xff6b3d, 0.65, 18);
+    warmAtriumS.position.set(0, 4.2, 10);
+    const showAccentLights = this.settings.graphicsQuality !== 'performance';
+    warmAtriumN.visible = showAccentLights;
+    warmAtriumS.visible = showAccentLights;
+    this.accentPointLights.push(warmAtriumN, warmAtriumS);
+    this.scene.add(warmAtriumN, warmAtriumS);
 
     // 4. Statik AVM Haritası (en fazla 14 birleştirilmiş mesh)
     this.atlas = new TextureAtlas();
@@ -535,6 +557,9 @@ export class GameEngine {
     this.viewmodel = new ViewmodelController(this.atlas.getShotgunShellTexture());
     this.viewmodel.setReducedMotion(this.reducedMotion);
     this.viewmodel.setWeapon(options.initialWeaponId);
+    this.viewmodel.setOperatorAppearance(this.localOperatorId, 'red');
+    this.lastAppliedFpOperator = this.localOperatorId;
+    this.lastAppliedFpTeam = 'red';
     this.camera.add(this.viewmodel.root);
 
     this.effects = new EffectsPool();
@@ -656,6 +681,17 @@ export class GameEngine {
   }
 
   private getCurrentAdsSensScale(): number {
+    const activeWeapon =
+      this.mode === 'poligon' ? this.poligonWeaponId : this.mpLocalWeaponId;
+    const activeSlot =
+      this.mode === 'poligon'
+        ? this.poligonActiveSlot
+        : (this.getLocalNetPlayer()
+            ? this.getEffectiveMpActiveSlot(this.getLocalNetPlayer()!)
+            : this.mpLocalActiveSlot);
+    if (activeSlot === 'primary' && activeWeapon === 'sniper') {
+      return 1 + (SNIPER_ADS_SENSITIVITY_MULTIPLIER - 1) * this.adsBlend;
+    }
     const effectiveZoom = 1 + (Math.max(1, this.currentActiveZoom) - 1) * this.adsBlend;
     return 1 / effectiveZoom;
   }
@@ -677,6 +713,9 @@ export class GameEngine {
       this.firingHeld = false;
       this.adsHeld = false;
       this.touchAdsHeld = false;
+      this.adsBlend = 0;
+      this.prevSniperScopeActive = false;
+      this.viewmodel.setScopeHidden(false);
       this.touchFiring = false;
       this.semiAutoShotConsumed = false;
       this.touchForward = 0;
@@ -1047,6 +1086,16 @@ export class GameEngine {
     } else {
       this.isSpectator = false;
       this.localTeam = localNet.team;
+      const netOpId: OperatorId = localNet.operatorId ?? this.localOperatorId;
+      if (
+        this.lastAppliedFpOperator !== netOpId ||
+        this.lastAppliedFpTeam !== localNet.team
+      ) {
+        this.localOperatorId = netOpId;
+        this.lastAppliedFpOperator = netOpId;
+        this.lastAppliedFpTeam = localNet.team;
+        this.viewmodel.setOperatorAppearance(netOpId, localNet.team);
+      }
 
       const wasInitialized = this.prediction.isInitialized();
       const prevAlive = wasInitialized && this.prevLocalAliveFlag;
@@ -1196,8 +1245,14 @@ export class GameEngine {
       activeIds.add(p.id);
 
       const isTeammate = this.localTeam !== null && p.team === this.localTeam;
+      const remoteOpId: OperatorId = p.operatorId ?? DEFAULT_OPERATOR_ID;
       let rig = this.remoteRigs.get(p.id);
-      if (!rig || rig.team !== p.team || rig.isTeammate !== isTeammate) {
+      if (
+        !rig ||
+        rig.team !== p.team ||
+        rig.isTeammate !== isTeammate ||
+        rig.operatorId !== remoteOpId
+      ) {
         if (rig) {
           this.scene.remove(rig.root);
           rig.dispose();
@@ -1207,7 +1262,8 @@ export class GameEngine {
           p.team,
           p.nickname,
           isTeammate,
-          Boolean(p.isBot)
+          Boolean(p.isBot),
+          remoteOpId
         );
         this.remoteRigs.set(p.id, rig);
         this.scene.add(rig.root);
@@ -1524,6 +1580,10 @@ export class GameEngine {
       typeof window !== 'undefined' ? window.devicePixelRatio : 1
     );
     this.renderer.setPixelRatio(ratio);
+    const showAccent = this.settings.graphicsQuality !== 'performance';
+    for (let i = 0; i < this.accentPointLights.length; i += 1) {
+      this.accentPointLights[i].visible = showAccent;
+    }
   }
 
   private bindEvents(): void {
@@ -1577,6 +1637,9 @@ export class GameEngine {
       this.crouchToggled = false;
       this.firingHeld = false;
       this.adsHeld = false;
+      this.adsBlend = 0;
+      this.prevSniperScopeActive = false;
+      this.viewmodel.setScopeHidden(false);
       this.semiAutoShotConsumed = false;
     }
     this.callbacks.onPointerLockChange(locked);
@@ -1634,7 +1697,7 @@ export class GameEngine {
       return;
     }
 
-    // Poligon Antrenman kısayolları: 1-3 ana silah + primary, 4 M1911, 5 Bıçak, 6 Bomba, Q Can İğnesi (E boş)
+    // Poligon Antrenman kısayolları: 1-4 ana silah (Barrett M82 dahil), 5 M1911, 6 Bıçak, 7 Bomba, Q Can İğnesi (E boş)
     if (this.mode === 'poligon') {
       if (e.code === 'Digit1' || e.key === '1') {
         this.setPoligonWeapon('shotgun');
@@ -1649,14 +1712,18 @@ export class GameEngine {
         return;
       }
       if (e.code === 'Digit4' || e.key === '4') {
-        this.switchSlot('pistol');
+        this.setPoligonWeapon('sniper');
         return;
       }
       if (e.code === 'Digit5' || e.key === '5') {
-        this.switchSlot('knife');
+        this.switchSlot('pistol');
         return;
       }
       if (e.code === 'Digit6' || e.key === '6') {
+        this.switchSlot('knife');
+        return;
+      }
+      if (e.code === 'Digit7' || e.key === '7') {
         this.switchSlot('grenade');
         return;
       }
@@ -1868,6 +1935,9 @@ export class GameEngine {
         if (isHoldRepeat && this.semiAutoShotConsumed) return;
         this.tryFirePoligon(nowPerfMs, true);
       } else {
+        if (isHoldRepeat && WEAPONS[this.poligonWeaponId].semiAuto && this.semiAutoShotConsumed) {
+          return;
+        }
         this.tryFirePoligon(nowPerfMs, false);
       }
       return;
@@ -1885,6 +1955,9 @@ export class GameEngine {
       if (isHoldRepeat && this.semiAutoShotConsumed) return;
       this.tryFireMultiplayer(nowPerfMs, localNet, true);
     } else {
+      if (isHoldRepeat && WEAPONS[localNet.weaponId].semiAuto && this.semiAutoShotConsumed) {
+        return;
+      }
       this.tryFireMultiplayer(nowPerfMs, localNet, false);
     }
   }
@@ -2287,7 +2360,7 @@ export class GameEngine {
           this.nextDryFireAtMs = nowPerfMs + DRY_FIRE_COOLDOWN_MS;
           this.audio.playDryFire();
         }
-        if (isPistol) this.semiAutoShotConsumed = true;
+        if (firearm.semiAuto) this.semiAutoShotConsumed = true;
       } else {
         this.triggerReload();
       }
@@ -2305,10 +2378,21 @@ export class GameEngine {
     this.audio.playShot(firearmId, 1.0);
     this.predictLocalWallImpactSound(firearmId);
     this.viewmodel.triggerFire();
+    if (firearmId === 'sniper' && !this.reducedMotion) {
+      this.screenShakeAmp = Math.max(this.screenShakeAmp, 0.016);
+      this.screenShakeTotalSec = 0.1;
+      this.screenShakeRemSec = Math.max(this.screenShakeRemSec, 0.1);
+    }
     this.crosshairKickPx = Math.min(
       18,
       this.crosshairKickPx +
-        (firearmId === 'shotgun' ? 12 : firearmId === 'pistol' ? 6.5 : 4.5)
+        (firearmId === 'sniper'
+          ? 14
+          : firearmId === 'shotgun'
+            ? 12
+            : firearmId === 'pistol'
+              ? 6.5
+              : 4.5)
     );
 
     if (curAmmo === 1 && curRes > 0) {
@@ -2338,7 +2422,7 @@ export class GameEngine {
           this.nextDryFireAtMs = nowPerfMs + DRY_FIRE_COOLDOWN_MS;
           this.audio.playDryFire();
         }
-        if (isPistol) this.semiAutoShotConsumed = true;
+        if (weapon.semiAuto) this.semiAutoShotConsumed = true;
         return;
       }
       this.triggerReload();
@@ -2360,10 +2444,21 @@ export class GameEngine {
 
     this.audio.playShot(firearmId, 1.0);
     this.viewmodel.triggerFire();
+    if (firearmId === 'sniper' && !this.reducedMotion) {
+      this.screenShakeAmp = Math.max(this.screenShakeAmp, 0.016);
+      this.screenShakeTotalSec = 0.1;
+      this.screenShakeRemSec = Math.max(this.screenShakeRemSec, 0.1);
+    }
     this.crosshairKickPx = Math.min(
       18,
       this.crosshairKickPx +
-        (firearmId === 'shotgun' ? 12 : firearmId === 'pistol' ? 6.5 : 4.5)
+        (firearmId === 'sniper'
+          ? 14
+          : firearmId === 'shotgun'
+            ? 12
+            : firearmId === 'pistol'
+              ? 6.5
+              : 4.5)
     );
 
     const remainingAmmo = isPistol ? this.poligonPistolAmmo : this.poligonAmmo;
@@ -2392,13 +2487,15 @@ export class GameEngine {
     };
 
     const baseDir = getAimDirection(this.yaw, this.pitch);
+    const isPoligonAdsShot = !isPistol && this.adsBlend > SNIPER_SCOPE_ADS_THRESHOLD;
     const pelletDirs = generatePelletDirections(
       baseDir,
       weapon,
       this.poligonState.isCrouching,
       this.poligonState.isGrounded,
       Math.random,
-      Math.hypot(this.poligonState.vx, this.poligonState.vz)
+      Math.hypot(this.poligonState.vx, this.poligonState.vz),
+      isPoligonAdsShot
     );
 
     let totalDamageDealt = 0;
@@ -3016,6 +3113,29 @@ export class GameEngine {
     if (targetAds === 1 && this.adsBlend > 0.996) this.adsBlend = 1;
 
     this.viewmodel.setAdsBlend(this.adsBlend);
+
+    // v1.3.0 Barrett M82 Tam Ekran Dürbün: adsBlend > 0.55 iken 1P model gizlenir & optik tık çalar
+    const scopeWeaponId =
+      this.mode === 'poligon' ? this.poligonWeaponId : this.mpLocalWeaponId;
+    const scopeSlot =
+      this.mode === 'poligon'
+        ? this.poligonActiveSlot
+        : (this.getLocalNetPlayer()
+            ? this.getEffectiveMpActiveSlot(this.getLocalNetPlayer()!)
+            : this.mpLocalActiveSlot);
+    const sniperScopeActive =
+      !this.isSpectator &&
+      !this.deathFallActive &&
+      adsEligible &&
+      scopeSlot === 'primary' &&
+      scopeWeaponId === 'sniper' &&
+      this.adsBlend > SNIPER_SCOPE_ADS_THRESHOLD;
+    if (sniperScopeActive !== this.prevSniperScopeActive) {
+      this.prevSniperScopeActive = sniperScopeActive;
+      this.audio.playScopeToggle(sniperScopeActive);
+      forceHudPush = true;
+    }
+    this.viewmodel.setScopeHidden(sniperScopeActive);
 
     const targetFov = adsEligible
       ? BASE_CAMERA_FOV_DEG / Math.max(1, activeZoomFactor)
