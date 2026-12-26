@@ -1,23 +1,35 @@
 import { readFileSync } from 'node:fs';
 import { BotBadge, BotDifficultyBadge } from '../../components/BotBadge.tsx';
+import { BrandMark } from '../../components/BrandMark.tsx';
 import { CarbonSceneBg } from '../../components/CarbonSceneBg.tsx';
 import { CreateLobbyModal } from '../../components/CreateLobbyModal.tsx';
 import { DeathOverlay } from '../../components/DeathOverlay.tsx';
 import { DeployOverlay } from '../../components/DeployOverlay.tsx';
 import { EscSettingsModal } from '../../components/EscSettingsModal.tsx';
 import { pickMidMatchJoinTeam, resolveGameEscapeAction } from '../../components/GameView.tsx';
+import {
+  HOME_WEAPON_BAR_STATS,
+  HomeHeroWeaponCard,
+} from '../../components/HomeHeroWeaponCard.tsx';
 import { HowToPlayModal } from '../../components/HowToPlayModal.tsx';
 import { HelpCircleIcon, PixelPlusGlyph, SettingsIcon } from '../../components/Icons.tsx';
 import { MatchEndOverlay } from '../../components/MatchEndOverlay.tsx';
 import { MinimapRadar } from '../../components/MinimapRadar.tsx';
 import { Modal, shouldModalHandleEscape } from '../../components/Modal.tsx';
 import { PasswordPromptModal } from '../../components/PasswordPromptModal.tsx';
+import {
+  PixelOperatorAvatar,
+  RankChevronGlyph,
+} from '../../components/PixelOperatorAvatar.tsx';
 import { QuickNicknameModal } from '../../components/QuickNicknameModal.tsx';
 import { ScoreboardOverlay } from '../../components/ScoreboardOverlay.tsx';
 import { TabletTouchControls } from '../../components/TabletTouchControls.tsx';
 import { WeaponCardGrid } from '../../components/WeaponCardGrid.tsx';
 import { WeaponPixelSprite } from '../../components/WeaponPixelSprite.tsx';
-import { getRoomJoinActionState } from '../../pages/HomePage.tsx';
+import { SettingsProvider } from '../../context/SettingsContext.tsx';
+import { SocketProvider } from '../../context/SocketContext.tsx';
+import { ToastProvider } from '../../context/ToastContext.tsx';
+import { getRoomJoinActionState, HomePage } from '../../pages/HomePage.tsx';
 import * as THREE from 'three';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -1227,13 +1239,13 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v1.1.0 Paylaşımlı sözleşme uyumu (AVM 1v1/2v2, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi, Silah dengesi & korunan kurallar)', () => {
-  it('v1.1.0 sürümünü, AVM format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
+describe('v1.2.0 Paylaşımlı sözleşme uyumu (AVM 1v1/2v2, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi, Silah dengesi & korunan kurallar)', () => {
+  it('v1.2.0 sürümünü, AVM format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
     const frontendPkg = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
-    expect(APP_VERSION).toBe('v1.1.0');
-    expect(frontendPkg.version).toBe('1.1.0');
+    expect(APP_VERSION).toBe('v1.2.0');
+    expect(frontendPkg.version).toBe('1.2.0');
     expect(BOT_DIFFICULTIES).toEqual(['easy', 'medium', 'hard']);
     expect(DEFAULT_BOT_DIFFICULTY).toBe('medium');
     expect(BOT_DIFFICULTY_CONFIG.easy.label).toBe('Kolay');
@@ -1927,7 +1939,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v1.1.0');
+    expect(escPoligonMarkup).toContain('v1.2.0');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/125');
     expect(escPoligonMarkup).toContain('Q iğne');
     expect(escPoligonMarkup).not.toContain('/sn');
@@ -2895,7 +2907,7 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
 
     const markup = renderToStaticMarkup(homeEl);
     expect(markup).toContain('AYARLAR');
-    expect(markup).toContain('v1.1.0');
+    expect(markup).toContain('v1.2.0');
     expect(markup).toContain('Fare / Dokunmatik Hassasiyeti');
     expect(markup).toContain('Ses Düzeyi');
     expect(markup).toContain('Grafik Ölçeği');
@@ -2918,5 +2930,191 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     expect(globalCss).toContain('.badge-destructive-mode');
     expect(globalCss).toContain('.carbon-shell .btn-settings');
     expect(globalCss).toContain('.weapon-card.is-mode-locked');
+  });
+});
+
+describe('v1.2.0 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Bölgeli OYNA, Holografik Vitrin & Alt Sekmeler)', () => {
+  const renderHomeWithProviders = (props: Parameters<typeof HomePage>[0]) =>
+    renderToStaticMarkup(
+      createElement(
+        ToastProvider,
+        null,
+        createElement(
+          SettingsProvider,
+          null,
+          createElement(SocketProvider, null, createElement(HomePage, props))
+        )
+      )
+    );
+
+  it('CarbonSceneBg variant="home" için /assets/home-hero-bg.jpg, lobby/room için /avm-hero-bg.webp kullanır', () => {
+    const homeBg = renderToStaticMarkup(createElement(CarbonSceneBg, { variant: 'home' }));
+    expect(homeBg).toContain('src="/assets/home-hero-bg.jpg"');
+    expect(homeBg).not.toContain('<canvas');
+
+    const lobbyBg = renderToStaticMarkup(createElement(CarbonSceneBg, { variant: 'lobby' }));
+    expect(lobbyBg).toContain('src="/avm-hero-bg.webp"');
+
+    const roomBg = renderToStaticMarkup(createElement(CarbonSceneBg, { variant: 'room' }));
+    expect(roomBg).toContain('src="/avm-hero-bg.webp"');
+  });
+
+  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, artı ikonu ve v1.2.0 rozeti çizer', () => {
+    const markup = renderToStaticMarkup(
+      createElement(BrandMark, { variant: 'tactical' })
+    );
+    expect(markup).toContain('brand-word-break">break</span>');
+    expect(markup).toContain('brand-word-shooter">shooter</span>');
+    expect(markup).toContain('brand-crosshair-plus');
+    expect(markup).toContain('v1.2.0');
+  });
+
+  it('PixelOperatorAvatar 44×44 crispEdges ve RankChevronGlyph çelik rütbe şeridini çizer', () => {
+    const avatarMarkup = renderToStaticMarkup(createElement(PixelOperatorAvatar, { size: 44 }));
+    expect(avatarMarkup).toContain('width="44"');
+    expect(avatarMarkup).toContain('height="44"');
+    expect(avatarMarkup).toContain('shape-rendering="crispEdges"');
+
+    const rankMarkup = renderToStaticMarkup(createElement(RankChevronGlyph));
+    expect(rankMarkup).toContain('rank-chevron-glyph');
+  });
+
+  it('HomeHeroWeaponCard 3 silahı normalize barlarla gösterir, Kwc M11 Uzi yazımını korur ve /sn içermez', () => {
+    expect(HOME_WEAPON_BAR_STATS).toEqual({
+      shotgun: { damage: 92, fireRate: 35, range: 42 },
+      rifle: { damage: 76, fireRate: 74, range: 92 },
+      smg: { damage: 64, fireRate: 94, range: 58 },
+    });
+
+    const smgMarkup = renderToStaticMarkup(
+      createElement(HomeHeroWeaponCard, {
+        weaponId: 'smg',
+        onClick: () => undefined,
+      })
+    );
+    expect(smgMarkup).toContain('home-holo-weapon-card');
+    expect(smgMarkup).toContain('Kwc M11 Uzi');
+    expect(smgMarkup).not.toContain('KWC');
+    expect(smgMarkup).toContain('Hasar');
+    expect(smgMarkup).toContain('Atış Hızı');
+    expect(smgMarkup).toContain('Menzil');
+    expect(smgMarkup).toContain('width:64%');
+    expect(smgMarkup).toContain('width:94%');
+    expect(smgMarkup).toContain('width:58%');
+    expect(smgMarkup).toContain('Silahları Değiştir →');
+    expect(smgMarkup).not.toContain('/sn');
+  });
+
+  it('HomePage OYNA sekmesi 2 katmanlı navigasyon, 3 bölgeli Türkçe taktik yerleşim ve yalnızca 1v1/2v2 sunar', () => {
+    const markup = renderHomeWithProviders({
+      nickname: 'Kaptan',
+      preferredWeapon: 'smg',
+      onNicknameChange: () => undefined,
+      onWeaponChange: () => undefined,
+      onNavigateRoom: () => undefined,
+      onNavigatePoligon: () => undefined,
+    });
+
+    // Arka plan & canlı WebGL olmaması
+    expect(markup).toContain('src="/assets/home-hero-bg.jpg"');
+    expect(markup).not.toContain('<canvas');
+
+    // 2 katmanlı üst navigasyon
+    expect(markup).toContain('home-topbar');
+    expect(markup).toContain('home-subnav');
+    expect(markup).toContain('v1.2.0');
+    expect(markup).toContain('NASIL OYNANIR');
+    expect(markup).toContain('OYNA');
+    expect(markup).toContain('SİLAHLAR');
+    expect(markup).toContain('OPERATÖRLER');
+    expect(markup).toContain('ANTRENMAN');
+    expect(markup).toContain('ODALAR');
+    expect(markup).toContain('MAĞAZA');
+    expect(markup).toContain('AYARLAR');
+    expect(markup).toContain('Yakında');
+
+    // Sol + orta + sağ bölge Türkçe metinler
+    expect(markup).toContain('OYUNCU KİMLİĞİ');
+    expect(markup).toContain('2–16 KARAKTER · KAYDEDİLDİ');
+    expect(markup).toContain('HIZLI MAÇ');
+    expect(markup).toContain('HEMEN OYNA');
+    expect(markup).toContain('BOTLARLA OYNA');
+    expect(markup).toContain('STANDART');
+    expect(markup).toContain('YIKICI MOD');
+    expect(markup).toContain('KOLAY');
+    expect(markup).toContain('ORTA');
+    expect(markup).toContain('ZOR');
+    expect(markup).toContain('BOT MAÇI BAŞLAT');
+    expect(markup).toContain('ÖZEL LOBİLER / ODA KODU');
+    expect(markup).toContain('ODA KODU GİR:');
+    expect(markup).toContain('LOBİ OLUŞTUR');
+    expect(markup).toContain('POLİGON ANTRENMAN');
+    expect(markup).toContain('AÇIK ODALAR');
+    expect(markup).toContain('TÜMÜ');
+    expect(markup).toContain('BEKLEYEN');
+    expect(markup).toContain('ŞİFRESİZ');
+
+    // Holografik silah vitrini ve Kwc M11 Uzi koruması
+    expect(markup).toContain('home-holo-weapon-card');
+    expect(markup).toContain('Kwc M11 Uzi');
+    expect(markup).not.toContain('KWC');
+
+    // AVM format kuralı (3v3 ve 4v4 kesinlikle yok) & İngilizce kalıntı yok
+    expect(markup).toContain('>1v1<');
+    expect(markup).toContain('>2v2<');
+    expect(markup).not.toContain('3v3');
+    expect(markup).not.toContain('4v4');
+    expect(markup).not.toContain('QUICK MATCH');
+    expect(markup).not.toContain('PLAY WITH BOTS');
+    expect(markup).not.toContain('OPEN ROOMS');
+    expect(markup).not.toContain('CREATE LOBBY');
+  });
+
+  it('HomePage SİLAHLAR, ODALAR, OPERATÖRLER ve MAĞAZA alt sekmelerini doğru render eder', () => {
+    const baseProps = {
+      nickname: 'Kaptan',
+      preferredWeapon: 'rifle' as const,
+      onNicknameChange: () => undefined,
+      onWeaponChange: () => undefined,
+      onNavigateRoom: () => undefined,
+      onNavigatePoligon: () => undefined,
+    };
+
+    const weaponsMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'weapons' });
+    expect(weaponsMarkup).toContain('BİRİNCİL SİLAH SEÇİMİ');
+    expect(weaponsMarkup).toContain('SABİT YAN EKİPMANLAR');
+    expect(weaponsMarkup).toContain('Tisaş M1911');
+    expect(weaponsMarkup).toContain('Taktik Bıçak');
+    expect(weaponsMarkup).toContain('El Bombası');
+    expect(weaponsMarkup).toContain('Can İğnesi');
+    expect(weaponsMarkup).toContain('<kbd>Q</kbd>');
+    expect(weaponsMarkup).toContain('home-holo-weapon-card');
+
+    const roomsMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'rooms' });
+    expect(roomsMarkup).toContain('home-rooms-browser');
+    expect(roomsMarkup).toContain('ODA TARAYICISI');
+    expect(roomsMarkup).toContain('ODA KODU GİR:');
+
+    const operatorsMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'operators' });
+    expect(operatorsMarkup).toContain('YAKINDA');
+    expect(operatorsMarkup).toContain('OPERATÖR SEÇİMİ VE GÖRÜNÜMLER');
+    expect(operatorsMarkup).toContain('OYNA Sekmesine Dön');
+
+    const storeMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'store' });
+    expect(storeMarkup).toContain('YAKINDA');
+    expect(storeMarkup).toContain('KOZMETİK MAĞAZA');
+    expect(storeMarkup).toContain('OYNA Sekmesine Dön');
+
+    const tokensCss = readFileSync(new URL('../../styles/tokens.css', import.meta.url), 'utf8');
+    const globalCss = readFileSync(new URL('../../styles/global.css', import.meta.url), 'utf8');
+    expect(tokensCss).toContain('--carbon-subnav-bg');
+    expect(tokensCss).toContain('--carbon-neon-red-border');
+    expect(tokensCss).toContain('--carbon-steel-bg');
+    expect(tokensCss).toContain('--carbon-holo-bg');
+    expect(globalCss).toContain('.home-topbar');
+    expect(globalCss).toContain('.home-subnav');
+    expect(globalCss).toContain('.home-stage');
+    expect(globalCss).toContain('.home-holo-weapon-card');
+    expect(globalCss).toContain('text-transform: none;');
   });
 });

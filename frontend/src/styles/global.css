@@ -5208,25 +5208,33 @@ kbd {
   transform: scale(1.01);
 }
 
-/* Ana Sayfa Perdesi: 3D AVM sahnesini orta-sağda nefes aldırırken tam AA/AAA kontrast sağlar */
+/* v1.2.0 Ana Sayfa Hero Arka Planı (CarbonSceneBg variant="home"):
+   Sol/orta kartların altında kontrast sağlar, sağdaki piksel askeri karartmadan açık bırakır */
+.carbon-shell--home .carbon-scene-img {
+  object-fit: cover;
+  object-position: 52% 48%;
+  filter: saturate(1.02) contrast(1.04);
+  transform: none;
+}
+
 .carbon-shell--home .carbon-scene-scrim {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 46% 38% at 14% 8%, rgba(218, 70, 62, 0.14) 0%, transparent 70%),
+    radial-gradient(ellipse 42% 36% at 14% 12%, rgba(218, 70, 62, 0.14) 0%, transparent 70%),
     linear-gradient(
       90deg,
-      rgba(11, 13, 18, 0.84) 0%,
-      rgba(11, 13, 18, 0.56) 38%,
-      rgba(11, 13, 18, 0.40) 68%,
-      rgba(11, 13, 18, 0.68) 100%
+      rgba(9, 11, 16, 0.72) 0%,
+      rgba(9, 11, 16, 0.44) 44%,
+      rgba(9, 11, 16, 0.08) 64%,
+      rgba(9, 11, 16, 0.24) 100%
     ),
     linear-gradient(
       180deg,
-      rgba(11, 13, 18, 0.72) 0%,
-      rgba(11, 13, 18, 0.26) 28%,
-      rgba(11, 13, 18, 0.42) 72%,
-      rgba(11, 13, 18, 0.86) 100%
+      rgba(9, 11, 16, 0.56) 0%,
+      rgba(9, 11, 16, 0.12) 22%,
+      rgba(9, 11, 16, 0.14) 76%,
+      rgba(9, 11, 16, 0.74) 100%
     );
 }
 
@@ -6143,7 +6151,8 @@ kbd {
 }
 
 @media (max-width: 1024px) {
-  .carbon-scene-img {
+  .carbon-shell--lobby .carbon-scene-img,
+  .carbon-shell--room .carbon-scene-img {
     object-position: 55% 46%;
   }
 
@@ -6169,7 +6178,8 @@ kbd {
 }
 
 @media (max-width: 600px) {
-  .carbon-scene-img {
+  .carbon-shell--lobby .carbon-scene-img,
+  .carbon-shell--room .carbon-scene-img {
     object-position: 54% 40%;
   }
 
@@ -6408,6 +6418,1567 @@ kbd {
 @keyframes bs-heal-toast-fade {
   0% { opacity: 1; }
   100% { opacity: 0; }
+}
+
+/* === v1.2.0 Yeni Ana Sayfa Menü Sistemi (ref-home-menu.jpg Taktik Kırmızı/Karbon/Holografik) === */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.weapon-card-name {
+  text-transform: none;
+}
+
+.brand-mark--tactical {
+  gap: 10px;
+}
+
+.brand-wordmark--tactical {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+
+.brand-word-break {
+  color: #E54840;
+  text-shadow: 0 0 14px rgba(229, 72, 64, 0.34);
+}
+
+.brand-word-shooter {
+  color: #F3F5F8;
+}
+
+.brand-crosshair-plus {
+  display: inline-block;
+  margin-left: 3px;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 6px rgba(229, 72, 64, 0.65));
+}
+
+/* 2 Katmanlı Yapışkan Üst Navigasyon */
+.home-nav-shell {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+}
+
+.home-topbar {
+  height: 54px;
+  padding: 0 24px;
+  background: rgba(11, 13, 18, 0.90);
+  backdrop-filter: var(--carbon-blur-header);
+  border-bottom: 1px solid var(--carbon-border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.home-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.home-status-pill,
+.home-stat-pill,
+.home-nav-pill {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: var(--carbon-radius-sm);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.home-status-pill .status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.home-status-pill.is-connected {
+  background: var(--carbon-status-ok-bg);
+  border: 1px solid var(--carbon-status-ok-border);
+  color: var(--carbon-status-ok-text);
+}
+
+.home-status-pill.is-connected .status-dot {
+  background: #4ADE80;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.75);
+}
+
+.home-status-pill.is-connecting {
+  background: var(--status-warning-tint);
+  border: 1px solid var(--status-warning-border);
+  color: var(--status-warning);
+}
+
+.home-status-pill.is-connecting .status-dot {
+  background: #FBBF24;
+}
+
+.home-status-pill.is-disconnected {
+  background: var(--status-danger-tint);
+  border: 1px solid var(--status-danger-border);
+  color: var(--status-danger);
+  cursor: pointer;
+}
+
+.home-status-pill.is-disconnected .status-dot {
+  background: #FF6B63;
+}
+
+.home-stat-pill,
+.home-nav-pill {
+  background: rgba(20, 25, 35, 0.92);
+  border: 1px solid var(--carbon-border-default);
+  color: var(--carbon-text-primary);
+}
+
+.home-stat-pill-icon {
+  color: var(--carbon-text-secondary);
+  flex-shrink: 0;
+}
+
+.home-nav-pill {
+  cursor: pointer;
+  transition: background-color var(--duration-fast), border-color var(--duration-fast);
+}
+
+.home-nav-pill svg {
+  color: var(--carbon-text-secondary);
+  flex-shrink: 0;
+}
+
+.home-nav-pill:hover {
+  background: var(--carbon-interactive-active);
+  border-color: var(--carbon-border-strong);
+}
+
+.home-mute-btn {
+  width: 34px;
+  height: 32px;
+  border-radius: var(--carbon-radius-sm);
+  background: rgba(20, 25, 35, 0.92);
+  border: 1px solid var(--carbon-border-default);
+  color: var(--carbon-text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color var(--duration-fast), border-color var(--duration-fast), color var(--duration-fast);
+}
+
+.home-mute-btn:hover {
+  background: var(--carbon-interactive-active);
+  border-color: var(--carbon-border-strong);
+}
+
+.home-mute-btn.is-muted {
+  border-color: var(--carbon-border-accent);
+  color: var(--carbon-accent-text);
+  background: rgba(218, 70, 62, 0.14);
+}
+
+.home-subnav {
+  height: 44px;
+  padding: 0 24px;
+  background: var(--carbon-subnav-bg);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--carbon-border-default);
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.home-subnav::-webkit-scrollbar {
+  display: none;
+}
+
+.home-subnav-item {
+  position: relative;
+  padding: 0 15px;
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--carbon-text-secondary);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: color var(--duration-fast), background-color var(--duration-fast), border-color var(--duration-fast);
+}
+
+.home-subnav-item:hover {
+  color: #FFFFFF;
+  background: rgba(226, 232, 240, 0.05);
+}
+
+.home-subnav-item.is-active {
+  color: #FFFFFF;
+  border-bottom-color: var(--carbon-accent);
+  background: linear-gradient(180deg, transparent 0%, var(--carbon-subnav-active-glow) 100%);
+}
+
+.home-subnav-item.is-open {
+  color: var(--carbon-accent-text);
+  border-bottom-color: rgba(218, 70, 62, 0.65);
+}
+
+.nav-soon-badge {
+  height: 15px;
+  padding: 0 5px;
+  border-radius: var(--carbon-radius-xs);
+  background: var(--carbon-soon-bg);
+  border: 1px solid var(--carbon-soon-border);
+  color: var(--carbon-soon-text);
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Ana Sayfa 3 Bölgeli Taktik Sahne (.home-stage) */
+.home-stage {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 20px 28px 24px;
+  display: grid;
+  grid-template-columns: 324px 332px minmax(420px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.home-stage--subview {
+  grid-template-columns: minmax(0, 720px) minmax(260px, 1fr);
+  gap: 20px;
+}
+
+.home-stage--rooms {
+  grid-template-columns: minmax(0, 760px) minmax(240px, 1fr);
+}
+
+.home-stage--soon {
+  grid-template-columns: minmax(0, 560px) minmax(280px, 1fr);
+}
+
+.home-col-left,
+.home-col-mid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.home-col-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  min-height: 460px;
+  pointer-events: none;
+}
+
+/* Ortak Taktik Kart ve L-Köşe Aksanları */
+.tactical-card {
+  position: relative;
+  background: rgba(15, 19, 27, 0.88);
+  border: 1px solid var(--carbon-border-default);
+  border-radius: var(--carbon-radius-md);
+  box-shadow: var(--carbon-shadow-panel);
+  backdrop-filter: blur(10px);
+  padding: 14px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tactical-corner {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+}
+
+.tactical-corner--tl {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid #FF6B63;
+  border-left: 2px solid #FF6B63;
+  border-top-left-radius: 3px;
+}
+
+.tactical-corner--tr {
+  top: -1px;
+  right: -1px;
+  border-top: 2px solid #FF6B63;
+  border-right: 2px solid #FF6B63;
+  border-top-right-radius: 3px;
+}
+
+.tactical-corner--bl {
+  bottom: -1px;
+  left: -1px;
+  border-bottom: 2px solid #FF6B63;
+  border-left: 2px solid #FF6B63;
+  border-bottom-left-radius: 3px;
+}
+
+.tactical-corner--br {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid #FF6B63;
+  border-right: 2px solid #FF6B63;
+  border-bottom-right-radius: 3px;
+}
+
+.tactical-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tactical-card-eyebrow {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.10em;
+  color: var(--carbon-text-secondary);
+}
+
+.tactical-card-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--carbon-text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Sol Kart 1: OYUNCU KİMLİĞİ */
+.tactical-card.identity-tile {
+  padding: 13px 14px;
+  gap: 9px;
+  border-color: rgba(226, 232, 240, 0.16);
+}
+
+.identity-tile-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.identity-avatar-frame {
+  width: 46px;
+  height: 46px;
+  padding: 1px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid rgba(226, 232, 240, 0.24);
+  background: #0B0E14;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.pixel-operator-avatar {
+  display: block;
+  width: 44px;
+  height: 44px;
+  image-rendering: pixelated;
+}
+
+.identity-tile-fields {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.identity-nick-input {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 6px;
+  margin-left: -6px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--carbon-text-primary);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  transition: background-color var(--duration-fast), border-color var(--duration-fast);
+}
+
+.identity-nick-input::placeholder {
+  color: var(--carbon-text-muted);
+}
+
+.identity-nick-input:hover {
+  background: rgba(9, 11, 15, 0.45);
+  border-color: rgba(226, 232, 240, 0.14);
+}
+
+.identity-nick-input:focus {
+  outline: none;
+  background: var(--carbon-bg-deep);
+  border-color: var(--carbon-accent);
+  box-shadow: 0 0 0 2px rgba(218, 70, 62, 0.24);
+}
+
+.identity-nick-input.is-error {
+  border-color: var(--status-danger);
+  background: rgba(218, 70, 62, 0.10);
+}
+
+.identity-status-line {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--carbon-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.identity-status-line.is-saved {
+  color: var(--carbon-text-muted);
+}
+
+.identity-status-line.is-error {
+  color: var(--status-danger);
+  letter-spacing: 0.01em;
+}
+
+.rank-chevron-glyph {
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
+}
+
+/* Taktik Seçenek Çubukları (1v1/2v2, Standart/Yıkıcı, Kolay/Orta/Zor) */
+.tactical-choice-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.tactical-choice-grid--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.tactical-choice-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.tactical-choice-btn {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid var(--carbon-border-default);
+  background: rgba(9, 11, 15, 0.72);
+  color: var(--carbon-text-secondary);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast), border-color var(--duration-fast), color var(--duration-fast);
+}
+
+.tactical-choice-btn:hover:not(:disabled):not(.is-active) {
+  border-color: var(--carbon-border-strong);
+  color: var(--carbon-text-primary);
+  background: rgba(27, 32, 43, 0.85);
+}
+
+.tactical-choice-btn.is-active {
+  background: rgba(218, 70, 62, 0.24);
+  border-color: var(--carbon-accent);
+  color: #FFFFFF;
+  box-shadow: inset 0 1px 0 rgba(255, 196, 192, 0.16);
+}
+
+.tactical-choice-btn.is-mode-btn {
+  height: 28px;
+  font-size: 11px;
+}
+
+.tactical-choice-btn.is-diff-btn {
+  height: 28px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.tactical-choice-btn.is-diff-btn.is-active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: var(--carbon-steel-border);
+  color: var(--carbon-steel-text);
+}
+
+.tactical-choice-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Sol Kart 2: Neon Kırmızı HIZLI MAÇ */
+.tactical-card.quick-match-tile {
+  border: 1.5px solid var(--carbon-neon-red-border);
+  background: linear-gradient(180deg, rgba(36, 15, 19, 0.88) 0%, rgba(14, 17, 24, 0.92) 100%);
+  box-shadow: var(--carbon-neon-red-glow), inset 0 0 22px rgba(218, 70, 62, 0.10);
+  padding: 14px;
+  gap: 11px;
+}
+
+.btn-quick-match-hero {
+  position: relative;
+  width: 100%;
+  height: 64px;
+  padding: 0 14px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1.5px solid #FF8A84;
+  background: linear-gradient(180deg, #E54B43 0%, #B92B24 56%, #8F1D18 100%);
+  box-shadow: var(--carbon-neon-red-cta-glow);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: transform var(--duration-fast), box-shadow var(--duration-fast), filter var(--duration-fast);
+}
+
+.btn-quick-match-hero:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow:
+    0 0 28px rgba(218, 70, 62, 0.68),
+    0 0 50px rgba(218, 70, 62, 0.28),
+    inset 0 1px 0 rgba(255, 224, 222, 0.44);
+}
+
+.btn-quick-match-hero:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-quick-match-hero:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.btn-quick-match-chevrons {
+  color: rgba(255, 212, 209, 0.85);
+  flex-shrink: 0;
+}
+
+.btn-quick-match-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.btn-quick-match-main {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.05;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-quick-match-sub {
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #FFD4D1;
+  line-height: 1.1;
+}
+
+.quick-match-subhint {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--carbon-accent-text);
+}
+
+/* Sol Kart 3: Çelik-Mavi BOTLARLA OYNA */
+.tactical-card.bot-match-tile {
+  border-color: rgba(103, 206, 255, 0.26);
+  padding: 13px 14px;
+  gap: 9px;
+}
+
+.btn-bot-match-steel {
+  width: 100%;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid var(--carbon-steel-border);
+  background: var(--carbon-steel-bg);
+  color: var(--carbon-steel-text);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(147, 219, 255, 0.18), 0 6px 18px rgba(9, 18, 32, 0.45);
+  transition: background var(--duration-fast), border-color var(--duration-fast);
+}
+
+.btn-bot-match-steel:hover:not(:disabled) {
+  background: var(--carbon-steel-hover);
+  border-color: #67CEFF;
+}
+
+.btn-bot-match-steel:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+/* Orta Kart 1: ÖZEL LOBİLER / ODA KODU */
+.tactical-card.custom-lobby-tile {
+  border: 1.5px solid rgba(218, 70, 62, 0.72);
+  box-shadow: 0 0 20px rgba(218, 70, 62, 0.16), var(--carbon-shadow-panel);
+  padding: 14px;
+  gap: 10px;
+}
+
+.tactical-code-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tactical-field-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: var(--carbon-text-muted);
+}
+
+.tactical-code-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.tactical-code-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid rgba(226, 232, 240, 0.18);
+  background: var(--carbon-bg-deep);
+  color: var(--carbon-text-primary);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.tactical-code-input::placeholder {
+  color: var(--carbon-text-muted);
+  opacity: 0.7;
+}
+
+.tactical-code-input:focus {
+  outline: none;
+  border-color: var(--carbon-accent);
+  box-shadow: 0 0 0 2px rgba(218, 70, 62, 0.24);
+}
+
+.tactical-code-input.is-error {
+  border-color: var(--status-danger);
+}
+
+.btn-tactical-join {
+  height: 36px;
+  padding: 0 15px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid rgba(226, 232, 240, 0.24);
+  background: #1F2633;
+  color: var(--carbon-text-primary);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background-color var(--duration-fast), border-color var(--duration-fast);
+}
+
+.btn-tactical-join:hover:not(:disabled) {
+  background: #2A3344;
+  border-color: var(--carbon-border-strong);
+}
+
+.btn-tactical-create {
+  width: 100%;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid rgba(226, 232, 240, 0.20);
+  background: #1B2230;
+  color: var(--carbon-text-primary);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: background-color var(--duration-fast), border-color var(--duration-fast);
+}
+
+.btn-tactical-create:hover:not(:disabled) {
+  background: #242D3E;
+  border-color: var(--carbon-border-strong);
+}
+
+.btn-tactical-create--sm {
+  height: 34px;
+  font-size: 12px;
+}
+
+.btn-tactical-poligon {
+  width: 100%;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid var(--carbon-steel-border);
+  background: var(--carbon-steel-bg);
+  color: var(--carbon-steel-text);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background var(--duration-fast), border-color var(--duration-fast);
+}
+
+.btn-tactical-poligon:hover {
+  background: var(--carbon-steel-hover);
+  border-color: #67CEFF;
+}
+
+/* Orta Kart 2: AÇIK ODALAR */
+.tactical-card.open-rooms-tile {
+  padding: 14px;
+  gap: 10px;
+}
+
+.open-rooms-count {
+  height: 19px;
+  padding: 0 6px;
+  border-radius: var(--carbon-radius-xs);
+  background: var(--carbon-bg-deep);
+  border: 1px solid var(--carbon-border-default);
+  color: var(--carbon-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+}
+
+.open-rooms-refresh-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid var(--carbon-border-default);
+  background: var(--carbon-bg-deep);
+  color: var(--carbon-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color var(--duration-fast), border-color var(--duration-fast), background-color var(--duration-fast);
+}
+
+.open-rooms-refresh-btn:hover {
+  color: var(--carbon-text-primary);
+  border-color: var(--carbon-border-strong);
+  background: var(--carbon-interactive);
+}
+
+.open-rooms-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.open-rooms-filter-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--carbon-radius-xs);
+  border: 1px solid var(--carbon-border-default);
+  background: var(--carbon-bg-deep);
+  color: var(--carbon-text-secondary);
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: border-color var(--duration-fast), background-color var(--duration-fast), color var(--duration-fast);
+}
+
+.open-rooms-filter-btn:hover:not(.is-active) {
+  border-color: var(--carbon-border-strong);
+  color: var(--carbon-text-primary);
+}
+
+.open-rooms-filter-btn.is-active {
+  background: rgba(218, 70, 62, 0.20);
+  border-color: var(--carbon-accent);
+  color: #FFFFFF;
+}
+
+.open-rooms-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.open-rooms-scroll--expanded {
+  max-height: 480px;
+}
+
+.open-room-item {
+  padding: 10px 11px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid var(--carbon-border-subtle);
+  background: rgba(22, 27, 38, 0.90);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition: border-color var(--duration-fast), background-color var(--duration-fast);
+}
+
+.open-room-item:hover {
+  border-color: rgba(226, 232, 240, 0.24);
+  background: rgba(30, 36, 50, 0.95);
+}
+
+.open-room-item-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.open-room-item-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.open-room-name {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--carbon-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.open-room-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--carbon-text-secondary);
+}
+
+.open-room-chip {
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--carbon-radius-xs);
+  background: var(--carbon-bg-deep);
+  border: 1px solid var(--carbon-border-default);
+  color: var(--carbon-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.open-room-capacity {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--carbon-text-primary);
+  white-space: nowrap;
+}
+
+.open-room-action-btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--carbon-radius-xs);
+  border: 1px solid transparent;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.open-room-action-btn.is-join {
+  background: var(--carbon-accent);
+  color: #FFFFFF;
+  border-color: rgba(255, 138, 132, 0.45);
+}
+
+.open-room-action-btn.is-join:hover:not(:disabled) {
+  background: var(--carbon-accent-hover);
+}
+
+.open-room-action-btn.is-spectate {
+  background: var(--carbon-interactive);
+  color: var(--carbon-text-primary);
+  border-color: var(--carbon-border-default);
+}
+
+.open-room-action-btn.is-spectate:hover:not(:disabled) {
+  background: var(--carbon-interactive-active);
+}
+
+.open-rooms-empty {
+  padding: 18px 14px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid var(--carbon-border-subtle);
+  background: rgba(9, 11, 15, 0.72);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 7px;
+}
+
+.open-rooms-empty-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--carbon-text-primary);
+}
+
+.open-rooms-empty-sub {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--carbon-text-muted);
+}
+
+/* Sağ Üst Holografik Silah Vitrini Kartı */
+.home-holo-weapon-card {
+  position: relative;
+  pointer-events: auto;
+  width: 256px;
+  margin-top: 24px;
+  padding: 12px 14px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1.5px solid var(--carbon-neon-red-border);
+  background: var(--carbon-holo-bg);
+  background-image: repeating-linear-gradient(
+    180deg,
+    var(--carbon-holo-scanline) 0 1px,
+    transparent 1px 4px
+  );
+  box-shadow: var(--carbon-neon-red-glow), inset 0 0 18px rgba(218, 70, 62, 0.14);
+  backdrop-filter: blur(6px);
+  color: var(--carbon-text-primary);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  cursor: pointer;
+  transition: border-color var(--duration-fast), transform var(--duration-fast), box-shadow var(--duration-fast);
+}
+
+.home-holo-weapon-card:hover {
+  border-color: #FF7870;
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 32px rgba(218, 70, 62, 0.36),
+    inset 0 0 22px rgba(218, 70, 62, 0.18);
+}
+
+.home-holo-weapon-card.is-selected-tab {
+  border-color: #FF8A84;
+}
+
+.home-holo-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.home-holo-type {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--carbon-accent-text);
+}
+
+.home-holo-signal {
+  flex-shrink: 0;
+}
+
+.home-holo-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.home-holo-preview {
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+  border-radius: var(--carbon-radius-xs);
+  background: radial-gradient(
+    ellipse 76% 68% at 50% 54%,
+    rgba(218, 70, 62, 0.16) 0%,
+    transparent 74%
+  );
+}
+
+.home-holo-weapon-sprite {
+  width: 192px;
+  height: 72px;
+  max-width: 100%;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 8px rgba(218, 70, 62, 0.42));
+}
+
+.home-holo-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.home-holo-weapon-name {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--carbon-text-primary);
+  text-transform: none;
+}
+
+.home-holo-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.home-holo-bar-row {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.home-holo-bar-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--carbon-text-secondary);
+}
+
+.home-holo-bar-track {
+  height: 5px;
+  border-radius: 1px;
+  background: rgba(226, 232, 240, 0.12);
+  overflow: hidden;
+  display: block;
+}
+
+.home-holo-bar-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #DA463E 0%, #FF7870 100%);
+  box-shadow: 0 0 8px rgba(218, 70, 62, 0.55);
+}
+
+.home-holo-foot {
+  padding-top: 7px;
+  border-top: 1px solid rgba(218, 70, 62, 0.28);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--carbon-accent-text);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* Canlı Alt Sekme Panelleri (SİLAHLAR, ODALAR, OPERATÖRLER, MAĞAZA) */
+.home-subview-main {
+  padding: 18px 20px;
+  gap: 16px;
+  border-top: 2px solid var(--carbon-accent);
+}
+
+.home-subview-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.home-subview-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.home-subview-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--carbon-text-primary);
+}
+
+.home-subview-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--carbon-text-secondary);
+}
+
+.home-subview-back {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid var(--carbon-border-default);
+  background: var(--carbon-interactive);
+  color: var(--carbon-text-primary);
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.home-subview-back:hover {
+  background: var(--carbon-interactive-active);
+  border-color: var(--carbon-border-strong);
+}
+
+/* SİLAHLAR Sekmesi — 4 Sabit Yan Ekipman */
+.home-sidearms-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--carbon-border-subtle);
+}
+
+.home-sidearm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.home-sidearm-card {
+  padding: 10px 12px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid var(--carbon-border-default);
+  background: rgba(11, 14, 20, 0.86);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.home-sidearm-card.is-heal {
+  border-left: 3px solid var(--hud-heal-emerald);
+}
+
+.home-sidearm-icon {
+  width: 68px;
+  height: 32px;
+  border-radius: var(--carbon-radius-xs);
+  background: #141820;
+  border: 1px solid var(--carbon-border-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.home-sidearm-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.home-sidearm-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.home-sidearm-name {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--carbon-text-primary);
+  text-transform: none;
+}
+
+.home-sidearm-stats {
+  font-size: 11.5px;
+  color: var(--carbon-text-secondary);
+}
+
+/* ODALAR Genişletilmiş Tarayıcı Üst Araç Çubuğu */
+.home-rooms-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border-radius: var(--carbon-radius-sm);
+  background: rgba(9, 11, 15, 0.72);
+  border: 1px solid var(--carbon-border-subtle);
+}
+
+.home-rooms-toolbar-code {
+  flex: 1;
+  min-width: 220px;
+}
+
+.home-rooms-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-rooms-toolbar-actions .btn-tactical-create {
+  width: auto;
+  height: 36px;
+}
+
+/* OPERATÖRLER & MAĞAZA Yakında Kartı */
+.home-soon-panel {
+  padding: 24px 22px;
+  gap: 14px;
+}
+
+.home-soon-pill {
+  align-self: flex-start;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--carbon-radius-xs);
+  background: var(--carbon-accent-tint);
+  border: 1px solid var(--carbon-border-accent);
+  color: var(--carbon-accent-text);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.10em;
+  display: inline-flex;
+  align-items: center;
+}
+
+.home-soon-actions {
+  padding-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* v1.2.0 Ana Sayfa Responsive Kırılımlar */
+@media (max-width: 1359px) {
+  .home-stage {
+    padding: 14px 20px 18px;
+    grid-template-columns: 298px 306px minmax(420px, 1fr);
+    gap: 14px;
+  }
+
+  .home-stage--subview {
+    grid-template-columns: minmax(0, 640px) minmax(250px, 1fr);
+    gap: 16px;
+  }
+
+  .home-stage--soon {
+    grid-template-columns: minmax(0, 520px) minmax(260px, 1fr);
+  }
+
+  .btn-quick-match-hero {
+    height: 58px;
+  }
+
+  .open-rooms-scroll {
+    max-height: 270px;
+  }
+
+  .home-holo-weapon-card {
+    width: 232px;
+    margin-top: 12px;
+  }
+
+  .home-holo-weapon-sprite {
+    width: 176px;
+    height: 66px;
+  }
+}
+
+@media (max-width: 1080px) {
+  .carbon-shell--home .carbon-scene-img {
+    object-position: 62% 42%;
+  }
+
+  .carbon-shell--home .carbon-scene-scrim {
+    background: linear-gradient(
+      180deg,
+      rgba(9, 11, 16, 0.68) 0%,
+      rgba(9, 11, 16, 0.52) 55%,
+      rgba(9, 11, 16, 0.84) 100%
+    );
+  }
+
+  .home-topbar {
+    height: 52px;
+    padding: 0 16px;
+  }
+
+  .home-subnav {
+    height: 42px;
+    padding: 0 16px;
+  }
+
+  .home-stage,
+  .home-stage--subview,
+  .home-stage--rooms,
+  .home-stage--soon {
+    padding: 14px 16px 24px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .home-subview-main {
+    grid-column: 1 / -1;
+  }
+
+  .home-col-hero {
+    grid-column: 1 / -1;
+    min-height: 0;
+    align-items: stretch;
+  }
+
+  .open-rooms-scroll,
+  .open-rooms-scroll--expanded {
+    max-height: none;
+  }
+
+  .home-holo-weapon-card {
+    width: 100%;
+    margin-top: 0;
+  }
+
+  .home-holo-main {
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .home-holo-preview {
+    width: 196px;
+    flex-shrink: 0;
+  }
+
+  .home-holo-info {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .home-stage,
+  .home-stage--subview,
+  .home-stage--rooms,
+  .home-stage--soon {
+    padding: 12px 12px 24px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .home-sidearm-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-holo-main {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .home-holo-preview {
+    width: 100%;
+    height: 68px;
+  }
+}
+
+@media (max-width: 600px) {
+  .carbon-shell--home .carbon-scene-img {
+    object-position: 68% 30%;
+  }
+
+  .home-topbar {
+    height: auto;
+    min-height: 50px;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
+  .brand-wordmark--tactical {
+    font-size: 20px;
+  }
+
+  .home-topbar-right {
+    flex-wrap: wrap;
+    gap: 5px;
+    justify-content: flex-end;
+    max-width: 100%;
+  }
+
+  .home-status-pill,
+  .home-stat-pill,
+  .home-nav-pill {
+    height: 26px;
+    padding: 0 7px;
+    font-size: 9.5px;
+    gap: 4px;
+  }
+
+  .home-mute-btn {
+    width: 26px;
+    height: 26px;
+  }
+
+  .home-subnav {
+    height: 40px;
+    padding: 0 10px;
+  }
+
+  .home-subnav-item {
+    padding: 0 11px;
+    font-size: 11.5px;
+  }
+
+  .home-subview-main {
+    padding: 14px 12px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -70,6 +70,7 @@ function BreakshooterAppContent() {
       nickname={nickname}
       preferredWeapon={preferredWeapon}
       onNicknameChange={handleNicknameChange}
+      onWeaponChange={handleWeaponChange}
       onNavigateRoom={(code) => navigate(`/room/${code}`, false)}
       onNavigatePoligon={() => navigate('/poligon', false)}
     />

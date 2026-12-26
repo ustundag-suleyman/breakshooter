@@ -1,25 +1,31 @@
-# breakshooter — Tasarım Sistemi ve 3D Pixel-Art Rehberi (`v1.1.0`)
+# breakshooter — Tasarım Sistemi ve 3D Pixel-Art Rehberi (`v1.2.0`)
 
-> **Marka / Sürüm**: `breakshooter` · `APP_VERSION = 'v1.1.0'` (hedef paket sürümü `1.1.0`, `<title>breakshooter</title>`, `<meta name="theme-color" content="#0D0F13" />`, tüm arayüz Türkçe).
-> **UI Estetik Yönelimi — `v1.0.0` Temeli Eksiksiz Korunur + `v1.1.0` Oynanış, Mod & Ayarlar Güncellemesi**: **3 Karakterli Gerçek 3D AVM Sahneli Tam Koyu Modern Karbon FPS Deneyimi**, **Bot Sistemi**, **Sol Üst Kare Taktik Mini Harita**, **`48×18` / `36×14 px` Kill Feed silah simgeleri** ve **`+%25` normal yürüme ayak sesi** eksiksiz korunur. `v1.1.0` ile **Can İğnesi `Q` tuşuna** taşınır (`Q` hızlı geçiş kaldırılır, `E` boş kalır), AVM haritası **`1v1` ve `2v2`** formatlarına ve **`10 / 25 Öldürme`, `5 / 10 Dakika`** bitiş koşullarına (`3 Dakika` kaldırılır) odaklanır, yeni **`Yıkıcı Mod` (Sadece Pompalı)** eklenir ve **Ana Sayfa Ayarlar Menüsü** oyun içi ESC Ayarlar ile birebir aynı karbon modalda açılır.
-> **Korunacak Çekirdek HUD Sözleşmesi (`v1.1.0`)**: Mevcut can göstergesi (`♥ 100 HP`), arkaplansız küçük yeşil `+` + 45° çapraz şırınga + **`Q`** (eski `E` yerine), `160×160` dinamik nişangâh + hitmarker + hasar yön yayı + 4 köşe hasar vinyeti, sağ üst öldürme akışı (`48×18` / `36×14` silah ikonları + `KAFA` + kompakt `BOT` rozeti), sağ alt ekipman sprite/sayaç/slot şeridi (`Standart` modda 4 slot, `Yıkıcı Mod`'da yalnızca Slot 1 Pompalı + Slot 3 Bıçak), üst orta keskin pixel-art skor kapsülü (`.hud-score-capsule`), sol üst kare taktik mini harita (`MinimapRadar`) ve tablet dokunmatik oynanış kontrollerinin (`TabletTouchControls`) okunurluğu, ölçüleri ve yerleşimi **bozulmadan korunur**.
+> **Marka / Sürüm**: `breakshooter` · `APP_VERSION = 'v1.2.0'` (hedef paket sürümü `1.2.0`, `<title>breakshooter</title>`, `<meta name="theme-color" content="#0D0F13" />`, tüm arayüz Türkçe).
+> **UI Estetik Yönelimi — `v1.2.0` Yeni Taktik Ana Sayfa Menü Deneyimi + Korunan `v1.1.0` Oynanış/Lobi/HUD Temeli**: Ana sayfa (`/`), `design/ref-home-menu.jpg` referans görselinin tasarım dilini, 2 katmanlı üst navigasyonunu, 3 bölgeli kırmızı-karbon taktik yerleşimini, neon kırmızı `HIZLI MAÇ` kartını, çelik-mavi `BOTLARLA OYNA` kartını ve sağ üstte canlı holografik silah vitrinini birebir Türkçe olarak uygular. Arka planda endüstriyel pixel-art harabe + sağda büyük piksel asker içeren statik hero görseli (`frontend/public/assets/home-hero-bg.jpg` veya optimize `.webp`/`.png`, Seçenek A) yer alır; üst bar, tüm kartlar ve holografik vitrin %100 canlı HTML/CSS/SVG bileşenlerdir. Bekleme Lobisi ve Oda Geçiş Ekranı mevcut 3 karakterli 3D AVM sahnesini (`/avm-hero-bg.webp`) korur; `v1.1.0` kuralları (`Q` Can İğnesi / `E` boş, AVM `1v1` & `2v2`, `10/25 Öldürme` & `5/10 Dakika`, `Yıkıcı Mod`, `EscSettingsModal`, Bot Sistemi, `MinimapRadar` ve `48×18`/`36×14` Kill Feed) eksiksiz korunur.
+> **Korunacak Çekirdek HUD Sözleşmesi (`v1.2.0`)**: Mevcut can göstergesi (`♥ 100 HP`), arkaplansız küçük yeşil `+` + 45° çapraz şırınga + **`Q`**, `160×160` dinamik nişangâh + hitmarker + hasar yön yayı + 4 köşe hasar vinyeti, sağ üst öldürme akışı (`48×18` / `36×14` silah ikonları + `KAFA` + kompakt `BOT` rozeti), sağ alt ekipman sprite/sayaç/slot şeridi (`Standart` modda 4 slot, `Yıkıcı Mod`'da yalnızca Slot 1 Pompalı + Slot 3 Bıçak), üst orta keskin pixel-art skor kapsülü (`.hud-score-capsule`), sol üst kare taktik mini harita (`MinimapRadar`) ve tablet dokunmatik oynanış kontrollerinin (`TabletTouchControls`) okunurluğu, ölçüleri ve yerleşimi **bozulmadan korunur**.
 > **3D Sanat Dili**: Terraria esintili renkli, canlı ve keskin **3D Pixel-Art** (`THREE.NearestFilter`, mipmap kapalı). Gerçek oyuncular ve botlar aynı ortalama **gerçek insan oranlarında** (`1.80 m` ayakta, `1.25 m` eğilirken), 3 bölgeli hitbox'a hizalı eklemli blok modellerdir.
-> **Tek Doğruluk Kaynağı**: `v1.1.0` kullanıcı onaylı kapsamı, bu `design/` belgeleri ve proje kuralları (`AGENTS.md`); korunan `v1.0.0` (Bot Sistemi) ve `v0.7.4`–`v0.9.1` temelleri.
+> **Tek Doğruluk Kaynağı**: `v1.2.0` kullanıcı onaylı kapsamı, `design/ref-home-menu.jpg` referans tasarımı, bu `design/` belgeleri ve proje kuralları (`AGENTS.md`); korunan `v1.1.0` ve `v0.7.4`–`v1.0.0` temelleri.
 
 ---
 
-## 1. Tasarım İlkeleri (`v1.1.0`)
+## 1. Tasarım İlkeleri (`v1.2.0`)
 
-1. **Faz 2 — Tüm Oyun İçi Katmanların Modern Karbon Temaya Taşınması (`v0.9.0`, Korunur)**: `v0.8.0` Faz 1'de menü, lobi ve `WeaponCardGrid` için kurulan koyu modern karbon tasarım sistemi (`#0D0F13` / `#141820` / `#1B202B`, keskin `2–8 px` köşeler, ince `1 px` kenarlıklar, `#DA463E` / `#3B82F6` net takım vurguları) tüm oyun içi katmanlarda korunur: `EscSettingsModal` (`variant="carbon"` + tek kaynaklı `Esc` kapanışı + `v1.1.0` Ana Sayfa Ayarlar desteği), `DeployOverlay`, `DeathOverlay` (390 px telefon dikey sığma/scroll dengesiyle), `ScoreboardOverlay`, `MatchEndOverlay` ve küçük oyun içi kartlar (`pointer-lock-card`, `hud-poligon-capsule` + `[1]-[6]`, `phone-info-banner`, `hud-spawn-shield`, `hud-spectator-pill`). Seçili silah kartı hover cilalaması (`.weapon-card.selected:hover`) kırmızı `#DA463E` çerçeveyi korur.
-2. **3 Karakterli Statik 3D AVM Arka Planı (`avm-hero-bg.webp`, `v0.9.0`, Korunur)**: Menü, Bekleme Lobisi ve Oda Geçiş Ekranı; oyunun kendi Three.js AVM sahnesinden (`buildAvmMapScene` + `TextureAtlas`) ve gerçek 3D `CharacterRig` + `buildWeaponMesh` modellerinden tek seferlik yakalanan statik `1920×1080` WebP (`<= 220 KB`, hedef `<= 180 KB`, canlı WebGL yok) görselini kullanır. AVM atrium fıskiyesi etrafına 58 AABB kutusuyla **sıfır çarpışmalı**, isim etiketi ve kalkan efekti olmayan **3 karakter** (2 Kırmızı vs 1 Mavi, 3 farklı silah, ayakta + eğilmiş taktik nişan pozları ve tek odaklı ince namlu parıltısı) yerleştirilmiş hâliyle korunur.
+1. **Faz 2 — Tüm Oyun İçi Katmanların Modern Karbon Temaya Taşınması (`v0.9.0`, Korunur)**: `v0.8.0` Faz 1'de menü, lobi ve `WeaponCardGrid` için kurulan koyu modern karbon tasarım sistemi (`#0D0F13` / `#141820` / `#1B202B`, keskin `2–8 px` köşeler, ince `1 px` kenarlıklar, `#DA463E` / `#3B82F6` net takım vurguları) tüm oyun içi katmanlarda korunur: `EscSettingsModal` (`variant="carbon"` + tek kaynaklı `Esc` kapanışı + Ana Sayfa `mode="home"` desteği), `DeployOverlay`, `DeathOverlay` (390 px telefon dikey sığma/scroll dengesiyle), `ScoreboardOverlay`, `MatchEndOverlay` ve küçük oyun içi kartlar (`pointer-lock-card`, `hud-poligon-capsule` + `[1]-[6]`, `phone-info-banner`, `hud-spawn-shield`, `hud-spectator-pill`). Seçili silah kartı hover cilalaması (`.weapon-card.selected:hover`) kırmızı `#DA463E` çerçeveyi korur.
+2. **İki Katmanlı Statik Hero Arka Plan Stratejisi (`v1.2.0` Seçenek A + Korunan Lobi 3D AVM Sahnesi)**:
+   - **Ana Sayfa (`/` — `.carbon-shell--home`)**: `design/ref-home-menu.jpg` atmosferindeki endüstriyel pixel-art harabe + sağda tam boy büyük piksel asker korunup tüm örnek İngilizce menüler ve statik hologram temizlenerek hazırlanan statik **`frontend/public/assets/home-hero-bg.jpg`** (veya optimize `.webp`/`.png`) arka planı kullanılır (canlı WebGL yok). Üzerindeki 2 katmanlı üst bar, sol/orta taktik kartlar ve sağ üst holografik silah vitrini tamamen gerçek canlı HTML/CSS/SVG bileşenlerdir.
+   - **Bekleme Lobisi & Oda Geçiş Ekranı (`.carbon-shell--lobby` / `.carbon-shell--room`)**: Oyunun kendi Three.js AVM sahnesinden (`buildAvmMapScene` + `TextureAtlas`) ve gerçek 3D `CharacterRig` + `buildWeaponMesh` modellerinden yakalanan **3 karakterli** statik `1920×1080` WebP (**`/avm-hero-bg.webp`**) aynen korunur.
 3. **Sol Üst Köşede Oyuncu Merkezli Dönen Kare Taktik Mini Harita (`MinimapRadar`, `v0.9.0`, Korunur)**: Sol üst `.hud-top-left` dikey diziliminde (mevcut `hud-spawn-shield` hemen altında) koyu karbon çerçeveli kare taktik radar yer alır. Yerel oyuncu (veya izlenen oyuncu/bot) daima merkezdedir ve yukarıya bakar; harita geometrisi `(x, z, yaw)` ile gerçek zamanlı döner (`RADAR_CONFIG`: `20 m` menzil, `2.5 sn` düşman ateş sinyali, `1.2 sn` bomba patlama halkası). Botlar mini haritada gerçek oyuncularla **birebir aynı** kurallarla çalışır: takım arkadaşı botlar sürekli, düşman botlar yalnızca ateşli silahla ateş ettiklerinde (`match:shot`) `2.5 sn` görünür. Poligon'da canlı 12 hedef mankeni, İzleyici modunda iki takımın canlı oyuncuları/botları görünür. Saf Canvas 2D ile sıfır React re-render baskısı korunur.
 4. **Korunacak Çekirdek HUD, Ses & Oynanış Dengesi (`v0.9.1`, Korunur)**: Sol alt kutusuz can göstergesi + arkaplansız yeşil `+` & 45° çapraz şırınga + **`Q`** (`+30 HP`, `600 ms`), `160×160` dinamik nişangâh (MPT-76 `moveSpreadRad: 0.01521`, tam hız `~29.9 px`), sağ üst `48×18` / `36×14` Kill Feed, normal yürüme ayak sesi `+%25` (`triangle 0.09375` / `bandpass 0.11875`, `Shift` ve `C/Ctrl` sessiz), sağ alt ekipman sprite/sayaç/slot şeridi, üst orta keskin `0px` pixel-art skor kapsülü, 4 köşe hasar vinyeti, `TabletTouchControls` (`18×18` şırınga, `20 px` joystick açıklığı) ve tüm silah istatistikleri (`Beretta DT11 8×10 · 1.75/sn · 6/30`, `Sarsılmaz MPT-76 19/14/11 · 25/125 · 9.0/sn`, `Kwc M11 Uzi 16/12/10 · 32/160`, `Tisaş M1911 16/12/10 · 7/21`, `El Bombası ~17.0 m · 1 adet`) bozulmadan korunur.
-5. **`v1.0.0` Bot Sistemi Temeli (Korunur)**: Tek tıkla **"Botlarla Oyna"**, oda listesinde `{humanCount}+{botCount} BOT / {maxPlayers}` ve aktif **`Katıl`**, bekleme lobisinde host bot yönetimi (`+ Bot Ekle`, `Boşları Doldur`, `Botları Temizle`, `Bot Zorluğu`) ve tüm yüzeylerde tek paylaşımlı `.bot-badge` (`BOT`) + `Ping: BOT` standardı eksiksiz korunur.
-6. **`v1.1.0` Oynanış, Mod & Ana Sayfa Ayarlar İlkeleri**:
-   - **Tuş Düzeni (`Q` Can İğnesi, `E` Boş)**: Can İğnesi `E` tuşundan **`Q`** tuşuna taşınır; eski `Q` hızlı silah geçişi (toggle) tamamen kaldırılır ve **`E` tuşu boş kalır**. Tüm HUD, Poligon, `HowToPlayModal`, `DeployOverlay`, `DeathOverlay`, pointer-lock ve `EscSettingsModal` ipuçları tek dilde güncellenir.
-   - **AVM Haritasına Özel Takım Formatları & Bitiş Koşulları**: Mevcut AVM haritasında yalnızca **`1v1`** ve **`2v2`** (varsayılan `2v2`) oynanabilir; bitiş koşulları **`10 Öldürme`**, **`25 Öldürme`** (varsayılan), **`5 Dakika`** ve **`10 Dakika`** olarak sabitlenir (`3v3`, `4v4` ve `3 Dakika` kaldırılır). *(Yol Haritası Notu — `v1.2.0` Büyük Harita: `4v4, 6v6, 8v8` ile `50/75/100 Öldürme` ve `15/20 Dakika` seçenekleri gelecek büyük haritaya ayrılmıştır; `v1.1.0` UI'da gösterilmez.)*
-   - **`Yıkıcı Mod` (`gameMode: 'shotgun_only'` — Sadece Pompalı)**: Ana sayfa "Botlarla Oyna", "+ Lobi Oluştur" modalı ve Bekleme Lobisi'nde **`Standart`** (varsayılan) ve **`Yıkıcı Mod`** (`Sadece Pompalı`) seçilebilir. Tüm oyuncular ve botlar zorunlu `Beretta DT11` ile oynar; silah seçim ekranında `MPT-76` ve `Uzi` kilitli/devre dışı görünür; maç içi HUD ve dokunmatik şeritte Tabanca (`2`) ile El Bombası (`4`) gizlenir, yalnızca Pompalı (`1`) + Taktik Bıçak (`3`) + Can İğnesi (`Q`) aktiftir. Açık Odalar, Lobi başlığı ve skor/maç sonu tablolarında kompakt kırmızı-karbon **`Yıkıcı Mod`** rozeti (`.badge-destructive-mode`) yer alır.
-   - **Ana Sayfa Ayarlar Menüsü**: Kullanıcı ana sayfa üst çubuğundaki kompakt karbon **`Ayarlar`** butonundan (`.btn-settings`) oyun içi ESC menüsüyle **birebir aynı** `EscSettingsModal` (`mode="home"`) penceresini açabilir (hassasiyet `0.2–3.0`, ana ses `0–100` + sessiz, grafik kalitesi `Standart`/`Performans`, `FPS + Ping` göstergesi ve güncel tuş özeti); sol panel, `.home-utility-bar`, `Açık Odalar` ve 3 AVM karakteri yerleşimi hiç bozulmaz.
+5. **`v1.0.0` Bot Sistemi & `v1.1.0` Oynanış/Mod Temeli (Korunur)**:
+   - **Bot Sistemi**: Tek tıkla **"Botlarla Oyna"**, oda listesinde `{humanCount}+{botCount} BOT / {maxPlayers}` + aktif **`Katıl`**, bekleme lobisinde host bot yönetimi (`+ Bot Ekle`, `Boşları Doldur`, `Botları Temizle`, `Bot Zorluğu`) ve tüm yüzeylerde tek paylaşımlı `.bot-badge` (`BOT`) + `Ping: BOT` standardı eksiksiz korunur.
+   - **Tuş Düzeni (`Q` Can İğnesi, `E` Boş)**: Can İğnesi **`Q`** tuşundadır; eski `Q` hızlı silah geçişi kaldırılmıştır ve **`E` tuşu boştur**.
+   - **AVM Haritası Format & Bitiş Koşulları**: Yalnızca **`1v1`** ve **`2v2`** (varsayılan `2v2`; **`3v3` ve `4v4` kesinlikle yoktur**); bitiş koşulları **`10 Öldürme`**, **`25 Öldürme`** (varsayılan), **`5 Dakika`** ve **`10 Dakika`** (`3 Dakika` kaldırılmıştır). *(Yol Haritası Notu — `v1.3.0` Büyük Harita: `4v4, 6v6, 8v8` takım formatları ile `50 / 75 / 100 Öldürme` ve `15 / 20 Dakika` bitiş koşulları gelecek büyük haritaya ayrılmıştır; `v1.2.0` UI'da gösterilmez.)*
+   - **`Yıkıcı Mod` (`gameMode: 'shotgun_only'` — Sadece Pompalı)**: `Botlarla Oyna`, `CreateLobbyModal` ve `WaitingLobbyView` içinde `Standart` / `Yıkıcı Mod` seçimi; zorunlu `Beretta DT11` + `Taktik Bıçak` + `Can İğnesi (Q)` ve Açık Odalar / Lobi / `ScoreboardOverlay` / `MatchEndOverlay` yüzeylerinde kompakt `.badge-destructive-mode` rozeti korunur.
+6. **`v1.2.0` Yeni Ana Sayfa Menü İlkeleri (`ref-home-menu.jpg` Birebir Türkçe Uygulama)**:
+   - **2 Katmanlı Üst Navigasyon**: Üst satırda `breakshooter` logosu + `v1.2.0` rozeti, sağda yeşil noktalı `BAĞLI · {ping}ms`, `{n} ÇEVRİMİÇİ`, `? NASIL OYNANIR` ve hızlı ses aç/kapa (`muted`, `settings.ts` ile senkron); alt sekme çubuğunda `OYNA`, `SİLAHLAR`, `OPERATÖRLER` (`Yakında`), `ANTRENMAN` (`/poligon`), `ODALAR`, `MAĞAZA` (`Yakında`), `AYARLAR` (`EscSettingsModal mode="home"`).
+   - **`OYNA` Sekmesinde 3 Bölgeli Taktik Düzen**: Sol sütunda `OYUNCU KİMLİĞİ`, neon kırmızı çerçeveli `HIZLI MAÇ` (`1v1`/`2v2` + `HIZLI MAÇ` / `HEMEN OYNA`), çelik-mavi `BOTLARLA OYNA` (`1v1`/`2v2` + `Standart`/`Yıkıcı Mod` + `KOLAY · ORTA · ZOR` + `BOT MAÇI BAŞLAT`); orta sütunda kırmızı taktik çerçeveli `ÖZEL LOBİLER / ODA KODU` (`ODA KODU GİR` + `KATIL`, `+ LOBİ OLUŞTUR`, `POLİGON ANTRENMAN`) ve `AÇIK ODALAR` (`TÜMÜ`/`BEKLEYEN`/`ŞİFRESİZ` + boş durum CTA); sağ bölgede tam görünür piksel asker + sağ üstte canlı kırmızı holografik **Silah Vitrini Kartı** (tıklandığında `SİLAHLAR` sekmesine geçer).
+   - **Canlı `SİLAHLAR` & `ODALAR` Sekmeleri + Zarif `Yakında` Panelleri**: `SİLAHLAR` sekmesinde 3 birincil silah seçimi (`localStorage: breakshooter_weapon`, deploy varsayılanı ve sağ üst holografik vitrinle canlı senkron) + 4 sabit yan ekipman özeti (`Tisaş M1911`, `Taktik Bıçak`, `El Bombası`, `Can İğnesi [Q]`); `ODALAR` sekmesinde genişletilmiş oda tarayıcısı; `OPERATÖRLER` ve `MAĞAZA` tıklandığında kırmadan şık "Yakında" önizleme kartı.
+   - **Sıfır Backend Protokol Değişikliği & Marka Yazım Koruması**: `v1.2.0` yeni backend API/Socket olayı gerektirmez (yalnızca sürüm `v1.2.0` / `1.2.0` güncellenir). Tüm silah adlarında CSS `text-transform: none` kuralı uygulanır ki **`Kwc M11 Uzi`** marka yazımı hiçbir yüzeyde büyük harfli `KWC`'ye dönüşmesin.
 
 ---
 
@@ -33,7 +39,7 @@
 | :--- | :--- | :--- | :--- |
 | `--carbon-bg-base` | `#0D0F13` | — | `html, body, #root` temel koyu karbon zemin, `<meta name="theme-color">`, görsel yüklenmeden önceki fallback zemin |
 | `--carbon-bg-deep` | `#090B0F` | `#F3F5F8` ile **`17.69:1` (AAA)** | Form input dolguları, segmented/slider rayı, oda kodu kutusu, sohbet kuyusu, silah kartı üst bandı (`#0B0E14`), Maç Sonu karbon takım kutuları, mini harita dış zemini |
-| `--carbon-surface` | `rgba(17, 20, 27, 0.84)` | Efektif `#141820` üstünde metin **`16.28:1`** | Ana sayfa buzlu karbon panelleri (`.identity-card`, `.home-utility-bar`, `.rooms-panel`) + `backdrop-filter: blur(12px)` |
+| `--carbon-surface` | `rgba(17, 20, 27, 0.84)` | Efektif `#141820` üstünde metin **`16.28:1`** | Ana sayfa buzlu karbon taktik kartları (`.tactical-card`, `.home-weapons-panel`, `.home-rooms-browser`, `.home-soon-panel`) + `backdrop-filter: blur(10px)` |
 | `--carbon-surface-lobby` | `rgba(17, 20, 27, 0.88)` | Efektif `#141820` üstünde metin **`16.28:1`** | Bekleme lobisi takım sütunları, silah seçim şeridi, sohbet paneli + `backdrop-filter: blur(12px)` |
 | `--carbon-surface-solid` | `rgba(18, 22, 30, 0.96)` (`#141820`) | `#F3F5F8` **`16.28:1`**, `#C1C8D4` **`10.56:1`**, `#919BAA` **`6.33:1`** | Tüm modallar (`HowToPlayModal`, `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal`, **`EscSettingsModal`**), **`DeployOverlay`**, **`DeathOverlay`**, **`MatchEndOverlay`** ve `RoomPage` kartı |
 | `--carbon-surface-hud` | `rgba(14, 17, 24, 0.90)` | `#F3F5F8` **`16.65:1`**, `#C1C8D4` **`10.80:1`** | **`ScoreboardOverlay`** (`0.94`), **`pointer-lock-card`**, **`hud-poligon-capsule`**, **`phone-info-banner`**, **`hud-spawn-shield`**, **`MinimapRadar`** dış çerçevesi |
@@ -51,8 +57,14 @@
 | `--carbon-text-secondary` | `#C1C8D4` | `#141820` **`10.56:1`**, `#1B202B` **`9.69:1`** (AAA) | Alt başlıklar, açıklamalar, silah rolü ve bant tipi |
 | `--carbon-text-muted` | `#919BAA` | `#141820` **`6.33:1`**, `#1B202B` **`5.80:1`** (AA+) | Placeholder, ipuçları, üst eyebrow etiketleri, tablo başlıkları, ping/kod ikincil metinleri |
 | `--carbon-accent` / `hover` / `active` | `#DA463E` / `#C83B33` / `#B52F28` | `#FFFFFF` ile `4.26:1` (AA Büyük) / **`5.09:1`** / **`6.17:1`** | Birincil CTA butonları (`Hızlı Maç`, `Maçı Başlat`, `Maça Gir`, `Oyuna Dön`, `Tekrar Oyna`), üst taktik aksan çizgileri |
-| `--carbon-accent-text` | `#FF9A94` | `#0D0F13` **`9.41:1`**, `#141820` **`8.72:1`**, `#222834` **`7.25:1`** (AAA) | `v1.1.0` sürüm rozeti, `.badge-online-icon`, `(Sen)` etiketi, seçili silah başlığı |
-| `--carbon-destructive-bg` / `border` / `text` | `rgba(218, 70, 62, 0.16)` / `rgba(218, 70, 62, 0.52)` / `#FF9A94` | Efektif `#28191D` üstünde **`7.42:1` (AAA)** | `v1.1.0` **`Yıkıcı Mod`** rozeti (`.badge-destructive-mode` — Açık Odalar, Bekleme Lobisi başlığı, `ScoreboardOverlay`, `MatchEndOverlay`, kilitli silah kartı etiketi) |
+| `--carbon-accent-text` | `#FF9A94` | `#0D0F13` **`9.41:1`**, `#141820` **`8.72:1`**, `#222834` **`7.25:1`** (AAA) | `v1.2.0` sürüm rozeti, `.badge-online-icon`, `(Sen)` etiketi, seçili silah başlığı, holografik alt ipucu |
+| `--carbon-neon-red-border` / `glow` | `rgba(218, 70, 62, 0.85)` / `0 0 26px rgba(218, 70, 62, 0.28)` | — | `v1.2.0` `HIZLI MAÇ` kart çerçevesi, `ÖZEL LOBİLER / ODA KODU` kırmızı taktik çerçeve ve sağ üst holografik silah vitrini |
+| `--carbon-steel-bg` / `border` / `text` | `linear-gradient(180deg, #1E3A5F 0%, #13253D 100%)` / `rgba(56, 189, 248, 0.52)` / `#E6F3FF` | `#13253D` üstünde **`13.2:1` (AAA)** | `v1.2.0` `BOT MAÇI BAŞLAT` ve `POLİGON ANTRENMAN` koyu çelik-mavi taktik butonları |
+| `--carbon-holo-bg` / `scanline` | `rgba(14, 11, 16, 0.72)` / `rgba(218, 70, 62, 0.07)` | `#F3F5F8` üstünde **`16.8:1` (AAA)** | `v1.2.0` sağ üst canlı holografik Silah Vitrini Kartı (`.home-holo-weapon-card`) |
+| `--carbon-subnav-bg` / `active-glow` | `rgba(15, 19, 27, 0.86)` / `rgba(218, 70, 62, 0.22)` | `#F3F5F8` üstünde **`15.4:1` (AAA)** | `v1.2.0` alt sekme çubuğu (`.home-subnav`) ve aktif `OYNA`/`SİLAHLAR`/`ODALAR` sekme kırmızı alt parlama şeridi |
+| `--carbon-soon-bg` / `border` / `text` | `rgba(226, 232, 240, 0.08)` / `rgba(226, 232, 240, 0.22)` / `#C1C8D4` | `#171C26` üstünde **`9.4:1` (AAA)** | `v1.2.0` `OPERATÖRLER` ve `MAĞAZA` `Yakında` rozetleri (`.nav-soon-badge`) |
+| `--carbon-status-ok-bg` / `border` / `text` | `rgba(34, 197, 94, 0.12)` / `rgba(74, 222, 128, 0.36)` / `#86EFAC` | Efektif `#11221C` üstünde **`10.8:1` (AAA)** | `v1.2.0` üst bar yeşil noktalı `BAĞLI · {ping}ms` kapsülü (`.home-status-pill.is-connected`) |
+| `--carbon-destructive-bg` / `border` / `text` | `rgba(218, 70, 62, 0.16)` / `rgba(218, 70, 62, 0.52)` / `#FF9A94` | Efektif `#28191D` üstünde **`7.42:1` (AAA)** | `v1.1.0`+ **`Yıkıcı Mod`** rozeti (`.badge-destructive-mode` — Açık Odalar, Bekleme Lobisi başlığı, `ScoreboardOverlay`, `MatchEndOverlay`, kilitli silah kartı etiketi) |
 | `--carbon-bot-accent` / `text` | `#38BDF8` / `#93DBFF` | Efektif `#122334` üstünde **`9.42:1` (AAA)**, `#090B0F` **`12.14:1` (AAA)** | `v1.0.0` teknik `BOT` rozeti, Botlarla Oyna kutusu sol taktik aksanı, bot satırı kenar vurgusu ve sistem sohbet/toast şeridi |
 | `--carbon-diff-easy` / `medium` / `hard` | `#86EFAC` / `#93DBFF` / `#FDE68A` | Koyu karbon zeminlerde sırasıyla **`10.9:1` / `9.8:1` / `12.6:1` (AAA)** | `v1.0.0` Bot Zorluğu rozetleri (`Kolay` / `Orta` / `Zor`) — Oda Listesi, Bekleme Lobisi ve salt okunur ayar görünümü |
 | `--carbon-team-red` / `text` | `#DA463E` / `#FF9A94` | `#141820` **`8.72:1`** (AAA) | Kırmızı Takım üst şeridi (`3px`), kare rozet, başlık, skor ve sohbet adı |
@@ -61,24 +73,82 @@
 | `--carbon-shadow-panel` | `0 12px 32px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.05)` | — | Buzlu karbon paneller ve küçük oyun içi kartların keskin derinlik gölgesi |
 | `--carbon-shadow-modal` | `0 24px 64px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.06)` | — | Karbon modallar ve tam ekran oyun içi katmanların derinlik gölgesi |
 
-### 2.2 Kapsam & Çekirdek HUD Koruma Sözleşmesi (`v1.1.0`)
+### 2.2 Kapsam & Çekirdek HUD Koruma Sözleşmesi (`v1.2.0`)
 
-`v1.0.0` (Bot Sistemi) ve `v0.9.0`–`v0.9.1` ile kurulan tüm koyu modern karbon yüzeyler, 3 karakterli AVM arka planı, sol üst kare taktik mini harita, `48×18`/`36×14` Kill Feed ve `+%25` normal yürüme ayak sesi **`v1.1.0`'da eksiksiz korunur**; üzerine yeni tuş düzeni (`Q` Can İğnesi, `E` boş), AVM format/bitiş sadeleştirmesi (`1v1 | 2v2`, `10/25 Öldürme`, `5/10 Dakika`), `Yıkıcı Mod` ve Ana Sayfa Ayarlar menüsü eklenir:
+`v1.2.0` yalnızca **Ana Sayfa (`/`) menü tasarımını** `design/ref-home-menu.jpg` referansıyla birebir Türkçe olarak yeniler ve paket/uygulama sürümünü **`v1.2.0`**'a yükseltir. Bekleme Lobisi, Poligon, canlı maç HUD'u, oyun içi karbon katmanlar ve tüm `v1.1.0` / `v1.0.0` / `v0.9.0`–`v0.9.1` kuralları sıfır regresyonla korunur:
 
-| Alan / Bileşen | `v1.1.0` Durumu | Uygulama / Koruma Kuralı |
+| Alan / Bileşen | `v1.2.0` Durumu | Uygulama / Koruma Kuralı |
 | :--- | :---: | :--- |
-| **`HomePage`** (Üst Çubuk Ayarlar + Botlarla Oyna + Yatay Aksiyon Çubuğu + Oda Listesi) | **GÜNCELLENİR (`v1.1.0`)** | `.carbon-shell`, 3 karakterli `/avm-hero-bg.webp`, kompakt sol `.identity-card`, sağ üst `.panel.home-utility-bar` ve uzatılmış `.panel.rooms-panel` korunur; `APP_VERSION = 'v1.1.0'`. Üst çubuğa (`.top-header-right`) kompakt karbon **`Ayarlar`** butonu (`.btn-settings`) eklenir (§2.5). `HIZLI MAÇ` ve `BOTLARLA OYNA` yalnızca **`1v1` / `2v2`** (varsayılan `2v2`) gösterir; `BOTLARLA OYNA` kutusuna **`Standart` / `Yıkıcı Mod`** seçicisi eklenir. Oda listesi satırlarında `gameMode === 'shotgun_only'` ise kompakt **`.badge-destructive-mode`** (`Yıkıcı Mod`) görünür (§2.10 C, §2.11). |
-| **`EscSettingsModal`** (Ana Sayfa + Oyun İçi Tek Modal) | **GÜNCELLENİR (`v1.1.0`)** | Aynı karbon modal hem oyun içi (`mode="multiplayer" \| "poligon"`, `closeOnEscape={false}`) hem Ana Sayfa (`mode="home"`, `closeOnEscape={true}`, alt çubukta `Ayarlar otomatik kaydedilir.` + `Kapat`) olarak çalışır; hassasiyet `0.2–3.0`, ana ses `0–100` + sessiz, grafik kalitesi `Standart`/`Performans`, `FPS + Ping` toggle ve güncel kompakt **Tuş Özeti** (`Q` Can İğnesi, `E` boş, `Q` hızlı geçiş yok) içerir (§2.8 A). |
-| **`CreateLobbyModal`** & **`WaitingLobbyView`** | **GÜNCELLENİR (`v1.1.0`)** | Format yalnızca **`1v1` / `2v2`** (varsayılan `2v2`), bitiş koşulları yalnızca **`10 Öldürme` / `25 Öldürme` (varsayılan) / `5 Dakika` / `10 Dakika`** (`3 Dakika` kaldırılır). Yeni **`Oyun Modu`** (`Standart` / `Yıkıcı Mod — Sadece Pompalı`) seçimi eklenir (lobide host düzenler, diğerleri salt okunur rozet görür). Lobi başlığında `Yıkıcı Mod` rozeti gösterilir. |
-| **`WeaponCardGrid`**, **`DeployOverlay`**, **`DeathOverlay`**, **`MatchHud`**, **`TabletTouchControls`** | **GÜNCELLENİR (`v1.1.0`)** | Can İğnesi ipucu/harfi her yerde **`Q`** olur (`E` boş, `Q` hızlı geçiş yok). `gameMode === 'shotgun_only'` (`Yıkıcı Mod`) iken tüm oyuncular ve botlar zorunlu `Beretta DT11` ile oynar: `WeaponCardGrid`'de `MPT-76` ve `Kwc M11 Uzi` kilitli/devre dışı görünür; maç içi `.hud-slot-strip` ve `TabletTouchControls` içinde **Slot `2` (Tabanca) ve Slot `4` (El Bombası) tamamen gizlenir**, yalnızca Pompalı (`1`) + Taktik Bıçak (`3`) + Can İğnesi (`Q`) aktiftir (§2.11, §4.2 B/E). |
-| **`ScoreboardOverlay`**, **`MatchEndOverlay`**, **`HowToPlayModal`** | **GÜNCELLENİR (`v1.1.0`)** | `ScoreboardOverlay` başlığı ve `MatchEndOverlay` alt meta satırında `gameMode === 'shotgun_only'` ise `.badge-destructive-mode` (`Yıkıcı Mod`) görünür. `HowToPlayModal` içinde Can İğnesi `<kbd>Q</kbd>`, alt şeritte `[Q] Hızlı Geçiş` kaldırılır (`E` boş). |
-| **`MinimapRadar`**, **Kill Feed (`48×18`/`36×14`)**, **`BOT` Rozeti**, **Ses & Silah Dengesi** | **KORUNUR (Sıfır Regresyon)** | Sol üst kare `MinimapRadar`, `BOT` rozeti + `Ping: BOT`, Kill Feed silah simgeleri, `+%25` normal yürüme ayak sesi, `160×160` nişangâh, 4 köşe hasar vinyeti ve tüm silah istatistikleri bozulmadan korunur. |
+| **`HomePage`** (2 Katmanlı Üst Bar + 3 Bölgeli `OYNA` + Canlı `SİLAHLAR` / `ODALAR` + `Yakında` Panelleri + Holografik Silah Vitrini) | **YENİDEN TASARLANIR (`v1.2.0`)** | Yeni statik hero arka planı (`/assets/home-hero-bg.webp` veya `.png`, Seçenek A — sağda büyük piksel asker açık görünür). 2 katmanlı üst navigasyon (`.home-topbar` + `.home-subnav`), `APP_VERSION = 'v1.2.0'`. `OYNA` sekmesinde 3 bölgeli düzen: Sol sütun (`OYUNCU KİMLİĞİ`, neon kırmızı `HIZLI MAÇ` `1v1`/`2v2`, çelik-mavi `BOTLARLA OYNA` `1v1`/`2v2` + `Standart`/`Yıkıcı Mod` + `KOLAY·ORTA·ZOR`), Orta sütun (kırmızı çerçeveli `ÖZEL LOBİLER / ODA KODU` + `AÇIK ODALAR`), Sağ bölge (tam görünür asker + canlı kırmızı holografik Silah Vitrini Kartı). Canlı `SİLAHLAR` ve `ODALAR` sekmeleri, `OPERATÖRLER`/`MAĞAZA` `Yakında` panelleri, `ANTRENMAN` (`/poligon`) ve `AYARLAR` (`EscSettingsModal mode="home"`). |
+| **`App.tsx` & `CarbonSceneBg.tsx` & `BrandMark.tsx`** | **GÜNCELLENİR (`v1.2.0`)** | `App.tsx`, `HomePage`'e `onWeaponChange` prop'unu geçirir (`localStorage: breakshooter_weapon` ile `SİLAHLAR` sekmesi, sağ üst holografik vitrin ve maç içi deploy varsayılanı canlı senkronlanır). `CarbonSceneBg` `variant="home"` iken yeni `/assets/home-hero-bg.jpg` (veya optimize `.webp`/`.png`), `lobby`/`room` iken mevcut `/avm-hero-bg.webp` yükler. `BrandMark` `v1.2.0` logosunda kırmızı `break` + beyaz `shooter` + kırmızı nişangâh/artı + kırmızı çerçeveli `v1.2.0` rozetini destekler. |
+| **`EscSettingsModal`, `HowToPlayModal`, `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal`** | **KORUNUR (`v1.2.0` Sürüm Rozeti)** | `EscSettingsModal` `mode="home"` alt sekme çubuğundaki `AYARLAR` öğesinden açılır (`APP_VERSION = 'v1.2.0'`); tüm ayarlar (`settings.ts` ile üst bardaki sessiz butonu tam senkron) ve güncel tuş özeti (`Q` Can İğnesi, `E` boş) korunur. |
+| **`WaitingLobbyView`**, **`RoomPage`**, **`WeaponCardGrid`**, **`DeployOverlay`**, **`DeathOverlay`**, **`ScoreboardOverlay`**, **`MatchEndOverlay`** | **KORUNUR (Sıfır Regresyon)** | Bekleme Lobisi ve Oda Geçiş Ekranı mevcut 3 karakterli `/avm-hero-bg.webp` karbon görünümünü, host bot yönetimini, `1v1`/`2v2` ve `10/25 Öldürme`, `5/10 Dakika`, `Yıkıcı Mod` kurallarını korur. `WeaponCardGrid` ayrıca yeni Ana Sayfa `SİLAHLAR` sekmesinde de doğrudan yeniden kullanılır. |
+| **`MatchHud`**, **`TabletTouchControls`**, **`MinimapRadar`**, **Kill Feed (`48×18`/`36×14`)**, **`BOT` Rozeti**, **Ses & Silah Dengesi** | **KORUNUR (Sıfır Regresyon)** | Sol alt yeşil `+` + 45° şırınga + `Q` (`E` boş), `Yıkıcı Mod` Slot `2`/`4` gizleme, `MinimapRadar`, `BOT` rozeti + `Ping: BOT`, Kill Feed, `+%25` ayak sesi, `160×160` nişangâh ve tüm silah istatistikleri değişmeden korunur. |
 
-### 2.3 3 Karakterli Gerçek 3D AVM Arka Plan Görseli (`frontend/public/avm-hero-bg.webp`, `v0.9.0` #2)
+### 2.3 Arka Plan Görsel Stratejisi: Ana Sayfa Yeni Hero (`home-hero-bg`) & Lobi 3D AVM Sahnesi (`avm-hero-bg.webp`) (`v1.2.0`)
 
-Menü ve lobi ekranlarında canlı WebGL veya dönen 3D arka plan **çalıştırılmaz**. Oyunun gerçek 3D AVM sahnesi (`buildAvmMapScene(atlas, AVM_MAP_COLLIDERS)` + `TextureAtlas`) üzerine oyunun gerçek 3D karakter (`CharacterRig`) ve silah (`buildWeaponMesh`) modelleriyle **3 savaşçı** yerleştirilerek tek seferlik **`frontend/public/avm-hero-bg.webp`** statik görseli üretilir:
+Menü ve lobi ekranlarında canlı WebGL veya dönen 3D arka plan **çalıştırılmaz**. İki bağlam kendi amacına uygun yüksek kaliteli statik görselleri kullanır:
 
-#### A. Three.js Sahne Yakalama Parametreleri (`AVM_MAP_SPEC.md` & `shared/src/map.ts` 58 AABB ile %100 Uyumlu)
+#### A0. Ana Sayfa Statik Hero Arka Planı (`frontend/public/assets/home-hero-bg.jpg` / `.webp` — `v1.2.0`, Seçenek A)
+
+| Parametre | Kesin Kural (`v1.2.0`) |
+| :--- | :--- |
+| **Kaynak & Dosya Yolu** | `design/ref-home-menu.jpg` sahnesinden örnek İngilizce menüler ve statik hologram temizlenerek üretilen **`frontend/public/assets/home-hero-bg.jpg`** (sıkıştırılmış `.webp` üretilirse `/assets/home-hero-bg.webp`; `1920×1080` `16:9`, `decoding="async"`, `fetchPriority="high"`). |
+| **Kompozisyon** | Sol/orta bölgede karanlık endüstriyel pixel-art harabe, sol üst pencerelerden soğuk mavi derinlik ışığı, sağ altta sıcak turuncu-kırmızı kor kıvılcımları ve sağ tarafta (`x ≈ 55%–79%`, `y ≈ 20%–96%`) tam boy büyük piksel asker figürü. |
+| **Asimetrik Scrim (Okunurluk + Asker Açıklığı)** | Sol ve orta sütun kartlarının arkasında metin/kart kontrastını güvenceye alırken sağdaki piksel askeri **karartmadan açıkta bırakan** asimetrik koyu karbon perde (`.carbon-shell--home .carbon-scene-scrim`). |
+| **Responsive Odak (`object-position`)** | • Masaüstü (`1440×900` & `1280×800`): **`52% 48%`** (asker tam sağ bölgede `x ≈ 56%–79%`, orta sütunla sıfır çakışma, sağ üst köşe holografik vitrin için temiz)<br>• Tablet (`1024×768`): **`62% 42%`**<br>• Telefon (`390×844`): **`68% 30%`** (dikey yığılmış kartların arkasında askerin üst gövdesi ve atmosferik harabe görünür) |
+
+```css
+/* v1.2.0 Ana Sayfa Hero Arka Planı (CarbonSceneBg variant="home") */
+.carbon-shell--home .carbon-scene-img {
+  object-fit: cover;
+  object-position: 52% 48%;
+  filter: saturate(1.02) contrast(1.04);
+  transform: none;
+}
+
+.carbon-shell--home .carbon-scene-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 42% 36% at 14% 12%, rgba(218, 70, 62, 0.14) 0%, transparent 70%),
+    linear-gradient(
+      90deg,
+      rgba(9, 11, 16, 0.72) 0%,
+      rgba(9, 11, 16, 0.44) 44%,
+      rgba(9, 11, 16, 0.08) 64%,
+      rgba(9, 11, 16, 0.24) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(9, 11, 16, 0.56) 0%,
+      rgba(9, 11, 16, 0.12) 22%,
+      rgba(9, 11, 16, 0.14) 76%,
+      rgba(9, 11, 16, 0.74) 100%
+    );
+}
+
+@media (max-width: 1080px) {
+  .carbon-shell--home .carbon-scene-img {
+    object-position: 62% 42%;
+  }
+
+  .carbon-shell--home .carbon-scene-scrim {
+    background:
+      linear-gradient(180deg, rgba(9, 11, 16, 0.68) 0%, rgba(9, 11, 16, 0.52) 55%, rgba(9, 11, 16, 0.84) 100%);
+  }
+}
+
+@media (max-width: 600px) {
+  .carbon-shell--home .carbon-scene-img {
+    object-position: 68% 30%;
+  }
+}
+```
+
+#### A. Bekleme Lobisi & Oda Geçiş Ekranı — 3 Karakterli Gerçek 3D AVM Arka Planı (`frontend/public/avm-hero-bg.webp`, Korunur)
+
+Bekleme Lobisi (`.carbon-shell--lobby`) ve Oda Geçiş Ekranı (`.carbon-shell--room`), oyunun gerçek 3D AVM sahnesi (`buildAvmMapScene(atlas, AVM_MAP_COLLIDERS)` + `TextureAtlas`) ve gerçek 3D karakter (`CharacterRig`) + silah (`buildWeaponMesh`) modelleriyle yakalanan statik **`frontend/public/avm-hero-bg.webp`** görselini korumaya devam eder:
 
 | Parametre | Kesin Değer | Kompozisyon ve Çakışmasızlık Gerekçesi |
 | :--- | :--- | :--- |
@@ -96,7 +166,7 @@ Tüm 3 karakter gerçek `CharacterRig` (`new CharacterRig(atlas, team, '', false
 | Karakter ID | Takım | Silah (`primary`) | Duruş (`isCrouching`) | Kesin Dünya Konumu `(x, y, z)` | Yönelim `yaw` / `pitch` (`rad`) | Namlu Parıltısı | 58 AABB Açıklığı (`hw = 0.35 m`) | Ham `1920×1080` Kadrajı (`u, v, boy`) | Ana Sayfa / Lobi Görünürlüğü |
 | :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
 | **`char_1_red_rifle`** | **`red`** (Kırmızı) | **`rifle`** (`Sarsılmaz MPT-76`) | **Ayakta** (`false`, `1.80 m`) | **`(2.20, 0.00, -3.40)`** | **`yaw: +2.000`** (`+114.6°`)<br>**`pitch: -0.035`** (`-2.0°`) | **Açık** (ince ateş anı; namlu ucu `(1.21, 1.20, -3.21)`) | **`0` çarpışma**<br>En yakın: `atrium_fountain_base` **`0.85 m`** (namlu **`2.22 m`**) | `u = 41.8%`<br>`v = 51.0%–62.8%`<br>`~127 px` boy (`12.5 m`) | 3/4 ön-sağ profil (sağ el & tam MPT-76 kameraya dönük). `1280×800`'de `x = 516 px, y = 408–502 px` (`.identity-card` sağında açıkta), `1024×768`'de `x = 384 px`, `390×844`'de kadraj içi (`x = 28 px`). |
-| **`char_2_red_smg`** | **`red`** (Kırmızı) | **`smg`** (`Kwc M11 Uzi`) | **Eğilmiş** (`true`, `1.25 m`) | **`(-2.80, 0.00, -5.00)`** | **`yaw: +2.747`** (`+157.4°`)<br>**`pitch: +0.056`** (`+3.2°`) | Kapalı | **`0` çarpışma**<br>En yakın: `atrium_planter_c_n` **`0.96 m`** (namlu **`1.99 m`**) | `u = 57.5%`<br>`v = 60.2%–71.7%`<br>`~124 px` boy (`8.8 m`) | Fıskiyenin (`v = 50.3%`) tam altında, fıskiyeyi kapatmayan ön plan eğilmiş destek pozisyonu. `1280×800`'de `x = 737 px, y = 481–573 px` (üstte ince `.home-utility-bar` ve altında yarı saydam `.rooms-panel` çerçevesinde nefes alan vitrinde tam ortada), `390×844`'de `x = 262 px`. |
+| **`char_2_red_smg`** | **`red`** (Kırmızı) | **`smg`** (`Kwc M11 Uzi`) | **Eğilmiş** (`true`, `1.25 m`) | **`(-2.80, 0.00, -5.00)`** | **`yaw: +2.747`** (`+157.4°`)<br>**`pitch: +0.056`** (`+3.2°`) | Kapalı | **`0` çarpışma**<br>En yakın: `atrium_planter_c_n` **`0.96 m`** (namlu **`1.99 m`**) | `u = 57.5%`<br>`v = 60.2%–71.7%`<br>`~124 px` boy (`8.8 m`) | Fıskiyenin (`v = 50.3%`) tam altında, fıskiyeyi kapatmayan ön plan eğilmiş destek pozisyonu; Bekleme Lobisi ve Oda Geçiş ekranında takım sütunları ile sohbetin arkasında merkez derinliği dengeler. |
 | **`char_3_blue_shotgun`** | **`blue`** (Mavi) | **`shotgun`** (`Beretta DT11`) | **Ayakta** (`false`, `1.80 m`) | **`(-4.80, 0.00, -0.20)`** | **`yaw: -1.142`** (`-65.4°`)<br>**`pitch: -0.029`** (`-1.7°`) | Kapalı | **`0` çarpışma**<br>En yakın: `atrium_fountain_base` **`2.25 m`** (namlu **`2.82 m`**) | `u = 71.6%`<br>`v = 51.5%–63.8%`<br>`~133 px` boy (`11.9 m`) | 3/4 ön cephe (mavi kask vizörü, mavi yelek ve çift namlulu Beretta DT11 öne uzanır). `1280×800`'de `x = 938 px, y = 412–511 px`, `1024×768`'de `x = 790 px` — sağ altın üçte bir vitrin odağı. |
 
 > **Doğrulama & Render Uygulama Notu (Frontend)**:
@@ -139,29 +209,7 @@ Tüm 3 karakter gerçek `CharacterRig` (`new CharacterRig(atlas, team, '', false
   transform: scale(1.01);
 }
 
-/* Ana Sayfa Perdesi: 3D AVM sahnesini orta-sağda nefes aldırırken tam AA/AAA kontrast sağlar */
-.carbon-shell--home .carbon-scene-scrim {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse 46% 38% at 14% 8%, rgba(218, 70, 62, 0.14) 0%, transparent 70%),
-    linear-gradient(
-      90deg,
-      rgba(11, 13, 18, 0.84) 0%,
-      rgba(11, 13, 18, 0.56) 38%,
-      rgba(11, 13, 18, 0.40) 68%,
-      rgba(11, 13, 18, 0.68) 100%
-    ),
-    linear-gradient(
-      180deg,
-      rgba(11, 13, 18, 0.72) 0%,
-      rgba(11, 13, 18, 0.26) 28%,
-      rgba(11, 13, 18, 0.42) 72%,
-      rgba(11, 13, 18, 0.86) 100%
-    );
-}
-
-/* Lobi & Oda Geçiş Perdesi: takım listeleri ve sohbet için daha sakin koyu perde */
+/* Lobi & Oda Geçiş Perdesi (/avm-hero-bg.webp): takım listeleri ve sohbet için sakin koyu perde */
 .carbon-shell--lobby .carbon-scene-scrim,
 .carbon-shell--room .carbon-scene-scrim {
   position: absolute;
@@ -179,23 +227,25 @@ Tüm 3 karakter gerçek `CharacterRig` (`new CharacterRig(atlas, team, '', false
 }
 
 @media (max-width: 1024px) {
-  .carbon-scene-img {
+  .carbon-shell--lobby .carbon-scene-img,
+  .carbon-shell--room .carbon-scene-img {
     object-position: 55% 46%;
   }
 }
 
 @media (max-width: 600px) {
-  .carbon-scene-img {
+  .carbon-shell--lobby .carbon-scene-img,
+  .carbon-shell--room .carbon-scene-img {
     object-position: 54% 40%;
   }
 }
 ```
 
-| Ekran Boyutu | `object-position` | Görsel Odak & Okunurluk Garantisi |
+| Ekran Boyutu (Lobi & Oda Geçiş — `/avm-hero-bg.webp`) | `object-position` | Görsel Odak & Okunurluk Garantisi |
 | :--- | :---: | :--- |
-| **Masaüstü (`1280×800`)** | **`56% 48%`** | Fıskiye ve 3 savaşçının tamamı (`.identity-card` `x <= 404 px` sağında: `516 px`, `737 px`, `938 px`) kompakt sol panelin sağındaki açık alanda, üstteki ince `.home-utility-bar` aksiyon çubuğu ve altındaki yarı saydam `Açık Odalar` camının etrafındaki nefes alan vitrinde net hissedilir. |
-| **Tablet (`1024×768`)** | **`55% 46%`** | İki sütunlu kompakt ana ekranda 3 karakterin tamamı (`.identity-card` `x <= 376 px` sağında: `384 px`, `597 px`, `790 px`) ve merkez fıskiye dengeli görünür. |
-| **Telefon (`390×844`)** | **`54% 40%`** | Dikey yığılmış kartların arkasında ön plandaki eğilmiş Kırmızı `Kwc M11 Uzi` (`x = 262 px`), Kırmızı `MPT-76` (`x = 28 px`) ve fıskiye kesilmeden seçilir; `0 px` taşma. |
+| **Masaüstü (`1280×800` / `1440×900`)** | **`56% 48%`** | Fıskiye ve 3 AVM savaşçısı sakin koyu perde arkasında takım sütunlarına ve sohbete derinlik verir. |
+| **Tablet (`1024×768`)** | **`55% 46%`** | Takım sütunları ve sohbetin arkasında merkez fıskiye dengeli görünür. |
+| **Telefon (`390×844`)** | **`54% 40%`** | Dikey yığılmış lobi sütunları arkasında fıskiye ve ön plan savaşçı kesilmeden seçilir; `0 px` taşma. |
 
 ### 2.4 Korunan Çekirdek HUD Tokenları & `v0.9.0` Faz 2 + Mini Harita `tokens.css` Ek Bloğu
 
@@ -309,73 +359,211 @@ Mevcut `:root` çekirdek HUD blokları korunur ve `--carbon-*` bloğu aşağıda
   --carbon-diff-hard-bg: rgba(251, 191, 36, 0.14);
   --carbon-diff-hard-border: rgba(251, 191, 36, 0.45);
   --carbon-diff-hard-text: #FDE68A;
+
+  /* === v1.1.0 Yıkıcı Mod === */
+  --carbon-destructive-bg: rgba(218, 70, 62, 0.16);
+  --carbon-destructive-border: rgba(218, 70, 62, 0.52);
+  --carbon-destructive-text: #FF9A94;
+
+  /* === v1.2.0 Yeni Ana Sayfa Menü (ref-home-menu.jpg Taktik Kırmızı/Karbon/Holografik) === */
+  --carbon-subnav-bg: rgba(15, 19, 27, 0.86);
+  --carbon-subnav-active-glow: rgba(218, 70, 62, 0.22);
+  --carbon-neon-red-border: rgba(218, 70, 62, 0.85);
+  --carbon-neon-red-glow: 0 0 26px rgba(218, 70, 62, 0.28);
+  --carbon-neon-red-cta-glow:
+    0 0 22px rgba(218, 70, 62, 0.54),
+    0 0 42px rgba(218, 70, 62, 0.22),
+    inset 0 1px 0 rgba(255, 212, 209, 0.34);
+  --carbon-steel-bg: linear-gradient(180deg, #1E3A5F 0%, #13253D 100%);
+  --carbon-steel-hover: linear-gradient(180deg, #254875 0%, #172E4C 100%);
+  --carbon-steel-border: rgba(56, 189, 248, 0.52);
+  --carbon-steel-text: #E6F3FF;
+  --carbon-holo-bg: rgba(14, 11, 16, 0.72);
+  --carbon-holo-scanline: rgba(218, 70, 62, 0.07);
+  --carbon-soon-bg: rgba(226, 232, 240, 0.08);
+  --carbon-soon-border: rgba(226, 232, 240, 0.22);
+  --carbon-soon-text: #C1C8D4;
+  --carbon-status-ok-bg: rgba(34, 197, 94, 0.12);
+  --carbon-status-ok-border: rgba(74, 222, 128, 0.36);
+  --carbon-status-ok-text: #86EFAC;
 }
 ```
 
-### 2.5 Ana Sayfa Üst Çubuk: Canlı Çevrimiçi Sayaç (`.badge-online`), "Nasıl Oynanır" (`.btn-how-to-play`) & "Ayarlar" Butonu (`.btn-settings`, `v1.1.0`)
+### 2.5 Ana Sayfa 2 Katmanlı Üst Navigasyon (`.home-topbar` + `.home-subnav` — `v1.2.0`)
 
-`.carbon-shell .top-header` yapışkan buzlu karbon çubuktur (`height: 60px; padding: 0 24px; background: var(--carbon-header-bg); border-bottom: 1px solid var(--carbon-border-subtle); backdrop-filter: var(--carbon-blur-header);`). Mevcut ana sayfa yerleşimini (kompakt sol kart, sağ üst `.home-utility-bar`, uzatılmış `Açık Odalar` ve 3 AVM karakteri) hiç bozmadan sağ kümede (`.top-header-right`, `gap: 8px`) soldan sağa şu **5 öğe** yer alır:
-1. Bağlantı/ping rozeti (`Bağlı · X ms` / `Bağlanıyor...` / `Çevrimdışı`)
-2. Canlı çevrimiçi sayaç (`.badge-online`, yalnızca `connectionStatus === 'connected' && onlineCount !== null` iken)
-3. **`"Nasıl Oynanır"` modal tetikleyici butonu** (`.btn-how-to-play`, `HelpCircleIcon` `14×14` + `"Nasıl Oynanır"`, `aria-haspopup="dialog"`, `aria-expanded={howToPlayOpen}`)
-4. **`"Ayarlar"` modal tetikleyici butonu** (`.btn-settings`, `SettingsIcon` `14×14` + `"Ayarlar"`, `aria-haspopup="dialog"`, `aria-expanded={settingsOpen}` — oyun içi `EscSettingsModal` ile birebir aynı karbon pencereyi `mode="home"` ile açar)
-5. Ses aç/kapa ikonu (`.icon-btn`, `36×36 px`)
+`design/ref-home-menu.jpg` referansıyla birebir hizalı olarak Ana Sayfa (`/`) üst bölgesi **2 katmanlı yapışkan buzlu karbon navigasyon** (`.home-nav-shell`, `position: sticky; top: 0; z-index: 20;`) olarak yapılandırılır:
+
+1. **Katman 1 — Üst Satır (`.home-topbar`, `height: 54px`, `padding: 0 24px`, `background: rgba(11, 13, 18, 0.90)`, `backdrop-filter: blur(14px)`, `border-bottom: 1px solid var(--carbon-border-subtle)`)**:
+   - **Sol (`.brand-mark`)**: Kırmızı **`break`** (`#E54840`) + beyaz **`shooter`** (`#F3F5F8`) + sağda keskin kırmızı 4-yönlü pixel artı/nişangâh aksanı (`.brand-crosshair-plus`, `14×14 px` SVG) + kırmızı çerçeveli **`v1.2.0`** sürüm kapsülü (`rgba(218, 70, 62, 0.16)`, `border: 1px solid rgba(218, 70, 62, 0.48)`, `#FF9A94`).
+   - **Sağ (`.home-topbar-right`, `gap: 8px`)** — soldan sağa **4 öğe**:
+     1. **Bağlantı & Ping Kapsülü (`.home-status-pill`)**: Bağlı iken koyu yeşil zemin (`--carbon-status-ok-bg`), yeşil kenarlık (`--carbon-status-ok-border`), `6×6 px` parlak `#4ADE80` nokta + **`BAĞLI · {ping}ms`** (`--carbon-status-ok-text`, AAA kontrast). Bağlanıyor: amber `BAĞLANIYOR...`; Çevrimdışı: kırmızı `ÇEVRİMDIŞI` (tıklayınca `reconnectNow()`).
+     2. **Çevrimiçi Sayaç (`.home-stat-pill`)**: Yalnızca `connectionStatus === 'connected' && onlineCount !== null` iken `<UsersIcon size={13} />` + **`{onlineCount} ÇEVRİMİÇİ`** (`aria-label="Şu an {onlineCount} çevrimiçi oyuncu"`).
+     3. **Nasıl Oynanır Butonu (`.home-nav-pill`)**: `<HelpCircleIcon size={14} />` + **`NASIL OYNANIR`** (`aria-haspopup="dialog"`, `aria-expanded={howToPlayOpen}`, mevcut `HowToPlayModal` açar).
+     4. **Hızlı Ses Aç/Kapa İkon Butonu (`.home-mute-btn`)**: `34×34 px` kare karbon buton (`VolumeOnIcon` / `VolumeOffIcon`), `useSettings().toggleMute()` (`frontend/src/game/settings.ts` ile tam senkron), `aria-pressed={settings.muted}`.
+2. **Katman 2 — Alt Sekme Çubuğu (`.home-subnav`, `height: 44px`, `padding: 0 24px`, `background: var(--carbon-subnav-bg)`, `backdrop-filter: blur(12px)`, `border-bottom: 1px solid var(--carbon-border-default)`)**:
+   - `<nav className="home-subnav" aria-label="Ana menü sekmeleri">` içinde soldan sağa **7 Türkçe öğe** (referans görselle birebir sıra):
+
+| Sıra | Etiket | Tür & Eylem | Rozet / Aktif Durum |
+| :---: | :--- | :--- | :--- |
+| **1** | **`OYNA`** | İç sekme (`activeTab = 'play'`, varsayılan aktif) | Alt kenarda `3px solid #DA463E` çizgi + `linear-gradient(180deg, transparent 0%, rgba(218, 70, 62, 0.22) 100%)` parlama, `#FFFFFF` metin |
+| **2** | **`SİLAHLAR`** | İç sekme (`activeTab = 'weapons'`) — canlı cephanelik & varsayılan silah seçimi | Aktifken kırmızı alt şerit + parlama |
+| **3** | **`OPERATÖRLER`** | İç sekme (`activeTab = 'operators'`) — şık `Yakında` önizleme kartı | Yanında kompakt `.nav-soon-badge` (`Yakında`) |
+| **4** | **`ANTRENMAN`** | Rota eylemi (`onNavigatePoligon()` → `/poligon`) | Hover'da parlak `#F3F5F8` |
+| **5** | **`ODALAR`** | İç sekme (`activeTab = 'rooms'`) — genişletilmiş canlı oda tarayıcısı | Aktifken kırmızı alt şerit + parlama |
+| **6** | **`MAĞAZA`** | İç sekme (`activeTab = 'store'`) — şık `Yakında` önizleme kartı | Yanında kompakt `.nav-soon-badge` (`Yakında`) |
+| **7** | **`AYARLAR`** | Modal tetikleyicisi (`setSettingsOpen(true)` → `EscSettingsModal mode="home"`, `aria-haspopup="dialog"`) | Aktif sekmeyi bozmaz; modal açıkken `.is-open` kırmızı ince vurgu |
 
 ```css
-.carbon-shell .badge-online {
-  background: var(--carbon-interactive);
-  color: var(--carbon-text-primary);
-  border: 1px solid var(--carbon-border-default);
-  border-radius: var(--carbon-radius-sm);
+.home-nav-shell {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
 }
 
-.carbon-shell .badge-online-icon {
-  color: var(--carbon-accent-text);
-  flex-shrink: 0;
+.home-topbar {
+  height: 54px;
+  padding: 0 24px;
+  background: rgba(11, 13, 18, 0.90);
+  backdrop-filter: var(--carbon-blur-header);
+  border-bottom: 1px solid var(--carbon-border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.carbon-shell .btn-how-to-play,
-.carbon-shell .btn-settings {
+.home-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.home-status-pill,
+.home-stat-pill,
+.home-nav-pill {
   height: 32px;
-  padding: 0 12px;
+  padding: 0 11px;
   border-radius: var(--carbon-radius-sm);
-  background: var(--carbon-interactive);
-  color: var(--carbon-text-primary);
-  border: 1px solid var(--carbon-border-default);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   white-space: nowrap;
-  transition: background-color var(--duration-fast), border-color var(--duration-fast);
 }
 
-.carbon-shell .btn-how-to-play:hover:not(:disabled),
-.carbon-shell .btn-settings:hover:not(:disabled) {
+.home-status-pill.is-connected {
+  background: var(--carbon-status-ok-bg);
+  border: 1px solid var(--carbon-status-ok-border);
+  color: var(--carbon-status-ok-text);
+}
+
+.home-stat-pill,
+.home-nav-pill {
+  background: rgba(20, 25, 35, 0.92);
+  border: 1px solid var(--carbon-border-default);
+  color: var(--carbon-text-primary);
+}
+
+.home-nav-pill:hover {
   background: var(--carbon-interactive-active);
   border-color: var(--carbon-border-strong);
 }
 
-.carbon-shell .btn-how-to-play svg,
-.carbon-shell .btn-settings svg {
-  color: var(--carbon-accent-text);
+.home-mute-btn {
+  width: 34px;
+  height: 32px;
+  border-radius: var(--carbon-radius-sm);
+  background: rgba(20, 25, 35, 0.92);
+  border: 1px solid var(--carbon-border-default);
+  color: var(--carbon-text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
+}
+
+.home-subnav {
+  height: 44px;
+  padding: 0 24px;
+  background: var(--carbon-subnav-bg);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--carbon-border-default);
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.home-subnav::-webkit-scrollbar {
+  display: none;
+}
+
+.home-subnav-item {
+  position: relative;
+  padding: 0 15px;
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--carbon-text-secondary);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: color var(--duration-fast), background-color var(--duration-fast), border-color var(--duration-fast);
+}
+
+.home-subnav-item:hover {
+  color: #FFFFFF;
+  background: rgba(226, 232, 240, 0.05);
+}
+
+.home-subnav-item.is-active {
+  color: #FFFFFF;
+  border-bottom-color: var(--carbon-accent);
+  background: linear-gradient(180deg, transparent 0%, var(--carbon-subnav-active-glow) 100%);
+}
+
+.nav-soon-badge {
+  height: 15px;
+  padding: 0 5px;
+  border-radius: var(--carbon-radius-xs);
+  background: var(--carbon-soon-bg);
+  border: 1px solid var(--carbon-soon-border);
+  color: var(--carbon-soon-text);
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: none;
+  display: inline-flex;
+  align-items: center;
 }
 ```
 
-| Öğe / Ekran | Ölçü & Tasarım Kuralı (`v1.1.0`) |
+| Ekran Boyutu | Üst Satır (`.home-topbar`) & Alt Sekme Çubuğu (`.home-subnav`) Kuralı (`v1.2.0`) |
 | :--- | :--- |
-| **`UsersIcon` (`.badge-online`)** | `12×12` (`#FF9A94` on `#222834` = `7.25:1` AAA); metin `{onlineCount} çevrimiçi` (`#F3F5F8` on `#222834` = **`13.53:1` AAA**); `title` ve `aria-label="Şu an {onlineCount} çevrimiçi oyuncu"`. |
-| **`HelpCircleIcon` (`.btn-how-to-play`) & `SettingsIcon` (`.btn-settings`)** | `14×14` (`viewBox="0 0 24 24"`, `strokeWidth="2"`, `#FF9A94`) + tam metin **`Nasıl Oynanır`** / **`Ayarlar`** (`#F3F5F8` on `#222834` = `13.53:1` AAA). |
-| **Masaüstü (`1280×800`) & Tablet (`1024×768`)** | `.top-header` tek satır (`height: 60px`, `padding: 0 24px`, `1024px`'de `0 20px`), `.top-header-right` `gap: 8px` — 5 öğe tek satırda sağa hizalı oturur; altındaki 3 karakterli AVM görünümünü ve `.home-utility-bar` yerleşimini hiç değiştirmez. |
-| **Telefon (`390×844`, `<= 600px`)** | `.top-header`: `height: auto; min-height: 52px; padding: 8px 10px; gap: 6px 8px; flex-wrap: wrap;`. `.brand-wordmark`: `16px`; `.brand-version`: `9.5px`. `.top-header-right`: `gap: 5px; flex-wrap: wrap; justify-content: flex-end; max-width: 100%;`. `.top-header-right .badge`: `height: 24px; padding: 0 7px; font-size: 10.5px;`. `.btn-how-to-play` ve `.btn-settings`: `height: 30px; padding: 0 9px; font-size: 11.5px;` (`Nasıl Oynanır` ve `Ayarlar` kırpılmaz). `.top-header-right .icon-btn`: `30×30px`. `flex-wrap` ile **`0 px` yatay taşma** garanti edilir. |
+| **Masaüstü (`1440×900` & `1280×800`)** | Üst satır `54px` tek satır (logo + `v1.2.0` solda, 4 kapsül sağda); alt sekme çubuğu `44px` tek satır (7 öğe + `Yakında` rozetleri taşmasız). Toplam navigasyon yüksekliği **`98 px`**. |
+| **Tablet (`1024×768`)** | Üst satır `52px` (`padding: 0 16px`), alt sekme çubuğu `42px` (`padding: 0 16px`, gerekirse yatay kaydırılabilir, `0 px` sayfa taşması). |
+| **Telefon (`390×844`, `<= 600px`)** | `.home-topbar`: `height: auto; min-height: 50px; padding: 8px 12px; flex-wrap: wrap; gap: 6px 8px;` (`.home-status-pill`, `.home-stat-pill`, `.home-nav-pill`: `height: 26px; padding: 0 8px; font-size: 10px;`; `.home-mute-btn`: `28×26 px`). `.home-subnav`: `height: 40px; padding: 0 10px; overflow-x: auto;` ile 7 sekme parmakla kaydırılır; **`0 px` sayfa yatay taşması**. |
 
-### 2.6 Karbon Paneller, Menü Modalları (`HowToPlayModal`, `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal`) ve `RoomPage` Geçiş Kartı (`v0.9.0`)
+### 2.6 Karbon Paneller, Menü Modalları (`HowToPlayModal`, `CreateLobbyModal`, `PasswordPromptModal`, `QuickNicknameModal`) ve `RoomPage` Geçiş Kartı (`v1.2.0`)
 
-- **Buzlu Karbon Paneller (`.carbon-shell .panel`)**:
-  - `background: var(--carbon-surface); border: 1px solid var(--carbon-border-default); border-radius: var(--carbon-radius-lg); box-shadow: var(--carbon-shadow-panel); backdrop-filter: var(--carbon-blur-panel); position: relative; overflow: hidden;`
-  - **Taktik Üst Aksan Çizgisi**: `.identity-card` üstünde keskin `2px solid #DA463E` aksan şeridi; sağ sütun üstündeki `.home-utility-bar` buzlu koyu karbon yatay aksiyon çubuğu ince `1px solid var(--carbon-border-default)` çerçeveyle bütünleşir; hemen altındaki `.rooms-panel` üstünde `2px` ince taktik gradyan (`linear-gradient(90deg, #DA463E 0%, rgba(226, 232, 240, 0.22) 26%, transparent 100%)`) yer alır; `.quick-match-box` içinde `#1B202B` gövde + `border: 1px solid var(--carbon-border-accent)` + `border-left: 3px solid #DA463E` + güçlü `Hızlı Maç` kırmızı CTA (`--carbon-shadow-cta`).
+- **Buzlu Karbon Paneller (`.carbon-shell .panel` & `.tactical-card`)**:
+  - `background: var(--carbon-surface); border: 1px solid var(--carbon-border-default); border-radius: var(--carbon-radius-md); box-shadow: var(--carbon-shadow-panel); backdrop-filter: var(--carbon-blur-panel); position: relative;`
+  - Ana sayfada (`v1.2.0`) her kart bağımsız taktik çerçeveye (`.tactical-card`) sahiptir (§2.10 C); `HIZLI MAÇ` ve `ÖZEL LOBİLER / ODA KODU` kırmızı neon çerçeve + keskin L-köşe vurguları taşır.
 - **Karbon Menü Modalları (`.carbon-shell .modal-backdrop` & `.carbon-shell .modal-card` / `.modal-card.carbon-modal`)**:
   - `backdrop`: `background: var(--carbon-backdrop); backdrop-filter: blur(8px);`
   - `card`: `background: var(--carbon-surface-solid); border: 1px solid var(--carbon-border-default); border-top: 2px solid var(--carbon-accent); border-radius: var(--carbon-radius-lg); box-shadow: var(--carbon-shadow-modal); max-height: calc(100vh - 32px);`
@@ -385,9 +573,9 @@ Mevcut `:root` çekirdek HUD blokları korunur ve `--carbon-*` bloğu aşağıda
 - **`HowToPlayModal` (`size="wide"`, `max-width: 640px`)**:
   - Başlık: `Nasıl Oynanır`, sağ üst alt etiket (`headerRight`): `Kontroller ve kısayollar` (`12px`, `--carbon-text-muted`) + `×` kapatma butonu.
   - İçerik: Mevcut `HowToPlayCard` kontrol düzeni (2×4 kontrol ızgarası + tam genişlikli zümrüt `#4ADE80` sol şeritli `Can İğnesi [Q]` satırı + alt kısayol şeridi `[1][2][3][4] Slot · [Tab] Skor · [F] Tam Ekran · [M] Ses · [Esc] Menü` — `[Q] Hızlı Geçiş` kaldırıldı, `E` tuşu boş) karbon `#1B202B` kutular ve `#222834` keskin `2px` `<kbd>` tuş kaplarıyla sunulur.
-  - Alt çubuk: Sağda `Anladım` (`btn btn-primary btn-sm`) kapatma butonu; `Esc` ve backdrop tıklamasıyla kapanır ve odağı `.btn-how-to-play` butonuna geri verir.
+  - Alt çubuk: Sağda `Anladım` (`btn btn-primary btn-sm`) kapatma butonu; `Esc` ve backdrop tıklamasıyla kapanır ve odağı `.home-nav-pill` butonuna geri verir.
 - **`RoomPage` Yükleme / Hata Kartı (`.carbon-shell--room`)**:
-  - Aynı 3D AVM sakin karbon perdesi üzerinde ortalanmış `max-width: 440px` buzlu karbon panel (`background: var(--carbon-surface-solid); border-top: 2px solid var(--carbon-accent); border-radius: var(--carbon-radius-lg);`), hata durumunda kırmızı uyarı ikonu (`#FF9088`) + `Ana Ekrana Dön` birincil kırmızı CTA; yüklemede `#DA463E` dönen gösterge.
+  - Mevcut 3D AVM (`/avm-hero-bg.webp`) sakin karbon perdesi üzerinde ortalanmış `max-width: 440px` buzlu karbon panel (`background: var(--carbon-surface-solid); border-top: 2px solid var(--carbon-accent); border-radius: var(--carbon-radius-lg);`), hata durumunda kırmızı uyarı ikonu (`#FF9088`) + `Ana Ekrana Dön` birincil kırmızı CTA; yüklemede `#DA463E` dönen gösterge.
 
 ### 2.7 Bekleme Lobisi Karbon Taktik Stili (`WaitingLobbyView`, `v0.9.0`)
 
@@ -402,9 +590,9 @@ Mevcut `:root` çekirdek HUD blokları korunur ve `--carbon-*` bloğu aşağıda
 
 ### 2.8 Faz 2 — Oyun İçi Karbon Katmanlar & Küçük Oyun İçi Kartlar (`v0.9.0` #1)
 
-#### A. Ortak Karbon Ayarlar Menüsü (`EscSettingsModal` — Oyun İçi `ESC` & Ana Sayfa `mode="home"`, `v1.1.0`)
+#### A. Ortak Karbon Ayarlar Menüsü (`EscSettingsModal` — Oyun İçi `ESC` & Ana Sayfa `mode="home"`, `v1.2.0`)
 
-- **Tek Bileşen, İki Bağlam**: `EscSettingsModal` hem oyun içi (`mode="multiplayer" | "poligon"`, `<Modal variant="carbon" closeOnEscape={false} ...>`) hem de Ana Sayfa üst çubuğundaki **`Ayarlar`** butonundan (`mode="home"`, `<Modal variant="carbon" closeOnEscape={true} ...>`) açılan **birebir aynı** koyu karbon ayarlar penceresidir.
+- **Tek Bileşen, İki Bağlam**: `EscSettingsModal` hem oyun içi (`mode="multiplayer" | "poligon"`, `<Modal variant="carbon" closeOnEscape={false} ...>`) hem de Ana Sayfa alt sekme çubuğundaki **`AYARLAR`** öğesinden (`mode="home"`, `<Modal variant="carbon" closeOnEscape={true} ...>`) açılan **birebir aynı** koyu karbon ayarlar penceresidir; başlıkta `[v1.2.0]` rozeti görünür.
 - **Ortak İçerik (Her İki Bağlamda Birebir Aynı)**:
   1. **Fare / Dokunmatik Hassasiyeti**: `0.20–3.00`, `step: 0.05`, canlı sayısal değer.
   2. **Ana Ses Düzeyi**: `0–100` slider + `Açık` / `Kapalı` sessiz butonu.
@@ -413,7 +601,7 @@ Mevcut `:root` çekirdek HUD blokları korunur ve `--carbon-*` bloğu aşağıda
   5. **Güncel Tuş Özeti (`.settings-keybinds-summary`, `v1.1.0`)**: İki sütunlu kompakt karbon kılavuz (`.settings-keybinds-grid`): `WASD` Hareket · `Shift` Yavaş Yürü · `Space` Zıpla · `C / Ctrl` Eğil · `Sol / Sağ Tık` Ateş / Nişan · `R` Şarjör · **`Q` Can İğnesi (+30 HP)** · `1–4 / Scroll` Ekipman · `Tab` Skor · `F` Tam Ekran · `M` Ses · `Esc` Menü (`Q` hızlı geçiş kaldırılmıştır, `E` tuşu boştur).
   - Poligon modunda (`mode === 'poligon'`) ek olarak Poligon silah seçici (`WeaponCardGrid compact`) yer alır; etiket günceldir: `Poligon Silahı (1-3 ana silah · 4 M1911 · 5 bıçak · 6 bomba · Q iğne · Scroll)`.
 - **Alt Çubuk (Footer) Ayrımı**:
-  - `mode === 'home'`: Solda sakin not (`"Ayarlar otomatik kaydedilir."`, `12px`, `--carbon-text-muted`), sağda tek birincil **`Kapat`** (`btn btn-primary`) butonu; `Esc`, backdrop veya `×` ile kapanır ve odağı `.btn-settings` butonuna döndürür.
+  - `mode === 'home'`: Solda sakin not (`"Ayarlar otomatik kaydedilir."`, `12px`, `--carbon-text-muted`), sağda tek birincil **`Kapat`** (`btn btn-primary`) butonu; `Esc`, backdrop veya `×` ile kapanır ve odağı `AYARLAR` sekme öğesine döndürür.
   - `mode === 'multiplayer' | 'poligon'`: Mevcut `Odadan Çık` / `Lobiye Dön` / `Oyuna Dön` butonları korunur.
 - **Karbon İç Kontroller (`global.css` — `.carbon-modal` & `.settings-keybinds-summary`)**:
   ```css
@@ -867,185 +1055,232 @@ Botlar oyunun hiçbir yerinde isim stringi içine `[BOT]` eklenerek yazılmaz (`
 }
 ```
 
-#### C. Ana Sayfa Kompakt Sol Panel (`.identity-card`), Sağ Sütun Yatay Aksiyon Çubuğu (`.home-utility-bar`) & Oda Listesi Bot Kapasitesi (`HomePage`)
+#### C. `v1.2.0` Yeni Ana Sayfa Menü Sistemi (`OYNA` 3 Bölgeli Yerleşim, Holografik Silah Vitrini, Canlı `SİLAHLAR`/`ODALAR` Sekmeleri & `Yakında` Panelleri)
 
-- **Sol Panel Kompakt Yerleşimi (`.identity-card`)**:
-  - Masaüstünde (`1280×800`) sol panelin gereksiz uzamadan kompakt kalması için `.identity-card` **yalnızca şu 4 bloktan** oluşur: `Oyuncu Kimliği` başlığı, `Kullanıcı Adı` alanı, kırmızı `#DA463E` **`HIZLI MAÇ`** kutusu ve hemen altındaki **`BOTLARLA OYNA`** (`.bot-match-box`) kutusu.
-  - `+ Lobi Oluştur`, `Poligon Antrenman` ve `Oda Kodu ile Katıl` sol panelde **yer almaz**; sağ sütundaki `.home-utility-bar` çubuğuna taşınır.
-  - **`.bot-match-box`**: `background: var(--carbon-elevated); border: 1px solid var(--carbon-bot-border); border-left: 3px solid var(--carbon-bot-accent); border-radius: var(--carbon-radius-md); padding: 12px; display: flex; flex-direction: column; gap: 9px;`.
-  - İçinde 3 kompakt `SegmentedControl` bulunur: **Format** (`1v1` / `2v2`, varsayılan `2v2`), **Oyun Modu** (`Standart` / `Yıkıcı Mod`, varsayılan `Standart` — `Yıkıcı Mod` seçiliyken hemen altında kısa kırmızı-karbon ipucu: `Sadece Pompalı · Beretta DT11 + Bıçak + Q İğne`) ve **Bot Zorluğu** (`Kolay` / `Orta` / `Zor`, varsayılan `Orta`).
-  - `HIZLI MAÇ` kutusunda da format seçicisi yalnızca **`1v1` / `2v2`** (varsayılan `2v2`) gösterir (`3v3` ve `4v4` AVM'den çıkarılmıştır).
-  - Tek tık CTA butonu (`.btn-bot-play`): yüksek kontrastlı karbon/teknik mavi vurgulu taktik buton (`background: linear-gradient(180deg, #1E3A5F 0%, #162B47 100%); border: 1px solid var(--carbon-bot-accent); color: #F3F5F8; box-shadow: var(--carbon-bot-glow); height: 42px; font-weight: 700;`; hover `#244775` / `#67CEFF`; `#F3F5F8` on `#162B47` = **`12.4:1` AAA**). Kırmızı `#DA463E` `Hızlı Maç` butonuyla net görsel hiyerarşi kurar, iki buton birbiriyle yarışmaz.
-  - Altında 1 satır sakin ipucu (`.bot-match-note`, `11px`, `--carbon-text-muted`): `Şifresiz açılır · Davet linkiyle gelen arkadaşın bir botun yerini alır.`
-- **Sağ Sütun (`.home-right-col`) & Koyu Karbon Yatay Aksiyon Çubuğu (`.home-utility-bar`)**:
-  - `.home-right-col` (`display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;`) içinde sıralama:
-    1. **Üstte**: İnce koyu karbon yatay aksiyon çubuğu (**`.panel.home-utility-bar`**).
-    2. **Altında**: Önceki haline göre ~`100px` uzatılmış **`Açık Odalar`** paneli (**`.panel.rooms-panel`**, masaüstünde `min-height: 290px; max-height: clamp(310px, calc(100vh - 410px), 400px);`, mobilde `max-height: none`).
-  - `.home-utility-bar` içeriği (soldan sağa `.home-utility-main` içinde): **`+ Lobi Oluştur`** (`btn-secondary`), **`Poligon Antrenman`** (`btn-info`), ince ayırıcı (`.home-utility-vdivider`) ve **`Oda Kodu ile Katıl`** (`.home-utility-join`: `.home-utility-join-label` + `.home-utility-join-row` içinde `A7K9P2` giriş alanı + `Katıl` butonu); hemen altında kısa ipucu/hata satırı (`.home-utility-feedback`: `"6 haneli kodu yaz veya /room/KOD davet linkini yapıştır."` / `.field-error`).
-  - **Masaüstü (`1280×800`, `> 1140px`)**: Üstte tek yatay satırda ve dikeyde ince durur (`padding: 10px 14px`, kontrol yüksekliği `36 px`, altında sağa hizalı tek satır kompakt ipucu/hata); altındaki `Açık Odalar` paneli ~`100px` daha ferah liste alanı sunarken 3 karakterli AVM arka planı görünürlüğünü korur.
-  - **Tablet (`1024×768`, `<= 1140px`)**: Sıfır taşmayla **2 dengeli satıra** kırılır: üst satırda 2 sütunlu `+ Lobi Oluştur` & `Poligon Antrenman`, ortada `1px` yatay `.home-utility-vdivider`, alt satırda `Oda Kodu ile Katıl` (`A7K9P2` + `Katıl`) + sola hizalı kısa ipucu/hata.
-  - **Telefon (`390×844`, `<= 600px`)**: Üstte dikey yığına kırılan `.home-utility-bar` (`+ Lobi Oluştur` & `Poligon Antrenman` 2 sütun, `<= 360px` çok dar ekranda tek sütun; altta dikey hizalı `Oda Kodu ile Katıl` etiketi + `A7K9P2` `flex: 1; min-width: 0` + `Katıl` ve kısa ipucu/hata), altında `max-height: none` ile serbest açılan `.rooms-panel` — **`0 px` yatay taşma**.
-  ```css
-  .home-right-col {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    min-width: 0;
-    min-height: 0;
+`design/ref-home-menu.jpg` referansıyla birebir uyumlu olarak eski `.identity-card` + `.home-utility-bar` ikili düzeni kaldırılır; yerine 2 katmanlı üst navigasyonun altında **3 bölgeli taktik `OYNA` sahnesi** (`.home-stage`) ve canlı **`SİLAHLAR`** / **`ODALAR`** sekmeleri gelir:
+
+- **1. `OYNA` Sekmesi — 3 Bölgeli Masaüstü & Responsive Izgara (`.home-stage`)**:
+  - **`1440×900` (`>= 1360px`)**: `max-width: 1400px; margin: 0 auto; padding: 20px 28px 24px; display: grid; grid-template-columns: 324px 332px minmax(420px, 1fr); gap: 18px; align-items: start;` (sol + orta toplam `674 px`; sağdaki hero bölgesine `~670 px` açık alan kalır — büyük piksel asker ve sağ üst holografik silah vitrini `0 px` çakışmayla oturur).
+  - **`1280×800` (`1081–1359px`)**: `padding: 14px 20px 18px; grid-template-columns: 298px 306px minmax(420px, 1fr); gap: 14px;` (sol + orta toplam `618 px`; sağdaki hero askere `~608 px` kalır — `0 px` yatay taşma ve `0 px` asker/kart çakışması).
+  - **`1024×768` (`<= 1080px`)**: `grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 14px 16px 24px;` — Sol sütun + Orta sütun yan yana, sağ bölgedeki holografik silah vitrini üstte/altta tam genişlik (`grid-column: 1 / -1`) kompakt yatay vitrin şeridi olarak hizalanır; `0 px` yatay taşma.
+  - **`390×844` (`<= 720px`)**: `grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px 12px 24px;` — Temiz dikey yığılma (`OYUNCU KİMLİĞİ` → `HIZLI MAÇ` → `BOTLARLA OYNA` → `Holografik Silah Vitrini` → `ÖZEL LOBİLER / ODA KODU` → `AÇIK ODALAR`); `0 px` yatay taşma.
+
+- **2. Sol Sütun — 3 Ayrı Taktik Kart (`.home-col-left`, `display: flex; flex-direction: column; gap: 14px;`)**:
+  1. **`OYUNCU KİMLİĞİ` (`.tactical-card.identity-tile`)**:
+     - Koyu karbon cam (`rgba(15, 19, 27, 0.86)`), `border: 1px solid rgba(226, 232, 240, 0.16)`, `border-radius: 6px`, `padding: 13px 14px`.
+     - Üstte eyebrow başlık: `OYUNCU KİMLİĞİ` (`10.5px 700 uppercase`, `letter-spacing: 0.10em`, `#919BAA`).
+     - İç satır: Solda **`44×44 px` kare piksel asker avatarı** (`PixelOperatorAvatar` — `16×16` integer grid inline SVG, `shapeRendering="crispEdges"`, koyu kask + vizör + ten + taktik yelek, `#0B0E14` çerçeve + `1px rgba(226,232,240,0.22)`), ortada anında düzenlenebilir büyük kullanıcı adı girişi (`.identity-nick-input`, `18px 700 #F3F5F8`, `background: transparent`, odaklanınca kırmızı-karbon alt/dış çerçeve; altında `2–16 KARAKTER · KAYDEDİLDİ` veya geçersizse `#FF9088` hata satırı), sağda **`28×32 px` 3 kademeli çelik rütbe/şerit simgesi** (`RankChevronGlyph` inline SVG, dekoratif `aria-hidden="true"`).
+  2. **`HIZLI MAÇ` (`.tactical-card.quick-match-tile`) — Kırmızı Neon Çerçeveli**:
+     - `border: 1.5px solid var(--carbon-neon-red-border); background: linear-gradient(180deg, rgba(36, 15, 19, 0.88) 0%, rgba(14, 17, 24, 0.92) 100%); box-shadow: var(--carbon-neon-red-glow), inset 0 0 22px rgba(218, 70, 62, 0.10); border-radius: 6px; padding: 14px;` + 4 köşede `10×10 px` parlak `#FF6B63` L-köşe taktik aksanları.
+     - Üstte AVM kurallarına uygun format seçicisi (**YALNIZCA `1v1` ve `2v2`** — `grid-template-columns: repeat(2, 1fr); gap: 8px;`, varsayılan `2v2`, **`3v3` ve `4v4` KESİNLİKLE YOKTUR**). Aktif format kırmızı çerçeve (`#DA463E`) + koyu kırmızı dolgu (`rgba(218, 70, 62, 0.24)`).
+     - Ortada parıltılı kırmızı ana CTA (`.btn-quick-match-hero`): Tam genişlik, `height: 64px` (`1280px`'de `58px`), `background: linear-gradient(180deg, #E54B43 0%, #B92B24 56%, #8F1D18 100%)`, `border: 1.5px solid #FF8A84`, `box-shadow: var(--carbon-neon-red-cta-glow)`, iki yanında içe bakan keskin çift chevron (`»` / `«` SVG), ana satır **`HIZLI MAÇ`** (`--font-display 800 20px #FFFFFF`, `letter-spacing: 0.06em`), alt satır **`HEMEN OYNA`** (`11px 700 #FFD4D1`, `letter-spacing: 0.14em`). Hover'da parıltı artar; `prefers-reduced-motion: reduce` altında sabit kalır.
+     - Altında kısa durum/hata satırı (normalde sakin `Uygun açık odaya anında gir`, `NO_AVAILABLE_ROOM` hatasında yüksek kontrastlı kırmızı uyarı).
+  3. **`BOTLARLA OYNA` (`.tactical-card.bot-match-tile`)**:
+     - `background: rgba(15, 19, 27, 0.88); border: 1px solid rgba(103, 206, 255, 0.26); border-radius: 6px; padding: 13px 14px; display: flex; flex-direction: column; gap: 9px;`.
+     - Başlık: `BOTLARLA OYNA` (`11px 700 uppercase`, `letter-spacing: 0.10em`, `#C1C8D4`).
+     - Satır 1 — Format seçicisi: **`1v1`** · **`2v2`** (2 eşit buton, varsayılan `2v2`; `3v3`/`4v4` yok).
+     - Satır 2 — Oyun Modu seçicisi (kompakt 2'li çubuk): **`STANDART`** (varsayılan) · **`YIKICI MOD`** (`shotgun_only` seçiliyse kırmızı çerçeve + 1 satır alt not: `Sadece Pompalı · Beretta DT11 + Bıçak + Q İğne`).
+     - Satır 3 — Zorluk seçicisi: **`KOLAY`** · **`ORTA`** (varsayılan) · **`ZOR`** (`grid-template-columns: repeat(3, 1fr)`).
+     - Alt CTA (`.btn-bot-match-steel`): Tam genişlik, `height: 42px`, `background: var(--carbon-steel-bg)`, `border: 1px solid var(--carbon-steel-border)`, `color: var(--carbon-steel-text)` (`13.2:1` AAA), `font-family: var(--font-display); font-weight: 800; letter-spacing: 0.06em;`, metin **`BOT MAÇI BAŞLAT`**.
+
+- **3. Orta Sütun — 2 Taktik Kart (`.home-col-mid`, `display: flex; flex-direction: column; gap: 14px;`)**:
+  1. **`ÖZEL LOBİLER / ODA KODU` (`.tactical-card.custom-lobby-tile`) — Kırmızı Taktik Çerçeveli**:
+     - `border: 1.5px solid rgba(218, 70, 62, 0.72); background: rgba(15, 19, 27, 0.88); box-shadow: 0 0 20px rgba(218, 70, 62, 0.16); border-radius: 6px; padding: 14px;` + sol üst ve sağ alt kalın `#DA463E` L-köşe vurguları.
+     - Başlık: `ÖZEL LOBİLER / ODA KODU` (`12px 800 uppercase`, `#F3F5F8`).
+     - Etiket: `ODA KODU GİR:` (`10px 700 uppercase`, `#919BAA`).
+     - Tek satır form: Koyu derin input (`#090B0F`, `border: 1px solid rgba(226,232,240,0.18)`, `font-family: var(--font-mono)`, `font-size: 14px`, `letter-spacing: 0.14em`, `placeholder="A7K9P2"`) + **`KATIL`** butonu (`height: 36px`, `padding: 0 15px`, `#1F2633`, `border: 1px solid rgba(226,232,240,0.24)`). Hemen altında kısa validasyon/hata satırı.
+     - Altında tam genişlik **`+ LOBİ OLUŞTUR`** butonu (`height: 38px`, `#1B2230`, `border: 1px solid rgba(226,232,240,0.20)`, `CreateLobbyModal` açar).
+     - Altında tam genişlik çelik-mavi **`POLİGON ANTRENMAN`** butonu (`height: 38px`, `<TargetIcon size={15} />` + `POLİGON ANTRENMAN`, `background: var(--carbon-steel-bg)`, `border: 1px solid var(--carbon-steel-border)`, `color: var(--carbon-steel-text)`, `/poligon`'a gider).
+  2. **`AÇIK ODALAR` (`.tactical-card.open-rooms-tile`)**:
+     - `background: rgba(15, 19, 27, 0.88); border: 1px solid var(--carbon-border-default); border-radius: 6px; padding: 14px; display: flex; flex-direction: column; gap: 10px;`.
+     - Başlık satırı: `AÇIK ODALAR` (+ sayı rozeti) + sağda küçük yenile ikonu.
+     - Filtre sekmeleri (3 kompakt buton): **`TÜMÜ`** (aktif kırmızı çerçeve `#DA463E` + `rgba(218,70,62,0.18)`), **`BEKLEYEN`**, **`ŞİFRESİZ`**.
+     - Kaydırılabilir oda listesi (`.open-rooms-scroll`, `1440×900`: `max-height: 340px`, `1280×800`: `max-height: 270px`, `<= 1080px`: `max-height: none`, `overflow-y: auto`):
+       - Her satır (`.open-room-item`): Oda adı, varsa şifre ikonu, format (`1v1`/`2v2`), varsa kompakt kırmızı **`.badge-destructive-mode`** (`Yıkıcı Mod`), botlu odada `.badge-bot-diff` + **`{humanCount}+{botCount} BOT / {maxPlayers}`** (`canJoinAsPlayer = humanCount < maxPlayers` iken aktif kırmızı **`KATIL`**, dolu gerçek oyuncu odasında **`İZLE`**).
+     - Boş durumda (veya filtre boşken): Ortalanmış karanlık taktik boş kutu — **`AÇIK ODA BULUNAMADI`**, alt satır **`BAŞLAMAK İÇİN LOBİ OLUŞTUR`** ve **`+ LOBİ OLUŞTUR`** butonu *(Sıfır Poligon kuralı korunur: Açık Odalar boş durumunda Poligon butonu gösterilmez)*.
+
+- **4. Sağ Bölge — Hero Asker + Canlı Holografik Silah Vitrini (`.home-col-hero` & `.home-holo-weapon-card`)**:
+  - `.home-col-hero` şeffaf sahne katmanıdır (`pointer-events: none; min-height: 520px; display: flex; flex-direction: column; align-items: flex-end;`); arka plandaki büyük piksel askeri asla kapatmaz.
+  - Sağ üstteki **`.home-holo-weapon-card`** (`<button type="button">`, `pointer-events: auto`):
+    - **Ölçü & Konum**: `1440×900` → `width: 256px; margin-top: 24px;`; `1280×800` → `width: 232px; margin-top: 12px;` (askerin kask/omuz siluetiyle `0 px` çakışma). `<= 1080px` → `width: 100%; margin-top: 0;` yatay kompakt vitrin şeridi.
+    - **Görsel Stil**: `background: var(--carbon-holo-bg); background-image: repeating-linear-gradient(180deg, var(--carbon-holo-scanline) 0 1px, transparent 1px 4px); border: 1.5px solid var(--carbon-neon-red-border); border-radius: 4px; box-shadow: var(--carbon-neon-red-glow), inset 0 0 18px rgba(218, 70, 62, 0.14); backdrop-filter: blur(6px); padding: 12px 14px;` + 4 köşede keskin kırmızı L-köşe aksanı. Hover'da `border-color: #FF7870; transform: translateY(-1px);`.
+    - **İçerik**:
+      1. Üst satır: Solda silah tipi etiketi (`POMPALI TÜFEK` / `TAM OTOMATİK TÜFEK` / `HAFİF MAKİNELİ`, `9.5px 700 #FF9A94`), sağda mini 4-bar kırmızı taktik telemetri sinyali SVG.
+      2. Orta vitrin: Seçili varsayılan birincil silah (`preferredWeapon`) için `WeaponPixelSprite` (`width={192} height={72}` masaüstü `1440px`, `width={176} height={66}` `1280px` — tam `8:3` oran, `image-rendering: pixelated`, `shapeRendering="crispEdges"`, `filter: drop-shadow(0 0 8px rgba(218, 70, 62, 0.42))`).
+      3. Silah Adı: **`Beretta DT11`** / **`Sarsılmaz MPT-76`** / **`Kwc M11 Uzi`** (`14px 800 #F3F5F8`, **`text-transform: none` zorunlu** — `Kwc` marka yazımı asla `KWC`'ye dönüşmez!).
+      4. **3 Kısa Normalize Stat Çubuğu** (`Hasar`, `Atış Hızı`, `Menzil` — görsel bar, `/sn` metni yazılmaz):
+
+| Silah (`WeaponId`) | Görünen Ad (`text-transform: none`) | Hasar Barı | Atış Hızı Barı | Menzil Barı |
+| :--- | :--- | :---: | :---: | :---: |
+| `shotgun` | **Beretta DT11** | **`92%`** | **`35%`** | **`42%`** |
+| `rifle` | **Sarsılmaz MPT-76** | **`76%`** | **`74%`** | **`92%`** |
+| `smg` | **Kwc M11 Uzi** | **`64%`** | **`94%`** | **`58%`** |
+
+      5. Alt ipucu: `Silahları Değiştir →` (`10.5px 700 #FF9A94`). Tıklandığında `setActiveTab('weapons')` ile canlı `SİLAHLAR` sekmesine geçer.
+
+- **5. Canlı `SİLAHLAR`, Canlı `ODALAR` ve `OPERATÖRLER` / `MAĞAZA` `Yakında` Panelleri**:
+  - Tüm alt sekmeler masaüstünde sol+orta alanda (`max-width: 720px` / `760px`) açılır; böylece sağdaki büyük piksel asker ve holografik vitrin (özellikle `SİLAHLAR` sekmesinde canlı senkron göstergesi olarak) nefes almaya devam eder:
+  - **`SİLAHLAR` Sekmesi (`.home-weapons-panel`)**:
+    - Üstte mevcut `WeaponCardGrid` (`selectedWeaponId={preferredWeapon}`, `onSelect={onWeaponChange}`, `showHotkeys={false}`) — 3 birincil silah seçimi `saveStoredWeapon(next)` (`localStorage: breakshooter_weapon`) ile kalıcı olur; sağ üstteki holografik vitrin kartı ve sonraki maç/deploy varsayılanı anında güncellenir.
+    - Altta **Sabit Yan Ekipman Özeti (`.home-sidearm-grid`, 4 kompakt karbon kutu, `grid-template-columns: repeat(2, minmax(0, 1fr))`, mobilde `1fr`)**:
+      - **`Tisaş M1911`** (`[2]` · `Kafa 16 · Üst 12 · Alt 10 · 7/21` · `WeaponPixelSprite('pistol', 64, 24)`)
+      - **`Taktik Bıçak`** (`[3]` · `50 Hasar · Yakın Dövüş · +%12 Hız` · `WeaponPixelSprite('knife', 64, 24)`)
+      - **`El Bombası`** (`[4]` · `30 Tam Hasar · Her doğuşta 1 adet` · `WeaponPixelSprite('grenade', 64, 24)`)
+      - **`Can İğnesi`** (**`[Q]`** · `+30 HP · Her doğuşta 1 kez` · `PixelSyringeGlyph size={24}` + yeşil `#4ADE80` aksan)
+  - **`ODALAR` Sekmesi (`.home-rooms-browser`)**:
+    - Sol+orta alanda (`max-width: 760px`) genişletilmiş oda tarayıcısı: üstte `ODA KODU GİR:` + `KATIL` + `+ LOBİ OLUŞTUR` + yenile; altında `TÜMÜ` / `BEKLEYEN` / `ŞİFRESİZ` filtreleri; geniş oda tablosu/listesi (`1v1`/`2v2`, bitiş koşulu, `Yıkıcı Mod` rozeti, bot kapasitesi, `KATIL`/`İZLE`); boş durumda `AÇIK ODA BULUNAMADI / BAŞLAMAK İÇİN LOBİ OLUŞTUR` + `+ LOBİ OLUŞTUR`.
+  - **`OPERATÖRLER` & `MAĞAZA` `Yakında` Panelleri (`.home-soon-panel`)**:
+    - Kırmadan, sol+orta alanda (`max-width: 560px`) kırmızı taktik aksanlı koyu karbon bilgi kartı açar: üstte `YAKINDA` rozeti, başlık (`OPERATÖR SEÇİMİ VE GÖRÜNÜMLER` / `KOZMETİK MAĞAZA`), kısa Türkçe açıklama ve `OYNA Sekmesine Dön` butonu.
+
+```css
+.home-stage {
+  position: relative;
+  z-index: 1;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 20px 28px 24px;
+  display: grid;
+  grid-template-columns: 324px 332px minmax(420px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.home-col-left,
+.home-col-mid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.home-col-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.tactical-card {
+  position: relative;
+  background: rgba(15, 19, 27, 0.88);
+  border: 1px solid var(--carbon-border-default);
+  border-radius: var(--carbon-radius-md);
+  box-shadow: var(--carbon-shadow-panel);
+  backdrop-filter: blur(10px);
+  padding: 14px;
+  min-width: 0;
+}
+
+.tactical-card.quick-match-tile {
+  border: 1.5px solid var(--carbon-neon-red-border);
+  background: linear-gradient(180deg, rgba(36, 15, 19, 0.88) 0%, rgba(14, 17, 24, 0.92) 100%);
+  box-shadow: var(--carbon-neon-red-glow), inset 0 0 22px rgba(218, 70, 62, 0.10);
+}
+
+.tactical-card.custom-lobby-tile {
+  border: 1.5px solid rgba(218, 70, 62, 0.72);
+  box-shadow: 0 0 20px rgba(218, 70, 62, 0.16);
+}
+
+.btn-quick-match-hero {
+  width: 100%;
+  height: 64px;
+  padding: 0 14px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1.5px solid #FF8A84;
+  background: linear-gradient(180deg, #E54B43 0%, #B92B24 56%, #8F1D18 100%);
+  box-shadow: var(--carbon-neon-red-cta-glow);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.btn-bot-match-steel {
+  width: 100%;
+  height: 42px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1px solid var(--carbon-steel-border);
+  background: var(--carbon-steel-bg);
+  color: var(--carbon-steel-text);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.btn-bot-match-steel:hover:not(:disabled) {
+  background: var(--carbon-steel-hover);
+  border-color: #67CEFF;
+}
+
+.home-holo-weapon-card {
+  pointer-events: auto;
+  width: 256px;
+  margin-top: 24px;
+  padding: 12px 14px;
+  border-radius: var(--carbon-radius-sm);
+  border: 1.5px solid var(--carbon-neon-red-border);
+  background: var(--carbon-holo-bg);
+  background-image: repeating-linear-gradient(
+    180deg,
+    var(--carbon-holo-scanline) 0 1px,
+    transparent 1px 4px
+  );
+  box-shadow: var(--carbon-neon-red-glow), inset 0 0 18px rgba(218, 70, 62, 0.14);
+  backdrop-filter: blur(6px);
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-holo-weapon-name {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--carbon-text-primary);
+  text-transform: none; /* Kwc M11 Uzi marka yazımını korur */
+}
+
+@media (max-width: 1359px) {
+  .home-stage {
+    padding: 14px 20px 18px;
+    grid-template-columns: 298px 306px minmax(420px, 1fr);
+    gap: 14px;
   }
 
-  .carbon-shell .rooms-panel {
-    min-height: 290px;
-    max-height: clamp(310px, calc(100vh - 410px), 400px);
+  .btn-quick-match-hero { height: 58px; }
+  .home-holo-weapon-card { width: 232px; margin-top: 12px; }
+}
+
+@media (max-width: 1080px) {
+  .home-stage {
+    padding: 14px 16px 24px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
   }
 
-  .home-utility-bar {
-    padding: 10px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
+  .home-col-hero {
+    grid-column: 1 / -1;
+    align-items: stretch;
   }
 
-  .home-utility-main {
-    display: flex;
-    align-items: center;
+  .home-holo-weapon-card {
+    width: 100%;
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .home-stage {
+    padding: 12px 12px 24px;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
-    min-width: 0;
   }
-
-  .home-utility-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-  }
-
-  .home-utility-bar .btn {
-    height: 36px;
-    padding: 0 12px;
-    font-size: 13px;
-    gap: 6px;
-  }
-
-  .home-utility-vdivider {
-    width: 1px;
-    height: 26px;
-    background: var(--carbon-border-default);
-    flex-shrink: 0;
-  }
-
-  .home-utility-join {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .home-utility-join-label {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--carbon-text-secondary);
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-
-  .home-utility-join-row {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .home-utility-join-row .input {
-    height: 36px;
-    padding: 0 11px;
-    font-size: 13px;
-    min-width: 0;
-    flex: 1;
-  }
-
-  .home-utility-join-row .btn {
-    flex-shrink: 0;
-    padding: 0 14px;
-  }
-
-  .home-utility-feedback {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    min-width: 0;
-  }
-
-  .home-utility-feedback .field-hint,
-  .home-utility-feedback .field-error {
-    font-size: 11.5px;
-    line-height: 1.3;
-  }
-
-  @media (max-width: 1140px) {
-    .home-utility-main {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 10px;
-    }
-
-    .home-utility-actions {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
-    }
-
-    .home-utility-vdivider {
-      width: 100%;
-      height: 1px;
-    }
-
-    .home-utility-feedback {
-      justify-content: flex-start;
-    }
-  }
-
-  @media (max-width: 960px) {
-    .carbon-shell .rooms-panel {
-      max-height: none;
-    }
-  }
-
-  @media (max-width: 600px) {
-    .home-utility-bar {
-      padding: 12px;
-      gap: 8px;
-    }
-
-    .home-utility-bar .btn {
-      padding: 0 10px;
-      font-size: 12.5px;
-    }
-
-    .home-utility-join {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 6px;
-    }
-  }
-
-  @media (max-width: 360px) {
-    .home-utility-actions {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-  ```
-- **Oda Listesi Bot, `Yıkıcı Mod` & Katılım Gösterimi (`.room-row`)**:
-  - `room.gameMode === 'shotgun_only'` ise `.room-row-meta` içinde format ve bitiş koşulu rozetlerinin hemen yanında kompakt kırmızı-karbon **`.badge-destructive-mode`** (`Yıkıcı Mod`, `title="Yıkıcı Mod · Sadece Pompalı"`) görünür; `Standart` modda rozet gösterilmez.
-  - Bot içeren odalarda (`room.botCount > 0`):
-    - `.room-capacity` şu formatta gösterilir: **`{room.humanCount}+{room.botCount} BOT / {room.maxPlayers}`** (`.room-capacity-bot` içindeki `+{botCount} BOT` kısmı `--carbon-bot-text` `#93DBFF` ile ayrışır; `tabular-nums`).
-    - `.room-row-meta` içinde format ve bitiş koşulu rozetlerinin yanında `.badge-bot-diff` (`Kolay` / `Orta` / `Zor`, `title="Bot zorluğu: {label}"`) gösterilir.
-    - Bot yoksa (`room.botCount === 0`), mevcut temiz `{room.playerCount}/{room.maxPlayers}` korunur ve zorluk rozeti gösterilmez.
-  - **Gerçek Oyuncu Katılım Durumu (Asla Yanlış "Dolu" Gösterme)**:
-    - `canJoinAsPlayer = room.humanCount < room.maxPlayers`.
-    - `room.status === 'waiting' && canJoinAsPlayer` → birincil kırmızı **`Katıl`** (`btn-primary`).
-    - `room.status !== 'waiting' && room.botCount > 0 && canJoinAsPlayer` → birincil kırmızı **`Katıl`** (`btn-primary`, `title="Bir botun yerine doğrudan maça katıl"`) + `.room-row-sub` içinde kısa vurgu etiketi: **`Bot yerine katılınabilir`** (`.room-bot-joinable`, `#86EFAC`).
-    - Yalnızca `room.humanCount >= room.maxPlayers` (tüm slotlar gerçek oyuncularla dolu) veya `room.status !== 'waiting' && room.botCount === 0 && room.playerCount >= room.maxPlayers` iken ikincil **`İzle`** (`btn-secondary`) gösterilir.
+}
+```
 
 #### D. Bekleme Lobisi Bot Yönetimi (`.lobby-bot-toolbar`, `.player-row.is-bot`, `.btn-bot-add`)
 
@@ -1100,7 +1335,7 @@ Botlar oyunun hiçbir yerinde isim stringi içine `[BOT]` eklenerek yazılmaz (`
   - **Slot `2` (Tisaş M1911) ve Slot `4` (El Bombası) tamamen kapalı/gizlidir** (DOM'da gösterilmez; tuşlar ve scroll yalnızca Slot `1` ve Slot `3` arasında döner).
   - Yalnızca **Slot `1` (`Beretta DT11`)**, **Slot `3` (`Taktik Bıçak`)** ve sol alt **Can İğnesi (`Q`)** görünür ve aktiftir.
   - `TabletTouchControls` ekipman şeridinde de yalnızca `[Silah]` ve `[Bıçak]` + sağ alt `[İğne]` görünür (`[M1911]` ve `[💣]` gizlenir).
-- **Gelecek Yol Haritası Notu (`v1.2.0` Büyük Harita)**: `4v4, 6v6, 8v8` takım formatları ile `50 / 75 / 100 Öldürme` ve `15 / 20 Dakika` bitiş koşulları gelecek `v1.2.0` büyük harita sürümüne ayrılmıştır; `v1.1.0` arayüzünde hiçbir yerde gösterilmez.
+- **Gelecek Yol Haritası Notu (`v1.3.0` Büyük Harita)**: `4v4, 6v6, 8v8` takım formatları ile `50 / 75 / 100 Öldürme` ve `15 / 20 Dakika` bitiş koşulları gelecek `v1.3.0` büyük harita sürümüne ayrılmıştır; `v1.2.0` arayüzünde hiçbir yerde gösterilmez.
 
 #### E. İzleyici Modu Karbon Çubuğu (`.hud-spectator-pill`) & Maç İçi Sistem Bildirimi
 
@@ -1202,7 +1437,7 @@ Eski yuvarlatılmış cam kapsül (`border-radius: 14px`, `backdrop-filter: blur
 | `pistol` | `pistol` (`2`) | **Tabanca** | **Tisaş M1911** | `M1911` | **`16 / 12 / 10`** (`damagePerPellet = 12`) | `4.5/sn` (Yarı Oto) | **`7 / 21`** | `1.15x` (`65.22°`) | Yan Silah · +%8 Hız (`18–42 m`, `min 0.72`, 3 tam yedek şarjör) |
 | `knife` | `knife` (`3`) | **Yakın Dövüş** | **Taktik Bıçak** | `Bıçak` | `50` | `1.6/sn` | `∞` | — | `2.3 m` · +%12 Hız |
 | `grenade` | `grenade` (`4`) | **Patlayıcı** | **El Bombası** | `El Bombası` | `30` (`1.5m`) → `8` (`5m`) | — | `1` (her doğuşta) | — | `2.0 sn` fünye · **`24.5 m/s`** (`~17.0 m` ilk düşüş) · yaşam içinde yenilenmez |
-| `heal_injector` | Yardımcı (`E`) | **Tıbbi Ekipman** | **Can İğnesi** | `İğne` | **`+30 HP`** (max `100 HP`) | `600 ms` kullanım | **`1`** (her doğuşta) | — | Her doğuşta 1 kez · `100 HP` iken harcanmaz · Poligon `2.0 sn` sıfırlama |
+| `heal_injector` | Yardımcı (`Q`) | **Tıbbi Ekipman** | **Can İğnesi** | `İğne` | **`+30 HP`** (max `100 HP`) | `600 ms` kullanım | **`1`** (her doğuşta) | — | Her doğuşta 1 kez · `100 HP` iken harcanmaz · Poligon `2.0 sn` sıfırlama |
 
 \* Oyun atış hızı, ateş aralığı ve denge içindir; `WeaponCardGrid` kartlarında ve Başlangıç Silahın alanında HİÇ gösterilmez.
 
@@ -1968,7 +2203,7 @@ Yerde hareket ederken karakterin her adımını organik ama nişanı bozmayan, s
 
 ### 6.6 1P Pixel-Art Can Yenileme İğnesi 3D Modeli (`buildHealInjectorMesh`) ve `0.60 sn` Animasyon (`v0.7` #6)
 
-Yalnızca `E` (veya tablet `İğne`) basıldığında kısa süreliğine sahneye giren, `10` keskin piksel kutusundan oluşan 1P şırınga/otomatik enjektör modeli (`WeaponModels.ts`, eksen `+Y` piston → `-Y` iğne ucu):
+Yalnızca `Q` (veya tablet `İğne`) basıldığında kısa süreliğine sahneye giren, `10` keskin piksel kutusundan oluşan 1P şırınga/otomatik enjektör modeli (`WeaponModels.ts`, eksen `+Y` piston → `-Y` iğne ucu):
 
 | Parça | Grup / Ad | Boyut `(W × H × D)` | Konum `(x, y, z)` | Renk (`#hex`) | Detay |
 | :--- | :--- | :---: | :---: | :---: | :--- |
