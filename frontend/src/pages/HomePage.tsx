@@ -35,8 +35,10 @@ import {
   HelpCircleIcon,
   LockIcon,
   PixelSyringeGlyph,
+  PlayIcon,
   PlusIcon,
   RefreshIcon,
+  TargetIcon,
   UsersIcon,
   VolumeOffIcon,
   VolumeOnIcon,
@@ -61,8 +63,7 @@ export type HomeTab =
   | 'weapons'
   | 'operators'
   | 'maps'
-  | 'leaderboard'
-  | 'store';
+  | 'leaderboard';
 
 const FILTER_OPTIONS: readonly { id: RoomFilter; label: string }[] = [
   { id: 'all', label: 'TÜMÜ' },
@@ -551,7 +552,7 @@ export function HomePage({
         ? ' home-stage--subview home-stage--rooms'
         : activeTab === 'operators'
           ? ' home-stage--subview home-stage--operators'
-          : activeTab === 'maps' || activeTab === 'leaderboard' || activeTab === 'store'
+          : activeTab === 'leaderboard'
             ? ' home-stage--subview home-stage--soon'
             : ' home-stage--subview';
 
@@ -665,7 +666,16 @@ export function HomePage({
 
           <button
             type="button"
-            className="home-subnav-item"
+            className={`home-subnav-item${activeTab === 'maps' ? ' is-active' : ''}`}
+            aria-current={activeTab === 'maps' ? 'page' : undefined}
+            onClick={() => setActiveTab('maps')}
+          >
+            HARİTALAR
+          </button>
+
+          <button
+            type="button"
+            className="home-subnav-item home-subnav-item--blue"
             onClick={onNavigatePoligon}
           >
             POLİGON
@@ -673,31 +683,11 @@ export function HomePage({
 
           <button
             type="button"
-            className={`home-subnav-item${activeTab === 'maps' ? ' is-active' : ''}`}
-            aria-current={activeTab === 'maps' ? 'page' : undefined}
-            onClick={() => setActiveTab('maps')}
-          >
-            <span>HARİTALAR</span>
-            <span className="nav-soon-badge">Yakında</span>
-          </button>
-
-          <button
-            type="button"
-            className={`home-subnav-item${activeTab === 'leaderboard' ? ' is-active' : ''}`}
+            className={`home-subnav-item home-subnav-item--yellow${activeTab === 'leaderboard' ? ' is-active' : ''}`}
             aria-current={activeTab === 'leaderboard' ? 'page' : undefined}
             onClick={() => setActiveTab('leaderboard')}
           >
             <span>SIRALAMA</span>
-            <span className="nav-soon-badge">Yakında</span>
-          </button>
-
-          <button
-            type="button"
-            className={`home-subnav-item${activeTab === 'store' ? ' is-active' : ''}`}
-            aria-current={activeTab === 'store' ? 'page' : undefined}
-            onClick={() => setActiveTab('store')}
-          >
-            <span>MAĞAZA</span>
             <span className="nav-soon-badge">Yakında</span>
           </button>
 
@@ -1356,25 +1346,100 @@ export function HomePage({
         {activeTab === 'maps' && (
           <>
             <section
-              className="tactical-card home-subview-main home-soon-panel"
-              aria-label="Haritalar yakında"
+              className="tactical-card home-subview-main home-maps-panel"
+              aria-label="Haritalar"
             >
-              <span className="home-soon-pill">YAKINDA</span>
-              <h1 className="home-subview-title">HARİTALAR</h1>
-              <p className="home-subview-desc">
-                AVM Arena şu an aktif; yeni haritalar ve büyük harita (4v4 / 6v6 / 8v8) seçimi
-                sonraki güncellemelerde eklenecek.
-              </p>
-              <div className="home-soon-actions">
+              <div className="home-subview-head">
+                <div className="home-subview-heading">
+                  <p className="tactical-card-eyebrow">ARENA REHBERİ</p>
+                  <h1 className="home-subview-title">HARİTALAR</h1>
+                  <p className="home-subview-desc">
+                    Aktif oynanabilir arena, uygun maç formatları ve taktik hat yapısı.
+                  </p>
+                </div>
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="home-subview-back"
                   onClick={() => setActiveTab('play')}
                 >
-                  <ArrowLeftIcon size={14} />
-                  <span>OYNA Sekmesine Dön</span>
+                  <ArrowLeftIcon size={13} />
+                  <span>OYNA</span>
                 </button>
               </div>
+
+              <article className="home-map-card" aria-label="AVM Food Court haritası">
+                <div className="home-map-cover">
+                  <img
+                    src="/avm-hero-bg.webp"
+                    alt="AVM Food Court arenası"
+                    className="home-map-cover-img"
+                  />
+                  <div className="home-map-cover-scrim" aria-hidden="true" />
+                  <span className="home-map-status-badge">
+                    <span className="status-dot" aria-hidden="true" />
+                    <span>AKTİF HARİTA</span>
+                  </span>
+                </div>
+
+                <div className="home-map-body">
+                  <div className="home-map-header">
+                    <h2 className="home-map-title">AVM FOOD COURT</h2>
+                    <div className="home-map-formats" aria-label="Uygun maç formatları">
+                      <span className="home-map-format-badge">1v1</span>
+                      <span className="home-map-format-badge">2v2</span>
+                    </div>
+                  </div>
+
+                  <p className="home-map-format-summary">
+                    <UsersIcon size={14} className="home-map-summary-icon" />
+                    <span>1v1 ve 2v2 için uygun (2–4 oyuncu)</span>
+                  </p>
+
+                  <div className="home-map-specs">
+                    <div className="home-map-spec">
+                      <span className="home-map-spec-label">YAPI</span>
+                      <span className="home-map-spec-value">
+                        Tek katlı kapalı AVM arenası
+                      </span>
+                    </div>
+                    <div className="home-map-spec">
+                      <span className="home-map-spec-label">KORİDORLAR</span>
+                      <span className="home-map-spec-value">
+                        3 simetrik koridor (Mağazalar · Orta Atrium · Food Court)
+                      </span>
+                    </div>
+                    <div className="home-map-spec">
+                      <span className="home-map-spec-label">TEMPO</span>
+                      <span className="home-map-spec-value">
+                        Yakın ve orta mesafe hızlı çatışma
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="home-map-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary home-map-play-btn"
+                      onClick={() => setActiveTab('play')}
+                    >
+                      <PlayIcon size={14} />
+                      <span>Hemen Oyna</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary home-map-poligon-btn"
+                      onClick={onNavigatePoligon}
+                    >
+                      <TargetIcon size={15} />
+                      <span>Poligonda Dene</span>
+                    </button>
+                  </div>
+                </div>
+              </article>
+
+              <p className="home-maps-upcoming-note">
+                Yeni haritalar ve daha geniş maç formatları sonraki güncellemelerde eklenecek.
+              </p>
             </section>
 
             <aside className="home-col-hero" aria-hidden="true" />
@@ -1392,34 +1457,6 @@ export function HomePage({
               <p className="home-subview-desc">
                 Küresel liderlik tablosu, sezon sıralaması ve oyuncu istatistikleri sonraki
                 güncellemelerde eklenecek.
-              </p>
-              <div className="home-soon-actions">
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => setActiveTab('play')}
-                >
-                  <ArrowLeftIcon size={14} />
-                  <span>OYNA Sekmesine Dön</span>
-                </button>
-              </div>
-            </section>
-
-            <aside className="home-col-hero" aria-hidden="true" />
-          </>
-        )}
-
-        {activeTab === 'store' && (
-          <>
-            <section
-              className="tactical-card home-subview-main home-soon-panel"
-              aria-label="Mağaza yakında"
-            >
-              <span className="home-soon-pill">YAKINDA</span>
-              <h1 className="home-subview-title">KOZMETİK MAĞAZA</h1>
-              <p className="home-subview-desc">
-                Silah kaplamaları, nişangâh temaları ve taktik kozmetik paketler sonraki
-                güncellemelerde mağazaya eklenecek.
               </p>
               <div className="home-soon-actions">
                 <button

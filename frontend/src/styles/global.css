@@ -6578,6 +6578,31 @@ kbd {
   background: linear-gradient(180deg, transparent 0%, var(--carbon-subnav-active-glow) 100%);
 }
 
+.home-subnav-item--blue {
+  color: #FFFFFF;
+  border-bottom-color: #3B82F6;
+  background: linear-gradient(180deg, transparent 0%, rgba(59, 130, 246, 0.24) 100%);
+}
+
+.home-subnav-item--blue:hover {
+  color: #FFFFFF;
+  border-bottom-color: #60A5FA;
+  background: linear-gradient(180deg, transparent 0%, rgba(59, 130, 246, 0.36) 100%);
+}
+
+.home-subnav-item--yellow {
+  color: #FFFFFF;
+  border-bottom-color: #EAB308;
+  background: linear-gradient(180deg, transparent 0%, rgba(234, 179, 8, 0.22) 100%);
+}
+
+.home-subnav-item--yellow:hover,
+.home-subnav-item--yellow.is-active {
+  color: #FFFFFF;
+  border-bottom-color: #FACC15;
+  background: linear-gradient(180deg, transparent 0%, rgba(234, 179, 8, 0.34) 100%);
+}
+
 .home-subnav-item.is-open {
   color: var(--carbon-accent-text);
   border-bottom-color: rgba(218, 70, 62, 0.65);
@@ -7575,7 +7600,7 @@ kbd {
   justify-content: flex-end;
 }
 
-/* Canlı Alt Sekme Panelleri (SİLAHLAR, ODALAR, OPERATÖRLER, MAĞAZA) */
+/* Canlı Alt Sekme Panelleri (SİLAHLAR, ODALAR, OPERATÖRLER, HARİTALAR, SIRALAMA) */
 .home-subview-main {
   padding: 18px 20px;
   gap: 16px;
@@ -7733,7 +7758,201 @@ kbd {
   height: 36px;
 }
 
-/* HARİTALAR, SIRALAMA & MAĞAZA Yakında Kartı */
+/* HARİTALAR Sekmesi — AVM Food Court Harita Kartı */
+.home-maps-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.home-map-card {
+  border-radius: var(--carbon-radius-md);
+  border: 1px solid var(--carbon-border-default);
+  background: rgba(11, 14, 20, 0.90);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.home-map-cover {
+  position: relative;
+  height: 210px;
+  background: #0B0E14;
+  overflow: hidden;
+  border-bottom: 1px solid var(--carbon-border-subtle);
+}
+
+.home-map-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 45%;
+  display: block;
+}
+
+.home-map-cover-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(9, 11, 16, 0.38) 0%,
+    rgba(9, 11, 16, 0.08) 45%,
+    rgba(9, 11, 16, 0.72) 100%
+  );
+  pointer-events: none;
+}
+
+.home-map-status-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--carbon-radius-xs);
+  background: rgba(11, 20, 16, 0.88);
+  border: 1px solid var(--carbon-status-ok-border);
+  color: var(--carbon-status-ok-text);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  backdrop-filter: blur(6px);
+}
+
+.home-map-status-badge .status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4ADE80;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.8);
+}
+
+.home-map-body {
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.home-map-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.home-map-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--carbon-text-primary);
+}
+
+.home-map-formats {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.home-map-format-badge {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--carbon-radius-xs);
+  background: var(--carbon-accent-tint);
+  border: 1px solid var(--carbon-border-accent);
+  color: var(--carbon-accent-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  display: inline-flex;
+  align-items: center;
+}
+
+.home-map-format-summary {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--carbon-text-primary);
+}
+
+.home-map-summary-icon {
+  color: var(--carbon-accent-text);
+  flex-shrink: 0;
+}
+
+.home-map-specs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.home-map-spec {
+  padding: 9px 10px;
+  border-radius: var(--carbon-radius-sm);
+  background: rgba(17, 21, 30, 0.86);
+  border: 1px solid var(--carbon-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.home-map-spec-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--carbon-text-muted);
+}
+
+.home-map-spec-value {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--carbon-text-secondary);
+}
+
+.home-map-actions {
+  padding-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.home-map-play-btn {
+  min-width: 156px;
+}
+
+.home-map-poligon-btn {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(59, 130, 246, 0.45);
+  color: #DBEAFE;
+}
+
+.home-map-poligon-btn:hover:not(:disabled) {
+  background: rgba(59, 130, 246, 0.24);
+  border-color: #60A5FA;
+  color: #FFFFFF;
+}
+
+.home-maps-upcoming-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--carbon-text-muted);
+}
+
+/* SIRALAMA Yakında Kartı */
 .home-soon-panel {
   padding: 24px 22px;
   gap: 14px;
@@ -7967,6 +8186,18 @@ kbd {
 
   .home-sidearm-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-map-cover {
+    height: 168px;
+  }
+
+  .home-map-specs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-map-actions .btn {
+    flex: 1 1 140px;
   }
 
   .home-holo-main {

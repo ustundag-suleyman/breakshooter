@@ -23,8 +23,8 @@ export function BrandMark({
             <span className="brand-word-break">break</span>
             <span className="brand-word-shooter">shooter</span>
             <svg
-              width={14}
-              height={14}
+              width={18}
+              height={18}
               viewBox="0 0 14 14"
               shapeRendering="crispEdges"
               className="brand-crosshair-plus"

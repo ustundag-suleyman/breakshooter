@@ -2894,14 +2894,16 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(roomBg).toContain('src="/avm-hero-bg.webp"');
   });
 
-  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, artı ikonu ve v1.3.2 rozeti çizer', () => {
+  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.3.3 rozeti çizer', () => {
     const markup = renderToStaticMarkup(
       createElement(BrandMark, { variant: 'tactical' })
     );
     expect(markup).toContain('brand-word-break">break</span>');
     expect(markup).toContain('brand-word-shooter">shooter</span>');
     expect(markup).toContain('brand-crosshair-plus');
-    expect(markup).toContain('v1.3.2');
+    expect(markup).toContain('width="18"');
+    expect(markup).toContain('height="18"');
+    expect(markup).toContain('v1.3.3');
   });
 
   it('PixelOperatorAvatar 44×44 crispEdges ve RankChevronGlyph çelik rütbe şeridini çizer', () => {
@@ -2955,10 +2957,10 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('src="/assets/home-hero-bg.jpg"');
     expect(markup).not.toContain('<canvas');
 
-    // 2 katmanlı üst navigasyon (9 öğe, soldan sağa tam sıra)
+    // 2 katmanlı üst navigasyon (8 öğe, soldan sağa tam sıra)
     expect(markup).toContain('home-topbar');
     expect(markup).toContain('home-subnav');
-    expect(markup).toContain('v1.3.2');
+    expect(markup).toContain('v1.3.3');
     expect(markup).toContain('NASIL OYNANIR');
 
     const subnavHtml = markup.match(/<nav[^>]*class="home-subnav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
@@ -2967,10 +2969,9 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       'ODALAR',
       'SİLAHLAR',
       'OPERATÖRLER',
-      'POLİGON',
       'HARİTALAR',
+      'POLİGON',
       'SIRALAMA',
-      'MAĞAZA',
       'AYARLAR',
     ];
     let prevNavIdx = -1;
@@ -2980,7 +2981,10 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       prevNavIdx = idx;
     }
     expect(subnavHtml).not.toContain('ANTRENMAN');
-    expect((subnavHtml.match(/nav-soon-badge/g) ?? []).length).toBe(3);
+    expect(subnavHtml).not.toContain('MAĞAZA');
+    expect(subnavHtml).toContain('home-subnav-item--blue');
+    expect(subnavHtml).toContain('home-subnav-item--yellow');
+    expect((subnavHtml.match(/nav-soon-badge/g) ?? []).length).toBe(1);
     expect(subnavHtml).toContain('Yakında');
 
     // Sol + orta + sağ bölge Türkçe metinler
@@ -2998,7 +3002,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('ÖZEL LOBİLER / ODA KODU');
     expect(markup).toContain('ODA KODU GİR:');
     expect(markup).toContain('LOBİ OLUŞTUR');
-    expect(markup).toContain('POLİGON ANTRENMAN');
+    expect(markup).not.toContain('POLİGON ANTRENMAN');
     expect(markup).toContain('AÇIK ODALAR');
     expect(markup).toContain('TÜMÜ');
     expect(markup).toContain('BEKLEYEN');
@@ -3020,7 +3024,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).not.toContain('CREATE LOBBY');
   });
 
-  it('HomePage SİLAHLAR, ODALAR, OPERATÖRLER, HARİTALAR, SIRALAMA ve MAĞAZA alt sekmelerini doğru render eder', () => {
+  it('HomePage SİLAHLAR, ODALAR, OPERATÖRLER, HARİTALAR ve SIRALAMA alt sekmelerini doğru render eder', () => {
     const baseProps = {
       nickname: 'Kaptan',
       preferredWeapon: 'rifle' as const,
@@ -3054,11 +3058,14 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(operatorsMarkup).toContain('aria-label="Operatör seçimi"');
 
     const mapsMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'maps' });
-    expect(mapsMarkup).toContain('home-stage--soon');
-    expect(mapsMarkup).toContain('YAKINDA');
+    expect(mapsMarkup).toContain('home-maps-panel');
     expect(mapsMarkup).toContain('HARİTALAR');
-    expect(mapsMarkup).toContain('AVM Arena');
-    expect(mapsMarkup).toContain('OYNA Sekmesine Dön');
+    expect(mapsMarkup).toContain('AVM FOOD COURT');
+    expect(mapsMarkup).toContain('AKTİF HARİTA');
+    expect(mapsMarkup).toContain('/avm-hero-bg.webp');
+    expect(mapsMarkup).toContain('1v1 ve 2v2 için uygun (2–4 oyuncu)');
+    expect(mapsMarkup).toContain('Hemen Oyna');
+    expect(mapsMarkup).toContain('Poligonda Dene');
 
     const leaderboardMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'leaderboard' });
     expect(leaderboardMarkup).toContain('home-stage--soon');
@@ -3066,11 +3073,6 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(leaderboardMarkup).toContain('SIRALAMA');
     expect(leaderboardMarkup).toContain('Küresel liderlik tablosu');
     expect(leaderboardMarkup).toContain('OYNA Sekmesine Dön');
-
-    const storeMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'store' });
-    expect(storeMarkup).toContain('YAKINDA');
-    expect(storeMarkup).toContain('KOZMETİK MAĞAZA');
-    expect(storeMarkup).toContain('OYNA Sekmesine Dön');
 
     const tokensCss = readFileSync(new URL('../../styles/tokens.css', import.meta.url), 'utf8');
     const globalCss = readFileSync(new URL('../../styles/global.css', import.meta.url), 'utf8');
