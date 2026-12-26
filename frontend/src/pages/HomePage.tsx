@@ -61,7 +61,7 @@ import {
   GAME_MODE_CHOICES,
   UPCOMING_GAME_MODES,
 } from '../data/gameModes.ts';
-import { MAP_CATALOG } from '../data/maps.ts';
+import { DEFAULT_MAP_ID, MAP_CATALOG, MAP_CHOICES } from '../data/maps.ts';
 import { extractRoomCodeInput } from '../utils/format.ts';
 
 type RoomFilter = 'all' | 'waiting' | 'open';
@@ -149,6 +149,7 @@ export function HomePage({
   const [quickMatching, setQuickMatching] = useState(false);
   const [quickMatchNotice, setQuickMatchNotice] = useState<string | null>(null);
   const [botPlayableModeId, setBotPlayableModeId] = useState<string>(DEFAULT_PLAYABLE_MODE_ID);
+  const [botMapId, setBotMapId] = useState<string>(DEFAULT_MAP_ID);
   const [botFormat, setBotFormat] = useState<MatchFormat>(DEFAULT_MATCH_FORMAT);
   const [botGameMode, setBotGameMode] = useState<GameMode>(DEFAULT_GAME_MODE);
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>(DEFAULT_BOT_DIFFICULTY);
@@ -200,6 +201,34 @@ export function HomePage({
   }, [rooms, filter]);
 
   const isBusyAction = quickMatching || creatingBotMatch || joiningCode !== null;
+
+  const defaultBotMap =
+    MAP_CATALOG.find((item) => item.id === DEFAULT_MAP_ID) ?? MAP_CATALOG[0];
+  const selectedBotMap =
+    MAP_CATALOG.find((item) => item.id === botMapId) ?? defaultBotMap;
+  const getFallbackFormatForMap = (
+    supportedFormats: readonly MatchFormat[]
+  ): MatchFormat =>
+    supportedFormats.includes(DEFAULT_MATCH_FORMAT)
+      ? DEFAULT_MATCH_FORMAT
+      : (supportedFormats[0] ?? DEFAULT_MATCH_FORMAT);
+  const activeBotFormat = selectedBotMap.formats.includes(botFormat)
+    ? botFormat
+    : getFallbackFormatForMap(selectedBotMap.formats);
+  const unsupportedBotFormats = MATCH_FORMATS.filter(
+    (fmt) => !selectedBotMap.formats.includes(fmt)
+  );
+
+  const handleSelectBotMap = (nextMapId: string) => {
+    const candidate = MAP_CHOICES.find((item) => item.id === nextMapId && item.available);
+    if (!candidate) return;
+    const nextMap = MAP_CATALOG.find((item) => item.id === candidate.id);
+    if (!nextMap) return;
+    setBotMapId(nextMap.id);
+    if (!nextMap.formats.includes(botFormat)) {
+      setBotFormat(getFallbackFormatForMap(nextMap.formats));
+    }
+  };
 
   const ensureValidNickname = (): string | null => {
     const check = validateNickname(nickname);
@@ -263,9 +292,9 @@ export function HomePage({
       return;
     }
 
-    const safeFormat = isAvmSupportedMatchFormat(botFormat)
-      ? botFormat
-      : DEFAULT_MATCH_FORMAT;
+    const safeFormat = selectedBotMap.formats.includes(activeBotFormat)
+      ? activeBotFormat
+      : getFallbackFormatForMap(selectedBotMap.formats);
 
     setQuickMatchNotice(null);
     setCreatingBotMatch(true);
@@ -1043,13 +1072,55 @@ export function HomePage({
                 </div>
 
                 <div
+                  className="tactical-map-grid"
+                  role="radiogroup"
+                  aria-label="Bot Maçı Haritası"
+                >
+                  {MAP_CHOICES.map((map) => {
+                    const active = map.available && selectedBotMap.id === map.id;
+                    const isDisabled = isBusyAction || !map.available;
+                    return (
+                      <button
+                        key={map.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        aria-disabled={isDisabled || undefined}
+                        disabled={isDisabled}
+                        title={
+                          map.available
+                            ? map.description
+                            : `${map.name} · ${map.badge ?? 'Çok yakında'} — ${map.description}`
+                        }
+                        className={`tactical-choice-btn tactical-map-btn${
+                          !map.available ? ' is-map-locked' : ''
+                        }${active ? ' is-active' : ''}`}
+                        onClick={() => {
+                          if (!map.available) return;
+                          handleSelectBotMap(map.id);
+                        }}
+                      >
+                        <span className="tactical-map-btn-name">{map.name}</span>
+                        {!map.available && map.badge && (
+                          <span className="tactical-mode-soon-badge">{map.badge}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
                   className="tactical-choice-grid tactical-choice-grid--5"
                   role="radiogroup"
                   aria-label="Bot Maçı Formatı"
                 >
                   {MATCH_FORMATS.map((fmt) => {
-                    const supported = isAvmSupportedMatchFormat(fmt);
-                    const active = botFormat === fmt && supported;
+                    const supported = selectedBotMap.formats.includes(fmt);
+                    const active = activeBotFormat === fmt && supported;
+                    const unsupportedTitle =
+                      selectedBotMap.id === DEFAULT_MAP_ID
+                        ? 'AVM haritasında geçerli değil · Yeni haritalar için'
+                        : `${fmt} ${selectedBotMap.name} haritasında geçerli değil`;
                     return (
                       <button
                         key={fmt}
@@ -1061,11 +1132,7 @@ export function HomePage({
                           !supported ? ' is-format-locked' : ''
                         }`}
                         disabled={isBusyAction || !supported}
-                        title={
-                          !supported
-                            ? 'AVM haritasında geçerli değil · Yeni haritalar için'
-                            : undefined
-                        }
+                        title={!supported ? unsupportedTitle : undefined}
                         onClick={() => {
                           if (!supported) return;
                           setBotFormat(fmt);
@@ -1076,9 +1143,13 @@ export function HomePage({
                     );
                   })}
                 </div>
-                <span className="tactical-format-hint">
-                  4v4, 6v6, 8v8: AVM haritasında geçerli değil · Yeni haritalar için
-                </span>
+                {unsupportedBotFormats.length > 0 && (
+                  <span className="tactical-format-hint">
+                    {selectedBotMap.id === DEFAULT_MAP_ID
+                      ? `${unsupportedBotFormats.join(', ')}: AVM haritasında geçerli değil · Yeni haritalar için`
+                      : `${unsupportedBotFormats.join(', ')}: ${selectedBotMap.name} haritasında geçerli değil`}
+                  </span>
+                )}
 
                 <div
                   className="tactical-choice-grid tactical-choice-grid--2"

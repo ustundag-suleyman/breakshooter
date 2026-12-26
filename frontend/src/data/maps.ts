@@ -17,6 +17,15 @@ export interface MapCatalogItem {
   specs: readonly MapSpecItem[];
 }
 
+export interface MapChoiceItem {
+  id: string;
+  name: string;
+  available: boolean;
+  formats: readonly MatchFormat[];
+  badge?: string;
+  description: string;
+}
+
 export const DEFAULT_MAP_ID = 'avm_food_court' as const;
 
 export const MAP_CATALOG: readonly MapCatalogItem[] = [
@@ -43,5 +52,23 @@ export const MAP_CATALOG: readonly MapCatalogItem[] = [
         value: 'Yakın ve orta mesafe hızlı çatışma',
       },
     ],
+  },
+];
+
+export const MAP_CHOICES: readonly MapChoiceItem[] = [
+  ...MAP_CATALOG.map((map) => ({
+    id: map.id,
+    name: map.name,
+    available: true,
+    formats: map.formats,
+    description: `${map.playerSummary} · ${map.shortTagline}`,
+  })),
+  {
+    id: 'upcoming_maps',
+    name: 'Yeni Haritalar',
+    available: false,
+    formats: [],
+    badge: 'Çok yakında',
+    description: '4v4, 6v6 ve 8v8 için yeni haritalar çok yakında.',
   },
 ];

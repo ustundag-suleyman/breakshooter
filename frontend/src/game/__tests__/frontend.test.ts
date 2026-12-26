@@ -29,6 +29,7 @@ import { WeaponPixelSprite } from '../../components/WeaponPixelSprite.tsx';
 import { SettingsProvider } from '../../context/SettingsContext.tsx';
 import { SocketProvider } from '../../context/SocketContext.tsx';
 import { ToastProvider } from '../../context/ToastContext.tsx';
+import { DEFAULT_MAP_ID, MAP_CATALOG, MAP_CHOICES } from '../../data/maps.ts';
 import { getRoomJoinActionState, HomePage } from '../../pages/HomePage.tsx';
 import * as THREE from 'three';
 import { createElement } from 'react';
@@ -3065,7 +3066,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('Kwc M11 Uzi');
     expect(markup).not.toContain('KWC');
 
-    // Hızlı Maç formatsız doğrudan katılım + Botlarla Oyna oyun modu ve AVM format kuralı
+    // Hızlı Maç formatsız doğrudan katılım + Botlarla Oyna oyun modu, harita seçimi ve AVM format kuralı
     expect(markup).not.toContain('aria-label="Hızlı Maç Formatı"');
     expect(markup).toContain('Müsait herhangi bir açık lobiye anında gir');
     expect(markup).toContain('aria-label="Bot Maçı Oyun Modu"');
@@ -3074,6 +3075,19 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('Bomba Kurma');
     expect(markup).toContain('Çok yakında');
     expect((markup.match(/is-mode-locked/g) ?? []).length).toBe(2);
+    expect(markup).toContain('tactical-map-grid');
+    expect(markup).toContain('aria-label="Bot Maçı Haritası"');
+    expect(markup).toContain('AVM FOOD COURT');
+    expect(markup).toContain('Yeni Haritalar');
+    expect((markup.match(/is-map-locked/g) ?? []).length).toBe(1);
+    expect(markup).toContain('4v4, 6v6 ve 8v8 için yeni haritalar çok yakında.');
+    expect(MAP_CHOICES.some((m) => m.id === DEFAULT_MAP_ID && m.available)).toBe(true);
+    expect(MAP_CHOICES.find((m) => m.id === DEFAULT_MAP_ID)?.formats).toEqual(
+      MAP_CATALOG[0].formats
+    );
+    expect(
+      MAP_CHOICES.some((m) => !m.available && m.badge === 'Çok yakında' && m.formats.length === 0)
+    ).toBe(true);
     expect(markup).toContain('>1v1<');
     expect(markup).toContain('>2v2<');
     expect(markup).toContain('>4v4<');
@@ -3185,6 +3199,8 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(globalCss).toContain('@media (max-width: 1180px)');
     expect(globalCss).toContain('.home-subnav');
     expect(globalCss).toContain('.home-stage');
+    expect(globalCss).toContain('.tactical-map-grid');
+    expect(globalCss).toContain('.tactical-map-btn.is-map-locked');
     expect(globalCss).toContain('.home-holo-weapon-card');
     expect(globalCss).toContain('text-transform: none;');
 
