@@ -21,7 +21,7 @@ import {
   DEFAULT_PLAYABLE_MODE_ID,
   GAME_MODE_CHOICES,
 } from '../data/gameModes.ts';
-import { DEFAULT_MAP_ID, MAP_CATALOG } from '../data/maps.ts';
+import { DEFAULT_MAP_ID, MAP_CATALOG, MAP_CHOICES } from '../data/maps.ts';
 import { AlertIcon, EyeIcon, EyeOffIcon } from './Icons.tsx';
 import { Modal } from './Modal.tsx';
 import { SegmentedControl } from './SegmentedControl.tsx';
@@ -51,6 +51,8 @@ const END_CONDITION_OPTIONS = MATCH_END_CONDITIONS.map((id) => ({
 
 const DEFAULT_MAP =
   MAP_CATALOG.find((item) => item.id === DEFAULT_MAP_ID) ?? MAP_CATALOG[0];
+
+const UPCOMING_MAP_CHOICES = MAP_CHOICES.filter((item) => !item.available);
 
 const DEFAULT_PLAYABLE_MODE =
   GAME_MODE_CHOICES.find((item) => item.id === DEFAULT_PLAYABLE_MODE_ID && item.available) ??
@@ -369,6 +371,29 @@ export function CreateLobbyModal({
                 </button>
               );
             })}
+
+            {UPCOMING_MAP_CHOICES.map((map) => (
+              <button
+                key={map.id}
+                type="button"
+                role="radio"
+                aria-checked={false}
+                aria-disabled={true}
+                disabled
+                title={`${map.name} · ${map.badge ?? 'Çok yakında'} — ${map.description}`}
+                className="create-lobby-map-card is-map-locked"
+              >
+                <div className="create-lobby-map-content">
+                  <div className="create-lobby-map-top">
+                    <span className="create-lobby-map-name">{map.name}</span>
+                    {map.badge && (
+                      <span className="create-lobby-mode-soon-badge">{map.badge}</span>
+                    )}
+                  </div>
+                  <span className="create-lobby-map-meta">{map.description}</span>
+                </div>
+              </button>
+            ))}
           </div>
           <span className="field-hint">
             {selectedMap.name} · {selectedMap.playerSummary}

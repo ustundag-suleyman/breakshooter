@@ -8302,16 +8302,19 @@ kbd {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+  align-items: stretch;
 }
 
 .create-lobby-map-card {
   padding: 0;
+  height: 100%;
   border-radius: var(--carbon-radius-md);
   border: 1px solid var(--carbon-border-default);
   background: rgba(11, 14, 20, 0.90);
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   text-align: left;
   color: var(--carbon-text-primary);
   transition:

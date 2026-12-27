@@ -64,11 +64,19 @@ export const MAP_CHOICES: readonly MapChoiceItem[] = [
     description: `${map.playerSummary} · ${map.shortTagline}`,
   })),
   {
-    id: 'upcoming_maps',
-    name: 'Yeni Haritalar',
+    id: 'upcoming_map_1',
+    name: 'YENİ HARİTA',
     available: false,
     formats: [],
     badge: 'Çok yakında',
-    description: '4v4, 6v6 ve 8v8 için yeni haritalar çok yakında.',
+    description: '4v4, 6v6 ve 8v8 için yeni harita çok yakında.',
+  },
+  {
+    id: 'upcoming_map_2',
+    name: 'YENİ HARİTA',
+    available: false,
+    formats: [],
+    badge: 'Çok yakında',
+    description: '4v4, 6v6 ve 8v8 için yeni harita çok yakında.',
   },
 ];

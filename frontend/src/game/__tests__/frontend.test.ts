@@ -2699,6 +2699,10 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     expect(markup).not.toContain('AVM Kapışma');
     expect(markup).toContain('AVM FOOD COURT');
     expect(markup).toContain('SEÇİLİ');
+    expect(markup).toContain('YENİ HARİTA');
+    expect(markup).toContain('4v4, 6v6 ve 8v8 için yeni harita çok yakında.');
+    expect((markup.match(/class="create-lobby-map-card\b/g) ?? []).length).toBe(3);
+    expect((markup.match(/is-map-locked/g) ?? []).length).toBe(2);
     expect(markup).toContain('AVM FOOD COURT · 1v1 ve 2v2 için uygun (2–4 oyuncu)');
     expect(markup).toContain('>1v1<');
     expect(markup).toContain('>2v2<');
@@ -3114,17 +3118,18 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('aria-label="Harita Seçimi"');
     expect(markup).toContain('AVM FOOD COURT');
     expect(markup).toContain('SEÇİLİ');
-    expect(markup).toContain('Yeni Haritalar');
-    expect((markup.match(/is-map-locked/g) ?? []).length).toBe(1);
-    expect(markup).toContain('4v4, 6v6 ve 8v8 için yeni haritalar çok yakında.');
+    expect(markup).toContain('YENİ HARİTA');
+    expect((markup.match(/class="create-lobby-map-card\b/g) ?? []).length).toBe(3);
+    expect((markup.match(/is-map-locked/g) ?? []).length).toBe(2);
+    expect(markup).toContain('4v4, 6v6 ve 8v8 için yeni harita çok yakında.');
     expect(markup).toContain('AVM FOOD COURT · 1v1 ve 2v2 için uygun (2–4 oyuncu)');
     expect(MAP_CHOICES.some((m) => m.id === DEFAULT_MAP_ID && m.available)).toBe(true);
     expect(MAP_CHOICES.find((m) => m.id === DEFAULT_MAP_ID)?.formats).toEqual(
       MAP_CATALOG[0].formats
     );
     expect(
-      MAP_CHOICES.some((m) => !m.available && m.badge === 'Çok yakında' && m.formats.length === 0)
-    ).toBe(true);
+      MAP_CHOICES.filter((m) => !m.available && m.badge === 'Çok yakında' && m.formats.length === 0)
+    ).toHaveLength(2);
 
     // Oyun Modu
     expect(markup).toContain('aria-label="Oyun Modu"');
