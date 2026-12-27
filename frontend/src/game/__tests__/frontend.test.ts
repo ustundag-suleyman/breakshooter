@@ -821,6 +821,104 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     atlas.dispose();
   });
 
+  it('Yalnızca Kaplan yumuşak 3D (RoundedBoxGeometry + kavisli geometriler + MeshStandardMaterial, outline yok) kullanır; Tilki/Kurt/Şahin mevcut BoxGeometry + MeshLambertMaterial yapısını korur', () => {
+    const atlas = makeMockAtlas();
+    const kaplan = new CharacterRig(atlas, 'red', 'Kaplan', false, false, 'kaplan');
+
+    let kaplanStdMatCount = 0;
+    let kaplanSphereCount = 0;
+    let kaplanCylinderCount = 0;
+    let kaplanCapsuleCount = 0;
+    let kaplanRoundedNonIndexedCount = 0;
+    let kaplanOutlineCount = 0;
+
+    kaplan.root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if (mat instanceof THREE.MeshStandardMaterial) {
+          kaplanStdMatCount += 1;
+        }
+        if (mat.side === THREE.BackSide) {
+          kaplanOutlineCount += 1;
+        }
+      }
+      if (obj.geometry instanceof THREE.SphereGeometry) kaplanSphereCount += 1;
+      if (obj.geometry instanceof THREE.CylinderGeometry) kaplanCylinderCount += 1;
+      if (obj.geometry instanceof THREE.CapsuleGeometry) kaplanCapsuleCount += 1;
+      if (obj.geometry instanceof THREE.BoxGeometry && obj.geometry.index === null) {
+        kaplanRoundedNonIndexedCount += 1;
+      }
+    });
+
+    expect(kaplanStdMatCount).toBeGreaterThan(20);
+    expect(kaplanRoundedNonIndexedCount).toBeGreaterThan(20);
+    expect(kaplanSphereCount).toBeGreaterThanOrEqual(5); // miğfer kubbesi + 2 dirsek + 2 bot burnu
+    expect(kaplanCylinderCount).toBeGreaterThanOrEqual(4); // boyun + yaka + boom mikrofon
+    expect(kaplanCapsuleCount).toBeGreaterThanOrEqual(1); // mikrofon ucu
+    expect(kaplanOutlineCount).toBe(0);
+
+    // Hit flash MeshStandardMaterial üzerinde emissive parlayıp 90 ms sonra baz değere döner
+    kaplan.triggerHitFlash();
+    let flashedCount = 0;
+    kaplan.root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if (mat instanceof THREE.MeshStandardMaterial && mat.emissive.getHex() === 0xffffff) {
+          flashedCount += 1;
+        }
+      }
+    });
+    expect(flashedCount).toBeGreaterThan(20);
+
+    kaplan.update(0.12, {
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0,
+      pitch: 0.2,
+      speedHoriz: 4,
+      isCrouching: true,
+      isGrounded: true,
+      isAlive: true,
+      awaitingDeploy: false,
+      spawnProtected: false,
+    });
+    let remainingFlashCount = 0;
+    kaplan.root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if (mat instanceof THREE.MeshStandardMaterial && mat.emissive.getHex() === 0xffffff) {
+          remainingFlashCount += 1;
+        }
+      }
+    });
+    expect(remainingFlashCount).toBe(0);
+    kaplan.dispose();
+
+    // Tilki, Kurt ve Şahin mevcut MeshLambertMaterial + BoxGeometry yapısını korur
+    for (const opId of ['tilki', 'kurt', 'sahin'] as const) {
+      const rig = new CharacterRig(atlas, 'blue', opId, false, false, opId);
+      let stdMatCount = 0;
+      let lambertMatCount = 0;
+      rig.root.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const mat of mats) {
+          if (mat instanceof THREE.MeshStandardMaterial) stdMatCount += 1;
+          if (mat instanceof THREE.MeshLambertMaterial) lambertMatCount += 1;
+        }
+      });
+      expect(stdMatCount).toBe(0);
+      expect(lambertMatCount).toBeGreaterThan(10);
+      rig.dispose();
+    }
+
+    atlas.dispose();
+  });
+
   it('v0.7 C aç/kapa eğilme (resolveDesktopCrouchInput), Beretta 1..6 fişek, slot hız çarpanları ve belirgin 4 köşe hasar eğrisini doğru hesaplar', () => {
     // v0.7 #2: C toggle + Ctrl hold yedeği
     expect(resolveDesktopCrouchInput(false, false)).toBe(false);

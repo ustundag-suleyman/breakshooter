@@ -373,53 +373,90 @@ function generateTeamSkin(
 
   // 2. Head Front (32×32): belirgin piksel asker yüzü (kaş, göz, burun, çene) + operatör yüz detayları
   const [hfc, hfctx] = createCanvas(32);
-  px(hfctx, 0, 0, 32, 32, '#E3A373');
-  // Yan gölge çerçevesi
-  px(hfctx, 0, 0, 3, 32, '#BA7B4F');
-  px(hfctx, 29, 0, 3, 32, '#BA7B4F');
-  px(hfctx, 0, 28, 32, 4, '#BA7B4F');
-
-  // Üst alın bölgesi (operatöre göre miğfer gölgesi / saç / bandana / bere)
   if (operatorId === 'kaplan') {
-    px(hfctx, 0, 0, 32, 8, '#2B3136');
-    px(hfctx, 0, 6, 32, 2, '#181C20');
-  } else if (operatorId === 'tilki') {
-    px(hfctx, 0, 0, 32, 8, '#2A221E');
-    px(hfctx, 6, 4, 10, 2, '#42352E');
-    px(hfctx, 0, 7, 5, 4, '#2A221E');
-    px(hfctx, 27, 7, 5, 4, '#2A221E');
-  } else if (operatorId === 'kurt') {
-    px(hfctx, 0, 0, 32, 5, '#1F1916');
-    px(hfctx, 0, 5, 32, 5, accent);
-    px(hfctx, 0, 5, 32, 1, accentBright);
-  } else if (operatorId === 'sahin') {
-    px(hfctx, 0, 0, 32, 7, '#262B34');
-    px(hfctx, 0, 6, 32, 2, accent);
-  }
+    // Kaplan yumuşak 3D yüz: sıcak ten, hafif çatık kararlı kaşlar, net gözler, yumuşak yanak/çene gölgeleri
+    px(hfctx, 0, 0, 32, 32, '#E6A878');
+    // Üst miğfer gölge geçişi
+    px(hfctx, 0, 0, 32, 5, '#2B3238');
+    px(hfctx, 0, 5, 32, 2, '#1B2025');
+    px(hfctx, 0, 7, 32, 2, '#C8875B');
+    // Yumuşak yanak ve çene kontur gölgeleri
+    px(hfctx, 0, 7, 3, 25, '#BD7E53');
+    px(hfctx, 29, 7, 3, 25, '#BD7E53');
+    px(hfctx, 3, 18, 2, 11, '#D69567');
+    px(hfctx, 27, 18, 2, 11, '#D69567');
+    px(hfctx, 3, 25, 26, 4, '#CF9064');
+    px(hfctx, 11, 25, 10, 3, '#DCA072');
+    px(hfctx, 2, 28, 28, 4, '#B5764B');
+    // Hafif çatık kararlı kalın kaşlar ve kaş altı yumuşak gölge
+    px(hfctx, 6, 12, 7, 1, '#C9885C');
+    px(hfctx, 19, 12, 7, 1, '#C9885C');
+    px(hfctx, 5, 10, 5, 2, '#241712');
+    px(hfctx, 9, 11, 5, 2, '#241712');
+    px(hfctx, 22, 10, 5, 2, '#241712');
+    px(hfctx, 18, 11, 5, 2, '#241712');
+    // Net odaklanmış gözler
+    px(hfctx, 6, 13, 6, 3, '#FAF7F5');
+    px(hfctx, 20, 13, 6, 3, '#FAF7F5');
+    px(hfctx, 9, 13, 3, 3, '#171110');
+    px(hfctx, 20, 13, 3, 3, '#171110');
+    px(hfctx, 9, 13, 1, 1, '#3A2E2C');
+    px(hfctx, 22, 13, 1, 1, '#3A2E2C');
+    px(hfctx, 6, 16, 6, 1, '#D39264');
+    px(hfctx, 20, 16, 6, 1, '#D39264');
+    // Yumuşak burun köprüsü ve gölgesi
+    px(hfctx, 15, 14, 2, 4, '#D69466');
+    px(hfctx, 14, 18, 4, 2, '#C58154');
+    // Kararlı düz ağız ve alt dudak gölgesi
+    px(hfctx, 11, 22, 10, 2, '#8F5132');
+    px(hfctx, 11, 22, 1, 2, '#753E24');
+    px(hfctx, 20, 22, 1, 2, '#753E24');
+    px(hfctx, 13, 24, 6, 1, '#C28156');
+    // 3D çene kayışı temas gölgesi (dış kenarlarda ince)
+    px(hfctx, 0, 15, 2, 14, '#22272E');
+    px(hfctx, 30, 15, 2, 14, '#22272E');
+    px(hfctx, 2, 29, 28, 3, '#22272E');
+  } else {
+    px(hfctx, 0, 0, 32, 32, '#E3A373');
+    // Yan gölge çerçevesi
+    px(hfctx, 0, 0, 3, 32, '#BA7B4F');
+    px(hfctx, 29, 0, 3, 32, '#BA7B4F');
+    px(hfctx, 0, 28, 32, 4, '#BA7B4F');
 
-  // Sert kaşlar ve belirgin gözler
-  px(hfctx, 5, 11, 8, 2, '#2A1D17');
-  px(hfctx, 19, 11, 8, 2, '#2A1D17');
-  px(hfctx, 7, 13, 5, 3, '#FAF7F5');
-  px(hfctx, 20, 13, 5, 3, '#FAF7F5');
-  px(hfctx, 8, 13, 3, 3, '#120E0E');
-  px(hfctx, 21, 13, 3, 3, '#120E0E');
-  // Burun gölgesi & kararlı ağız
-  px(hfctx, 14, 16, 4, 4, '#C78355');
-  px(hfctx, 11, 22, 10, 2, '#8F5233');
+    // Üst alın bölgesi (operatöre göre saç / bandana / bere)
+    if (operatorId === 'tilki') {
+      px(hfctx, 0, 0, 32, 8, '#2A221E');
+      px(hfctx, 6, 4, 10, 2, '#42352E');
+      px(hfctx, 0, 7, 5, 4, '#2A221E');
+      px(hfctx, 27, 7, 5, 4, '#2A221E');
+    } else if (operatorId === 'kurt') {
+      px(hfctx, 0, 0, 32, 5, '#1F1916');
+      px(hfctx, 0, 5, 32, 5, accent);
+      px(hfctx, 0, 5, 32, 1, accentBright);
+    } else if (operatorId === 'sahin') {
+      px(hfctx, 0, 0, 32, 7, '#262B34');
+      px(hfctx, 0, 6, 32, 2, accent);
+    }
 
-  // Operatör çene/sakal/kayış detayları
-  if (operatorId === 'kaplan') {
-    // Çene kayışı
-    px(hfctx, 0, 14, 3, 14, '#181C20');
-    px(hfctx, 29, 14, 3, 14, '#181C20');
-    px(hfctx, 3, 26, 26, 3, '#181C20');
-  } else if (operatorId === 'sahin') {
-    // Gür piksel bıyık ve sakal
-    px(hfctx, 2, 20, 28, 12, '#3A2C22');
-    px(hfctx, 5, 20, 22, 3, '#524034');
-    px(hfctx, 10, 23, 12, 2, '#2A1F17');
-    px(hfctx, 6, 26, 20, 4, '#47362A');
+    // Sert kaşlar ve belirgin gözler
+    px(hfctx, 5, 11, 8, 2, '#2A1D17');
+    px(hfctx, 19, 11, 8, 2, '#2A1D17');
+    px(hfctx, 7, 13, 5, 3, '#FAF7F5');
+    px(hfctx, 20, 13, 5, 3, '#FAF7F5');
+    px(hfctx, 8, 13, 3, 3, '#120E0E');
+    px(hfctx, 21, 13, 3, 3, '#120E0E');
+    // Burun gölgesi & kararlı ağız
+    px(hfctx, 14, 16, 4, 4, '#C78355');
+    px(hfctx, 11, 22, 10, 2, '#8F5233');
+
+    // Operatör çene/sakal detayları
+    if (operatorId === 'sahin') {
+      // Gür piksel bıyık ve sakal
+      px(hfctx, 2, 20, 28, 12, '#3A2C22');
+      px(hfctx, 5, 20, 22, 3, '#524034');
+      px(hfctx, 10, 23, 12, 2, '#2A1F17');
+      px(hfctx, 6, 26, 20, 4, '#47362A');
+    }
   }
 
   // 3. Head Side (32×32)
