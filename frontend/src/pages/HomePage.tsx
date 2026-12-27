@@ -740,7 +740,7 @@ export function HomePage({
       <main className={`home-stage${stageModifier}`}>
         {activeTab === 'play' && (
           <>
-            {/* Sol Sütun Üst (Satır 1, Sütun 1): Kimlik → Hızlı Maç → Özel Lobiler / Oda Kodu */}
+            {/* Sol Sütun (Satır 1, Sütun 1): Kimlik → Hızlı Maç → Özel Lobiler / Lobi Kodu → Botlarla Oyna */}
             <div className="home-col-left">
               {/* 1. OYUNCU KİMLİĞİ */}
               <section className="tactical-card identity-tile" aria-label="Oyuncu kimliği">
@@ -951,9 +951,29 @@ export function HomePage({
                   <span>LOBİ OLUŞTUR</span>
                 </button>
               </section>
+
+              {/* 4. Çelik-Mavi BOTLARLA OYNA */}
+              <section className="tactical-card bot-match-tile" aria-label="Botlarla oyna">
+                <div className="tactical-card-head">
+                  <p className="tactical-card-eyebrow">BOTLARLA OYNA</p>
+                </div>
+
+                <p className="bot-match-subhint">
+                  Harita, mod ve zorluk seçerek botlarla hemen oyna
+                </p>
+
+                <button
+                  type="button"
+                  className="btn-bot-match-steel"
+                  disabled={isBusyAction}
+                  onClick={handleOpenBotMatchModal}
+                >
+                  <span>BOT MAÇI BAŞLAT</span>
+                </button>
+              </section>
             </div>
 
-            {/* 2. Sütun (Satır 1, Sütun 2): AÇIK LOBİLER (Üstü Kimlik, Altı Özel Lobiler ile tam eşit) */}
+            {/* 2. Sütun (Satır 1, Sütun 2): AÇIK LOBİLER (Üstü Kimlik, Altı Botlarla Oyna ile tam eşit) */}
             <div className="home-col-mid">
               <section className="tactical-card open-rooms-tile" aria-label="Açık lobiler">
                 <div className="tactical-card-head">
@@ -988,28 +1008,6 @@ export function HomePage({
                 </div>
 
                 {renderRoomsContent(false)}
-              </section>
-            </div>
-
-            {/* Sol Sütun Alt (Satır 2, Sütun 1): Çelik-Mavi BOTLARLA OYNA */}
-            <div className="home-col-bot">
-              <section className="tactical-card bot-match-tile" aria-label="Botlarla oyna">
-                <div className="tactical-card-head">
-                  <p className="tactical-card-eyebrow">BOTLARLA OYNA</p>
-                </div>
-
-                <p className="bot-match-subhint">
-                  Harita, mod ve zorluk seçerek botlarla hemen oyna
-                </p>
-
-                <button
-                  type="button"
-                  className="btn-bot-match-steel"
-                  disabled={isBusyAction}
-                  onClick={handleOpenBotMatchModal}
-                >
-                  <span>BOT MAÇI BAŞLAT</span>
-                </button>
               </section>
             </div>
 

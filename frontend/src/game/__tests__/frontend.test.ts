@@ -3054,6 +3054,15 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('ÖZEL LOBİLER / LOBİ KODU');
     expect(markup).toContain('LOBİ KODU GİR:');
     expect(markup).toContain('LOBİ OLUŞTUR');
+    expect(markup).not.toContain('home-col-bot');
+    const homeColLeftHtml =
+      markup.match(/<div class="home-col-left">([\s\S]*?)<\/div><div class="home-col-mid">/)?.[1] ??
+      '';
+    expect(homeColLeftHtml).toContain('custom-lobby-tile');
+    expect(homeColLeftHtml).toContain('bot-match-tile');
+    expect(homeColLeftHtml.indexOf('bot-match-tile')).toBeGreaterThan(
+      homeColLeftHtml.indexOf('custom-lobby-tile')
+    );
     expect(markup).not.toContain('POLİGON ANTRENMAN');
     expect(markup).toContain('AÇIK LOBİLER');
     expect(markup).toContain('TÜMÜ');
@@ -3259,6 +3268,10 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(globalCss).not.toContain('.tactical-mode-grid');
     expect(globalCss).not.toContain('.tactical-map-grid');
     expect(globalCss).not.toContain('.bot-mode-note');
+    expect(globalCss).not.toContain('.home-col-bot');
+    expect(globalCss).toMatch(
+      /\.home-stage:not\(\.home-stage--subview\)\s*>\s*\.home-col-hero\s*\{[^}]*min-height:\s*0;/s
+    );
     expect(globalCss).toContain('.home-holo-weapon-card');
     expect(globalCss).toContain('text-transform: none;');
 

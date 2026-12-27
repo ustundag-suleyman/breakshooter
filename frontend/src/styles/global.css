@@ -6726,14 +6726,6 @@ kbd {
   min-width: 0;
 }
 
-.home-col-bot {
-  grid-column: 1;
-  grid-row: 2;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
 .home-col-mid {
   grid-column: 2;
   grid-row: 1;
@@ -6772,6 +6764,7 @@ kbd {
 .home-stage:not(.home-stage--subview) > .home-col-hero {
   grid-column: 3;
   grid-row: 1 / -1;
+  min-height: 0;
 }
 
 /* Ortak Taktik Kart ve L-Köşe Aksanları */
@@ -8632,7 +8625,6 @@ kbd {
   }
 
   .home-col-left,
-  .home-col-bot,
   .home-col-mid {
     grid-column: auto;
     grid-row: auto;
