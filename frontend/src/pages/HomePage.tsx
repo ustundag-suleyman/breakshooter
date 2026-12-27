@@ -1,15 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  BOT_DIFFICULTIES,
-  BOT_DIFFICULTY_CONFIG,
-  DEFAULT_BOT_DIFFICULTY,
-  DEFAULT_GAME_MODE,
-  DEFAULT_MATCH_FORMAT,
   DEFAULT_OPERATOR_ID,
-  GAME_MODES,
-  GAME_MODE_DESCRIPTIONS,
   MATCH_END_CONFIG,
-  MATCH_FORMATS,
   OPERATORS,
   VALIDATION,
   isAvmSupportedMatchFormat,
@@ -26,6 +18,7 @@ import {
 import { BotDifficultyBadge } from '../components/BotBadge.tsx';
 import { BrandMark } from '../components/BrandMark.tsx';
 import { CarbonSceneBg } from '../components/CarbonSceneBg.tsx';
+import { CreateBotMatchModal } from '../components/CreateBotMatchModal.tsx';
 import { CreateLobbyModal } from '../components/CreateLobbyModal.tsx';
 import { EscSettingsModal } from '../components/EscSettingsModal.tsx';
 import { HomeHeroWeaponCard } from '../components/HomeHeroWeaponCard.tsx';
@@ -57,11 +50,9 @@ import { useSocket } from '../context/SocketContext.tsx';
 import { useToast } from '../context/ToastContext.tsx';
 import {
   ACTIVE_GAME_MODES,
-  DEFAULT_PLAYABLE_MODE_ID,
-  GAME_MODE_CHOICES,
   UPCOMING_GAME_MODES,
 } from '../data/gameModes.ts';
-import { DEFAULT_MAP_ID, MAP_CATALOG, MAP_CHOICES } from '../data/maps.ts';
+import { MAP_CATALOG } from '../data/maps.ts';
 import { extractRoomCodeInput } from '../utils/format.ts';
 
 type RoomFilter = 'all' | 'waiting' | 'open';
@@ -148,17 +139,12 @@ export function HomePage({
   const [nickError, setNickError] = useState<string | null>(null);
   const [quickMatching, setQuickMatching] = useState(false);
   const [quickMatchNotice, setQuickMatchNotice] = useState<string | null>(null);
-  const [botPlayableModeId, setBotPlayableModeId] = useState<string>(DEFAULT_PLAYABLE_MODE_ID);
-  const [botMapId, setBotMapId] = useState<string>(DEFAULT_MAP_ID);
-  const [botFormat, setBotFormat] = useState<MatchFormat>(DEFAULT_MATCH_FORMAT);
-  const [botGameMode, setBotGameMode] = useState<GameMode>(DEFAULT_GAME_MODE);
-  const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>(DEFAULT_BOT_DIFFICULTY);
-  const [creatingBotMatch, setCreatingBotMatch] = useState(false);
   const [codeInput, setCodeInput] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
   const [joiningCode, setJoiningCode] = useState<string | null>(null);
   const [filter, setFilter] = useState<RoomFilter>('all');
   const [createOpen, setCreateOpen] = useState(false);
+  const [botMatchOpen, setBotMatchOpen] = useState(false);
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [passwordTarget, setPasswordTarget] = useState<{
@@ -200,35 +186,7 @@ export function HomePage({
     });
   }, [rooms, filter]);
 
-  const isBusyAction = quickMatching || creatingBotMatch || joiningCode !== null;
-
-  const defaultBotMap =
-    MAP_CATALOG.find((item) => item.id === DEFAULT_MAP_ID) ?? MAP_CATALOG[0];
-  const selectedBotMap =
-    MAP_CATALOG.find((item) => item.id === botMapId) ?? defaultBotMap;
-  const getFallbackFormatForMap = (
-    supportedFormats: readonly MatchFormat[]
-  ): MatchFormat =>
-    supportedFormats.includes(DEFAULT_MATCH_FORMAT)
-      ? DEFAULT_MATCH_FORMAT
-      : (supportedFormats[0] ?? DEFAULT_MATCH_FORMAT);
-  const activeBotFormat = selectedBotMap.formats.includes(botFormat)
-    ? botFormat
-    : getFallbackFormatForMap(selectedBotMap.formats);
-  const unsupportedBotFormats = MATCH_FORMATS.filter(
-    (fmt) => !selectedBotMap.formats.includes(fmt)
-  );
-
-  const handleSelectBotMap = (nextMapId: string) => {
-    const candidate = MAP_CHOICES.find((item) => item.id === nextMapId && item.available);
-    if (!candidate) return;
-    const nextMap = MAP_CATALOG.find((item) => item.id === candidate.id);
-    if (!nextMap) return;
-    setBotMapId(nextMap.id);
-    if (!nextMap.formats.includes(botFormat)) {
-      setBotFormat(getFallbackFormatForMap(nextMap.formats));
-    }
-  };
+  const isBusyAction = quickMatching || joiningCode !== null;
 
   const ensureValidNickname = (): string | null => {
     const check = validateNickname(nickname);
@@ -283,37 +241,44 @@ export function HomePage({
     pushToast(res.error.message, 'danger');
   };
 
-  const handlePlayWithBots = async () => {
+  const handleOpenBotMatchModal = () => {
     if (isBusyAction) return;
-    const validNick = ensureValidNickname();
-    if (!validNick) return;
+    setQuickMatchNotice(null);
+    if (!ensureValidNickname()) return;
     if (connectionStatus !== 'connected') {
       pushToast('Sunucuya bağlanılamadı. Bağlantı kurulduğunda tekrar dene.', 'danger');
       return;
     }
+    setBotMatchOpen(true);
+  };
 
-    const safeFormat = selectedBotMap.formats.includes(activeBotFormat)
-      ? activeBotFormat
-      : getFallbackFormatForMap(selectedBotMap.formats);
-
-    setQuickMatchNotice(null);
-    setCreatingBotMatch(true);
-    const res = await createBotMatch({
-      nickname: validNick,
-      format: safeFormat,
-      gameMode: botGameMode,
-      botDifficulty,
-      weaponId: botGameMode === 'shotgun_only' ? 'shotgun' : preferredWeapon,
-      operatorId: preferredOperator,
-    });
-    setCreatingBotMatch(false);
-
-    if (res.ok) {
-      onNavigateRoom(res.data.room.code);
-      return;
+  const handleCreateBotMatchSubmit = async (payload: {
+    format: MatchFormat;
+    endCondition: MatchEndCondition;
+    gameMode: GameMode;
+    botDifficulty: BotDifficulty;
+  }) => {
+    const validNick = ensureValidNickname();
+    if (!validNick) {
+      return { ok: false, error: 'Geçerli bir kullanıcı adı gir.' };
     }
 
-    pushToast(res.error.message, 'danger');
+    const res = await createBotMatch({
+      nickname: validNick,
+      format: payload.format,
+      endCondition: payload.endCondition,
+      gameMode: payload.gameMode,
+      botDifficulty: payload.botDifficulty,
+      weaponId: payload.gameMode === 'shotgun_only' ? 'shotgun' : preferredWeapon,
+      operatorId: preferredOperator,
+    });
+
+    if (res.ok) {
+      setBotMatchOpen(false);
+      onNavigateRoom(res.data.room.code);
+      return { ok: true };
+    }
+    return { ok: false, error: res.error.message };
   };
 
   const handleOpenCreateModal = () => {
@@ -1033,188 +998,17 @@ export function HomePage({
                   <p className="tactical-card-eyebrow">BOTLARLA OYNA</p>
                 </div>
 
-                <div
-                  className="tactical-mode-grid"
-                  role="radiogroup"
-                  aria-label="Bot Maçı Oyun Modu"
-                >
-                  {GAME_MODE_CHOICES.map((mode) => {
-                    const active = mode.available && botPlayableModeId === mode.id;
-                    const isDisabled = isBusyAction || !mode.available;
-                    return (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        aria-disabled={isDisabled || undefined}
-                        disabled={isDisabled}
-                        title={
-                          mode.available
-                            ? mode.description
-                            : `${mode.name} · ${mode.badge ?? 'Çok yakında'} — ${mode.description}`
-                        }
-                        className={`tactical-choice-btn tactical-mode-btn${
-                          mode.available ? ' is-primary-mode' : ' is-mode-locked'
-                        }${active ? ' is-active' : ''}`}
-                        onClick={() => {
-                          if (!mode.available) return;
-                          setBotPlayableModeId(mode.id);
-                        }}
-                      >
-                        <span className="tactical-mode-btn-name">{mode.name}</span>
-                        {!mode.available && mode.badge && (
-                          <span className="tactical-mode-soon-badge">{mode.badge}</span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div
-                  className="tactical-map-grid"
-                  role="radiogroup"
-                  aria-label="Bot Maçı Haritası"
-                >
-                  {MAP_CHOICES.map((map) => {
-                    const active = map.available && selectedBotMap.id === map.id;
-                    const isDisabled = isBusyAction || !map.available;
-                    return (
-                      <button
-                        key={map.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        aria-disabled={isDisabled || undefined}
-                        disabled={isDisabled}
-                        title={
-                          map.available
-                            ? map.description
-                            : `${map.name} · ${map.badge ?? 'Çok yakında'} — ${map.description}`
-                        }
-                        className={`tactical-choice-btn tactical-map-btn${
-                          !map.available ? ' is-map-locked' : ''
-                        }${active ? ' is-active' : ''}`}
-                        onClick={() => {
-                          if (!map.available) return;
-                          handleSelectBotMap(map.id);
-                        }}
-                      >
-                        <span className="tactical-map-btn-name">{map.name}</span>
-                        {!map.available && map.badge && (
-                          <span className="tactical-mode-soon-badge">{map.badge}</span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div
-                  className="tactical-choice-grid tactical-choice-grid--5"
-                  role="radiogroup"
-                  aria-label="Bot Maçı Formatı"
-                >
-                  {MATCH_FORMATS.map((fmt) => {
-                    const supported = selectedBotMap.formats.includes(fmt);
-                    const active = activeBotFormat === fmt && supported;
-                    const unsupportedTitle =
-                      selectedBotMap.id === DEFAULT_MAP_ID
-                        ? 'AVM haritasında geçerli değil · Yeni haritalar için'
-                        : `${fmt} ${selectedBotMap.name} haritasında geçerli değil`;
-                    return (
-                      <button
-                        key={fmt}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        aria-disabled={!supported || undefined}
-                        className={`tactical-choice-btn${active ? ' is-active' : ''}${
-                          !supported ? ' is-format-locked' : ''
-                        }`}
-                        disabled={isBusyAction || !supported}
-                        title={!supported ? unsupportedTitle : undefined}
-                        onClick={() => {
-                          if (!supported) return;
-                          setBotFormat(fmt);
-                        }}
-                      >
-                        {fmt}
-                      </button>
-                    );
-                  })}
-                </div>
-                {unsupportedBotFormats.length > 0 && (
-                  <span className="tactical-format-hint">
-                    {selectedBotMap.id === DEFAULT_MAP_ID
-                      ? `${unsupportedBotFormats.join(', ')}: AVM haritasında geçerli değil · Yeni haritalar için`
-                      : `${unsupportedBotFormats.join(', ')}: ${selectedBotMap.name} haritasında geçerli değil`}
-                  </span>
-                )}
-
-                <div
-                  className="tactical-choice-grid tactical-choice-grid--2"
-                  role="radiogroup"
-                  aria-label="Bot Maçı Varyantı"
-                >
-                  {GAME_MODES.map((mode) => {
-                    const active = botGameMode === mode;
-                    const label = mode === 'shotgun_only' ? 'YIKICI MOD' : 'STANDART';
-                    return (
-                      <button
-                        key={mode}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        title={GAME_MODE_DESCRIPTIONS[mode]}
-                        className={`tactical-choice-btn is-mode-btn${active ? ' is-active' : ''}`}
-                        disabled={isBusyAction}
-                        onClick={() => setBotGameMode(mode)}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {botGameMode === 'shotgun_only' && (
-                  <span className="bot-mode-note">
-                    Sadece Pompalı · Beretta DT11 + Bıçak + Q İğne
-                  </span>
-                )}
-
-                <div
-                  className="tactical-choice-grid tactical-choice-grid--3"
-                  role="radiogroup"
-                  aria-label="Bot Zorluğu"
-                >
-                  {BOT_DIFFICULTIES.map((diff) => {
-                    const active = botDifficulty === diff;
-                    return (
-                      <button
-                        key={diff}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        className={`tactical-choice-btn is-diff-btn${active ? ' is-active' : ''}`}
-                        disabled={isBusyAction}
-                        onClick={() => setBotDifficulty(diff)}
-                      >
-                        {BOT_DIFFICULTY_CONFIG[diff].label.toLocaleUpperCase('tr-TR')}
-                      </button>
-                    );
-                  })}
-                </div>
+                <p className="bot-match-subhint">
+                  Harita, mod ve zorluk seçerek botlarla hemen oyna
+                </p>
 
                 <button
                   type="button"
                   className="btn-bot-match-steel"
                   disabled={isBusyAction}
-                  onClick={() => void handlePlayWithBots()}
+                  onClick={handleOpenBotMatchModal}
                 >
-                  {creatingBotMatch && <span className="spinner" aria-hidden="true" />}
-                  <span>
-                    {creatingBotMatch ? 'BOT MAÇI HAZIRLANIYOR...' : 'BOT MAÇI BAŞLAT'}
-                  </span>
+                  <span>BOT MAÇI BAŞLAT</span>
                 </button>
               </section>
             </div>
@@ -1861,6 +1655,12 @@ export function HomePage({
         nickname={nickname}
         onClose={() => setCreateOpen(false)}
         onSubmit={handleCreateSubmit}
+      />
+
+      <CreateBotMatchModal
+        open={botMatchOpen}
+        onClose={() => setBotMatchOpen(false)}
+        onSubmit={handleCreateBotMatchSubmit}
       />
 
       <PasswordPromptModal

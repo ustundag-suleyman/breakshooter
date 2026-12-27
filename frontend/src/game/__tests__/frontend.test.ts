@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { BotBadge, BotDifficultyBadge } from '../../components/BotBadge.tsx';
 import { BrandMark } from '../../components/BrandMark.tsx';
 import { CarbonSceneBg } from '../../components/CarbonSceneBg.tsx';
+import { CreateBotMatchModal } from '../../components/CreateBotMatchModal.tsx';
 import { CreateLobbyModal } from '../../components/CreateLobbyModal.tsx';
 import { DeathOverlay } from '../../components/DeathOverlay.tsx';
 import { DeployOverlay } from '../../components/DeployOverlay.tsx';
@@ -2986,7 +2987,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(smgMarkup).not.toContain('/sn');
   });
 
-  it('HomePage OYNA sekmesi 2 katmanlı navigasyon, 3 bölgeli Türkçe taktik yerleşim ve AVM için kilitli 4v4/6v6/8v8 ile tüm formatları sunar', () => {
+  it('HomePage OYNA sekmesi 2 katmanlı navigasyon, 3 bölgeli Türkçe taktik yerleşim ve sade BOTLARLA OYNA kartını sunar', () => {
     const markup = renderHomeWithProviders({
       nickname: 'Kaptan',
       preferredWeapon: 'smg',
@@ -3040,17 +3041,15 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect((subnavHtml.match(/nav-soon-badge/g) ?? []).length).toBe(1);
     expect(subnavHtml).toContain('Yakında');
 
-    // Sol + orta + sağ bölge Türkçe metinler
+    // Sol + orta + sağ bölge Türkçe metinler ve sadeleştirilmiş BOTLARLA OYNA kartı
     expect(markup).toContain('OYUNCU KİMLİĞİ');
     expect(markup).toContain('2–16 KARAKTER · KAYDEDİLDİ');
     expect(markup).toContain('HIZLI MAÇ');
     expect(markup).toContain('HEMEN OYNA');
     expect(markup).toContain('BOTLARLA OYNA');
-    expect(markup).toContain('STANDART');
-    expect(markup).toContain('YIKICI MOD');
-    expect(markup).toContain('KOLAY');
-    expect(markup).toContain('ORTA');
-    expect(markup).toContain('ZOR');
+    expect(markup).toContain('bot-match-subhint');
+    expect(markup).toContain('Harita, mod ve zorluk seçerek botlarla hemen oyna');
+    expect(markup).toContain('btn-bot-match-steel');
     expect(markup).toContain('BOT MAÇI BAŞLAT');
     expect(markup).toContain('ÖZEL LOBİLER / LOBİ KODU');
     expect(markup).toContain('LOBİ KODU GİR:');
@@ -3066,21 +3065,50 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('Kwc M11 Uzi');
     expect(markup).not.toContain('KWC');
 
-    // Hızlı Maç formatsız doğrudan katılım + Botlarla Oyna oyun modu, harita seçimi ve AVM format kuralı
+    // Hızlı Maç formatsız doğrudan katılım; bot inline seçicileri ana sayfadan kaldırılmış
     expect(markup).not.toContain('aria-label="Hızlı Maç Formatı"');
     expect(markup).toContain('Müsait herhangi bir açık lobiye anında gir');
-    expect(markup).toContain('aria-label="Bot Maçı Oyun Modu"');
-    expect(markup).toContain('Takımlı Ölüm Maçı');
-    expect(markup).toContain('Bayrak Taşıma');
-    expect(markup).toContain('Bomba Kurma');
-    expect(markup).toContain('Çok yakında');
-    expect((markup.match(/is-mode-locked/g) ?? []).length).toBe(2);
-    expect(markup).toContain('tactical-map-grid');
-    expect(markup).toContain('aria-label="Bot Maçı Haritası"');
+    expect(markup).not.toContain('aria-label="Bot Maçı Oyun Modu"');
+    expect(markup).not.toContain('aria-label="Bot Maçı Haritası"');
+    expect(markup).not.toContain('aria-label="Bot Maçı Formatı"');
+    expect(markup).not.toContain('aria-label="Bot Maçı Varyantı"');
+    expect(markup).not.toContain('aria-label="Bot Zorluğu"');
+    expect(markup).not.toContain('tactical-mode-grid');
+    expect(markup).not.toContain('tactical-map-grid');
+    expect(markup).not.toContain('QUICK MATCH');
+    expect(markup).not.toContain('PLAY WITH BOTS');
+    expect(markup).not.toContain('OPEN ROOMS');
+    expect(markup).not.toContain('CREATE LOBBY');
+  });
+
+  it('CreateBotMatchModal normal lobi penceresiyle aynı karbon tasarımda harita, oyun modu, format, varyant, bot zorluğu ve bitiş koşullarını sunar', () => {
+    const markup = renderToStaticMarkup(
+      createElement(CreateBotMatchModal, {
+        open: true,
+        onClose: () => undefined,
+        onSubmit: async () => ({ ok: true }),
+      })
+    );
+
+    expect(markup).toContain('modal-card carbon-modal xl');
+    expect(markup).toContain('Bot Maçı Oluştur');
+    expect(markup).toContain('İptal');
+    expect(markup).toContain('Bot Maçı Başlat');
+    expect(markup).toContain('create-lobby-form');
+    expect(markup).toContain('create-lobby-row-2');
+    expect(markup).toContain('create-lobby-map-grid');
+    expect(markup).toContain('create-lobby-mode-grid');
+    expect(markup).not.toContain('Lobi Adı');
+    expect(markup).not.toContain('Lobi Şifresi');
+
+    // Harita Seçimi
+    expect(markup).toContain('aria-label="Harita Seçimi"');
     expect(markup).toContain('AVM FOOD COURT');
+    expect(markup).toContain('SEÇİLİ');
     expect(markup).toContain('Yeni Haritalar');
     expect((markup.match(/is-map-locked/g) ?? []).length).toBe(1);
     expect(markup).toContain('4v4, 6v6 ve 8v8 için yeni haritalar çok yakında.');
+    expect(markup).toContain('AVM FOOD COURT · 1v1 ve 2v2 için uygun (2–4 oyuncu)');
     expect(MAP_CHOICES.some((m) => m.id === DEFAULT_MAP_ID && m.available)).toBe(true);
     expect(MAP_CHOICES.find((m) => m.id === DEFAULT_MAP_ID)?.formats).toEqual(
       MAP_CATALOG[0].formats
@@ -3088,18 +3116,45 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(
       MAP_CHOICES.some((m) => !m.available && m.badge === 'Çok yakında' && m.formats.length === 0)
     ).toBe(true);
+
+    // Oyun Modu
+    expect(markup).toContain('aria-label="Oyun Modu"');
+    expect(markup).toContain('Takımlı Ölüm Maçı');
+    expect(markup).toContain('Bayrak Taşıma');
+    expect(markup).toContain('Bomba Kurma');
+    expect(markup).toContain('Çok yakında');
+    expect((markup.match(/is-mode-locked/g) ?? []).length).toBe(2);
+
+    // Maç Formatı ve Maç Varyantı
+    expect(markup).toContain('>Maç Formatı<');
     expect(markup).toContain('>1v1<');
     expect(markup).toContain('>2v2<');
     expect(markup).toContain('>4v4<');
     expect(markup).toContain('>6v6<');
     expect(markup).toContain('>8v8<');
     expect(markup).not.toContain('3v3');
-    expect((markup.match(/is-format-locked/g) ?? []).length).toBe(3);
-    expect(markup).toContain('AVM haritasında geçerli değil · Yeni haritalar için');
-    expect(markup).not.toContain('QUICK MATCH');
-    expect(markup).not.toContain('PLAY WITH BOTS');
-    expect(markup).not.toContain('OPEN ROOMS');
-    expect(markup).not.toContain('CREATE LOBBY');
+    expect((markup.match(/is-option-locked/g) ?? []).length).toBe(3);
+    expect(markup).toContain(
+      '4v4, 6v6 ve 8v8 AVM haritasında geçerli değil; yeni haritalar için ayrılmıştır.'
+    );
+    expect(markup).toContain('>Maç Varyantı<');
+    expect(markup).toContain('Standart');
+    expect(markup).toContain('Yıkıcı Mod');
+
+    // Bot Zorluğu
+    expect(markup).toContain('>Bot Zorluğu<');
+    expect(markup).toContain('aria-label="Bot Zorluğu"');
+    expect(markup).toContain('>Kolay<');
+    expect(markup).toContain('>Orta<');
+    expect(markup).toContain('>Zor<');
+
+    // Maç Bitiş Koşulu
+    expect(markup).toContain('>Maç Bitiş Koşulu<');
+    expect(markup).toContain('10 Öldürme');
+    expect(markup).toContain('25 Öldürme');
+    expect(markup).toContain('5 Dakika');
+    expect(markup).toContain('10 Dakika');
+    expect(markup).toContain('Süre bazlı maçlarda eşitlik olursa Son Vuruş başlar.');
   });
 
   it('HomePage SİLAHLAR, LOBİLER, OPERATÖRLER, OYUN MODLARI, HARİTALAR ve SIRALAMA alt sekmelerini doğru render eder', () => {
@@ -3199,8 +3254,11 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(globalCss).toContain('@media (max-width: 1180px)');
     expect(globalCss).toContain('.home-subnav');
     expect(globalCss).toContain('.home-stage');
-    expect(globalCss).toContain('.tactical-map-grid');
-    expect(globalCss).toContain('.tactical-map-btn.is-map-locked');
+    expect(globalCss).toContain('.bot-match-subhint');
+    expect(globalCss).toContain('.create-lobby-map-card.is-map-locked');
+    expect(globalCss).not.toContain('.tactical-mode-grid');
+    expect(globalCss).not.toContain('.tactical-map-grid');
+    expect(globalCss).not.toContain('.bot-mode-note');
     expect(globalCss).toContain('.home-holo-weapon-card');
     expect(globalCss).toContain('text-transform: none;');
 
