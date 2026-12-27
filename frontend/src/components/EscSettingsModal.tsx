@@ -178,6 +178,26 @@ export function EscSettingsModal({
         />
       </div>
 
+      {/* Ana Sayfa Müziği */}
+      <div className="settings-row-inline">
+        <div>
+          <div className="field-label">Ana Sayfa Müziği</div>
+          <div className="field-hint">Ana menüde hafif retro savaş ambiyansı</div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={settings.menuMusicEnabled}
+          className={`toggle-switch${settings.menuMusicEnabled ? ' on' : ''}`}
+          onClick={() =>
+            onUpdateSettings({ menuMusicEnabled: !settings.menuMusicEnabled })
+          }
+        >
+          <span className="toggle-switch-dot" />
+          {settings.menuMusicEnabled ? 'Açık' : 'Kapalı'}
+        </button>
+      </div>
+
       {/* Grafik Ölçeği */}
       <div className="settings-row">
         <span className="field-label">Grafik Ölçeği</span>

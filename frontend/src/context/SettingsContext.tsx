@@ -21,6 +21,7 @@ interface SettingsContextValue {
   audioEngine: AudioEngine;
   updateSettings: (partial: Partial<GameSettings>) => void;
   toggleMute: () => void;
+  toggleMenuMusic: () => void;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -40,11 +41,15 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<GameSettings>(() => loadGameSettings());
   const audioRef = useRef<AudioEngine | null>(null);
   if (!audioRef.current) {
-    audioRef.current = new AudioEngine();
+    const engine = new AudioEngine();
+    engine.setVolume(settings.volume, settings.muted);
+    engine.setMenuMusicEnabled(settings.menuMusicEnabled);
+    audioRef.current = engine;
   }
 
   useEffect(() => {
     audioRef.current?.setVolume(settings.volume, settings.muted);
+    audioRef.current?.setMenuMusicEnabled(settings.menuMusicEnabled);
     saveGameSettings(settings);
   }, [settings]);
 
@@ -54,6 +59,12 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   const toggleMute = useCallback(() => {
     setSettings((prev) => clampGameSettings({ ...prev, muted: !prev.muted }));
+  }, []);
+
+  const toggleMenuMusic = useCallback(() => {
+    setSettings((prev) =>
+      clampGameSettings({ ...prev, menuMusicEnabled: !prev.menuMusicEnabled })
+    );
   }, []);
 
   // İlk kullanıcı jestinde ses bağlamını ısıt (0 ms ilk atış gecikmesi) + M kısayoluyla sesi aç/kapa
@@ -90,8 +101,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       audioEngine: audioRef.current!,
       updateSettings,
       toggleMute,
+      toggleMenuMusic,
     }),
-    [settings, updateSettings, toggleMute]
+    [settings, updateSettings, toggleMute, toggleMenuMusic]
   );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

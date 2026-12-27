@@ -1,5 +1,34 @@
 import { WEAPONS, type CombatSourceId, type FirearmId } from '@breakshooter/shared';
 
+/** Ana menü retro savaş ambiyansı sabitleri (~94 BPM, D Phrygian / D minör) */
+export const MENU_MUSIC_TARGET_GAIN = 0.24;
+const MENU_MUSIC_FADE_IN_TC = 0.21;
+const MENU_MUSIC_FADE_OUT_TC = 0.11;
+const MENU_MUSIC_STOP_DELAY_MS = 420;
+const MENU_MUSIC_BPM = 94;
+const MENU_MUSIC_STEP_MS = Math.round((60 / MENU_MUSIC_BPM / 2) * 1000);
+
+// 32 adımlı (4 ölçü) seyrek karanlık taktik arpej motifi (D minör / Phrygian)
+const MENU_ARPEGGIO_STEPS: readonly (number | null)[] = [
+  146.83, null, 220.0, null, 174.61, null, 155.56, null,
+  146.83, null, null, 220.0, 130.81, null, null, null,
+  116.54, null, 174.61, null, 146.83, null, 155.56, null,
+  110.0, null, null, 164.81, null, 174.61, null, 130.81,
+];
+
+// Ölçü başlarında sıcak alt-bas darbesi (D2 -> C2 -> Bb1 -> A1 -> C2)
+const MENU_BASS_STEPS: Readonly<Record<number, number>> = {
+  0: 73.42,
+  8: 65.41,
+  16: 58.27,
+  24: 55.0,
+  30: 65.41,
+};
+
+// Uzaktan gelen çok hafif, tok taktik perküsyon darbeleri
+const MENU_KICK_STEPS = new Set<number>([0, 6, 8, 16, 22, 24]);
+const MENU_RIM_STEPS = new Set<number>([4, 12, 20, 28]);
+
 /**
  * v0.7.1 Düşük Gecikmeli & Çok Katmanlı Prosedürel Web Audio Motoru:
  * - `AudioContext({ latencyHint: 'interactive' })` + ilk jestte 1-örneklik sessiz warm-up
@@ -21,6 +50,34 @@ export class AudioEngine {
   private activeReloadNodes: AudioScheduledSourceNode[] = [];
   private stepAlternator: 1 | -1 = 1;
 
+  // Ana sayfa prosedürel retro savaş ambiyans müziği durumu
+  private menuMusicActive = false;
+  private menuMusicEnabled = true;
+  private menuMusicPlaying = false;
+  private menuMusicFadingOut = false;
+  private pageHidden = false;
+  private visibilityListenerAttached = false;
+  private musicGain: GainNode | null = null;
+  private musicDroneNodes: AudioScheduledSourceNode[] = [];
+  private musicCleanupNodes: AudioNode[] = [];
+  private musicTimerId: ReturnType<typeof setInterval> | null = null;
+  private musicStopTimeoutId: ReturnType<typeof setTimeout> | null = null;
+  private musicStepIndex = 0;
+
+  private readonly handleVisibilityChange = (): void => {
+    if (typeof document === 'undefined') return;
+    this.pageHidden = document.visibilityState === 'hidden';
+    if (
+      !this.pageHidden &&
+      this.ctx &&
+      this.ctx.state === 'suspended' &&
+      this.shouldPlayMenuMusic()
+    ) {
+      this.resumeContext(this.ctx);
+    }
+    this.syncMenuMusic();
+  };
+
   public setVolume(volumePercent: number, muted: boolean): void {
     this.volume = Math.max(0, Math.min(1, volumePercent / 100));
     this.muted = muted;
@@ -28,6 +85,41 @@ export class AudioEngine {
       const target = this.muted ? 0 : this.volume;
       this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.012);
     }
+    this.syncMenuMusic();
+  }
+
+  public setMenuMusicActive(active: boolean): void {
+    if (this.menuMusicActive === active) {
+      if (active) this.syncMenuMusic();
+      return;
+    }
+    this.menuMusicActive = active;
+    if (active) {
+      this.attachVisibilityListener();
+      this.pageHidden =
+        typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    } else {
+      this.detachVisibilityListener();
+    }
+    this.syncMenuMusic();
+  }
+
+  public setMenuMusicEnabled(enabled: boolean): void {
+    if (this.menuMusicEnabled === enabled) return;
+    this.menuMusicEnabled = enabled;
+    this.syncMenuMusic();
+  }
+
+  public isMenuMusicPlaying(): boolean {
+    return this.menuMusicPlaying && !this.menuMusicFadingOut;
+  }
+
+  public isMenuMusicActive(): boolean {
+    return this.menuMusicActive;
+  }
+
+  public isMenuMusicEnabled(): boolean {
+    return this.menuMusicEnabled;
   }
 
   /**
@@ -37,9 +129,6 @@ export class AudioEngine {
   public unlock(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
-    if (ctx.state === 'suspended') {
-      void ctx.resume();
-    }
     if (!this.warmedUp && this.silentBuffer) {
       try {
         const src = ctx.createBufferSource();
@@ -51,10 +140,25 @@ export class AudioEngine {
         // Ignore warm-up error
       }
     }
+    if (ctx.state === 'running') {
+      this.syncMenuMusic();
+    }
   }
 
   public isWarmedUp(): boolean {
     return this.warmedUp;
+  }
+
+  private resumeContext(ctx: AudioContext): void {
+    if (ctx.state !== 'suspended') return;
+    const resumed = ctx.resume();
+    if (resumed && typeof resumed.then === 'function') {
+      void resumed
+        .then(() => {
+          this.syncMenuMusic();
+        })
+        .catch(() => undefined);
+    }
   }
 
   private ensureContext(): AudioContext | null {
@@ -86,14 +190,357 @@ export class AudioEngine {
       this.silentBuffer = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
     }
 
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
-    }
+    this.resumeContext(this.ctx);
     return this.ctx;
   }
 
   private canPlay(): boolean {
     return !this.muted && this.volume > 0.001;
+  }
+
+  private shouldPlayMenuMusic(): boolean {
+    return (
+      this.menuMusicActive &&
+      this.menuMusicEnabled &&
+      !this.pageHidden &&
+      this.canPlay()
+    );
+  }
+
+  private attachVisibilityListener(): void {
+    if (this.visibilityListenerAttached || typeof document === 'undefined') return;
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    this.visibilityListenerAttached = true;
+  }
+
+  private detachVisibilityListener(): void {
+    if (!this.visibilityListenerAttached || typeof document === 'undefined') return;
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    this.visibilityListenerAttached = false;
+  }
+
+  private syncMenuMusic(): void {
+    if (!this.shouldPlayMenuMusic()) {
+      if (this.menuMusicPlaying && !this.menuMusicFadingOut) {
+        this.fadeOutMenuMusic();
+      }
+      return;
+    }
+
+    // Autoplay politikası: bağlam henüz açılmadıysa veya askıdaysa unlock() sonrası otomatik başlar
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+
+    // Fade-out sırasında tekrar açılırsa mevcut drone katmanını temizce geri yükselt
+    if (this.menuMusicPlaying && this.menuMusicFadingOut && this.musicGain) {
+      if (this.musicStopTimeoutId !== null) {
+        clearTimeout(this.musicStopTimeoutId);
+        this.musicStopTimeoutId = null;
+      }
+      this.menuMusicFadingOut = false;
+      const now = this.ctx.currentTime;
+      if (typeof this.musicGain.gain.cancelScheduledValues === 'function') {
+        this.musicGain.gain.cancelScheduledValues(now);
+      }
+      this.musicGain.gain.setTargetAtTime(
+        MENU_MUSIC_TARGET_GAIN,
+        now,
+        MENU_MUSIC_FADE_IN_TC
+      );
+      if (this.musicTimerId === null) {
+        this.musicTimerId = setInterval(() => this.triggerMenuMusicStep(), MENU_MUSIC_STEP_MS);
+      }
+      return;
+    }
+
+    if (!this.menuMusicPlaying) {
+      this.startMenuMusic();
+    }
+  }
+
+  private startMenuMusic(): void {
+    if (!this.ctx || !this.masterGain) return;
+    this.teardownMenuMusicNodes();
+
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const musicGain = ctx.createGain();
+    musicGain.gain.setValueAtTime(0.0001, now);
+    musicGain.gain.setTargetAtTime(MENU_MUSIC_TARGET_GAIN, now, MENU_MUSIC_FADE_IN_TC);
+    musicGain.connect(this.masterGain);
+    this.musicGain = musicGain;
+
+    // Katman 1A: D2 (73.42 Hz) düşük geçişli alt-bas drone
+    const subOsc = ctx.createOscillator();
+    subOsc.type = 'triangle';
+    subOsc.frequency.setValueAtTime(73.42, now);
+
+    const subFilter = ctx.createBiquadFilter();
+    subFilter.type = 'lowpass';
+    subFilter.frequency.setValueAtTime(210, now);
+    subFilter.Q.value = 0.9;
+
+    const subGain = ctx.createGain();
+    subGain.gain.setValueAtTime(0.26, now);
+
+    subOsc.connect(subFilter);
+    subFilter.connect(subGain);
+    subGain.connect(musicGain);
+
+    // Katman 1B: Hafif detune edilmiş A2 karanlık pad drone + yavaş nefes alan LFO
+    const padOsc = ctx.createOscillator();
+    padOsc.type = 'sawtooth';
+    padOsc.frequency.setValueAtTime(109.6, now);
+
+    const padFilter = ctx.createBiquadFilter();
+    padFilter.type = 'lowpass';
+    padFilter.frequency.setValueAtTime(280, now);
+    padFilter.Q.value = 0.7;
+
+    const padGain = ctx.createGain();
+    padGain.gain.setValueAtTime(0.11, now);
+
+    const lfoOsc = ctx.createOscillator();
+    lfoOsc.type = 'sine';
+    lfoOsc.frequency.setValueAtTime(0.11, now);
+
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.setValueAtTime(55, now);
+
+    lfoOsc.connect(lfoGain);
+    lfoGain.connect(padFilter.frequency);
+
+    padOsc.connect(padFilter);
+    padFilter.connect(padGain);
+    padGain.connect(musicGain);
+
+    subOsc.start(now);
+    padOsc.start(now);
+    lfoOsc.start(now);
+
+    this.musicDroneNodes.push(subOsc, padOsc, lfoOsc);
+    this.musicCleanupNodes.push(
+      subOsc,
+      subFilter,
+      subGain,
+      padOsc,
+      padFilter,
+      padGain,
+      lfoOsc,
+      lfoGain
+    );
+
+    this.menuMusicPlaying = true;
+    this.menuMusicFadingOut = false;
+    this.musicStepIndex = 0;
+
+    this.triggerMenuMusicStep();
+    this.musicTimerId = setInterval(() => this.triggerMenuMusicStep(), MENU_MUSIC_STEP_MS);
+  }
+
+  private fadeOutMenuMusic(): void {
+    this.menuMusicFadingOut = true;
+    if (this.musicTimerId !== null) {
+      clearInterval(this.musicTimerId);
+      this.musicTimerId = null;
+    }
+
+    if (this.ctx && this.musicGain) {
+      const now = this.ctx.currentTime;
+      if (typeof this.musicGain.gain.cancelScheduledValues === 'function') {
+        this.musicGain.gain.cancelScheduledValues(now);
+      }
+      this.musicGain.gain.setTargetAtTime(0.0001, now, MENU_MUSIC_FADE_OUT_TC);
+    }
+
+    if (this.musicStopTimeoutId !== null) {
+      clearTimeout(this.musicStopTimeoutId);
+    }
+    this.musicStopTimeoutId = setTimeout(() => {
+      this.teardownMenuMusicNodes();
+    }, MENU_MUSIC_STOP_DELAY_MS);
+  }
+
+  private teardownMenuMusicNodes(): void {
+    if (this.musicTimerId !== null) {
+      clearInterval(this.musicTimerId);
+      this.musicTimerId = null;
+    }
+    if (this.musicStopTimeoutId !== null) {
+      clearTimeout(this.musicStopTimeoutId);
+      this.musicStopTimeoutId = null;
+    }
+    for (let i = 0; i < this.musicDroneNodes.length; i += 1) {
+      try {
+        this.musicDroneNodes[i].stop();
+      } catch {
+        // Zaten durmuş olabilir
+      }
+    }
+    this.musicDroneNodes.length = 0;
+
+    for (let i = 0; i < this.musicCleanupNodes.length; i += 1) {
+      try {
+        const node = this.musicCleanupNodes[i];
+        if (typeof node.disconnect === 'function') {
+          node.disconnect();
+        }
+      } catch {
+        // Bağlantı kesme hatasını yok say
+      }
+    }
+    this.musicCleanupNodes.length = 0;
+
+    if (this.musicGain) {
+      try {
+        if (typeof this.musicGain.disconnect === 'function') {
+          this.musicGain.disconnect();
+        }
+      } catch {
+        // Bağlantı kesme hatasını yok say
+      }
+      this.musicGain = null;
+    }
+
+    this.menuMusicPlaying = false;
+    this.menuMusicFadingOut = false;
+  }
+
+  private scheduleMusicFilteredTone(
+    ctx: AudioContext,
+    startTime: number,
+    durationSec: number,
+    type: OscillatorType,
+    freqHz: number,
+    cutoffStartHz: number,
+    cutoffEndHz: number,
+    gainPeak: number,
+    attackSec = 0.014,
+    q = 1.1
+  ): void {
+    if (!this.musicGain) return;
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(Math.max(24, freqHz), startTime);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.max(40, cutoffStartHz), startTime);
+    if (cutoffEndHz !== cutoffStartHz) {
+      filter.frequency.exponentialRampToValueAtTime(
+        Math.max(40, cutoffEndHz),
+        startTime + Math.max(0.02, durationSec)
+      );
+    }
+    filter.Q.value = q;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, startTime);
+    gain.gain.exponentialRampToValueAtTime(
+      Math.max(0.002, gainPeak),
+      startTime + Math.max(0.005, attackSec)
+    );
+    gain.gain.exponentialRampToValueAtTime(0.001, startTime + durationSec);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.musicGain);
+
+    osc.start(startTime);
+    osc.stop(startTime + durationSec + 0.02);
+  }
+
+  private triggerMenuMusicStep(): void {
+    if (
+      !this.ctx ||
+      !this.musicGain ||
+      !this.menuMusicPlaying ||
+      this.menuMusicFadingOut ||
+      this.ctx.state !== 'running'
+    ) {
+      return;
+    }
+
+    const ctx = this.ctx;
+    const step = this.musicStepIndex;
+    this.musicStepIndex = (step + 1) % MENU_ARPEGGIO_STEPS.length;
+    const now = ctx.currentTime + 0.01;
+
+    // Katman 2A: Seyrek, yumuşak düşük geçişli retro synth arpej / taktik nabız
+    const arpFreq = MENU_ARPEGGIO_STEPS[step];
+    if (arpFreq !== null) {
+      this.scheduleMusicFilteredTone(
+        ctx,
+        now,
+        0.26,
+        'triangle',
+        arpFreq,
+        720,
+        260,
+        0.16,
+        0.014,
+        1.1
+      );
+    }
+
+    // Katman 2B: Ölçü başı sıcak alt-bas nabzı
+    const bassFreq = MENU_BASS_STEPS[step];
+    if (bassFreq !== undefined) {
+      this.scheduleMusicFilteredTone(
+        ctx,
+        now,
+        0.48,
+        'triangle',
+        bassFreq,
+        185,
+        115,
+        0.24,
+        0.018,
+        0.8
+      );
+    }
+
+    // Katman 3A: Uzaktan gelen çok hafif, tok perküsyon darbesi
+    if (MENU_KICK_STEPS.has(step)) {
+      const kickOsc = ctx.createOscillator();
+      kickOsc.type = 'sine';
+      kickOsc.frequency.setValueAtTime(74, now);
+      kickOsc.frequency.exponentialRampToValueAtTime(34, now + 0.14);
+
+      const kickGain = ctx.createGain();
+      kickGain.gain.setValueAtTime(0.001, now);
+      kickGain.gain.exponentialRampToValueAtTime(0.24, now + 0.006);
+      kickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+      kickOsc.connect(kickGain);
+      kickGain.connect(this.musicGain);
+
+      kickOsc.start(now);
+      kickOsc.stop(now + 0.17);
+    }
+
+    // Katman 3B: Çok hafif uzak taktik ritim fısıltısı
+    if (MENU_RIM_STEPS.has(step) && this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(920, now);
+      filter.frequency.exponentialRampToValueAtTime(480, now + 0.026);
+      filter.Q.value = 1.8;
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.048, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.026);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.musicGain);
+
+      src.start(now);
+      src.stop(now + 0.036);
+    }
   }
 
   private scheduleNoiseBurst(

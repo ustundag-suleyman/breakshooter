@@ -4,6 +4,7 @@ export interface GameSettings {
   mouseSensitivity: number;
   volume: number;
   muted: boolean;
+  menuMusicEnabled: boolean;
   graphicsQuality: GraphicsQuality;
   showPerformanceHud: boolean;
 }
@@ -14,6 +15,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   mouseSensitivity: 1.0,
   volume: 70,
   muted: false,
+  menuMusicEnabled: true,
   graphicsQuality: 'standard',
   showPerformanceHud: true,
 };
@@ -36,6 +38,11 @@ export function clampGameSettings(raw: Partial<GameSettings> | null | undefined)
   const muted =
     typeof raw.muted === 'boolean' ? raw.muted : DEFAULT_GAME_SETTINGS.muted;
 
+  const menuMusicEnabled =
+    typeof raw.menuMusicEnabled === 'boolean'
+      ? raw.menuMusicEnabled
+      : DEFAULT_GAME_SETTINGS.menuMusicEnabled;
+
   const graphicsQuality: GraphicsQuality =
     raw.graphicsQuality === 'performance' || raw.graphicsQuality === 'standard'
       ? raw.graphicsQuality
@@ -50,6 +57,7 @@ export function clampGameSettings(raw: Partial<GameSettings> | null | undefined)
     mouseSensitivity: sens,
     volume,
     muted,
+    menuMusicEnabled,
     graphicsQuality,
     showPerformanceHud,
   };

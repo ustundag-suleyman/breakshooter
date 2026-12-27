@@ -28,6 +28,8 @@ import {
   ArrowLeftIcon,
   HelpCircleIcon,
   LockIcon,
+  MusicIcon,
+  MusicOffIcon,
   PixelSyringeGlyph,
   PlayIcon,
   PlusIcon,
@@ -132,7 +134,7 @@ export function HomePage({
     joinRoom,
     quickMatch,
   } = useSocket();
-  const { settings, updateSettings, toggleMute } = useSettings();
+  const { settings, audioEngine, updateSettings, toggleMute, toggleMenuMusic } = useSettings();
   const { pushToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<HomeTab>(initialTab);
@@ -175,6 +177,13 @@ export function HomePage({
   useEffect(() => {
     document.title = 'breakshooter';
   }, []);
+
+  useEffect(() => {
+    audioEngine.setMenuMusicActive(true);
+    return () => {
+      audioEngine.setMenuMusicActive(false);
+    };
+  }, [audioEngine]);
 
   const nickValidation = useMemo(() => validateNickname(nickname), [nickname]);
 
@@ -635,6 +644,37 @@ export function HomePage({
             >
               <HelpCircleIcon size={14} />
               <span>NASIL OYNANIR</span>
+            </button>
+
+            <button
+              type="button"
+              className={`home-music-btn${
+                !settings.menuMusicEnabled
+                  ? ' is-off'
+                  : settings.muted || settings.volume === 0
+                    ? ' is-muted'
+                    : ''
+              }`}
+              onClick={toggleMenuMusic}
+              aria-pressed={settings.menuMusicEnabled}
+              aria-label={
+                settings.menuMusicEnabled
+                  ? 'Ana sayfa müziğini kapat'
+                  : 'Ana sayfa müziğini aç'
+              }
+              title={
+                !settings.menuMusicEnabled
+                  ? 'Ana sayfa müziğini aç'
+                  : settings.muted || settings.volume === 0
+                    ? 'Ana sayfa müziği açık (genel ses kapalı)'
+                    : 'Ana sayfa müziğini kapat'
+              }
+            >
+              {settings.menuMusicEnabled ? (
+                <MusicIcon size={16} />
+              ) : (
+                <MusicOffIcon size={16} />
+              )}
             </button>
 
             <button

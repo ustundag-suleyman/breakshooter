@@ -13,7 +13,13 @@ import {
   HomeHeroWeaponCard,
 } from '../../components/HomeHeroWeaponCard.tsx';
 import { HowToPlayModal } from '../../components/HowToPlayModal.tsx';
-import { HelpCircleIcon, PixelPlusGlyph, SettingsIcon } from '../../components/Icons.tsx';
+import {
+  HelpCircleIcon,
+  MusicIcon,
+  MusicOffIcon,
+  PixelPlusGlyph,
+  SettingsIcon,
+} from '../../components/Icons.tsx';
 import { MatchEndOverlay } from '../../components/MatchEndOverlay.tsx';
 import { MinimapRadar } from '../../components/MinimapRadar.tsx';
 import { Modal, shouldModalHandleEscape } from '../../components/Modal.tsx';
@@ -84,7 +90,7 @@ import {
   type PlayerPhysicsState,
   type RoomSummary,
 } from '@breakshooter/shared';
-import { AudioEngine } from '../AudioEngine.ts';
+import { AudioEngine, MENU_MUSIC_TARGET_GAIN } from '../AudioEngine.ts';
 import { CharacterRig } from '../CharacterRig.ts';
 import { EffectsPool } from '../EffectsPool.ts';
 import {
@@ -2406,6 +2412,7 @@ describe('Ayarlar, yönlendirme ve biçimlendirme yardımcıları', () => {
       mouseSensitivity: 9.5,
       volume: -20,
       muted: true,
+      menuMusicEnabled: false,
       graphicsQuality: 'performance',
       showPerformanceHud: false,
     });
@@ -2413,8 +2420,16 @@ describe('Ayarlar, yönlendirme ve biçimlendirme yardımcıları', () => {
     expect(clamped.mouseSensitivity).toBe(3.0);
     expect(clamped.volume).toBe(0);
     expect(clamped.muted).toBe(true);
+    expect(clamped.menuMusicEnabled).toBe(false);
     expect(clamped.graphicsQuality).toBe('performance');
     expect(clamped.showPerformanceHud).toBe(false);
+
+    // Geriye dönük uyumluluk: eski kayıtlarda menuMusicEnabled eksik veya geçersizse varsayılan true olur
+    expect(DEFAULT_GAME_SETTINGS.menuMusicEnabled).toBe(true);
+    expect(clampGameSettings({ volume: 55 }).menuMusicEnabled).toBe(true);
+    expect(
+      clampGameSettings({ menuMusicEnabled: 'invalid' as unknown as boolean }).menuMusicEnabled
+    ).toBe(true);
 
     expect(clampGameSettings(null)).toEqual(DEFAULT_GAME_SETTINGS);
     expect(getTargetPixelRatio('standard', 2)).toBe(1.5);
@@ -2918,6 +2933,10 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     expect(markup).toContain('v1.3.2');
     expect(markup).toContain('Fare / Dokunmatik Hassasiyeti');
     expect(markup).toContain('Ses Düzeyi');
+    expect(markup).toContain('Ana Sayfa Müziği');
+    expect(markup).toContain('Ana menüde hafif retro savaş ambiyansı');
+    expect(markup.indexOf('Ana Sayfa Müziği')).toBeGreaterThan(markup.indexOf('Ses Düzeyi'));
+    expect(markup.indexOf('Ana Sayfa Müziği')).toBeLessThan(markup.indexOf('Grafik Ölçeği'));
     expect(markup).toContain('Grafik Ölçeği');
     expect(markup).toContain('FPS + Ping Göstergesi');
     expect(markup).toContain('settings-keybinds-summary');
@@ -3391,5 +3410,301 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     for (const condId of MATCH_END_CONDITIONS) {
       expect(lobbyMarkup).toContain(MATCH_END_CONFIG[condId].shortLabel);
     }
+  });
+});
+
+describe('Ana Sayfa Hızlı Maç Butonu Efekti ve Prosedürel Retro Savaş Ambiyans Müziği', () => {
+  it('AudioEngine retro savaş ambiyans müziği autoplay, fade-in/out, mute, görünürlük ve temizlik yaşam döngüsünü doğru yürütür', async () => {
+    vi.useFakeTimers();
+
+    type MockOsc = {
+      type: OscillatorType;
+      frequency: {
+        setValueAtTime: ReturnType<typeof vi.fn>;
+        exponentialRampToValueAtTime: ReturnType<typeof vi.fn>;
+      };
+      connect: ReturnType<typeof vi.fn>;
+      disconnect: ReturnType<typeof vi.fn>;
+      start: ReturnType<typeof vi.fn>;
+      stop: ReturnType<typeof vi.fn>;
+    };
+
+    const createdOscillators: MockOsc[] = [];
+    const createdGains: Array<{
+      gain: {
+        value: number;
+        setValueAtTime: ReturnType<typeof vi.fn>;
+        exponentialRampToValueAtTime: ReturnType<typeof vi.fn>;
+        setTargetAtTime: ReturnType<typeof vi.fn>;
+        cancelScheduledValues: ReturnType<typeof vi.fn>;
+      };
+      connect: ReturnType<typeof vi.fn>;
+      disconnect: ReturnType<typeof vi.fn>;
+    }> = [];
+
+    let ctxState: AudioContextState = 'suspended';
+    const ctxResume = vi.fn(() => {
+      ctxState = 'running';
+      return Promise.resolve();
+    });
+
+    const audioContextCtor = vi.fn(() => ({
+      get state() {
+        return ctxState;
+      },
+      currentTime: 2.0,
+      sampleRate: 44100,
+      destination: {},
+      resume: ctxResume,
+      createGain: vi.fn(() => {
+        const node = {
+          gain: {
+            value: 1,
+            setValueAtTime: vi.fn(),
+            exponentialRampToValueAtTime: vi.fn(),
+            setTargetAtTime: vi.fn(),
+            cancelScheduledValues: vi.fn(),
+          },
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+        };
+        createdGains.push(node);
+        return node;
+      }),
+      createBuffer: vi.fn((_channels: number, length: number) => ({
+        getChannelData: () => new Float32Array(length),
+      })),
+      createOscillator: vi.fn(() => {
+        const osc: MockOsc = {
+          type: 'sine',
+          frequency: {
+            setValueAtTime: vi.fn(),
+            exponentialRampToValueAtTime: vi.fn(),
+          },
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+        };
+        createdOscillators.push(osc);
+        return osc;
+      }),
+      createBufferSource: vi.fn(() => ({
+        buffer: null as AudioBuffer | null,
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+      })),
+      createBiquadFilter: vi.fn(() => ({
+        type: 'lowpass' as BiquadFilterType,
+        frequency: {
+          setValueAtTime: vi.fn(),
+          exponentialRampToValueAtTime: vi.fn(),
+        },
+        Q: { value: 1 },
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      })),
+    }));
+
+    const docListeners = new Map<string, Set<() => void>>();
+    let visibilityState: DocumentVisibilityState = 'visible';
+    const mockDocument = {
+      get visibilityState() {
+        return visibilityState;
+      },
+      addEventListener: vi.fn((type: string, cb: () => void) => {
+        if (!docListeners.has(type)) docListeners.set(type, new Set());
+        docListeners.get(type)!.add(cb);
+      }),
+      removeEventListener: vi.fn((type: string, cb: () => void) => {
+        docListeners.get(type)?.delete(cb);
+      }),
+    };
+
+    vi.stubGlobal('window', { AudioContext: audioContextCtor });
+    vi.stubGlobal('document', mockDocument);
+
+    try {
+      expect(MENU_MUSIC_TARGET_GAIN).toBeGreaterThanOrEqual(0.22);
+      expect(MENU_MUSIC_TARGET_GAIN).toBeLessThanOrEqual(0.28);
+
+      const audio = new AudioEngine();
+
+      // Autoplay kuralı: kullanıcı jesti olmadan AudioContext açılmaz, müzik beklemede kalır
+      audio.setMenuMusicActive(true);
+      expect(audio.isMenuMusicActive()).toBe(true);
+      expect(audio.isMenuMusicPlaying()).toBe(false);
+      expect(audioContextCtor).not.toHaveBeenCalled();
+
+      // İlk kullanıcı jestiyle unlock() çağrıldığında resume() tamamlanınca müzik yumuşak başlar
+      audio.unlock();
+      await Promise.resolve();
+      expect(ctxResume).toHaveBeenCalled();
+      expect(audio.isMenuMusicPlaying()).toBe(true);
+      expect(createdOscillators.length).toBeGreaterThanOrEqual(3);
+
+      // Music gain node'u MENU_MUSIC_TARGET_GAIN'e doğru yumuşak fade-in yapar
+      const musicGainNode = createdGains.find((g) =>
+        g.gain.setTargetAtTime.mock.calls.some((call) => call[0] === MENU_MUSIC_TARGET_GAIN)
+      );
+      expect(musicGainNode).toBeDefined();
+
+      // Müzik kapatıldığında fade-out başlatılır ve 420ms sonra tüm drone osilatörleri durdurulup temizlenir
+      const droneOscsBeforeStop = createdOscillators.slice(0, 3);
+      audio.setMenuMusicEnabled(false);
+      expect(audio.isMenuMusicPlaying()).toBe(false);
+      vi.advanceTimersByTime(450);
+      for (const osc of droneOscsBeforeStop) {
+        expect(osc.stop).toHaveBeenCalled();
+        expect(osc.disconnect).toHaveBeenCalled();
+      }
+
+      // Tekrar açıldığında devam eder; genel ses kapatılınca (muted/volume 0) müzik de susar
+      audio.setMenuMusicEnabled(true);
+      expect(audio.isMenuMusicPlaying()).toBe(true);
+      audio.setVolume(70, true);
+      expect(audio.isMenuMusicPlaying()).toBe(false);
+      vi.advanceTimersByTime(450);
+
+      audio.setVolume(0, false);
+      expect(audio.isMenuMusicPlaying()).toBe(false);
+
+      audio.setVolume(70, false);
+      expect(audio.isMenuMusicPlaying()).toBe(true);
+
+      // Sekme gizlenince müzik durur, geri dönünce devam eder
+      visibilityState = 'hidden';
+      for (const cb of docListeners.get('visibilitychange') ?? []) cb();
+      expect(audio.isMenuMusicPlaying()).toBe(false);
+      vi.advanceTimersByTime(450);
+
+      visibilityState = 'visible';
+      for (const cb of docListeners.get('visibilitychange') ?? []) cb();
+      expect(audio.isMenuMusicPlaying()).toBe(true);
+
+      // Ana sayfadan çıkıldığında (Poligon/Oda) müzik durur ve visibilitychange dinleyicisi temizlenir
+      audio.setMenuMusicActive(false);
+      expect(audio.isMenuMusicActive()).toBe(false);
+      expect(audio.isMenuMusicPlaying()).toBe(false);
+      vi.advanceTimersByTime(450);
+      expect(mockDocument.removeEventListener).toHaveBeenCalledWith(
+        'visibilitychange',
+        expect.any(Function)
+      );
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('HomePage üst çubuğunda ses butonunun solunda müzik aç/kapa düğmesi ve yaşam döngüsü bağlaması yer alır', () => {
+    const musicOnIcon = renderToStaticMarkup(createElement(MusicIcon, { size: 16 }));
+    const musicOffIcon = renderToStaticMarkup(createElement(MusicOffIcon, { size: 16 }));
+    expect(musicOnIcon).toContain('<svg');
+    expect(musicOnIcon).toContain('width="16"');
+    expect(musicOffIcon).toContain('<line x1="2" y1="2" x2="22" y2="22"');
+
+    const homeMarkup = renderToStaticMarkup(
+      createElement(
+        ToastProvider,
+        null,
+        createElement(
+          SettingsProvider,
+          null,
+          createElement(
+            SocketProvider,
+            null,
+            createElement(HomePage, {
+              nickname: 'Kaptan',
+              preferredWeapon: 'rifle',
+              onNicknameChange: () => undefined,
+              onWeaponChange: () => undefined,
+              onNavigateRoom: () => undefined,
+              onNavigatePoligon: () => undefined,
+            })
+          )
+        )
+      )
+    );
+
+    const musicBtnIdx = homeMarkup.indexOf('class="home-music-btn"');
+    const muteBtnIdx = homeMarkup.indexOf('class="home-mute-btn"');
+    expect(musicBtnIdx).toBeGreaterThan(-1);
+    expect(muteBtnIdx).toBeGreaterThan(musicBtnIdx);
+    expect(homeMarkup).toContain('aria-pressed="true"');
+    expect(homeMarkup).toContain('aria-label="Ana sayfa müziğini kapat"');
+    expect(homeMarkup).toContain('title="Ana sayfa müziğini kapat"');
+
+    const disabledSettingsMarkup = renderToStaticMarkup(
+      createElement(EscSettingsModal, {
+        open: true,
+        mode: 'home',
+        settings: { ...DEFAULT_GAME_SETTINGS, menuMusicEnabled: false },
+        onUpdateSettings: () => undefined,
+        onResume: () => undefined,
+      })
+    );
+    expect(disabledSettingsMarkup).toContain('Ana Sayfa Müziği');
+    expect(disabledSettingsMarkup).toContain('role="switch"');
+    expect(disabledSettingsMarkup).toContain('aria-checked="false"');
+
+    const homeSource = readFileSync(
+      new URL('../../pages/HomePage.tsx', import.meta.url),
+      'utf8'
+    );
+    expect(homeSource).toContain('audioEngine.setMenuMusicActive(true)');
+    expect(homeSource).toContain('audioEngine.setMenuMusicActive(false)');
+    expect(homeSource).toContain('onClick={toggleMenuMusic}');
+
+    const settingsCtxSource = readFileSync(
+      new URL('../../context/SettingsContext.tsx', import.meta.url),
+      'utf8'
+    );
+    expect(settingsCtxSource).toContain('toggleMenuMusic');
+    expect(settingsCtxSource).toContain('setMenuMusicEnabled(settings.menuMusicEnabled)');
+  });
+
+  it('global.css Hızlı Maç butonu animasyonları yalnızca .quick-match-tile kapsamındadır ve prefers-reduced-motion altında kapatılır', () => {
+    const globalCss = readFileSync(
+      new URL('../../styles/global.css', import.meta.url),
+      'utf8'
+    );
+
+    expect(globalCss).toContain('@keyframes bs-quick-match-tile-pulse');
+    expect(globalCss).toContain('@keyframes bs-quick-match-btn-pulse');
+    expect(globalCss).toContain('@keyframes bs-quick-match-shimmer');
+    expect(globalCss).toContain('@keyframes bs-quick-match-chevron-left');
+    expect(globalCss).toContain('@keyframes bs-quick-match-chevron-right');
+    expect(globalCss).toContain('.tactical-card.quick-match-tile:has(.btn-quick-match-hero:disabled)');
+    expect(globalCss).toContain('.quick-match-tile .btn-quick-match-hero {');
+    expect(globalCss).toContain('.quick-match-tile .btn-quick-match-hero::before {');
+    expect(globalCss).toContain('.quick-match-tile .btn-quick-match-hero > * {');
+    expect(globalCss).toContain(
+      '.quick-match-tile .btn-quick-match-hero:not(:disabled) .btn-quick-match-chevrons:first-child'
+    );
+    expect(globalCss).toContain(
+      '.quick-match-tile .btn-quick-match-hero:not(:disabled) .btn-quick-match-chevrons:last-child'
+    );
+    expect(globalCss).toContain('.quick-match-tile .btn-quick-match-hero:disabled');
+    expect(globalCss).toContain('.quick-match-tile .btn-quick-match-hero:disabled::before');
+    expect(globalCss).toContain('.home-music-btn,');
+
+    // Bekleme lobisindeki .lobby-start-hero bu animasyonlardan etkilenmemeli
+    const lobbyHeroBlock = globalCss.match(/\.lobby-start-hero\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(lobbyHeroBlock).not.toContain('animation:');
+
+    // prefers-reduced-motion bloğunda Hızlı Maç animasyonlarının tamamı kapatılmış olmalı
+    const reducedMotionIdx = globalCss.lastIndexOf('@media (prefers-reduced-motion: reduce)');
+    expect(reducedMotionIdx).toBeGreaterThan(-1);
+    const reducedMotionBlock = globalCss.slice(reducedMotionIdx);
+    expect(reducedMotionBlock).toContain('.tactical-card.quick-match-tile');
+    expect(reducedMotionBlock).toContain('.quick-match-tile .btn-quick-match-hero');
+    expect(reducedMotionBlock).toContain('.quick-match-tile .btn-quick-match-hero::before');
+    expect(reducedMotionBlock).toContain(
+      '.quick-match-tile .btn-quick-match-hero .btn-quick-match-chevrons'
+    );
+    expect(reducedMotionBlock).toContain('animation: none !important;');
   });
 });

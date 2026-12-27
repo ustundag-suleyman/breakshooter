@@ -6560,6 +6560,7 @@ kbd {
   border-color: var(--carbon-border-strong);
 }
 
+.home-music-btn,
 .home-mute-btn {
   width: 34px;
   height: 32px;
@@ -6575,15 +6576,23 @@ kbd {
   transition: background-color var(--duration-fast), border-color var(--duration-fast), color var(--duration-fast);
 }
 
+.home-music-btn:hover,
 .home-mute-btn:hover {
   background: var(--carbon-interactive-active);
   border-color: var(--carbon-border-strong);
 }
 
+.home-music-btn.is-off,
 .home-mute-btn.is-muted {
   border-color: var(--carbon-border-accent);
   color: var(--carbon-accent-text);
   background: rgba(218, 70, 62, 0.14);
+}
+
+.home-music-btn.is-muted {
+  color: var(--carbon-text-muted);
+  border-color: var(--carbon-border-default);
+  background: rgba(20, 25, 35, 0.72);
 }
 
 .home-subnav {
@@ -7066,12 +7075,94 @@ kbd {
 }
 
 /* Sol Kart 2: Neon Kırmızı HIZLI MAÇ */
+@keyframes bs-quick-match-tile-pulse {
+  0%,
+  100% {
+    border-color: rgba(218, 70, 62, 0.72);
+    box-shadow:
+      0 0 20px rgba(218, 70, 62, 0.22),
+      inset 0 0 18px rgba(218, 70, 62, 0.08);
+  }
+  50% {
+    border-color: rgba(255, 134, 128, 0.96);
+    box-shadow:
+      0 0 36px rgba(235, 74, 66, 0.48),
+      inset 0 0 28px rgba(218, 70, 62, 0.18);
+  }
+}
+
+@keyframes bs-quick-match-btn-pulse {
+  0%,
+  100% {
+    border-color: #FF8A84;
+    box-shadow:
+      0 0 18px rgba(218, 70, 62, 0.46),
+      0 0 38px rgba(218, 70, 62, 0.18),
+      inset 0 1px 0 rgba(255, 212, 209, 0.30);
+  }
+  50% {
+    border-color: #FFC2BE;
+    box-shadow:
+      0 0 32px rgba(238, 74, 66, 0.84),
+      0 0 58px rgba(218, 70, 62, 0.40),
+      inset 0 1px 0 rgba(255, 236, 234, 0.54);
+  }
+}
+
+@keyframes bs-quick-match-shimmer {
+  0% {
+    transform: translateX(-160%) skewX(-24deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.92;
+  }
+  34% {
+    transform: translateX(420%) skewX(-24deg);
+    opacity: 0.85;
+  }
+  38%,
+  100% {
+    transform: translateX(420%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes bs-quick-match-chevron-left {
+  0%,
+  100% {
+    transform: translateX(0);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translateX(3px);
+    opacity: 1;
+  }
+}
+
+@keyframes bs-quick-match-chevron-right {
+  0%,
+  100% {
+    transform: translateX(0);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translateX(-3px);
+    opacity: 1;
+  }
+}
+
 .tactical-card.quick-match-tile {
   border: 1.5px solid var(--carbon-neon-red-border);
   background: linear-gradient(180deg, rgba(36, 15, 19, 0.88) 0%, rgba(14, 17, 24, 0.92) 100%);
   box-shadow: var(--carbon-neon-red-glow), inset 0 0 22px rgba(218, 70, 62, 0.10);
   padding: 15px 14px;
   gap: 10px;
+  animation: bs-quick-match-tile-pulse 2.2s ease-in-out infinite;
+}
+
+.tactical-card.quick-match-tile:has(.btn-quick-match-hero:disabled) {
+  animation: none;
 }
 
 .btn-quick-match-hero {
@@ -7090,6 +7181,59 @@ kbd {
   gap: 8px;
   cursor: pointer;
   transition: transform var(--duration-fast), box-shadow var(--duration-fast), filter var(--duration-fast);
+}
+
+.quick-match-tile .btn-quick-match-hero {
+  overflow: hidden;
+  isolation: isolate;
+  animation: bs-quick-match-btn-pulse 2.2s ease-in-out infinite;
+}
+
+.quick-match-tile .btn-quick-match-hero::before {
+  content: '';
+  position: absolute;
+  top: -35%;
+  bottom: -35%;
+  left: 0;
+  width: 36%;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 224, 220, 0.24) 36%,
+    rgba(255, 255, 255, 0.42) 52%,
+    rgba(255, 214, 210, 0.16) 68%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translateX(-160%) skewX(-24deg);
+  animation: bs-quick-match-shimmer 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.quick-match-tile .btn-quick-match-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+.quick-match-tile .btn-quick-match-hero:not(:disabled) .btn-quick-match-chevrons:first-child {
+  animation: bs-quick-match-chevron-left 2.2s ease-in-out infinite;
+}
+
+.quick-match-tile .btn-quick-match-hero:not(:disabled) .btn-quick-match-chevrons:last-child {
+  animation: bs-quick-match-chevron-right 2.2s ease-in-out infinite;
+}
+
+.quick-match-tile .btn-quick-match-hero:disabled {
+  animation: none;
+}
+
+.quick-match-tile .btn-quick-match-hero:disabled::before {
+  animation: none;
+  opacity: 0;
+}
+
+.quick-match-tile .btn-quick-match-hero:disabled .btn-quick-match-chevrons {
+  animation: none;
 }
 
 .btn-quick-match-hero:hover:not(:disabled) {
@@ -8772,6 +8916,7 @@ kbd {
     gap: 4px;
   }
 
+  .home-music-btn,
   .home-mute-btn {
     width: 26px;
     height: 26px;
@@ -9740,6 +9885,17 @@ kbd {
     filter:
       drop-shadow(2px 2px 0 rgba(14, 10, 10, 0.94))
       drop-shadow(0 0 6px rgba(74, 222, 128, 0.55));
+  }
+
+  .tactical-card.quick-match-tile,
+  .quick-match-tile .btn-quick-match-hero,
+  .quick-match-tile .btn-quick-match-hero::before,
+  .quick-match-tile .btn-quick-match-hero .btn-quick-match-chevrons {
+    animation: none !important;
+  }
+
+  .quick-match-tile .btn-quick-match-hero::before {
+    opacity: 0 !important;
   }
 
   .hud-heal-toast {
