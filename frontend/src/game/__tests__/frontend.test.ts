@@ -1045,7 +1045,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     expect(shouldPlayFootstep('walk', true, Number.POSITIVE_INFINITY)).toBe(false);
   });
 
-  it('v0.9.1 AudioEngine.playFootstep walk duruşunda +%30 (0.121875 / 0.154375) tepe kazancı üretir; slowWalk ve crouch 0 düğüm üretir, iniş darbesi korunur', () => {
+  it('AudioEngine.playFootstep walk duruşunda 0.1828125 / 0.2315625 tepe kazancı üretir; slowWalk ve crouch 0 düğüm üretir, iniş darbesi korunur', () => {
     type MockOscillator = {
       type: OscillatorType;
       frequency: {
@@ -1174,7 +1174,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
       expect(createBiquadFilter).not.toHaveBeenCalled();
       expect(createGain).not.toHaveBeenCalled();
 
-      // Normal ayakta yürüme ('walk') -> 1. adım (pitchFactor = 0.94): triangle 0.121875 & bandpass 0.154375
+      // Normal ayakta yürüme ('walk') -> 1. adım (pitchFactor = 0.94): triangle 0.1828125 & bandpass 0.2315625
       audio.playFootstep('walk');
       expect(createOscillator).toHaveBeenCalledTimes(1);
       expect(createBufferSource).toHaveBeenCalledTimes(1);
@@ -1187,8 +1187,8 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         72 * 0.94,
         1.0 + 0.042
       );
-      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.121875, 1.0);
-      expect(gains[0].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.121875, 6);
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.1828125, 1.0);
+      expect(gains[0].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.1828125, 6);
 
       expect(filters[0].type).toBe('bandpass');
       expect(filters[0].Q.value).toBe(1.4);
@@ -1197,8 +1197,8 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         420 * 0.94,
         1.0 + 0.044
       );
-      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.154375, 1.0);
-      expect(gains[1].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.154375, 6);
+      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.2315625, 1.0);
+      expect(gains[1].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.2315625, 6);
 
       // Varsayılan parametre de 'walk' olarak çalışır ve 2. adımda ±%6 alternatif (pitchFactor = 1.06) uygular
       clearRecordedNodes();
@@ -1213,7 +1213,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         72 * 1.06,
         1.0 + 0.042
       );
-      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.121875, 1.0);
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.1828125, 1.0);
       expect(filters[0].type).toBe('bandpass');
       expect(filters[0].Q.value).toBe(1.4);
       expect(filters[0].frequency.setValueAtTime).toHaveBeenCalledWith(480 * 1.06, 1.0);
@@ -1221,7 +1221,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         420 * 1.06,
         1.0 + 0.044
       );
-      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.154375, 1.0);
+      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.2315625, 1.0);
 
       // Havadan yere iniş darbe sesi (playLandingImpact) kazançları ve düğümleriyle aynen korunur
       clearRecordedNodes();
@@ -3422,7 +3422,7 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve MP3 Tema Müziği', () => {
     vi.useFakeTimers();
 
     expect(MENU_MUSIC_SRC).toBe('/audio/menu-theme.mp3');
-    expect(MENU_MUSIC_TARGET_GAIN).toBe(0.10);
+    expect(MENU_MUSIC_TARGET_GAIN).toBe(0.07);
 
     // Eski Web Audio synth ana sayfa müziği kodunun tamamen kaldırıldığını doğrula
     const audioSource = readFileSync(

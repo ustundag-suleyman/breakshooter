@@ -2,7 +2,7 @@ import { WEAPONS, type CombatSourceId, type FirearmId } from '@breakshooter/shar
 
 /** Ana sayfa MP3 tema müziği sabitleri (Makai Symphony - Dragon Castle, CC BY-NC 3.0) */
 export const MENU_MUSIC_SRC = '/audio/menu-theme.mp3';
-export const MENU_MUSIC_TARGET_GAIN = 0.10;
+export const MENU_MUSIC_TARGET_GAIN = 0.07;
 const MENU_MUSIC_FADE_IN_MS = 600;
 const MENU_MUSIC_FADE_OUT_MS = 320;
 const MENU_MUSIC_FADE_STEP_MS = 20;
@@ -970,7 +970,7 @@ export class AudioEngine {
   }
 
   /**
-   * v0.9.1 Sol/sağ ±%6 alternatifli sıcak AVM normal yürüyüş ayak sesi (+%25).
+   * Sol/sağ ±%6 alternatifli sıcak AVM normal yürüyüş ayak sesi.
    * Yalnızca 'walk' duruşunda çalınır; Shift yavaş yürüme ('slowWalk') ve
    * C/Ctrl eğilme ('crouch') derinlikli koruma olarak tamamen sessizdir.
    */
@@ -990,7 +990,7 @@ export class AudioEngine {
       'triangle',
       150 * pitchFactor,
       72 * pitchFactor,
-      0.121875
+      0.1828125
     );
     this.scheduleNoiseBurst(
       ctx,
@@ -999,7 +999,7 @@ export class AudioEngine {
       'bandpass',
       480 * pitchFactor,
       420 * pitchFactor,
-      0.154375,
+      0.2315625,
       1.4
     );
   }
