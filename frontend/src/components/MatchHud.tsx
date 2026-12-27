@@ -7,6 +7,7 @@ import {
   getCombatSourceMeta,
   type CombatSourceId,
   type EquipmentSlot,
+  type MapId,
   type MatchKillFeedEvent,
   type WeaponId,
 } from '@breakshooter/shared';
@@ -49,6 +50,7 @@ interface MatchHudProps {
   isPhone: boolean;
   scoreboardOpen: boolean;
   minimapVisible?: boolean;
+  mapId?: MapId;
   onMinimapCanvasRef?: (el: HTMLCanvasElement | null) => void;
   onToggleFullscreen: () => void;
   onOpenMenu: () => void;
@@ -436,6 +438,7 @@ export function MatchHud({
   isPhone,
   scoreboardOpen,
   minimapVisible,
+  mapId,
   onMinimapCanvasRef,
   onToggleFullscreen,
   onOpenMenu,
@@ -598,6 +601,7 @@ export function MatchHud({
           <MinimapRadar
             visible={effectiveMinimapVisible}
             isPoligon={hud.mode === 'poligon'}
+            mapId={mapId}
             canvasRef={onMinimapCanvasRef}
           />
 

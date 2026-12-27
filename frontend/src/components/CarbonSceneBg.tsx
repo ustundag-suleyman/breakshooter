@@ -1,11 +1,19 @@
+import type { MapId } from '@breakshooter/shared';
+
 export type CarbonSceneVariant = 'home' | 'lobby' | 'room';
 
 interface CarbonSceneBgProps {
   variant?: CarbonSceneVariant;
+  mapId?: MapId;
 }
 
-export function CarbonSceneBg({ variant = 'lobby' }: CarbonSceneBgProps) {
-  const src = variant === 'home' ? '/assets/home-hero-bg.jpg' : '/avm-hero-bg.webp';
+export function CarbonSceneBg({ variant = 'lobby', mapId }: CarbonSceneBgProps) {
+  const src =
+    variant === 'home'
+      ? '/assets/home-hero-bg.jpg'
+      : mapId === 'abandoned_port'
+        ? '/port-hero-bg.webp'
+        : '/avm-hero-bg.webp';
 
   return (
     <div className="carbon-scene-bg" aria-hidden="true">

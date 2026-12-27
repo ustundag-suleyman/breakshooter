@@ -1,8 +1,8 @@
 import {
   AFK_HOST_TIMEOUT_SECONDS,
-  AVM_MAP_COLLIDERS,
   DEFAULT_BOT_DIFFICULTY,
   DEFAULT_GAME_MODE,
+  DEFAULT_MAP_ID,
   DEFAULT_OPERATOR_ID,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
@@ -12,7 +12,6 @@ import {
   PISTOL_CONFIG,
   PLAYER_PHYSICS,
   POSITION_HISTORY_MS,
-  SPAWN_POINTS,
   WEAPONS,
   calculateGrenadeDamage,
   calculateWeaponDamage,
@@ -21,6 +20,7 @@ import {
   generatePelletDirections,
   getAimDirection,
   getFirearmConfig,
+  getMapDefinition,
   getPlayerEyeHeight,
   getPlayerHeight,
   isValidEquipmentSlot,
@@ -42,6 +42,8 @@ import {
   type GrenadeNetState,
   type HitZone,
   type MapCollider,
+  type MapDefinition,
+  type MapId,
   type MatchDamageTakenEvent,
   type MatchEndCondition,
   type MatchEndedEvent,
@@ -97,6 +99,7 @@ export interface MatchEngineHooks {
 }
 
 export interface MatchEngineOptions {
+  mapId?: MapId;
   format: MatchFormat;
   endCondition: MatchEndCondition;
   gameMode?: GameMode;
@@ -204,6 +207,8 @@ function round3(value: number): number {
 }
 
 export class MatchEngine {
+  private readonly mapId: MapId;
+  private readonly mapDef: MapDefinition;
   private readonly format: MatchFormat;
   private readonly endCondition: MatchEndCondition;
   private readonly gameMode: GameMode;
@@ -232,22 +237,26 @@ export class MatchEngine {
   private spawnCounter: Record<TeamId, number> = { red: 0, blue: 0 };
 
   constructor(options: MatchEngineOptions) {
+    this.mapId = options.mapId ?? DEFAULT_MAP_ID;
+    this.mapDef = getMapDefinition(this.mapId);
     this.format = options.format;
     this.endCondition = options.endCondition;
     this.gameMode = options.gameMode ?? DEFAULT_GAME_MODE;
     const endCfg = MATCH_END_CONFIG[options.endCondition];
     this.targetKills = endCfg.targetKills;
     this.remainingSeconds = endCfg.durationSeconds;
-    this.colliders = options.colliders ?? AVM_MAP_COLLIDERS;
-    this.spawnPoints = options.spawnPoints ?? SPAWN_POINTS;
+    this.colliders = options.colliders ?? this.mapDef.colliders;
+    this.spawnPoints = options.spawnPoints ?? this.mapDef.spawnPoints;
     this.hooks = options.hooks ?? {};
     this.rng = options.rng ?? Math.random;
     this.currentTimeMs = options.nowMs ?? Date.now();
     this.botController = new BotController({
+      mapId: this.mapId,
       difficulty: options.botDifficulty ?? DEFAULT_BOT_DIFFICULTY,
       gameMode: this.gameMode,
       colliders: this.colliders,
       navGrid: options.navGrid,
+      visionRangeMultiplier: this.mapDef.botVisionMultiplier,
       rng: this.rng,
     });
     this.botActionBridge = {
@@ -294,6 +303,10 @@ export class MatchEngine {
     }
 
     this.recordHistoryFrame(this.currentTimeMs);
+  }
+
+  public getMapId(): MapId {
+    return this.mapId;
   }
 
   public getBotController(): BotController {
@@ -1613,6 +1626,7 @@ export class MatchEngine {
 
     return {
       serverTimeMs: nowMs,
+      mapId: this.mapId,
       status: this.status,
       scoreRed: this.scoreRed,
       scoreBlue: this.scoreBlue,
@@ -1874,7 +1888,8 @@ export class MatchEngine {
         victim.id,
         damageOriginX,
         damageOriginZ,
-        nowMs
+        nowMs,
+        attacker.y
       );
     }
 
@@ -2008,6 +2023,7 @@ export class MatchEngine {
       : null;
 
     this.hooks.onMatchEnded?.({
+      mapId: this.mapId,
       winnerTeam,
       isOvertimeWin,
       scoreRed: this.scoreRed,
@@ -2095,7 +2111,10 @@ export class MatchEngine {
         team,
         x: 0,
         y: 0,
-        z: team === 'red' ? -23.5 : 23.5,
+        z:
+          team === 'red'
+            ? this.mapDef.bounds.minZ + 2.5
+            : this.mapDef.bounds.maxZ - 2.5,
         yaw: team === 'red' ? Math.PI : 0,
       };
     }

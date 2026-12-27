@@ -4,8 +4,7 @@ import {
   BOT_NAME_POOL,
   DEFAULT_BOT_DIFFICULTY,
   DEFAULT_GAME_MODE,
-  DEFAULT_MATCH_END_CONDITION,
-  DEFAULT_MATCH_FORMAT,
+  DEFAULT_MAP_ID,
   DEFAULT_WEAPON_ID,
   FORMAT_TEAM_CAPACITY,
   OPERATOR_IDS,
@@ -14,10 +13,12 @@ import {
   SNAPSHOT_TICK_INTERVAL,
   VALIDATION,
   WEAPON_IDS,
-  isAvmSupportedMatchFormat,
+  getMapDefinition,
+  isMapSupportedMatchFormat,
   isValidBotDifficulty,
   isValidGameMode,
   isValidLobbyRole,
+  isValidMapId,
   isValidMatchEndCondition,
   isValidMatchFormat,
   isValidOperatorId,
@@ -25,6 +26,7 @@ import {
   isValidWeaponId,
   normalizeRoomCode,
   validateChatMessage,
+  validateMapId,
   validateNickname,
   validateOperatorId,
   validateRoomName,
@@ -39,6 +41,7 @@ import {
   type GameMode,
   type JoinRoomPayload,
   type LobbyRole,
+  type MapId,
   type MatchDamageTakenEvent,
   type MatchEndCondition,
   type MatchEndedEvent,
@@ -109,6 +112,7 @@ export interface JoinRoomContext {
 interface InternalRoom {
   code: string;
   name: string;
+  mapId: MapId;
   passwordHash: PasswordHash | null;
   format: MatchFormat;
   endCondition: MatchEndCondition;
@@ -139,8 +143,8 @@ function ok<T>(data: T): AckResponse<T> {
 
 const TICK_MS = SERVER_TICK_DT * 1000;
 const MAX_FRAME_DELTA_MS = 100;
-const AVM_UNSUPPORTED_FORMAT_MESSAGE =
-  '4v4, 6v6 ve 8v8 formatları AVM haritasında geçerli değil; yeni haritalar için ayrılmıştır.';
+const UNSUPPORTED_MAP_FORMAT_MESSAGE =
+  'Seçili maç formatı bu haritada desteklenmiyor.';
 
 export class RoomManager {
   private readonly rooms = new Map<string, InternalRoom>();
@@ -209,15 +213,22 @@ export class RoomManager {
       return fail('INVALID_ROOM_NAME', nameCheck.error ?? 'Geçersiz lobi adı.');
     }
 
-    const format = payload?.format ?? DEFAULT_MATCH_FORMAT;
+    const mapCheck = validateMapId(payload?.mapId);
+    if (!mapCheck.valid) {
+      return fail('INVALID_MAP', mapCheck.error ?? 'Geçersiz harita seçimi.');
+    }
+    const mapId = mapCheck.value;
+    const mapDef = getMapDefinition(mapId);
+
+    const format = payload?.format ?? mapDef.defaultFormat;
     if (!isValidMatchFormat(format)) {
       return fail('INVALID_SETTINGS', 'Geçersiz maç formatı.');
     }
-    if (!isAvmSupportedMatchFormat(format)) {
-      return fail('INVALID_SETTINGS', AVM_UNSUPPORTED_FORMAT_MESSAGE);
+    if (!isMapSupportedMatchFormat(mapId, format)) {
+      return fail('INVALID_SETTINGS', UNSUPPORTED_MAP_FORMAT_MESSAGE);
     }
 
-    const endCondition = payload?.endCondition ?? DEFAULT_MATCH_END_CONDITION;
+    const endCondition = payload?.endCondition ?? mapDef.defaultEndCondition;
     if (!isValidMatchEndCondition(endCondition)) {
       return fail('INVALID_SETTINGS', 'Geçersiz maç bitiş koşulu.');
     }
@@ -270,6 +281,7 @@ export class RoomManager {
     const room: InternalRoom = {
       code,
       name: nameCheck.value,
+      mapId,
       passwordHash: passwordCheck.value ? hashRoomPassword(passwordCheck.value) : null,
       format,
       endCondition,
@@ -312,15 +324,22 @@ export class RoomManager {
       return fail('INVALID_NICKNAME', nickCheck.error ?? 'Geçersiz kullanıcı adı.');
     }
 
-    const format = payload?.format ?? DEFAULT_MATCH_FORMAT;
+    const mapCheck = validateMapId(payload?.mapId);
+    if (!mapCheck.valid) {
+      return fail('INVALID_MAP', mapCheck.error ?? 'Geçersiz harita seçimi.');
+    }
+    const mapId = mapCheck.value;
+    const mapDef = getMapDefinition(mapId);
+
+    const format = payload?.format ?? mapDef.defaultFormat;
     if (!isValidMatchFormat(format)) {
       return fail('INVALID_SETTINGS', 'Geçersiz maç formatı.');
     }
-    if (!isAvmSupportedMatchFormat(format)) {
-      return fail('INVALID_SETTINGS', AVM_UNSUPPORTED_FORMAT_MESSAGE);
+    if (!isMapSupportedMatchFormat(mapId, format)) {
+      return fail('INVALID_SETTINGS', UNSUPPORTED_MAP_FORMAT_MESSAGE);
     }
 
-    const endCondition = payload?.endCondition ?? DEFAULT_MATCH_END_CONDITION;
+    const endCondition = payload?.endCondition ?? mapDef.defaultEndCondition;
     if (!isValidMatchEndCondition(endCondition)) {
       return fail('INVALID_SETTINGS', 'Geçersiz maç bitiş koşulu.');
     }
@@ -374,6 +393,7 @@ export class RoomManager {
     const room: InternalRoom = {
       code,
       name: roomName,
+      mapId,
       passwordHash: null,
       format,
       endCondition,
@@ -566,13 +586,19 @@ export class RoomManager {
       return fail('INVALID_NICKNAME', nickCheck.error ?? 'Geçersiz kullanıcı adı.');
     }
 
+    const requestedMapId = payload?.mapId;
+    if (requestedMapId !== undefined && !isValidMapId(requestedMapId)) {
+      return fail('INVALID_MAP', 'Geçersiz harita seçimi.');
+    }
+
     const format = payload?.format;
     if (format !== undefined) {
       if (!isValidMatchFormat(format)) {
         return fail('INVALID_SETTINGS', 'Geçersiz maç formatı.');
       }
-      if (!isAvmSupportedMatchFormat(format)) {
-        return fail('INVALID_SETTINGS', AVM_UNSUPPORTED_FORMAT_MESSAGE);
+      const validationMapId = requestedMapId ?? DEFAULT_MAP_ID;
+      if (!isMapSupportedMatchFormat(validationMapId, format)) {
+        return fail('INVALID_SETTINGS', UNSUPPORTED_MAP_FORMAT_MESSAGE);
       }
     }
 
@@ -591,6 +617,7 @@ export class RoomManager {
     for (const room of this.rooms.values()) {
       if (room.passwordHash !== null) continue;
       if (room.status !== 'waiting') continue;
+      if (requestedMapId !== undefined && room.mapId !== requestedMapId) continue;
       if (format !== undefined && room.format !== format) continue;
       if (room.players.has(playerId)) continue;
       // Boş slot VEYA değiştirilebilir bot varsa gerçek oyuncu için uygundur
@@ -1001,15 +1028,29 @@ export class RoomManager {
       nextName = check.value;
     }
 
+    let nextMapId = room.mapId;
+    if (payload.mapId !== undefined) {
+      if (!isValidMapId(payload.mapId)) {
+        return fail('INVALID_MAP', 'Geçersiz harita seçimi.');
+      }
+      nextMapId = payload.mapId;
+    }
+    const nextMapDef = getMapDefinition(nextMapId);
+
     let nextFormat = room.format;
     if (payload.format !== undefined) {
       if (!isValidMatchFormat(payload.format)) {
         return fail('INVALID_SETTINGS', 'Geçersiz maç formatı.');
       }
-      if (!isAvmSupportedMatchFormat(payload.format)) {
-        return fail('INVALID_SETTINGS', AVM_UNSUPPORTED_FORMAT_MESSAGE);
+      if (!isMapSupportedMatchFormat(nextMapId, payload.format)) {
+        return fail('INVALID_SETTINGS', UNSUPPORTED_MAP_FORMAT_MESSAGE);
       }
       nextFormat = payload.format;
+    } else if (
+      payload.mapId !== undefined &&
+      !isMapSupportedMatchFormat(nextMapId, nextFormat)
+    ) {
+      nextFormat = nextMapDef.defaultFormat;
     }
 
     let nextEndCondition = room.endCondition;
@@ -1044,6 +1085,7 @@ export class RoomManager {
       );
     }
 
+    room.mapId = nextMapId;
     room.name = nextName;
     room.format = nextFormat;
     room.endCondition = nextEndCondition;
@@ -1259,6 +1301,7 @@ export class RoomManager {
     room.afkTimedOutHostIds.clear();
     room.status = 'playing';
     room.engine = new MatchEngine({
+      mapId: room.mapId,
       format: room.format,
       endCondition: room.endCondition,
       gameMode: room.gameMode,
@@ -1914,6 +1957,7 @@ export class RoomManager {
     return {
       code: room.code,
       name: room.name,
+      mapId: room.mapId,
       format: room.format,
       endCondition: room.endCondition,
       gameMode: room.gameMode,
@@ -1939,6 +1983,7 @@ export class RoomManager {
     return {
       code: room.code,
       name: room.name,
+      mapId: room.mapId,
       format: room.format,
       endCondition: room.endCondition,
       gameMode: room.gameMode,

@@ -125,7 +125,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     };
     expect(healthJson.service).toBe('breakshooter');
     expect(healthJson.version).toBe(APP_VERSION);
-    expect(healthJson.version).toBe('v1.3.1');
+    expect(healthJson.version).toBe('v1.4.0');
     expect(healthJson.status).toBe('ok');
 
     const host = await connectClient(baseUrl);
@@ -194,6 +194,11 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     });
     expect(okJoin.ok).toBe(true);
 
+    const hostWeaponRes = await new Promise<AckResponse<{ weaponId: string }>>((resolve) => {
+      host.emit('lobby:select_weapon', { weaponId: 'shotgun' }, resolve);
+    });
+    expect(hostWeaponRes.ok).toBe(true);
+
     const weaponRes = await new Promise<AckResponse<{ weaponId: string }>>((resolve) => {
       guest.emit('lobby:select_weapon', { weaponId: 'smg' }, resolve);
     });
@@ -212,13 +217,9 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
 
     const initialSnap = (await initialSnapPromise) as MatchSnapshot;
     expect(initialSnap.status).toBe('playing');
+    expect(initialSnap.mapId).toBe('avm_food_court');
     expect(initialSnap.players).toHaveLength(2);
-    expect(initialSnap.players.every((p) => p.awaitingDeploy && !p.isAlive)).toBe(true);
-
-    const preDeploySelect = await new Promise<AckResponse<{ weaponId: string }>>((resolve) => {
-      host.emit('player:select_weapon', { weaponId: 'shotgun' }, resolve);
-    });
-    expect(preDeploySelect.ok).toBe(true);
+    expect(initialSnap.players.every((p) => !p.awaitingDeploy && p.isAlive)).toBe(true);
 
     const deployHost = await new Promise<AckResponse<{ ok: true }>>((resolve) => {
       host.emit('player:deploy', {}, resolve);
@@ -810,8 +811,8 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
 
     const host = await connectClient(baseUrl);
     const opponent = await connectClient(baseUrl);
-    const spectator = await connectClient(baseUrl);
-    sockets.push(host, opponent, spectator);
+    const teammate = await connectClient(baseUrl);
+    sockets.push(host, opponent, teammate);
 
     const created = await new Promise<
       AckResponse<{ room: RoomState; playerId: string }>
@@ -821,7 +822,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
         {
           nickname: 'AfkHost',
           roomName: 'AFK Live',
-          format: '1v1',
+          format: '2v2',
           endCondition: 'kills_10',
         },
         resolve
@@ -834,7 +835,14 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
       opponent.emit('room:join', { nickname: 'Rakip', code }, resolve);
     });
     await new Promise<AckResponse<unknown>>((resolve) => {
-      spectator.emit('room:join', { nickname: 'Yedek', code }, resolve);
+      teammate.emit('room:join', { nickname: 'Yedek', code }, resolve);
+    });
+    await new Promise<AckResponse<unknown>>((resolve) => {
+      host.emit(
+        'lobby:set_role',
+        { role: 'red', targetPlayerId: teammate.id },
+        resolve
+      );
     });
 
     await new Promise<AckResponse<unknown>>((resolve) => {
@@ -842,21 +850,21 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     });
 
     const transferPromise = waitForEvent(
-      spectator,
+      teammate,
       'room:state',
-      (st) => st.status === 'finished' && st.hostId === spectator.id
+      (st) => st.status === 'finished' && st.hostId === teammate.id
     );
     const autoLobbyPromise = waitForEvent(
-      spectator,
+      teammate,
       'room:state',
       (st) => st.status === 'waiting'
     );
 
-    // Rakip ayrılınca maç biter -> host (AfkHost) işlem yapmaz -> 120ms'de yetki spectator'a geçer -> 120ms sonra waiting'e döner
+    // Mavi takımdaki Rakip ayrılınca maç biter -> host (AfkHost) işlem yapmaz -> 120ms'de yetki takım arkadaşına geçer -> 120ms sonra waiting'e döner
     opponent.emit('room:leave');
 
     const transferred = (await transferPromise) as RoomState;
-    expect(transferred.hostId).toBe(spectator.id);
+    expect(transferred.hostId).toBe(teammate.id);
 
     const backInLobby = (await autoLobbyPromise) as RoomState;
     expect(backInLobby.status).toBe('waiting');

@@ -1,8 +1,10 @@
 import {
-  AVM_MAP_COLLIDERS,
-  MAP_BOUNDS,
+  DEFAULT_MAP_ID,
   RADAR_CONFIG,
+  getMapDefinition,
   type MapCollider,
+  type MapDefinition,
+  type MapId,
   type TeamId,
 } from '@breakshooter/shared';
 
@@ -34,6 +36,7 @@ export interface MinimapDummyBlip {
 export interface MinimapFrameState {
   mode: 'multiplayer' | 'poligon';
   centerX: number;
+  centerY?: number;
   centerZ: number;
   centerYaw: number;
   allies: readonly MinimapAllyBlip[];
@@ -74,10 +77,7 @@ const ENEMY_PULSE_DURATION_MS = 650;
 const ENEMY_HOLD_RATIO = 0.6; // 1500 ms tam parlak + 1000 ms kademeli sönüm (toplam 2500 ms)
 const GRENADE_START_RADIUS_METERS = 1.2;
 const GRENADE_END_RADIUS_METERS = 5.0;
-const GRID_STEP_METERS = 4;
-const MID_RANGE_RING_METERS = 10;
-const RED_SPAWN_LINE_Z = -19.5;
-const BLUE_SPAWN_LINE_Z = 19.5;
+const UPPER_LEVEL_THRESHOLD_Y = 2.6;
 
 /**
  * Dünya koordinatını (wx, wz) oyuncu merkezli ve bakışı daima -Y (yukarı) olacak
@@ -195,37 +195,78 @@ export function computeGrenadePingVisual(
 }
 
 /**
- * Saf Canvas 2D oyuncu merkezli dönen kare taktik mini harita çizicisi (v0.9.1).
+ * Saf Canvas 2D oyuncu merkezli dönen kare taktik mini harita çizicisi (v1.4.0).
+ * Çoklu harita (20 m AVM / 32 m Liman), amber rampa taraması ve yarı-şeffaf yüksek köprü katmanı destekler.
  * Sıfır per-frame React setState ve sıfır dinamik nesne tahsisi ile 60 FPS çalışır.
  */
 export class MinimapRenderer {
+  private readonly mapDef: MapDefinition;
   private readonly coverLowBoxes: MapCollider[] = [];
   private readonly coverMedBoxes: MapCollider[] = [];
   private readonly fountainWaterBoxes: MapCollider[] = [];
   private readonly interiorWallBoxes: MapCollider[] = [];
   private readonly shellWallBoxes: MapCollider[] = [];
+  private readonly rampBoxes: MapCollider[] = [];
+  private readonly catwalkBoxes: MapCollider[] = [];
+  private readonly upperWallBoxes: MapCollider[] = [];
 
   private cachedCanvas: HTMLCanvasElement | null = null;
   private cachedCtx: CanvasRenderingContext2D | null = null;
   private lastPixelSize = 0;
 
-  constructor(colliders: readonly MapCollider[] = AVM_MAP_COLLIDERS) {
+  constructor(
+    mapOrColliders: MapDefinition | MapId | readonly MapCollider[] = DEFAULT_MAP_ID
+  ) {
+    let colliders: readonly MapCollider[];
+    if (typeof mapOrColliders === 'string') {
+      this.mapDef = getMapDefinition(mapOrColliders);
+      colliders = this.mapDef.colliders;
+    } else if (Array.isArray(mapOrColliders)) {
+      this.mapDef = getMapDefinition(DEFAULT_MAP_ID);
+      colliders = mapOrColliders;
+    } else {
+      this.mapDef = mapOrColliders as MapDefinition;
+      colliders = this.mapDef.colliders;
+    }
+
     for (let i = 0; i < colliders.length; i += 1) {
       const box = colliders[i];
       if (box.category === 'floor' || box.category === 'ceiling') continue;
 
-      if (box.material === 'fountain_water') {
+      if (box.category === 'ramp') {
+        this.rampBoxes.push(box);
+      } else if (box.category === 'catwalk') {
+        this.catwalkBoxes.push(box);
+      } else if (box.material === 'fountain_water') {
         this.fountainWaterBoxes.push(box);
+      } else if (box.zone === 'shell') {
+        this.shellWallBoxes.push(box);
+      } else if (box.minY >= UPPER_LEVEL_THRESHOLD_Y) {
+        this.upperWallBoxes.push(box);
       } else if (box.category === 'cover_low') {
         this.coverLowBoxes.push(box);
       } else if (box.category === 'cover_med') {
         this.coverMedBoxes.push(box);
-      } else if (box.zone === 'shell') {
-        this.shellWallBoxes.push(box);
       } else {
         this.interiorWallBoxes.push(box);
       }
     }
+  }
+
+  public getMapId(): MapId {
+    return this.mapDef.id;
+  }
+
+  public getRangeMeters(): number {
+    return this.mapDef.radarRangeMeters;
+  }
+
+  public getRampCount(): number {
+    return this.rampBoxes.length;
+  }
+
+  public getCatwalkCount(): number {
+    return this.catwalkBoxes.length;
   }
 
   public getDrawableColliderCount(): number {
@@ -234,7 +275,10 @@ export class MinimapRenderer {
       this.coverMedBoxes.length +
       this.fountainWaterBoxes.length +
       this.interiorWallBoxes.length +
-      this.shellWallBoxes.length
+      this.shellWallBoxes.length +
+      this.rampBoxes.length +
+      this.catwalkBoxes.length +
+      this.upperWallBoxes.length
     );
   }
 
@@ -262,11 +306,16 @@ export class MinimapRenderer {
     }
 
     const half = cssSize / 2;
-    const rangeMeters = RADAR_CONFIG.rangeMeters;
+    const rangeMeters = this.mapDef.radarRangeMeters;
+    const midRangeRingMeters = rangeMeters / 2;
+    const gridStepMeters = rangeMeters >= 28 ? 8 : 4;
     const scale = half / rangeMeters;
     const invScale = 1 / scale;
     const isCompact = cssSize <= 104;
     const isTabletSize = !isCompact && cssSize <= 148;
+    const bounds = this.mapDef.bounds;
+    const spawnLines = this.mapDef.spawnLines;
+    const onUpperLevel = (state.centerY ?? 0) >= UPPER_LEVEL_THRESHOLD_Y;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -274,64 +323,76 @@ export class MinimapRenderer {
     ctx.fillStyle = '#090B0F';
     ctx.fillRect(0, 0, cssSize, cssSize);
 
-    // 2–4. Oyuncu merkezli dönen dünya katmanı (zemin, spawn tonları, 4m ızgara, 56 AVM kutusu)
+    // 2–5. Oyuncu merkezli dönen dünya katmanı (zemin, deniz ipucu, spawn tonları, ızgara, geometri, rampalar & köprüler)
     ctx.save();
     ctx.translate(half, half);
     ctx.rotate(state.centerYaw);
     ctx.scale(scale, scale);
     ctx.translate(-state.centerX, -state.centerZ);
 
-    const floorW = MAP_BOUNDS.maxX - MAP_BOUNDS.minX;
-    const floorD = MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ;
+    const floorW = bounds.maxX - bounds.minX;
+    const floorD = bounds.maxZ - bounds.minZ;
 
-    // 2. Yürünebilir AVM zemini & Kırmızı / Mavi spawn bölgeleri
+    // 2a. Doğu Deniz Şeridi (TERK EDİLMİŞ LİMAN özel: X > +48.0 boyunca 12 m derin okyanus şeridi)
+    if (this.mapDef.id === 'abandoned_port') {
+      ctx.fillStyle = 'rgba(30, 64, 94, 0.38)';
+      ctx.fillRect(bounds.maxX, bounds.minZ - 16, 12, floorD + 32);
+    }
+
+    // 2b. Yürünebilir zemin & Kırmızı / Mavi spawn bölgeleri
     ctx.fillStyle = '#151B24';
-    ctx.fillRect(MAP_BOUNDS.minX, MAP_BOUNDS.minZ, floorW, floorD);
+    ctx.fillRect(bounds.minX, bounds.minZ, floorW, floorD);
 
-    // Kırmızı Spawn (Z: -26..-19.5)
+    // Kırmızı Spawn (Kuzey)
     ctx.fillStyle = 'rgba(218, 70, 62, 0.16)';
     ctx.fillRect(
-      MAP_BOUNDS.minX,
-      MAP_BOUNDS.minZ,
+      bounds.minX,
+      bounds.minZ,
       floorW,
-      RED_SPAWN_LINE_Z - MAP_BOUNDS.minZ
+      spawnLines.redMaxZ - bounds.minZ
     );
     ctx.strokeStyle = 'rgba(218, 70, 62, 0.40)';
     ctx.lineWidth = invScale;
     ctx.beginPath();
-    ctx.moveTo(MAP_BOUNDS.minX, RED_SPAWN_LINE_Z);
-    ctx.lineTo(MAP_BOUNDS.maxX, RED_SPAWN_LINE_Z);
+    ctx.moveTo(bounds.minX, spawnLines.redMaxZ);
+    ctx.lineTo(bounds.maxX, spawnLines.redMaxZ);
     ctx.stroke();
 
-    // Mavi Spawn (Z: +19.5..+26)
+    // Mavi Spawn (Güney)
     ctx.fillStyle = 'rgba(59, 130, 246, 0.16)';
     ctx.fillRect(
-      MAP_BOUNDS.minX,
-      BLUE_SPAWN_LINE_Z,
+      bounds.minX,
+      spawnLines.blueMinZ,
       floorW,
-      MAP_BOUNDS.maxZ - BLUE_SPAWN_LINE_Z
+      bounds.maxZ - spawnLines.blueMinZ
     );
     ctx.strokeStyle = 'rgba(59, 130, 246, 0.40)';
     ctx.beginPath();
-    ctx.moveTo(MAP_BOUNDS.minX, BLUE_SPAWN_LINE_Z);
-    ctx.lineTo(MAP_BOUNDS.maxX, BLUE_SPAWN_LINE_Z);
+    ctx.moveTo(bounds.minX, spawnLines.blueMinZ);
+    ctx.lineTo(bounds.maxX, spawnLines.blueMinZ);
     ctx.stroke();
 
-    // 3a. 4 m aralıklı ince taktik ızgara
+    // 3a. Dinamik aralıklı (4 m AVM / 8 m Liman) ince taktik ızgara
     ctx.strokeStyle = 'rgba(226, 232, 240, 0.045)';
     ctx.lineWidth = invScale;
     ctx.beginPath();
-    for (let x = -16; x <= 16; x += GRID_STEP_METERS) {
-      ctx.moveTo(x, MAP_BOUNDS.minZ);
-      ctx.lineTo(x, MAP_BOUNDS.maxZ);
+    const gridStartX = Math.ceil((bounds.minX + 0.001) / gridStepMeters) * gridStepMeters;
+    for (let x = gridStartX; x < bounds.maxX; x += gridStepMeters) {
+      ctx.moveTo(x, bounds.minZ);
+      ctx.lineTo(x, bounds.maxZ);
     }
-    for (let z = -24; z <= 24; z += GRID_STEP_METERS) {
-      ctx.moveTo(MAP_BOUNDS.minX, z);
-      ctx.lineTo(MAP_BOUNDS.maxX, z);
+    const gridStartZ = Math.ceil((bounds.minZ + 0.001) / gridStepMeters) * gridStepMeters;
+    for (let z = gridStartZ; z < bounds.maxZ; z += gridStepMeters) {
+      ctx.moveTo(bounds.minX, z);
+      ctx.lineTo(bounds.maxX, z);
     }
     ctx.stroke();
 
-    // 4. Harita Geometrisi (56 kutu: cover_low -> cover_med -> fıskiye suyu -> duvar & sütun -> dış duvar)
+    // 4a. Zemin Katı Engelleri (üst kattayken opaklık 0.62'ye inerek köprü/2F odağını güçlendirir)
+    if (onUpperLevel) {
+      ctx.save();
+      ctx.globalAlpha = 0.62;
+    }
     this.drawColliderBucket(
       ctx,
       this.coverLowBoxes,
@@ -367,30 +428,89 @@ export class MinimapRenderer {
       '#8B9BB2',
       invScale
     );
+    if (onUpperLevel) {
+      ctx.restore();
+    }
+
+    // 4b. Rampalar / Merdivenler (amber basamak taraması)
+    if (this.rampBoxes.length > 0) {
+      this.drawColliderBucket(
+        ctx,
+        this.rampBoxes,
+        'rgba(212, 164, 56, 0.22)',
+        'rgba(234, 179, 8, 0.62)',
+        invScale
+      );
+    }
+
+    // 4c. Yüksek Yürüme Köprüleri & 2. Kat (yarı-şeffaf çelik-camgöbeği katman)
+    if (this.catwalkBoxes.length > 0) {
+      ctx.save();
+      if (onUpperLevel) {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.30)';
+        ctx.strokeStyle = '#7DD3FC';
+        ctx.lineWidth = 1.4 * invScale;
+      } else {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.72)';
+        ctx.lineWidth = 1.25 * invScale;
+        ctx.setLineDash([2.5 * invScale, 2.0 * invScale]);
+      }
+      for (let i = 0; i < this.catwalkBoxes.length; i += 1) {
+        const b = this.catwalkBoxes[i];
+        const w = b.maxX - b.minX;
+        const d = b.maxZ - b.minZ;
+        ctx.fillRect(b.minX, b.minZ, w, d);
+        ctx.strokeRect(b.minX, b.minZ, w, d);
+      }
+      ctx.restore();
+    }
+
+    // 4d. 2. Kat Duvarları & Korkulukları (minY >= 2.6: zemindeyken koridoru karartmaz, üst kattayken net çizilir)
+    if (this.upperWallBoxes.length > 0) {
+      if (onUpperLevel) {
+        this.drawColliderBucket(
+          ctx,
+          this.upperWallBoxes,
+          '#94A3B8',
+          '#CBD5E1',
+          invScale
+        );
+      } else {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.26)';
+        ctx.lineWidth = 0.8 * invScale;
+        for (let i = 0; i < this.upperWallBoxes.length; i += 1) {
+          const b = this.upperWallBoxes[i];
+          ctx.strokeRect(b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ);
+        }
+        ctx.restore();
+      }
+    }
 
     // Kuzey / Güney dış spawn duvarlarında 1.5 px takım aksan şeridi
     ctx.lineWidth = 1.5 * invScale;
     ctx.strokeStyle = '#DA463E';
     ctx.beginPath();
-    ctx.moveTo(MAP_BOUNDS.minX, MAP_BOUNDS.minZ);
-    ctx.lineTo(MAP_BOUNDS.maxX, MAP_BOUNDS.minZ);
+    ctx.moveTo(bounds.minX, bounds.minZ);
+    ctx.lineTo(bounds.maxX, bounds.minZ);
     ctx.stroke();
 
     ctx.strokeStyle = '#3B82F6';
     ctx.beginPath();
-    ctx.moveTo(MAP_BOUNDS.minX, MAP_BOUNDS.maxZ);
-    ctx.lineTo(MAP_BOUNDS.maxX, MAP_BOUNDS.maxZ);
+    ctx.moveTo(bounds.minX, bounds.maxZ);
+    ctx.lineTo(bounds.maxX, bounds.maxZ);
     ctx.stroke();
 
     ctx.restore();
 
-    // 3b. 10 m kesikli merkez menzil halkası
+    // 3b. Kesikli orta menzil halkası (10 m AVM / 16 m Liman)
     ctx.save();
     ctx.strokeStyle = 'rgba(226, 232, 240, 0.08)';
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
-    ctx.arc(half, half, MID_RANGE_RING_METERS * scale, 0, Math.PI * 2);
+    ctx.arc(half, half, midRangeRingMeters * scale, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
 
@@ -454,7 +574,7 @@ export class MinimapRenderer {
       }
     }
 
-    // 7. Canlı Takım Arkadaşları (veya İzleyici modunda iki takımın tüm canlı oyuncuları)
+    // 7. Canlı Takım Arkadaşları
     if (state.alliesCount > 0) {
       const allyR = isCompact ? 2.8 : isTabletSize ? 3.4 : 3.8;
       for (let i = 0; i < state.alliesCount; i += 1) {

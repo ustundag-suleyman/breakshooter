@@ -1,4 +1,12 @@
-import type { MatchFormat } from '@breakshooter/shared';
+import {
+  DEFAULT_MAP_ID,
+  MAP_REGISTRY,
+  type MapId,
+  type MatchEndCondition,
+  type MatchFormat,
+} from '@breakshooter/shared';
+
+export { DEFAULT_MAP_ID, type MapId };
 
 export interface MapSpecItem {
   label: string;
@@ -6,12 +14,16 @@ export interface MapSpecItem {
 }
 
 export interface MapCatalogItem {
-  id: string;
+  id: MapId;
   name: string;
+  shortBadge: string;
+  badgeTitle: string;
   coverImage: string;
   coverAlt: string;
   statusLabel: string;
   formats: readonly MatchFormat[];
+  defaultFormat: MatchFormat;
+  defaultEndCondition: MatchEndCondition;
   playerSummary: string;
   shortTagline: string;
   specs: readonly MapSpecItem[];
@@ -26,16 +38,18 @@ export interface MapChoiceItem {
   description: string;
 }
 
-export const DEFAULT_MAP_ID = 'avm_food_court' as const;
-
 export const MAP_CATALOG: readonly MapCatalogItem[] = [
   {
-    id: DEFAULT_MAP_ID,
+    id: 'avm_food_court',
     name: 'AVM FOOD COURT',
+    shortBadge: 'AVM',
+    badgeTitle: 'AVM FOOD COURT · 36×52 m',
     coverImage: '/avm-hero-bg.webp',
     coverAlt: 'AVM Food Court arenası',
     statusLabel: 'AKTİF HARİTA',
-    formats: ['1v1', '2v2'],
+    formats: MAP_REGISTRY.avm_food_court.supportedFormats,
+    defaultFormat: MAP_REGISTRY.avm_food_court.defaultFormat,
+    defaultEndCondition: MAP_REGISTRY.avm_food_court.defaultEndCondition,
     playerSummary: '1v1 ve 2v2 için uygun (2–4 oyuncu)',
     shortTagline: 'Tek katlı AVM · 3 koridor · Hızlı çatışma',
     specs: [
@@ -50,6 +64,35 @@ export const MAP_CATALOG: readonly MapCatalogItem[] = [
       {
         label: 'TEMPO',
         value: 'Yakın ve orta mesafe hızlı çatışma',
+      },
+    ],
+  },
+  {
+    id: 'abandoned_port',
+    name: 'TERK EDİLMİŞ LİMAN',
+    shortBadge: 'LİMAN',
+    badgeTitle: 'TERK EDİLMİŞ LİMAN · 96×115 m',
+    coverImage: '/port-hero-bg.webp',
+    coverAlt: 'Terk Edilmiş Liman arenası',
+    statusLabel: 'AKTİF HARİTA',
+    formats: MAP_REGISTRY.abandoned_port.supportedFormats,
+    defaultFormat: MAP_REGISTRY.abandoned_port.defaultFormat,
+    defaultEndCondition: MAP_REGISTRY.abandoned_port.defaultEndCondition,
+    playerSummary: '4v4, 6v6 ve 8v8 için uygun (8–16 oyuncu)',
+    shortTagline: '96×115 m liman · 4 koridor · Yüksek köprüler & kapalı binalar',
+    specs: [
+      {
+        label: 'YAPI',
+        value:
+          'Açık ikindi limanı · 2 katlı yönetim, kargo hangarı, atölye ve 4 nöbet kulübesi',
+      },
+      {
+        label: 'DİKEYLİK',
+        value: 'Y=3.30 m gökyüzü köprüleri & 6 pürüzsüz rampa',
+      },
+      {
+        label: 'TEMPO',
+        value: 'Orta-uzun menzil + konteyner ve bina içi CQB',
       },
     ],
   },
@@ -69,14 +112,32 @@ export const MAP_CHOICES: readonly MapChoiceItem[] = [
     available: false,
     formats: [],
     badge: 'Çok yakında',
-    description: '4v4, 6v6 ve 8v8 için yeni harita çok yakında.',
-  },
-  {
-    id: 'upcoming_map_2',
-    name: 'YENİ HARİTA',
-    available: false,
-    formats: [],
-    badge: 'Çok yakında',
-    description: '4v4, 6v6 ve 8v8 için yeni harita çok yakında.',
+    description: 'Yeni taktik arena sonraki güncellemelerde eklenecek.',
   },
 ];
+
+export function getMapCatalogItem(mapId?: MapId | string | null): MapCatalogItem {
+  return (
+    MAP_CATALOG.find((item) => item.id === mapId) ??
+    MAP_CATALOG.find((item) => item.id === DEFAULT_MAP_ID) ??
+    MAP_CATALOG[0]
+  );
+}
+
+export function getMapFormatHint(mapId: MapId): string {
+  return mapId === 'abandoned_port'
+    ? '1v1 ve 2v2 AVM Food Court haritasında geçerlidir.'
+    : '4v4, 6v6 ve 8v8 Terk Edilmiş Liman haritasında geçerlidir.';
+}
+
+export function getMapLobbyFormatHint(mapId: MapId): string {
+  return mapId === 'abandoned_port'
+    ? '1v1, 2v2 yalnızca AVM Food Court için'
+    : '4v4, 6v6, 8v8 yalnızca Terk Edilmiş Liman için';
+}
+
+export function getUnsupportedFormatTitle(mapId: MapId): string {
+  return mapId === 'abandoned_port'
+    ? 'AVM Food Court haritasında geçerli'
+    : 'Terk Edilmiş Liman haritasında geçerli';
+}

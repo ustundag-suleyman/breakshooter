@@ -5,6 +5,7 @@ import type {
   EquipmentSlot,
   GameMode,
   LobbyRole,
+  MapId,
   MatchDamageTakenEvent,
   MatchEndCondition,
   MatchEndedEvent,
@@ -30,6 +31,7 @@ import type {
 export interface CreateRoomPayload {
   nickname: string;
   roomName: string;
+  mapId?: MapId;
   format: MatchFormat;
   endCondition: MatchEndCondition;
   gameMode?: GameMode;
@@ -41,6 +43,7 @@ export interface CreateRoomPayload {
 
 export interface CreateBotMatchPayload {
   nickname: string;
+  mapId?: MapId;
   format: MatchFormat;
   endCondition?: MatchEndCondition;
   gameMode?: GameMode;
@@ -59,6 +62,7 @@ export interface JoinRoomPayload {
 
 export interface QuickMatchPayload {
   nickname: string;
+  mapId?: MapId;
   format?: MatchFormat;
   weaponId?: WeaponId;
   operatorId?: OperatorId;
@@ -71,6 +75,7 @@ export interface SetRolePayload {
 
 export interface UpdateRoomSettingsPayload {
   roomName?: string;
+  mapId?: MapId;
   format?: MatchFormat;
   endCondition?: MatchEndCondition;
   gameMode?: GameMode;

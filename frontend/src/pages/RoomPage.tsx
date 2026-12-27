@@ -234,9 +234,14 @@ export function RoomPage({
     );
   }
 
+  const pendingRoomMapId =
+    flow.kind === 'need_nickname' || flow.kind === 'need_password'
+      ? flow.room?.mapId
+      : undefined;
+
   return (
     <div className="app-shell carbon-shell carbon-shell--room">
-      <CarbonSceneBg />
+      <CarbonSceneBg variant="room" mapId={currentRoom?.mapId ?? pendingRoomMapId} />
       <header className="top-header">
         <BrandMark onClick={onNavigateHome} />
         <button type="button" className="btn btn-ghost btn-sm" onClick={onNavigateHome}>

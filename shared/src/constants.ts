@@ -11,6 +11,7 @@ import type {
   HealInjectorConfig,
   KnifeConfig,
   LobbyRole,
+  MapId,
   MapMaterialId,
   MatchEndCondition,
   MatchEndConfig,
@@ -24,9 +25,12 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v1.3.3' as const;
+export const APP_VERSION = 'v1.4.0' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
+
+export const MAP_IDS: readonly MapId[] = ['avm_food_court', 'abandoned_port'] as const;
+export const DEFAULT_MAP_ID: MapId = 'avm_food_court';
 
 export const SERVER_TICK_HZ = 60;
 export const SERVER_TICK_DT = 1 / SERVER_TICK_HZ;
@@ -317,6 +321,10 @@ export const BOT_NAME_POOL: readonly string[] = [
   'Sarp',
   'Yaman',
   'Baran',
+  'Doruk',
+  'Kuzey',
+  'Yiğit',
+  'Çınar',
 ] as const;
 
 export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
@@ -593,6 +601,7 @@ export const PLAYER_PHYSICS = {
   adsMoveSpeedMultiplier: 0.8,
   jumpVelocity: 6.2,
   gravity: 18.0,
+  maxStepHeight: 0.36,
   maxStamina: 100,
   respawnSeconds: 5.0,
   spawnProtectionSeconds: 3.0,
@@ -600,7 +609,7 @@ export const PLAYER_PHYSICS = {
   maxPitchRad: Math.PI / 2 - 0.02,
 } as const;
 
-export const MAP_MATERIAL_IDS: readonly MapMaterialId[] = [
+export const AVM_MAP_MATERIAL_IDS: readonly MapMaterialId[] = [
   'mall_floor_tile',
   'mall_ceiling_grid',
   'mall_wall_base',
@@ -615,6 +624,36 @@ export const MAP_MATERIAL_IDS: readonly MapMaterialId[] = [
   'cover_planter_green',
   'fountain_stone',
   'fountain_water',
+] as const;
+
+export const PORT_MAP_MATERIAL_IDS: readonly MapMaterialId[] = [
+  'port_asphalt_yard',
+  'port_concrete_wall',
+  'port_office_plaster',
+  'port_hangar_metal',
+  'port_roof_tar',
+  'port_fence_chainlink',
+  'port_catwalk_grate',
+  'port_ramp_tread',
+  'port_railing_steel',
+  'port_container_rust',
+  'port_container_blue',
+  'port_container_olive',
+  'port_container_mustard',
+  'port_crane_yellow',
+  'port_forklift_body',
+  'port_truck_trailer',
+  'port_truck_cab',
+  'port_crate_wood',
+  'port_concrete_barrier',
+  'port_barrel_cluster',
+  'port_spawn_red',
+  'port_spawn_blue',
+] as const;
+
+export const MAP_MATERIAL_IDS: readonly MapMaterialId[] = [
+  ...AVM_MAP_MATERIAL_IDS,
+  ...PORT_MAP_MATERIAL_IDS,
 ] as const;
 
 export const MAP_BOUNDS = {

@@ -1,5 +1,27 @@
-import { PLAYER_PHYSICS } from './constants.js';
-import type { MapCollider, PoligonSpawn, PoligonTarget, SpawnPoint } from './types.js';
+import {
+  AVM_MATCH_FORMATS,
+  DEFAULT_MAP_ID,
+  LARGE_MAP_MATCH_FORMATS,
+  MAP_BOUNDS,
+  MAP_IDS,
+  PLAYER_PHYSICS,
+} from './constants.js';
+import {
+  PORT_MAP_BOUNDS,
+  PORT_MAP_COLLIDERS,
+  PORT_PATROL_WAYPOINTS,
+  PORT_SPAWN_POINTS,
+} from './maps/portMap.js';
+import type {
+  MapCollider,
+  MapDefinition,
+  MapId,
+  MapPatrolWaypoint,
+  MatchFormat,
+  PoligonSpawn,
+  PoligonTarget,
+  SpawnPoint,
+} from './types.js';
 
 /**
  * Tek Katlı Kapalı AVM Haritası — 58 çakışmasız, Z-simetrik AABB çarpışma ve sahne kutusu.
@@ -125,3 +147,105 @@ export const POLIGON_TARGETS: readonly PoligonTarget[] = [
   { id: 'pt_east_mid', zone: 'food', x: 10.0, y: 0.0, z: -9.5, stance: 'standing', height: PLAYER_PHYSICS.standingHeight, maxHp: PLAYER_PHYSICS.maxHp },
   { id: 'pt_east_long', zone: 'food', x: 9.8, y: 0.0, z: 11.5, stance: 'standing', height: PLAYER_PHYSICS.standingHeight, maxHp: PLAYER_PHYSICS.maxHp },
 ] as const;
+
+/**
+ * AVM FOOD COURT — 32 Z-simetrik 2D bot devriye noktası (3 koridor + kuzey/güney bağlantıları).
+ */
+export const AVM_PATROL_WAYPOINTS: readonly MapPatrolWaypoint[] = [
+  // Batı Mağaza Koridoru
+  { id: 'west_n_entry', lane: 'west', x: -14.2, y: 0.0, z: -16.8 },
+  { id: 'west_n_inner', lane: 'west', x: -10.0, y: 0.0, z: -10.5 },
+  { id: 'west_n_outer', lane: 'west', x: -14.8, y: 0.0, z: -7.5 },
+  { id: 'west_mid_inner', lane: 'west', x: -9.8, y: 0.0, z: 0.0 },
+  { id: 'west_mid_outer', lane: 'west', x: -14.4, y: 0.0, z: 0.0 },
+  { id: 'west_s_outer', lane: 'west', x: -14.8, y: 0.0, z: 7.5 },
+  { id: 'west_s_inner', lane: 'west', x: -10.0, y: 0.0, z: 10.5 },
+  { id: 'west_s_entry', lane: 'west', x: -14.2, y: 0.0, z: 16.8 },
+
+  // Orta Atrium Koridoru
+  { id: 'mid_n_west', lane: 'mid', x: -5.2, y: 0.0, z: -14.0 },
+  { id: 'mid_n_east', lane: 'mid', x: 5.2, y: 0.0, z: -14.0 },
+  { id: 'mid_n_center', lane: 'mid', x: 0.0, y: 0.0, z: -11.2 },
+  { id: 'mid_w_flank_n', lane: 'mid', x: -5.6, y: 0.0, z: -4.8 },
+  { id: 'mid_e_flank_n', lane: 'mid', x: 5.6, y: 0.0, z: -4.8 },
+  { id: 'mid_w_center', lane: 'mid', x: -4.8, y: 0.0, z: 0.0 },
+  { id: 'mid_e_center', lane: 'mid', x: 4.8, y: 0.0, z: 0.0 },
+  { id: 'mid_w_flank_s', lane: 'mid', x: -5.6, y: 0.0, z: 4.8 },
+  { id: 'mid_e_flank_s', lane: 'mid', x: 5.6, y: 0.0, z: 4.8 },
+  { id: 'mid_s_center', lane: 'mid', x: 0.0, y: 0.0, z: 11.2 },
+  { id: 'mid_s_west', lane: 'mid', x: -5.2, y: 0.0, z: 14.0 },
+  { id: 'mid_s_east', lane: 'mid', x: 5.2, y: 0.0, z: 14.0 },
+
+  // Doğu Yemek Koridoru
+  { id: 'east_n_entry', lane: 'east', x: 14.2, y: 0.0, z: -16.8 },
+  { id: 'east_n_inner', lane: 'east', x: 9.8, y: 0.0, z: -10.5 },
+  { id: 'east_n_outer', lane: 'east', x: 15.0, y: 0.0, z: -7.5 },
+  { id: 'east_mid_inner', lane: 'east', x: 9.8, y: 0.0, z: 0.0 },
+  { id: 'east_mid_outer', lane: 'east', x: 15.0, y: 0.0, z: 0.0 },
+  { id: 'east_s_outer', lane: 'east', x: 15.0, y: 0.0, z: 7.5 },
+  { id: 'east_s_inner', lane: 'east', x: 9.8, y: 0.0, z: 10.5 },
+  { id: 'east_s_entry', lane: 'east', x: 14.2, y: 0.0, z: 16.8 },
+
+  // Kuzey & Güney Bağlantı Yaklaşımları
+  { id: 'north_w', lane: 'north', x: -6.5, y: 0.0, z: -21.2 },
+  { id: 'north_e', lane: 'north', x: 6.5, y: 0.0, z: -21.2 },
+  { id: 'south_w', lane: 'south', x: -6.5, y: 0.0, z: 21.2 },
+  { id: 'south_e', lane: 'south', x: 6.5, y: 0.0, z: 21.2 },
+] as const;
+
+/**
+ * Çoklu Harita Kayıt Defteri (MapRegistry) — v1.4.0.
+ */
+export const MAP_REGISTRY: Readonly<Record<MapId, MapDefinition>> = {
+  avm_food_court: {
+    id: 'avm_food_court',
+    name: 'AVM FOOD COURT',
+    atmosphere: 'indoor_mall',
+    supportedFormats: AVM_MATCH_FORMATS,
+    defaultFormat: '2v2',
+    defaultEndCondition: 'kills_25',
+    bounds: MAP_BOUNDS,
+    spawnLines: { redMaxZ: -19.5, blueMinZ: 19.5 },
+    radarRangeMeters: 20,
+    cameraFarMeters: 120,
+    botVisionMultiplier: 1.0,
+    colliders: AVM_MAP_COLLIDERS,
+    spawnPoints: SPAWN_POINTS,
+    patrolWaypoints: AVM_PATROL_WAYPOINTS,
+  },
+  abandoned_port: {
+    id: 'abandoned_port',
+    name: 'TERK EDİLMİŞ LİMAN',
+    atmosphere: 'port_afternoon',
+    supportedFormats: LARGE_MAP_MATCH_FORMATS,
+    defaultFormat: '6v6',
+    defaultEndCondition: 'kills_50',
+    bounds: PORT_MAP_BOUNDS,
+    spawnLines: { redMaxZ: -45.0, blueMinZ: 45.0 },
+    radarRangeMeters: 32,
+    cameraFarMeters: 280,
+    botVisionMultiplier: 1.45,
+    colliders: PORT_MAP_COLLIDERS,
+    spawnPoints: PORT_SPAWN_POINTS,
+    patrolWaypoints: PORT_PATROL_WAYPOINTS,
+  },
+} as const;
+
+export function isValidMapId(value: unknown): value is MapId {
+  return typeof value === 'string' && (MAP_IDS as readonly string[]).includes(value);
+}
+
+export function getMapDefinition(mapId: MapId): MapDefinition {
+  return isValidMapId(mapId) ? MAP_REGISTRY[mapId] : MAP_REGISTRY[DEFAULT_MAP_ID];
+}
+
+export function getSupportedFormatsForMap(mapId: MapId): readonly MatchFormat[] {
+  return getMapDefinition(mapId).supportedFormats;
+}
+
+export function isMapSupportedMatchFormat(
+  mapId: MapId,
+  format: MatchFormat
+): boolean {
+  return getSupportedFormatsForMap(mapId).includes(format);
+}

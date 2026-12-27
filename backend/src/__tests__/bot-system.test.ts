@@ -111,8 +111,8 @@ describe('v1.0.0 Ortak Bot Sabitleri ve Doğrulama', () => {
     expect(hard.healTendency).toBeGreaterThan(easy.healTendency);
     expect(hard.grenadeTendency).toBeGreaterThan(easy.grenadeTendency);
 
-    expect(BOT_NAME_POOL).toHaveLength(16);
-    expect(new Set(BOT_NAME_POOL).size).toBe(16);
+    expect(BOT_NAME_POOL.length).toBeGreaterThanOrEqual(20);
+    expect(new Set(BOT_NAME_POOL).size).toBe(BOT_NAME_POOL.length);
     for (const name of BOT_NAME_POOL) {
       expect(name.toUpperCase()).not.toContain('BOT');
     }
@@ -549,7 +549,8 @@ describe('v1.0.0 BotController & MatchEngine Simülasyonu', () => {
     const newHuman = engine.getPlayerState('h_blue')!;
     expect(newHuman.isBot).toBe(false);
     expect(newHuman.team).toBe('blue');
-    expect(newHuman.awaitingDeploy).toBe(true);
+    expect(newHuman.awaitingDeploy).toBe(false);
+    expect(newHuman.isAlive).toBe(true);
     expect(newHuman.hp).toBe(PLAYER_PHYSICS.maxHp);
   });
 
@@ -712,8 +713,8 @@ describe('v1.0.0 RoomManager Bot Yönetimi, Gerçek Oyuncu Değişimi, Anti-Zomb
     expect(added.data.bot.isBot).toBe(true);
     expect(added.data.bot.weaponId).toBe('shotgun');
 
-    // Host botu izleyici yapamaz ama diğer takıma taşıyabilir
-    const botSpec = rm.setRole('h1', 'spectator', botId);
+    // Geçersiz rol (ör. kaldırılan spectator) reddedilir, bot diğer takıma taşınabilir
+    const botSpec = rm.setRole('h1', 'spectator' as never, botId);
     expect(botSpec.ok).toBe(false);
     if (!botSpec.ok) expect(botSpec.error.code).toBe('INVALID_ROLE');
 
@@ -736,7 +737,7 @@ describe('v1.0.0 RoomManager Bot Yönetimi, Gerçek Oyuncu Değişimi, Anti-Zomb
     expect(stateAfterShrink.players.find((p) => p.id === 'h2')?.role).toBe('blue');
     expect(stateAfterShrink.players.filter((p) => p.role === 'red')).toHaveLength(1);
     expect(stateAfterShrink.players.filter((p) => p.role === 'blue')).toHaveLength(1);
-    expect(stateAfterShrink.players.filter((p) => p.role === 'spectator')).toHaveLength(0);
+    expect(stateAfterShrink.players).toHaveLength(2);
 
     // Tekrar 2v2'ye genişletip tekil bot çıkarma ve tümünü temizlemeyi doğrula
     expect(rm.updateSettings('h1', { format: '2v2' }).ok).toBe(true);
@@ -786,15 +787,15 @@ describe('v1.0.0 RoomManager Bot Yönetimi, Gerçek Oyuncu Değişimi, Anti-Zomb
     expect(rm.getRoomState(code)!.players.filter((p) => p.isBot)).toHaveLength(0);
     expect(rm.getRoomState(code)!.players.filter((p) => !p.isBot)).toHaveLength(4);
 
-    // 5. gerçek oyuncu tüm slotlar insanlarla dolu olduğu için izleyici olur
-    const j5 = rm.joinRoom('h5', { nickname: 'Izleyici', code });
-    expect(j5.ok).toBe(true);
-    if (j5.ok) {
-      expect(j5.data.room.players.find((p) => p.id === 'h5')?.role).toBe('spectator');
+    // 5. gerçek oyuncu tüm slotlar insanlarla dolu olduğu için ROOM_FULL alır
+    const j5 = rm.joinRoom('h5', { nickname: 'FazlaOyuncu', code });
+    expect(j5.ok).toBe(false);
+    if (!j5.ok) {
+      expect(j5.error.code).toBe('ROOM_FULL');
     }
   });
 
-  it('maç devam ederken joinRoom ve izleyici setRole botun yerini alır, skor korunur ve sistem mesajı yayınlanır', () => {
+  it('maç devam ederken joinRoom botun yerini alır, skor korunur ve sistem mesajı yayınlanır', () => {
     const rm = new RoomManager({ enableGameLoop: false });
     const created = rm.createBotMatch('h1', {
       nickname: 'Kaptan',
@@ -818,35 +819,29 @@ describe('v1.0.0 RoomManager Bot Yönetimi, Gerçek Oyuncu Değişimi, Anti-Zomb
       joined.data.room.chat.some((m) => m.isSystem && m.message.includes('yerine Arda maça katıldı.'))
     ).toBe(true);
 
-    // MatchEngine içinde h2 aktif ve awaitingDeploy durumunda
+    // MatchEngine içinde h2 aktif ve doğrudan canlı doğar
     const engine = rm.getMatchEngine(code)!;
     const h2Net = engine.getPlayerState('h2')!;
     expect(h2Net.team).toBe('blue');
-    expect(h2Net.awaitingDeploy).toBe(true);
+    expect(h2Net.awaitingDeploy).toBe(false);
+    expect(h2Net.isAlive).toBe(true);
     expect(h2Net.isBot).toBe(false);
 
-    // Kalan 2 botun yerini de 2 gerçek oyuncu alsın -> 5. oyuncu izleyici olur
+    // Kalan 2 botun yerini de 2 gerçek oyuncu alsın -> 5. oyuncu ROOM_FULL alır
     rm.joinRoom('h3', { nickname: 'Ege', code });
     rm.joinRoom('h4', { nickname: 'Tuna', code });
     const j5 = rm.joinRoom('h5', { nickname: 'Yedek', code });
-    expect(j5.ok).toBe(true);
-    if (j5.ok) {
-      expect(j5.data.room.players.find((p) => p.id === 'h5')?.role).toBe('spectator');
+    expect(j5.ok).toBe(false);
+    if (!j5.ok) {
+      expect(j5.error.code).toBe('ROOM_FULL');
     }
 
-    // İzleyici dolu (tümü insan) takıma geçemez
-    const specFail = rm.setRole('h5', 'blue');
-    expect(specFail.ok).toBe(false);
-    if (!specFail.ok) expect(specFail.error.code).toBe('TEAM_FULL');
-
-    // Bir insan (h4) çıkıp boşluk bırakınca izleyici h5 o takıma geçebilir
+    // Bir insan (h4) çıkıp boşluk bırakınca yeni oyuncu h5 o takıma katılabilir
     const h4Team = rm.getRoomState(code)!.players.find((p) => p.id === 'h4')!.role;
     rm.leaveRoom('h4');
-    if (h4Team === 'red' || h4Team === 'blue') {
-      const specJoin = rm.setRole('h5', h4Team);
-      expect(specJoin.ok).toBe(true);
-      expect(engine.getPlayerState('h5')?.team).toBe(h4Team);
-    }
+    const lateJoin = rm.joinRoom('h5', { nickname: 'Yedek', code });
+    expect(lateJoin.ok).toBe(true);
+    expect(engine.getPlayerState('h5')?.team).toBe(h4Team);
   });
 
   it('son gerçek oyuncu ayrıldığında botlu oda anında silinir (anti-zombie), host asla bota geçmez ve returnToLobby botları korur', () => {

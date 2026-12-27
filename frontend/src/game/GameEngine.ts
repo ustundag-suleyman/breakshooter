@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
-  AVM_MAP_COLLIDERS,
   DEFAULT_GAME_MODE,
+  DEFAULT_MAP_ID,
   DEFAULT_OPERATOR_ID,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
@@ -22,6 +22,7 @@ import {
   getAimDirection,
   getFirearmAdsZoomFactor,
   getFirearmConfig,
+  getMapDefinition,
   getPlayerEyeHeight,
   normalizeYaw,
   raycastAABB,
@@ -36,6 +37,8 @@ import {
   type GrenadeNetState,
   type GrenadePhysicsState,
   type HitZone,
+  type MapDefinition,
+  type MapId,
   type MatchDamageTakenEvent,
   type MatchGrenadeExplodeEvent,
   type MatchHealEvent,
@@ -79,7 +82,7 @@ import {
   shouldPlayFootstep,
   type WalkCameraBobStance,
 } from './equipment.ts';
-import { buildAvmMapScene, type BuiltMapScene } from './MapBuilder.ts';
+import { buildMapScene, type BuiltMapScene } from './MapBuilder.ts';
 import {
   MinimapRenderer,
   type MinimapAllyBlip,
@@ -192,6 +195,7 @@ export interface GameEngineCallbacks {
 export interface GameEngineOptions {
   container: HTMLElement;
   mode: EngineSessionMode;
+  mapId?: MapId;
   gameMode?: GameMode;
   localPlayerId: string;
   initialWeaponId: WeaponId;
@@ -246,6 +250,7 @@ const HEAL_CORNER_RISE_SEC = 0.08;
 export class GameEngine {
   private readonly container: HTMLElement;
   private readonly mode: EngineSessionMode;
+  private readonly mapDef: MapDefinition;
   private mpGameMode: GameMode = DEFAULT_GAME_MODE;
   private readonly localPlayerId: string;
   private readonly audio: AudioEngine;
@@ -261,7 +266,7 @@ export class GameEngine {
   private readonly worldGrenadePool: GrenadeBuildResult[] = [];
   private localOperatorId: OperatorId;
   private prevSniperScopeActive = false;
-  private readonly minimapRenderer = new MinimapRenderer();
+  private readonly minimapRenderer: MinimapRenderer;
   private minimapCanvas: HTMLCanvasElement | null = null;
   private readonly enemyShotPings = new Map<
     string,
@@ -292,6 +297,7 @@ export class GameEngine {
   private readonly mmFrameState: MinimapFrameState = {
     mode: 'poligon',
     centerX: 0,
+    centerY: 0,
     centerZ: 0,
     centerYaw: 0,
     allies: [],
@@ -410,6 +416,8 @@ export class GameEngine {
   private yaw: number;
   private pitch = 0;
   private smoothEyeHeight: number = PLAYER_PHYSICS.standingEyeHeight;
+  private smoothBaseY: number | null = null;
+  private prevStepCameraGrounded = true;
   private isCurrentlySlowWalking = false;
 
   // v0.5 yürüyüş kamerası baş salınımı & yere iniş oturması
@@ -473,6 +481,12 @@ export class GameEngine {
   constructor(options: GameEngineOptions) {
     this.container = options.container;
     this.mode = options.mode;
+    const resolvedMapId: MapId =
+      this.mode === 'poligon'
+        ? DEFAULT_MAP_ID
+        : (options.initialSnapshot?.mapId ?? options.mapId ?? DEFAULT_MAP_ID);
+    this.mapDef = getMapDefinition(resolvedMapId);
+    this.minimapRenderer = new MinimapRenderer(this.mapDef);
     this.mpGameMode =
       options.gameMode ?? options.initialSnapshot?.gameMode ?? DEFAULT_GAME_MODE;
     this.localPlayerId = options.localPlayerId;
@@ -504,30 +518,50 @@ export class GameEngine {
     );
     this.container.appendChild(this.renderer.domElement);
 
-    // 2. Sahne & Kamera (75° taban FOV, silah bazlı 68.18° / 65.22° / 62.50° / 60.00°)
+    // 2. Sahne & Kamera (75° taban FOV, AVM 120 m / Liman 280 m uzak kırpma)
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x1c1818);
 
     const aspect =
       Math.max(1, this.container.clientWidth) /
       Math.max(1, this.container.clientHeight);
-    this.camera = new THREE.PerspectiveCamera(BASE_CAMERA_FOV_DEG, aspect, 0.04, 120);
+    this.camera = new THREE.PerspectiveCamera(
+      BASE_CAMERA_FOV_DEG,
+      aspect,
+      0.04,
+      this.mapDef.cameraFarMeters
+    );
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
-    // 3. Hafif 3-noktalı AVM ışıklandırması
-    const hemi = new THREE.HemisphereLight(0xfffdf5, 0x5c534e, 1.15);
-    const dirKey = new THREE.DirectionalLight(0xfff6e8, 0.72);
-    dirKey.position.set(0.45, 1.0, 0.35);
-    dirKey.castShadow = false;
-    const dirFill = new THREE.DirectionalLight(0xcfe8ff, 0.25);
-    dirFill.position.set(-0.4, 0.6, -0.5);
-    dirFill.castShadow = false;
-    this.scene.add(hemi, dirKey, dirFill);
+    // 3. Harita atmosferine göre 3-noktalı ışıklandırma & sis
+    if (this.mapDef.atmosphere === 'port_afternoon') {
+      // PORT_MAP_SPEC.md §8.3: Puslu soğuk ikindi gökyüzü (aydınlık, yüksek kontrast)
+      this.scene.background = new THREE.Color(0x9fb4c7);
+      this.scene.fog = new THREE.Fog(0xa6bacb, 58, 215);
+      const hemi = new THREE.HemisphereLight(0xdceaf8, 0x5b636e, 1.08);
+      const dirKey = new THREE.DirectionalLight(0xfff0d9, 0.92);
+      dirKey.position.set(-0.62, 0.72, 0.44);
+      dirKey.castShadow = false;
+      const dirFill = new THREE.DirectionalLight(0xa8cbe8, 0.36);
+      dirFill.position.set(0.55, 0.42, -0.48);
+      dirFill.castShadow = false;
+      this.scene.add(hemi, dirKey, dirFill);
+    } else {
+      // indoor_mall (AVM FOOD COURT — %100 korunur)
+      this.scene.background = new THREE.Color(0x1c1818);
+      const hemi = new THREE.HemisphereLight(0xfffdf5, 0x5c534e, 1.15);
+      const dirKey = new THREE.DirectionalLight(0xfff6e8, 0.72);
+      dirKey.position.set(0.45, 1.0, 0.35);
+      dirKey.castShadow = false;
+      const dirFill = new THREE.DirectionalLight(0xcfe8ff, 0.25);
+      dirFill.position.set(-0.4, 0.6, -0.5);
+      dirFill.castShadow = false;
+      this.scene.add(hemi, dirKey, dirFill);
+    }
 
-    // 4. Statik AVM Haritası (en fazla 14 birleştirilmiş mesh)
+    // 4. Statik Harita Sahnesi (AVM <= 14 mesh, Liman <= 32 mesh)
     this.atlas = new TextureAtlas();
-    this.mapScene = buildAvmMapScene(this.atlas, AVM_MAP_COLLIDERS);
+    this.mapScene = buildMapScene(this.mapDef.id, this.atlas);
     this.scene.add(this.mapScene.group);
 
     // 5. 1P Viewmodel, Pooled Efektler & Dünya El Bombası Havuzu
@@ -548,15 +582,19 @@ export class GameEngine {
     }
 
     // 6. Başlangıç fizik durumu
-    this.yaw = POLIGON_SPAWN.yaw;
+    const defaultSpawn =
+      this.mode === 'poligon'
+        ? POLIGON_SPAWN
+        : (this.mapDef.spawnPoints[0] ?? POLIGON_SPAWN);
+    this.yaw = defaultSpawn.yaw;
     this.poligonState = {
-      x: POLIGON_SPAWN.x,
-      y: POLIGON_SPAWN.y,
-      z: POLIGON_SPAWN.z,
+      x: defaultSpawn.x,
+      y: defaultSpawn.y,
+      z: defaultSpawn.z,
       vx: 0,
       vy: 0,
       vz: 0,
-      yaw: POLIGON_SPAWN.yaw,
+      yaw: defaultSpawn.yaw,
       pitch: 0,
       isCrouching: false,
       isGrounded: true,
@@ -565,8 +603,13 @@ export class GameEngine {
       sprintExhausted: false,
       staminaRegenDelayRemaining: 0,
     };
+    this.smoothBaseY = defaultSpawn.y;
+    this.prevStepCameraGrounded = true;
 
-    this.prediction = new LocalPredictionController({ ...this.poligonState });
+    this.prediction = new LocalPredictionController(
+      { ...this.poligonState },
+      this.mapDef.colliders
+    );
 
     if (this.mode === 'poligon') {
       for (let i = 0; i < POLIGON_TARGETS.length; i += 1) {
@@ -587,6 +630,10 @@ export class GameEngine {
 
   public getStaticMeshCount(): number {
     return this.mapScene.meshCount;
+  }
+
+  public getMapId(): MapId {
+    return this.mapDef.id;
   }
 
   public setMinimapCanvas(canvas: HTMLCanvasElement | null): void {
@@ -1029,6 +1076,8 @@ export class GameEngine {
     this.deathFallProgress = 0;
     this.deathFallVignetteOpacity = 0;
     this.deathFallSoundPlayed = false;
+    this.smoothBaseY = null;
+    this.prevStepCameraGrounded = true;
     this.resetWalkCameraState();
     this.viewmodel.setDeathFallDrop(0, 0, true);
   }
@@ -1136,6 +1185,8 @@ export class GameEngine {
           this.yaw = localNet.yaw;
           this.pitch = 0;
           this.smoothEyeHeight = getPlayerEyeHeight(localNet.isCrouching);
+          this.smoothBaseY = localNet.y;
+          this.prevStepCameraGrounded = localNet.isGrounded;
           this.mpLocalActiveSlot = localNet.activeSlot ?? 'primary';
           this.mpSlotGraceUntilMs = 0;
           this.mpGrenadeThrowLockUntilMs = 0;
@@ -1960,7 +2011,7 @@ export class GameEngine {
         const dot = dir.x * aimDir.x + dir.y * aimDir.y + dir.z * aimDir.z;
         if (dot < cosCone) continue;
 
-        const wallHit = raycastMap(origin, dir, dist, AVM_MAP_COLLIDERS);
+        const wallHit = raycastMap(origin, dir, dist, this.mapDef.colliders);
         if (wallHit) continue;
       }
 
@@ -2040,7 +2091,7 @@ export class GameEngine {
       eyeOrigin,
       this.yaw,
       this.pitch,
-      AVM_MAP_COLLIDERS
+      this.mapDef.colliders
     );
 
     this.poligonGrenades.push({
@@ -2075,7 +2126,7 @@ export class GameEngine {
       const prevVy = g.vy;
       const prevVz = g.vz;
 
-      const next = stepGrenadePhysics(g, dt, AVM_MAP_COLLIDERS);
+      const next = stepGrenadePhysics(g, dt, this.mapDef.colliders);
       g.x = next.x;
       g.y = next.y;
       g.z = next.z;
@@ -2196,7 +2247,7 @@ export class GameEngine {
           break;
         }
         const dir: Vec3 = { x: dx / dLen, y: dy / dLen, z: dz / dLen };
-        if (!raycastMap(blastOrigin, dir, dLen, AVM_MAP_COLLIDERS)) {
+        if (!raycastMap(blastOrigin, dir, dLen, this.mapDef.colliders)) {
           hasLos = true;
           break;
         }
@@ -2247,7 +2298,7 @@ export class GameEngine {
     };
     const dir = getAimDirection(this.yaw, this.pitch);
     const maxDist = getFirearmConfig(firearmId).maxRangeMeters;
-    const wallHit = raycastMap(origin, dir, maxDist, AVM_MAP_COLLIDERS);
+    const wallHit = raycastMap(origin, dir, maxDist, this.mapDef.colliders);
     if (!wallHit) return;
 
     const offsetMs = this.callbacks.getServerClockOffsetMs?.() ?? 0;
@@ -2445,7 +2496,7 @@ export class GameEngine {
 
     for (let i = 0; i < pelletDirs.length; i += 1) {
       const dir = pelletDirs[i];
-      const wallHit = raycastMap(origin, dir, weapon.maxRangeMeters, AVM_MAP_COLLIDERS);
+      const wallHit = raycastMap(origin, dir, weapon.maxRangeMeters, this.mapDef.colliders);
       let bestDist = wallHit ? wallHit.distance : weapon.maxRangeMeters;
       let hitPoint: Vec3 = wallHit
         ? wallHit.point
@@ -2610,7 +2661,7 @@ export class GameEngine {
         if (track.bounceSoundCooldownSec > 0) {
           track.bounceSoundCooldownSec = Math.max(0, track.bounceSoundCooldownSec - dt);
         }
-        const stepped = stepGrenadePhysics(track, dt, AVM_MAP_COLLIDERS);
+        const stepped = stepGrenadePhysics(track, dt, this.mapDef.colliders);
         track.x = stepped.x;
         track.y = stepped.y;
         track.z = stepped.z;
@@ -2783,7 +2834,7 @@ export class GameEngine {
             pitch: this.pitch,
           },
           SERVER_TICK_DT,
-          AVM_MAP_COLLIDERS
+          this.mapDef.colliders
         );
         this.stepPoligonGrenades(SERVER_TICK_DT);
       }
@@ -2810,7 +2861,8 @@ export class GameEngine {
         this.poligonState.x,
         this.poligonState.y,
         this.poligonState.z,
-        this.poligonState.isCrouching
+        this.poligonState.isCrouching,
+        this.poligonState.isGrounded
       );
 
       const reloadTotal =
@@ -2971,7 +3023,14 @@ export class GameEngine {
           move.crouch,
           move.walk
         );
-        this.updateFirstPersonCamera(dt, pos.x, pos.y, pos.z, st.isCrouching);
+        this.updateFirstPersonCamera(
+          dt,
+          pos.x,
+          pos.y,
+          pos.z,
+          st.isCrouching,
+          st.isGrounded
+        );
 
         const reloadProgress = localNet.isReloading
           ? 1 - localNet.reloadRemainingMs / this.lastReloadTotalMs
@@ -3019,6 +3078,9 @@ export class GameEngine {
           const eyeY = getPlayerEyeHeight(false);
           this.camera.position.set(localNet.x, localNet.y + eyeY, localNet.z);
           this.camera.rotation.set(0, localNet.yaw, 0);
+        } else if (this.mapDef.id === 'abandoned_port') {
+          this.camera.position.set(-18.5, 5.2, -31.5);
+          this.camera.lookAt(6.0, 2.4, 1.5);
         } else {
           this.camera.position.set(0, 4.4, -12);
           this.camera.lookAt(0, 1.2, 0);
@@ -3271,10 +3333,29 @@ export class GameEngine {
     x: number,
     y: number,
     z: number,
-    isCrouching: boolean
+    isCrouching: boolean,
+    isGrounded: boolean
   ): void {
     const targetEye = getPlayerEyeHeight(isCrouching);
     this.smoothEyeHeight += (targetEye - this.smoothEyeHeight) * Math.min(1, dt * 16);
+
+    // 1P Basamak Kamera Yumuşatması: yerdeyken |Δy| <= 0.38 m basamak geçişlerinde ~60 ms yumuşatma,
+    // doğuş / teleport / zıplama / yüksek düşüşte anında oturma.
+    if (this.smoothBaseY === null) {
+      this.smoothBaseY = y;
+    } else {
+      const deltaY = y - this.smoothBaseY;
+      if (isGrounded && this.prevStepCameraGrounded && Math.abs(deltaY) <= 0.38) {
+        const stepBlend = 1 - Math.exp(-dt * 18);
+        this.smoothBaseY += deltaY * stepBlend;
+        if (Math.abs(y - this.smoothBaseY) < 0.0005) {
+          this.smoothBaseY = y;
+        }
+      } else {
+        this.smoothBaseY = y;
+      }
+    }
+    this.prevStepCameraGrounded = isGrounded;
 
     let shakePitch = 0;
     let shakeRoll = 0;
@@ -3291,7 +3372,7 @@ export class GameEngine {
 
     this.camera.position.set(
       x + rightX * this.camBobOffsetX,
-      y + this.smoothEyeHeight + this.camBobOffsetY + this.cameraLandingDip,
+      this.smoothBaseY + this.smoothEyeHeight + this.camBobOffsetY + this.cameraLandingDip,
       z + rightZ * this.camBobOffsetX
     );
     this.camera.rotation.set(
@@ -3508,6 +3589,7 @@ export class GameEngine {
 
     if (this.mode === 'poligon') {
       frame.centerX = this.poligonState.x;
+      frame.centerY = this.poligonState.y;
       frame.centerZ = this.poligonState.z;
       frame.centerYaw = this.yaw;
 
@@ -3526,6 +3608,7 @@ export class GameEngine {
       const renderServerTimeMs = Date.now() + offsetMs - INTERPOLATION_DELAY_MS;
       const pos = this.prediction.getRenderPosition();
       frame.centerX = pos.x;
+      frame.centerY = pos.y;
       frame.centerZ = pos.z;
       frame.centerYaw = this.yaw;
 

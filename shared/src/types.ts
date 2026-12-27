@@ -177,7 +177,21 @@ export interface MatchEndConfig {
   shortLabel: string;
 }
 
-export type MapZone = 'shell' | 'spawn' | 'atrium' | 'shops' | 'food';
+export type MapId = 'avm_food_court' | 'abandoned_port';
+export type MapAtmosphere = 'indoor_mall' | 'port_afternoon';
+
+export type MapZone =
+  | 'shell'
+  | 'spawn'
+  | 'atrium'
+  | 'shops'
+  | 'food'
+  | 'hangar'
+  | 'west_yard'
+  | 'control'
+  | 'catwalk'
+  | 'east_yard'
+  | 'quay';
 
 export type ColliderCategory =
   | 'floor'
@@ -185,7 +199,9 @@ export type ColliderCategory =
   | 'wall'
   | 'pillar'
   | 'cover_med'
-  | 'cover_low';
+  | 'cover_low'
+  | 'catwalk'
+  | 'ramp';
 
 export type MapMaterialId =
   | 'mall_floor_tile'
@@ -201,7 +217,63 @@ export type MapMaterialId =
   | 'cover_counter_tile'
   | 'cover_planter_green'
   | 'fountain_stone'
-  | 'fountain_water';
+  | 'fountain_water'
+  | 'port_asphalt_yard'
+  | 'port_concrete_wall'
+  | 'port_office_plaster'
+  | 'port_hangar_metal'
+  | 'port_roof_tar'
+  | 'port_fence_chainlink'
+  | 'port_catwalk_grate'
+  | 'port_ramp_tread'
+  | 'port_railing_steel'
+  | 'port_container_rust'
+  | 'port_container_blue'
+  | 'port_container_olive'
+  | 'port_container_mustard'
+  | 'port_crane_yellow'
+  | 'port_forklift_body'
+  | 'port_truck_trailer'
+  | 'port_truck_cab'
+  | 'port_crate_wood'
+  | 'port_concrete_barrier'
+  | 'port_barrel_cluster'
+  | 'port_spawn_red'
+  | 'port_spawn_blue';
+
+export interface MapBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export interface MapPatrolWaypoint {
+  id: string;
+  lane: string;
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface MapDefinition {
+  id: MapId;
+  name: string;
+  atmosphere: MapAtmosphere;
+  supportedFormats: readonly MatchFormat[];
+  defaultFormat: MatchFormat;
+  defaultEndCondition: MatchEndCondition;
+  bounds: MapBounds;
+  spawnLines: { redMaxZ: number; blueMinZ: number };
+  radarRangeMeters: number;
+  cameraFarMeters: number;
+  botVisionMultiplier: number;
+  colliders: readonly MapCollider[];
+  spawnPoints: readonly SpawnPoint[];
+  patrolWaypoints: readonly MapPatrolWaypoint[];
+}
 
 export interface Vec3 {
   x: number;
@@ -293,6 +365,7 @@ export type ErrorCode =
   | 'INVALID_NICKNAME'
   | 'INVALID_ROOM_NAME'
   | 'INVALID_PASSWORD'
+  | 'INVALID_MAP'
   | 'INVALID_SETTINGS'
   | 'INVALID_WEAPON'
   | 'INVALID_OPERATOR'
@@ -349,6 +422,7 @@ export interface ChatMessage {
 export interface RoomSummary {
   code: string;
   name: string;
+  mapId: MapId;
   format: MatchFormat;
   endCondition: MatchEndCondition;
   gameMode: GameMode;
@@ -368,6 +442,7 @@ export interface RoomSummary {
 export interface RoomState {
   code: string;
   name: string;
+  mapId: MapId;
   format: MatchFormat;
   endCondition: MatchEndCondition;
   gameMode: GameMode;
@@ -460,6 +535,7 @@ export interface PlayerNetState {
 
 export interface MatchSnapshot {
   serverTimeMs: number;
+  mapId: MapId;
   status: RoomStatus;
   scoreRed: number;
   scoreBlue: number;
@@ -568,6 +644,7 @@ export interface PlayerMatchStat {
 }
 
 export interface MatchEndedEvent {
+  mapId: MapId;
   winnerTeam: TeamId;
   isOvertimeWin: boolean;
   scoreRed: number;

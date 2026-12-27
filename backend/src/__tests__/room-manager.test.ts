@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AFK_HOST_TIMEOUT_SECONDS,
+  AVM_MATCH_FORMATS,
   DEFAULT_MATCH_END_CONDITION,
   FORMAT_TEAM_CAPACITY,
   MATCH_END_CONFIG,
   MATCH_FORMATS,
   RATE_LIMITS,
-  VALIDATION,
   type MatchEndCondition,
   type RoomState,
 } from '@breakshooter/shared';
@@ -434,9 +434,11 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     ).toBe('127.0.0.1');
   });
 
-  it('2v2 (4 oyuncu) dahil tüm AVM format kapasitelerini, izleyici limitini, takım dolu kontrollerini ve eski format/süre reddini uygular', () => {
-    expect(MATCH_FORMATS).toEqual(['1v1', '2v2']);
+  it('2v2 (4 oyuncu) dahil tüm AVM format kapasitelerini, dolu oda reddini ve uyumsuz format/süre reddini uygular', () => {
+    expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '4v4', '6v6', '8v8']);
+    expect(AVM_MATCH_FORMATS).toEqual(['1v1', '2v2']);
     expect(FORMAT_TEAM_CAPACITY['2v2']).toBe(2);
+    expect(FORMAT_TEAM_CAPACITY['8v8']).toBe(8);
 
     const rm = new RoomManager({ enableGameLoop: false });
 
@@ -500,23 +502,15 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     expect(summary2v2.blueCount).toBe(2);
     expect(summary2v2.gameMode).toBe('standard');
 
-    // 5. kişi izleyici olur ve dolu takıma geçemez -> TEAM_FULL
-    const p5 = rm.joinRoom('p5', { nickname: 'Izleyici1', code: code2v2 });
-    expect(p5.ok).toBe(true);
-    if (p5.ok) {
-      expect(p5.data.room.players.find((p) => p.id === 'p5')?.role).toBe('spectator');
-    }
-    const switchRes = rm.setRole('p5', 'red');
+    // 5. kişi tüm takım slotları dolu olduğundan ROOM_FULL alır
+    const p5 = rm.joinRoom('p5', { nickname: 'Fazla1', code: code2v2 });
+    expect(p5.ok).toBe(false);
+    if (!p5.ok) expect(p5.error.code).toBe('ROOM_FULL');
+
+    // Dolu takıma takım değiştirme denemesi TEAM_FULL döner
+    const switchRes = rm.setRole('p2', 'red');
     expect(switchRes.ok).toBe(false);
     if (!switchRes.ok) expect(switchRes.error.code).toBe('TEAM_FULL');
-
-    // İzleyici kotası dolunca ROOM_FULL döner
-    for (let i = 2; i <= VALIDATION.maxSpectatorsPerRoom; i += 1) {
-      expect(rm.joinRoom(`spec_${i}`, { nickname: `Spec_${i}`, code: code2v2 }).ok).toBe(true);
-    }
-    const overflow = rm.joinRoom('extra', { nickname: 'Fazla', code: code2v2 });
-    expect(overflow.ok).toBe(false);
-    if (!overflow.ok) expect(overflow.error.code).toBe('ROOM_FULL');
   });
 
   it('quickMatch (Hızlı Maç) şifresiz + waiting + en dolu & en eski odayı seçer; uygun oda yoksa yeni oda kurmadan NO_AVAILABLE_ROOM döner', () => {
@@ -697,33 +691,31 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
       },
     });
 
-    // Senaryo 1: 2 oyunculu maç bitiyor -> 15 sn sonra host p2'ye devredilir, 15 sn daha geçince oda waiting'e döner
+    // Senaryo 1: 2v2 maç bitiyor -> 15 sn sonra host p3'e devredilir, 15 sn daha geçince oda waiting'e döner
     const created = rm.createRoom('h1', {
       nickname: 'HostAFK',
       roomName: 'AFK Test',
-      format: '1v1',
+      format: '2v2',
       endCondition: 'time_300',
     });
     if (!created.ok) throw new Error('create failed');
     const code = created.data.room.code;
 
-    rm.joinRoom('p2', { nickname: 'NextHost', code });
+    rm.joinRoom('p2', { nickname: 'NextHost', code }); // blue
+    rm.joinRoom('p3', { nickname: 'YedekHost', code }); // blue -> red'e taşı
+    expect(rm.setRole('h1', 'red', 'p3').ok).toBe(true);
     rm.startMatch('h1');
     const engine = rm.getMatchEngine(code)!;
     engine.deploy('h1');
     engine.deploy('p2');
 
-    // Süre bitir + 1 kill için p1'i öne geçir -> maç finished olsun
     let simNow = Date.now();
     for (let i = 0; i < 6; i += 1) {
       simNow += 150;
       engine.step(0.15, simNow);
     }
-    // 1v1'de p2 ayrılmadan doğrudan 180 sn + kill ile değil, 2v2'de b1 çıkarak değil, h1+p2 ile p3 eklemeden:
-    // Hızlı bitiş: 3. oyuncu (izleyici) ekleyip p2 ayrılarak değil, b1'i öldürerek değil -> 1v1'de h1, p2'yi vursun!
-    // Spawnlarda LOS olmadığı için en temiz yol: 3 oyuncu (h1, p2, p3 izleyici) ve h1+p2 arasında maç bitirmek -> p2 ayrılırsa maç biter ve [h1, p3] kalır!
-    rm.joinRoom('p3', { nickname: 'YedekHost', code }); // spectator
-    rm.leaveRoom('p2'); // mavi takımda kimse kalmadığı için maç finished olur, odada h1 (host) ve p3 (spectator) kalır!
+    // Mavi takımdaki p2 ayrılınca maç finished olur, odada h1 (host) ve p3 (red) kalır!
+    rm.leaveRoom('p2');
 
     expect(rm.getRoomState(code)?.status).toBe('finished');
     expect(rm.getRoomState(code)?.hostId).toBe('h1');
@@ -761,8 +753,9 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     expect(rm.getRoomState(code)?.status).toBe('waiting');
 
     // Senaryo 3: Host erken işlem yaparsa (returnToLobby) zamanlayıcı temizlenir
-    rm.joinRoom('b2', { nickname: 'Rakip3', code });
-    rm.joinRoom('s1', { nickname: 'Izleyici', code });
+    rm.joinRoom('b2', { nickname: 'Rakip3', code }); // blue
+    rm.joinRoom('s1', { nickname: 'Takimdas', code }); // blue -> red'e taşı
+    expect(rm.setRole('h1', 'red', 's1').ok).toBe(true);
     rm.startMatch('h1');
     rm.leaveRoom('b2'); // finished, odada [h1, s1]
     expect(rm.getRoomState(code)?.status).toBe('finished');
@@ -801,10 +794,10 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     rm.joinRoom('p3', { nickname: 'PlayerThree', code });
 
     expect(rm.updateSettings('p2', { format: '1v1' }).ok).toBe(false);
-    expect(rm.setRole('p2', 'spectator', 'p3').ok).toBe(false);
+    expect(rm.setRole('p2', 'red', 'p3').ok).toBe(false);
     expect(rm.kickPlayer('p2', 'p3').ok).toBe(false);
 
-    expect(rm.setRole('p1', 'spectator', 'p3').ok).toBe(true);
+    expect(rm.setRole('p1', 'red', 'p3').ok).toBe(true);
     expect(rm.kickPlayer('p1', 'p3').ok).toBe(true);
     expect(kickedCalls).toHaveLength(1);
 

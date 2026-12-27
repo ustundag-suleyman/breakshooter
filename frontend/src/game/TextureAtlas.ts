@@ -45,6 +45,86 @@ function hash2(x: number, y: number, seed: number): number {
   return n - Math.floor(n);
 }
 
+/**
+ * 32×32 paslı endüstriyel nakliye konteyneri:
+ * oluklu dikey sac gölgeleri, kilit çubukları, üst/alt çerçeve, pas akıntıları ve piksel seri numarası.
+ */
+function drawPortContainerTexture(
+  base: string,
+  grooveShadow: string,
+  highlight: string,
+  rust: string,
+  frame: string,
+  stencil: string,
+  seed: number,
+  codeBars: readonly number[]
+): THREE.CanvasTexture {
+  const [c, ctx] = createCanvas(32);
+  px(ctx, 0, 0, 32, 32, base);
+
+  // Dikey oluklu sac (4 px ritim: 1px gölge, 2px ana yüz, 1px parlama)
+  for (let x = 0; x < 32; x += 4) {
+    px(ctx, x, 3, 1, 26, grooveShadow);
+    px(ctx, x + 3, 3, 1, 26, highlight);
+  }
+
+  // Üst ve alt yapısal çelik çerçeve + köşe kilit blokları
+  px(ctx, 0, 0, 32, 3, frame);
+  px(ctx, 0, 29, 32, 3, frame);
+  px(ctx, 0, 2, 32, 1, highlight);
+  px(ctx, 0, 28, 32, 1, grooveShadow);
+  px(ctx, 0, 0, 3, 3, grooveShadow);
+  px(ctx, 29, 0, 3, 3, grooveShadow);
+  px(ctx, 0, 29, 3, 3, grooveShadow);
+  px(ctx, 29, 29, 3, 3, grooveShadow);
+
+  // Dikey çelik kilit çubukları + kapı mandalı detayı
+  px(ctx, 3, 2, 1, 28, '#4E555E');
+  px(ctx, 4, 2, 1, 28, grooveShadow);
+  px(ctx, 27, 2, 1, 28, '#4E555E');
+  px(ctx, 28, 2, 1, 28, grooveShadow);
+  px(ctx, 2, 14, 3, 3, '#3A414A');
+  px(ctx, 26, 14, 3, 3, '#3A414A');
+
+  // Deterministik pas akıntıları, yıpranma benekleri ve alt köşe korozyonu
+  for (let x = 1; x < 31; x += 1) {
+    const rTop = hash2(x, 3, seed);
+    if (rTop > 0.78) {
+      const dripLen = 2 + Math.floor(hash2(x, 7, seed + 1) * 5);
+      px(ctx, x, 3, 1, dripLen, rust);
+    }
+    const rBot = hash2(x, 27, seed + 2);
+    if (rBot > 0.64) {
+      const rustH = 2 + Math.floor(hash2(x, 23, seed + 3) * 4);
+      px(ctx, x, 29 - rustH, 1, rustH, rust);
+    }
+  }
+  for (let y = 6; y < 26; y += 2) {
+    for (let x = 2; x < 30; x += 2) {
+      const r = hash2(x, y, seed + 5);
+      if (r > 0.91) px(ctx, x, y, 2, 1, rust);
+      else if (r < 0.06) px(ctx, x, y, 1, 2, grooveShadow);
+    }
+  }
+
+  // Küçük soluk piksel seri numarası / şablon kodu (sağ üst bölgede)
+  px(ctx, 13, 6, 12, 5, grooveShadow);
+  for (let i = 0; i < codeBars.length; i += 1) {
+    const mask = codeBars[i];
+    const gx = 14 + i * 3;
+    for (let bit = 0; bit < 6; bit += 1) {
+      if ((mask & (1 << bit)) !== 0) {
+        px(ctx, gx + (bit % 2), 7 + Math.floor(bit / 2), 1, 1, stencil);
+      }
+    }
+  }
+  // Sol alt minik yük tonaj çizgisi
+  px(ctx, 7, 23, 5, 1, stencil);
+  px(ctx, 7, 25, 3, 1, stencil);
+
+  return configurePixelTexture(c);
+}
+
 function generateMapTexture(materialId: MapMaterialId): THREE.CanvasTexture {
   switch (materialId) {
     case 'mall_floor_tile': {
@@ -300,6 +380,586 @@ function generateMapTexture(materialId: MapMaterialId): THREE.CanvasTexture {
       px(ctx, 12, 1, 2, 3, '#E0F2FE');
       px(ctx, 4, 11, 2, 4, '#BAE6FD');
       px(ctx, 11, 10, 2, 3, '#BAE6FD');
+      return configurePixelTexture(c);
+    }
+
+    // === TERK EDİLMİŞ LİMAN (v1.4.0 — 22 Prosedürel Piksel Materyal) ===
+    case 'port_asphalt_yard': {
+      const [c, ctx] = createCanvas(64);
+      px(ctx, 0, 0, 64, 64, '#58606B');
+      // Agrega gürültüsü ve yüzey ton varyasyonu
+      for (let y = 0; y < 64; y += 2) {
+        for (let x = 0; x < 64; x += 2) {
+          const r = hash2(x, y, 41);
+          if (r > 0.80) px(ctx, x, y, 2, 2, '#68717D');
+          else if (r < 0.16) px(ctx, x, y, 2, 2, '#4E5661');
+          else if (r > 0.48 && r < 0.53) px(ctx, x, y, 1, 1, '#717B88');
+        }
+      }
+      // Koyu yağ / nem lekeleri
+      px(ctx, 11, 14, 9, 6, '#4A525C');
+      px(ctx, 13, 15, 5, 4, '#414852');
+      px(ctx, 42, 44, 11, 7, '#4A525C');
+      px(ctx, 45, 46, 5, 3, '#3F4650');
+      px(ctx, 38, 10, 6, 4, '#4A525C');
+      // 32×32 beton-asfalt genleşme derz çizgileri
+      px(ctx, 0, 0, 64, 1, '#454C56');
+      px(ctx, 0, 32, 64, 1, '#454C56');
+      px(ctx, 0, 1, 64, 1, '#636C78');
+      px(ctx, 0, 33, 64, 1, '#636C78');
+      px(ctx, 0, 0, 1, 64, '#454C56');
+      px(ctx, 32, 0, 1, 64, '#454C56');
+      px(ctx, 1, 0, 1, 64, '#636C78');
+      px(ctx, 33, 0, 1, 64, '#636C78');
+      // İnce çatlak çizgileri
+      const cracks: readonly [number, number][] = [
+        [8, 32], [9, 31], [10, 30], [11, 29], [11, 28], [12, 27], [13, 27], [14, 26],
+        [48, 0], [48, 2], [49, 3], [50, 4], [50, 5], [51, 6], [52, 7],
+        [32, 48], [31, 49], [30, 50], [29, 50], [28, 51], [27, 52],
+      ];
+      for (const [cx, cy] of cracks) {
+        px(ctx, cx, cy, 1, 1, '#3B424B');
+      }
+      // Derz kenarlarında seyrek kuru ot / yosun tutamları (düşük doygunluk)
+      px(ctx, 2, 31, 2, 1, '#58644B');
+      px(ctx, 3, 32, 1, 2, '#4A553F');
+      px(ctx, 31, 18, 2, 2, '#58644B');
+      px(ctx, 33, 19, 1, 1, '#6B7458');
+      px(ctx, 56, 31, 2, 2, '#4F5B44');
+      px(ctx, 1, 58, 2, 1, '#58644B');
+      return configurePixelTexture(c);
+    }
+
+    case 'port_concrete_wall': {
+      const [c, ctx] = createCanvas(32);
+      px(ctx, 0, 0, 32, 32, '#8B949E');
+      for (let y = 0; y < 27; y += 2) {
+        for (let x = 0; x < 32; x += 2) {
+          const r = hash2(x, y, 42);
+          if (r > 0.84) px(ctx, x, y, 2, 2, '#99A2AC');
+          else if (r < 0.14) px(ctx, x, y, 2, 2, '#7E8791');
+        }
+      }
+      // Üst ışık kenarı
+      px(ctx, 0, 0, 32, 2, '#9FA8B2');
+      // Yatay beton kalıp derzleri
+      px(ctx, 0, 10, 32, 1, '#727B85');
+      px(ctx, 0, 11, 32, 1, '#98A1AB');
+      px(ctx, 0, 21, 32, 1, '#727B85');
+      px(ctx, 0, 22, 32, 1, '#98A1AB');
+      // Dikey kalıp eki
+      px(ctx, 16, 0, 1, 27, '#79828C');
+      // 2×2 px kalıp tie-rod delikleri
+      px(ctx, 5, 5, 2, 2, '#58606B');
+      px(ctx, 21, 5, 2, 2, '#58606B');
+      px(ctx, 5, 15, 2, 2, '#58606B');
+      px(ctx, 21, 15, 2, 2, '#58606B');
+      // Alt 5px nem / yosun geçişi
+      px(ctx, 0, 27, 32, 5, '#6B7478');
+      for (let x = 0; x < 32; x += 2) {
+        if (hash2(x, 26, 43) > 0.45) px(ctx, x, 26, 2, 1, '#737D82');
+        if (hash2(x, 30, 44) > 0.55) px(ctx, x, 29, 2, 3, '#5E686B');
+      }
+      return configurePixelTexture(c);
+    }
+
+    case 'port_office_plaster': {
+      const [c, ctx] = createCanvas(32);
+      px(ctx, 0, 0, 32, 32, '#A4ABB0');
+      for (let y = 2; y < 32; y += 2) {
+        for (let x = 0; x < 32; x += 2) {
+          const r = hash2(x, y, 45);
+          if (r > 0.85) px(ctx, x, y, 2, 2, '#B0B7BC');
+          else if (r < 0.14) px(ctx, x, y, 2, 2, '#969EA4');
+        }
+      }
+      // Üst saçak çizgisi
+      px(ctx, 0, 0, 32, 2, '#737C86');
+      px(ctx, 0, 2, 32, 1, '#8C959E');
+      // Dökülen sıva altında beton yamaları
+      px(ctx, 4, 18, 7, 5, '#828B94');
+      px(ctx, 5, 19, 5, 3, '#76808A');
+      px(ctx, 20, 9, 6, 4, '#828B94');
+      px(ctx, 22, 10, 3, 2, '#78818B');
+      // İnce dikey yağmur izleri
+      px(ctx, 7, 3, 1, 11, '#8F98A0');
+      px(ctx, 15, 3, 1, 16, '#8F98A0');
+      px(ctx, 26, 3, 1, 13, '#8F98A0');
+      // Alt süpürgelik bandı
+      px(ctx, 0, 29, 32, 3, '#838C94');
+      return configurePixelTexture(c);
+    }
+
+    case 'port_hangar_metal': {
+      const [c, ctx] = createCanvas(32);
+      px(ctx, 0, 0, 32, 32, '#697480');
+      // Dikey 4px oluklu galvaniz sac
+      for (let x = 0; x < 32; x += 4) {
+        px(ctx, x, 0, 1, 32, '#555F6B');
+        px(ctx, x + 1, 0, 2, 32, '#697480');
+        px(ctx, x + 3, 0, 1, 32, '#7E8A96');
+      }
+      // Yatay perçin sırası ve levha eki
+      px(ctx, 0, 15, 32, 1, '#49525C');
+      for (let x = 1; x < 32; x += 4) {
+        px(ctx, x, 2, 1, 1, '#49525C');
+        px(ctx, x, 14, 1, 1, '#49525C');
+        px(ctx, x, 17, 1, 1, '#49525C');
+      }
+      // Alt pas sızıntısı ve oksit benekleri
+      for (let x = 0; x < 32; x += 1) {
+        const r = hash2(x, 28, 46);
+        if (r > 0.42) {
+          const h = 2 + Math.floor(hash2(x, 25, 47) * 5);
+          px(ctx, x, 32 - h, 1, h, '#8A523B');
+        }
+        if (hash2(x, 16, 48) > 0.78) {
+          px(ctx, x, 16, 1, 3, '#7C4B38');
+        }
+      }
+      return configurePixelTexture(c);
+    }
+
+    case 'port_roof_tar': {
+      const [c, ctx] = createCanvas(32);
+      px(ctx, 0, 0, 32, 32, '#47505B');
+      // 8px yatay membran ek şeritleri
+      for (let y = 0; y < 32; y += 8) {
+        px(ctx, 0, y, 32, 1, '#3A424C');
+        px(ctx, 0, y + 1, 32, 1, '#505A66');
+      }
+      // Çakıl pikselleri
+      for (let y = 0; y < 32; y += 2) {
+        for (let x = 0; x < 32; x += 2) {
+          const r = hash2(x, y, 49);
+          if (r > 0.78) px(ctx, x, y, 1, 1, '#56606D');
+          else if (r < 0.22) px(ctx, x, y, 1, 1, '#3E4650');
+        }
+      }
+      return configurePixelTexture(c);
+    }
+
+    case 'port_fence_chainlink': {
+      const [c, ctx] = createCanvas(32);
+      // Gerçek alfa şeffaflık — deniz ve dış vinçler tel örgü arasından görünür
+      ctx.clearRect(0, 0, 32, 32);
+      // Çapraz 1px baklava piksel tel ağı
+      for (let y = 2; y < 31; y += 1) {
+        for (let x = 2; x < 32; x += 1) {
+          const d1 = (x + y) % 6 === 0;
+          const d2 = (x - y + 36) % 6 === 0;
+          if (d1 && d2) {
+            px(ctx, x, y, 1, 1, '#B3BEC9');
+          } else if (d1) {
+            px(ctx, x, y, 1, 1, '#A3AEB9');
+          } else if (d2) {
+            px(ctx, x, y, 1, 1, '#8C97A4');
+          }
+        }
+      }
+      // Üstte 2px yatay çelik boru
+      px(ctx, 0, 0, 32, 1, '#7D8895');
+      px(ctx, 0, 1, 32, 1, '#636E7B');
+      // Altta 1px gergi teli
+      px(ctx, 2, 31, 30, 1, '#5A6572');
+      // Sol kenarda 2px dikey çelik direk
+      px(ctx, 0, 0, 1, 32, '#4E5864');
+      px(ctx, 1, 0, 1, 32, '#6C7784');
+      return configurePixelTexture(c);
+    }
+
+    case 'port_catwalk_grate': {
+      const [c, ctx] = createCanvas(32);
+      px(ctx, 0, 0, 32, 32, '#5C6775');
+      // 2×2 px koyu delikli çelik ızgara dokusu
+      for (let y = 2; y < 30; y += 4) {
+        for (let x = 2; x < 30; x += 4) {
+          px(ctx, x, y, 2, 2, '#323A44');
+          px(ctx, x + 2, y, 2, 2, '#47515E');
+          px(ctx, x, y + 2, 2, 2, '#47515E');
+          px(ctx, x + 2, y + 2, 2, 2, '#3A434E');
+        }
+      }
+      // İki kenarda 2px yıpranmış sarı güvenlik şeridi
+      px(ctx, 0, 0, 32, 2, '#C89E38');
+      px(ctx, 0, 30, 32, 2, '#C89E38');
+      px(ctx, 0, 2, 32, 1, '#363E48');
+      px(ctx, 0, 29, 32, 1, '#363E48');
+      for (let x = 3; x < 32; x += 7) {
+        px(ctx, x, 0, 2, 1, '#8C7029');
+        px(ctx, x, 31, 2, 1, '#8C7029');
+      }
+      return configurePixelTexture(c);
+    }
+
+    case 'port_ramp_tread': {
+      const [c, ctx] = createCanvas(32);
+      px(ctx, 0, 0, 32, 32, '#5A6572');
+      // Kaymaz baklava saç dokusu
+      for (let y = 4; y < 32; y += 4) {
+        for (let x = 0; x < 32; x += 4) {
+          const shift = ((y / 4) % 2) * 2;
+          px(ctx, (x + shift) % 32, y, 2, 1, '#74808E');
+          px(ctx, (x + shift + 1) % 32, y + 1, 1, 2, '#4A5460');
+        }
+      }
+      // Yan kenar çelik şeritleri
+      px(ctx, 0, 0, 2, 32, '#46505C');
+      px(ctx, 30, 0, 2, 32, '#46505C');
+      // Üst basamak eşiğinde yüksek görünürlüklü sarı-siyah çapraz kaymaz şeritler
+      for (let y = 0; y < 4; y += 1) {
+        for (let x = 0; x < 32; x += 1) {
+          const stripe = ((x + y) >> 2) % 2 === 0;
+          px(ctx, x, y, 1, 1, stripe ? '#D4A438' : '#2A3038');
+        }
+      }
+      px(ctx, 0, 4, 32, 1, '#343C46');
+      return configurePixelTexture(c);
+    }
+
+    case 'port_railing_steel': {
+      const [c, ctx] = createCanvas(32);
+      // Üst 4px çelik korkuluk borusu
+      px(ctx, 0, 0, 32, 1, '#9BA6B4');
+      px(ctx, 0, 1, 32, 2, '#828E9C');
+      px(ctx, 0, 3, 32, 1, '#586370');
+      // 6px koyu gölge boşluk bandı + dikey korkuluk dikmeleri
+      px(ctx, 0, 4, 32, 6, '#363E48');
+      px(ctx, 2, 4, 2, 6, '#64707D');
+      px(ctx, 15, 4, 2, 6, '#64707D');
+      px(ctx, 28, 4, 2, 6, '#64707D');
+      // 8px sarı-siyah çapraz ikaz bandı
+      for (let y = 10; y < 18; y += 1) {
+        for (let x = 0; x < 32; x += 1) {
+          const stripe = ((x + y) >> 2) % 2 === 0;
+          px(ctx, x, y, 1, 1, stripe ? '#C99A32' : '#2A3038');
+        }
+      }
+      // Alt 14px oluklu çelik tekmelik
+      px(ctx, 0, 18, 32, 14, '#4A5460');
+      px(ctx, 0, 18, 32, 1, '#687482');
+      for (let x = 0; x < 32; x += 4) {
+        px(ctx, x, 19, 1, 13, '#3B434E');
+        px(ctx, x + 3, 19, 1, 13, '#5C6775');
+      }
+      px(ctx, 0, 30, 32, 2, '#343C46');
+      return configurePixelTexture(c);
+    }
+
+    case 'port_container_rust': {
+      return drawPortContainerTexture(
+        '#B55C3C',
+        '#874028',
+        '#CC7452',
+        '#663120',
+        '#783823',
+        '#D9D4CC',
+        51,
+        [0x3f, 0x2d, 0x36, 0x3b]
+      );
+    }
+
+    case 'port_container_blue': {
+      return drawPortContainerTexture(
+        '#3E6B7E',
+        '#2B4D5C',
+        '#56889C',
+        '#854830',
+        '#24404D',
+        '#CFD8DE',
+        52,
+        [0x35, 0x3e, 0x2b, 0x39]
+      );
+    }
+
+    case 'port_container_olive': {
+      return drawPortContainerTexture(
+        '#5A6D52',
+        '#40503A',
+        '#728769',
+        '#7E4C34',
+        '#34422F',
+        '#D2D6C8',
+        53,
+        [0x37, 0x2f, 0x3c, 0x33]
+      );
+    }
+
+    case 'port_container_mustard': {
+      return drawPortContainerTexture(
+        '#B59449',
+        '#8A6F32',
+        '#CBAE66',
+        '#7A4A2D',
+        '#6E5728',
+        '#EAE2C8',
+        54,
+        [0x3b, 0x31, 0x3e, 0x2d]
+      );
+    }
+
+    case 'port_crane_yellow': {
+      const [c, ctx] = createCanvas(32);
+      px(ctx, 0, 0, 32, 32, '#C4962E');
+      // Perçinli çelik levha çerçevesi ve ışık kenarı
+      px(ctx, 0, 0, 32, 2, '#DCBA56');
+      px(ctx, 0, 0, 2, 32, '#9A7320');
+      px(ctx, 30, 0, 2, 32, '#9A7320');
+      px(ctx, 0, 15, 32, 1, '#9A7320');
+      px(ctx, 0, 16, 32, 1, '#DCBA56');
+      // Çelik çapraz destek kabartması ve perçinler
+      for (let i = 3; i < 29; i += 4) {
+        px(ctx, i, 3, 1, 1, '#7D5C18');
+        px(ctx, i, 13, 1, 1, '#7D5C18');
+        px(ctx, i, 18, 1, 1, '#7D5C18');
+      }
+      // Alt ikaz çaprazları (#282E36 / #C4962E)
+      for (let y = 24; y < 32; y += 1) {
+        for (let x = 0; x < 32; x += 1) {
+          const dark = ((x + y) >> 2) % 2 === 0;
+          px(ctx, x, y, 1, 1, dark ? '#282E36' : '#C4962E');
+        }
+      }
+      // Pas çizikleri
+      px(ctx, 7, 5, 2, 6, '#7D4D2B');
+      px(ctx, 21, 19, 3, 4, '#7D4D2B');
+      px(ctx, 14, 9, 1, 4, '#7D4D2B');
+      return configurePixelTexture(c);
+    }
+
+    case 'port_forklift_body': {
+      const [c, ctx] = createCanvas(32);
+      // Üst 10px: koyu motor ızgarası & güvenlik kafesi çerçevesi
+      px(ctx, 0, 0, 32, 10, '#2B323B');
+      px(ctx, 0, 0, 32, 2, '#47515E');
+      px(ctx, 2, 2, 2, 8, '#47515E');
+      px(ctx, 28, 2, 2, 8, '#47515E');
+      for (let y = 3; y < 9; y += 2) {
+        px(ctx, 6, y, 20, 1, '#47515E');
+      }
+      // Orta 14px: turuncu-hardal endüstriyel forklift gövdesi
+      px(ctx, 0, 10, 32, 14, '#C9782C');
+      px(ctx, 0, 10, 32, 2, '#E09142');
+      px(ctx, 0, 22, 32, 2, '#99581D');
+      // Yan havalandırma yarıkları ve model şeridi
+      px(ctx, 4, 14, 10, 1, '#3B2A1E');
+      px(ctx, 4, 16, 10, 1, '#3B2A1E');
+      px(ctx, 4, 18, 10, 1, '#3B2A1E');
+      px(ctx, 18, 14, 9, 4, '#252B33');
+      px(ctx, 19, 15, 7, 2, '#E6D6B8');
+      // Alt 8px: koyu şasi + sarı-siyah arka tampon şeridi
+      px(ctx, 0, 24, 32, 8, '#252B33');
+      for (let y = 26; y < 30; y += 1) {
+        for (let x = 2; x < 30; x += 1) {
+          const yellow = ((x + y) >> 2) % 2 === 0;
+          px(ctx, x, y, 1, 1, yellow ? '#D4A438' : '#1E232A');
+        }
+      }
+      return configurePixelTexture(c);
+    }
+
+    case 'port_truck_trailer': {
+      const [c, ctx] = createCanvas(32);
+      px(ctx, 0, 0, 32, 32, '#B6BDC4');
+      // Dikey alüminyum panel ve perçin hatları
+      for (let x = 0; x < 32; x += 8) {
+        px(ctx, x, 0, 1, 26, '#969FA8');
+        px(ctx, x + 1, 0, 1, 26, '#C6CDD4');
+        for (let y = 3; y < 25; y += 4) {
+          px(ctx, x + 2, y, 1, 1, '#8A939C');
+        }
+      }
+      // Üst kenar çerçevesi
+      px(ctx, 0, 0, 32, 2, '#8F98A2');
+      // Orta yatay denizcilik lojistik şeridi
+      px(ctx, 0, 12, 32, 5, '#4C6B82');
+      px(ctx, 0, 12, 32, 1, '#3A5468');
+      px(ctx, 0, 16, 32, 1, '#6889A1');
+      // Şeritte soluk piksel logo bloğu
+      px(ctx, 6, 13, 8, 2, '#CFD8DE');
+      px(ctx, 18, 13, 6, 2, '#CFD8DE');
+      // Alt 6px çamur / pas sıçraması
+      px(ctx, 0, 26, 32, 6, '#6E584A');
+      for (let x = 0; x < 32; x += 2) {
+        if (hash2(x, 25, 55) > 0.45) px(ctx, x, 24, 2, 2, '#7D6657');
+        if (hash2(x, 29, 56) > 0.50) px(ctx, x, 28, 2, 4, '#5A473C');
+      }
+      return configurePixelTexture(c);
+    }
+
+    case 'port_truck_cab': {
+      const [c, ctx] = createCanvas(32);
+      // Üst 10px: koyu piksel ön cam + çapraz parlama
+      px(ctx, 0, 0, 32, 2, '#3D4E5E');
+      px(ctx, 0, 2, 32, 8, '#243240');
+      px(ctx, 0, 2, 2, 8, '#3D4E5E');
+      px(ctx, 30, 2, 2, 8, '#3D4E5E');
+      px(ctx, 15, 2, 2, 8, '#344454');
+      // Cam çapraz parlamaları
+      px(ctx, 4, 3, 2, 4, '#4D667A');
+      px(ctx, 7, 3, 1, 3, '#638096');
+      px(ctx, 20, 3, 2, 4, '#4D667A');
+      // Orta 12px: arduvaz-teal kupa gövdesi
+      px(ctx, 0, 10, 32, 12, '#4A5D6E');
+      px(ctx, 0, 10, 32, 1, '#64798C');
+      px(ctx, 2, 14, 28, 2, '#3A4A59');
+      px(ctx, 2, 18, 28, 1, '#607587');
+      // Alt 10px: krom radyatör panjuru + 2 amber far + koyu tampon
+      px(ctx, 0, 22, 32, 10, '#262C34');
+      px(ctx, 8, 23, 16, 5, '#9CA8B5');
+      for (let y = 24; y < 28; y += 2) {
+        px(ctx, 9, y, 14, 1, '#4C5663');
+      }
+      // 2 amber far
+      px(ctx, 2, 23, 4, 4, '#E5A93B');
+      px(ctx, 3, 24, 2, 2, '#F7D27C');
+      px(ctx, 26, 23, 4, 4, '#E5A93B');
+      px(ctx, 27, 24, 2, 2, '#F7D27C');
+      px(ctx, 0, 29, 32, 3, '#1C2128');
+      return configurePixelTexture(c);
+    }
+
+    case 'port_crate_wood': {
+      const [c, ctx] = createCanvas(32);
+      px(ctx, 0, 0, 32, 32, '#9C7850');
+      // Yatay tahta çıtalar ve çıta arası gölgeler
+      for (let y = 4; y < 28; y += 6) {
+        px(ctx, 3, y, 26, 1, '#6E5235');
+        px(ctx, 3, y + 1, 26, 1, '#A9855C');
+      }
+      // Çapraz destek tahtası
+      for (let i = 4; i < 27; i += 1) {
+        px(ctx, i, i, 3, 2, '#B08B60');
+        px(ctx, i, i + 2, 2, 1, '#6E5235');
+      }
+      // Dış ağır ahşap çerçeve
+      px(ctx, 0, 0, 32, 4, '#B08B60');
+      px(ctx, 0, 28, 32, 4, '#B08B60');
+      px(ctx, 0, 0, 4, 32, '#B08B60');
+      px(ctx, 28, 0, 4, 32, '#B08B60');
+      px(ctx, 3, 3, 26, 1, '#6E5235');
+      px(ctx, 3, 28, 26, 1, '#6E5235');
+      px(ctx, 3, 3, 1, 26, '#6E5235');
+      px(ctx, 28, 3, 1, 26, '#6E5235');
+      // Köşe metal çiviler
+      px(ctx, 1, 1, 2, 2, '#434A54');
+      px(ctx, 29, 1, 2, 2, '#434A54');
+      px(ctx, 1, 29, 2, 2, '#434A54');
+      px(ctx, 29, 29, 2, 2, '#434A54');
+      // Koyu kargo damgası
+      px(ctx, 18, 7, 7, 4, '#4B3826');
+      px(ctx, 19, 8, 5, 2, '#826341');
+      return configurePixelTexture(c);
+    }
+
+    case 'port_concrete_barrier': {
+      const [c, ctx] = createCanvas(32);
+      // Üst 8px: sarı-siyah çapraz Jersey ikaz şeridi
+      for (let y = 0; y < 8; y += 1) {
+        for (let x = 0; x < 32; x += 1) {
+          const yellow = ((x + y) >> 2) % 2 === 0;
+          px(ctx, x, y, 1, 1, yellow ? '#C99D36' : '#2A3038');
+        }
+      }
+      // Alt 24px: pürüzlü beton Jersey gövde
+      px(ctx, 0, 8, 32, 24, '#8D96A0');
+      px(ctx, 0, 8, 32, 2, '#A3ACB6');
+      px(ctx, 0, 18, 32, 1, '#727B85');
+      for (let y = 10; y < 27; y += 2) {
+        for (let x = 0; x < 32; x += 2) {
+          const r = hash2(x, y, 57);
+          if (r > 0.80) px(ctx, x, y, 2, 2, '#A3ACB6');
+          else if (r < 0.18) px(ctx, x, y, 2, 2, '#727B85');
+        }
+      }
+      // Alt kir ve drenaj yuvaları
+      px(ctx, 0, 27, 32, 5, '#5E6670');
+      px(ctx, 5, 28, 4, 4, '#3F4650');
+      px(ctx, 23, 28, 4, 4, '#3F4650');
+      return configurePixelTexture(c);
+    }
+
+    case 'port_barrel_cluster': {
+      const [c, ctx] = createCanvas(32);
+      // Sol varil: paslı deniz-yeşili + orta beyaz şerit
+      px(ctx, 0, 0, 16, 32, '#3D5E63');
+      px(ctx, 0, 0, 2, 32, '#2B4448');
+      px(ctx, 13, 0, 3, 32, '#2B4448');
+      px(ctx, 4, 0, 3, 32, '#517980');
+      px(ctx, 1, 12, 14, 7, '#B8C2C8');
+      px(ctx, 1, 12, 2, 7, '#8E99A0');
+      // Sağ varil: koyu paslı antrasit + orta sarı şerit
+      px(ctx, 16, 0, 16, 32, '#454D57');
+      px(ctx, 16, 0, 2, 32, '#2E343C');
+      px(ctx, 29, 0, 3, 32, '#2E343C');
+      px(ctx, 20, 0, 3, 32, '#5B6572');
+      px(ctx, 17, 12, 14, 7, '#C99A32');
+      px(ctx, 17, 12, 2, 7, '#997322');
+      // İki varil arası gölge ve yatay metal nervür halkaları
+      px(ctx, 15, 0, 2, 32, '#1E2329');
+      for (const ry of [0, 9, 21, 30]) {
+        px(ctx, 0, ry, 32, 2, '#293038');
+        if (ry < 30) px(ctx, 0, ry + 2, 32, 1, '#636D78');
+      }
+      // Hafif pas lekeleri
+      px(ctx, 6, 4, 2, 4, '#7E4A32');
+      px(ctx, 24, 23, 3, 4, '#7E4A32');
+      return configurePixelTexture(c);
+    }
+
+    case 'port_spawn_red': {
+      const [c, ctx] = createCanvas(32);
+      px(ctx, 0, 0, 32, 32, '#7E8791');
+      for (let y = 0; y < 26; y += 2) {
+        for (let x = 0; x < 32; x += 2) {
+          const r = hash2(x, y, 58);
+          if (r > 0.85) px(ctx, x, y, 2, 2, '#8E97A1');
+          else if (r < 0.14) px(ctx, x, y, 2, 2, '#6E7781');
+        }
+      }
+      // Üst bantta yıpranmış Kırmızı Sektör şeridi
+      px(ctx, 0, 4, 32, 9, '#B83B3B');
+      px(ctx, 0, 4, 32, 1, '#7A2424');
+      px(ctx, 0, 12, 32, 2, '#7A2424');
+      // Soluk kırmızı piksel yön okları
+      for (let x = 2; x < 32; x += 8) {
+        px(ctx, x, 6, 4, 2, '#F2A4A0');
+        px(ctx, x + 1, 8, 2, 2, '#F2A4A0');
+      }
+      // Hafif yıpranma pikselleri
+      px(ctx, 11, 5, 2, 2, '#8F3333');
+      px(ctx, 25, 10, 2, 2, '#8F3333');
+      // Alt beton kaide
+      px(ctx, 0, 26, 32, 6, '#5F6872');
+      px(ctx, 0, 26, 32, 1, '#4C545E');
+      return configurePixelTexture(c);
+    }
+
+    case 'port_spawn_blue': {
+      const [c, ctx] = createCanvas(32);
+      px(ctx, 0, 0, 32, 32, '#7E8791');
+      for (let y = 0; y < 26; y += 2) {
+        for (let x = 0; x < 32; x += 2) {
+          const r = hash2(x, y, 59);
+          if (r > 0.85) px(ctx, x, y, 2, 2, '#8E97A1');
+          else if (r < 0.14) px(ctx, x, y, 2, 2, '#6E7781');
+        }
+      }
+      // Üst bantta yıpranmış Mavi Sektör şeridi
+      px(ctx, 0, 4, 32, 9, '#3562B8');
+      px(ctx, 0, 4, 32, 1, '#204182');
+      px(ctx, 0, 12, 32, 2, '#204182');
+      // Açık mavi piksel yön okları
+      for (let x = 2; x < 32; x += 8) {
+        px(ctx, x, 6, 4, 2, '#A8CEFF');
+        px(ctx, x + 1, 8, 2, 2, '#A8CEFF');
+      }
+      // Hafif yıpranma pikselleri
+      px(ctx, 9, 5, 2, 2, '#2C5199');
+      px(ctx, 23, 10, 2, 2, '#2C5199');
+      // Alt beton kaide
+      px(ctx, 0, 26, 32, 6, '#5F6872');
+      px(ctx, 0, 26, 32, 1, '#4C545E');
       return configurePixelTexture(c);
     }
   }

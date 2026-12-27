@@ -2,6 +2,7 @@ import {
   AVM_MATCH_FORMATS,
   BOT_DIFFICULTIES,
   COMBAT_SOURCE_IDS,
+  DEFAULT_MAP_ID,
   DEFAULT_OPERATOR_ID,
   EQUIPMENT_SLOTS,
   FIREARM_IDS,
@@ -15,6 +16,11 @@ import {
   VALIDATION,
   WEAPON_IDS,
 } from './constants.js';
+import {
+  getMapDefinition,
+  isMapSupportedMatchFormat,
+  isValidMapId,
+} from './map.js';
 import { clampPitch, normalizeYaw } from './physics.js';
 import type {
   BotDifficulty,
@@ -23,6 +29,7 @@ import type {
   FirearmId,
   GameMode,
   LobbyRole,
+  MapId,
   MatchEndCondition,
   MatchFormat,
   OperatorId,
@@ -192,6 +199,42 @@ export function isValidMatchFormat(value: unknown): value is MatchFormat {
 
 export function isAvmSupportedMatchFormat(value: unknown): value is MatchFormat {
   return typeof value === 'string' && (AVM_MATCH_FORMATS as readonly string[]).includes(value);
+}
+
+export function validateMapId(raw: unknown): ValidationResult<MapId> {
+  if (raw === undefined) {
+    return { valid: true, value: DEFAULT_MAP_ID };
+  }
+  if (isValidMapId(raw)) {
+    return { valid: true, value: raw };
+  }
+  return {
+    valid: false,
+    value: DEFAULT_MAP_ID,
+    error: 'Geçersiz harita seçimi.',
+  };
+}
+
+export function validateFormatForMap(
+  mapId: MapId,
+  format: unknown
+): ValidationResult<MatchFormat> {
+  const defaultFormat = getMapDefinition(mapId).defaultFormat;
+  if (!isValidMatchFormat(format)) {
+    return {
+      valid: false,
+      value: defaultFormat,
+      error: 'Geçersiz maç formatı.',
+    };
+  }
+  if (!isMapSupportedMatchFormat(mapId, format)) {
+    return {
+      valid: false,
+      value: defaultFormat,
+      error: 'Seçili maç formatı bu haritada desteklenmiyor.',
+    };
+  }
+  return { valid: true, value: format };
 }
 
 export function isValidMatchEndCondition(value: unknown): value is MatchEndCondition {

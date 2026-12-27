@@ -7658,6 +7658,32 @@ kbd {
   white-space: nowrap;
 }
 
+.open-room-map-badge {
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--carbon-radius-xs);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.open-room-map-badge.is-port {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(103, 206, 255, 0.42);
+  color: #BAE6FD;
+}
+
+.open-room-map-badge.is-avm {
+  background: rgba(226, 232, 240, 0.08);
+  border: 1px solid rgba(226, 232, 240, 0.22);
+  color: #DCE3EE;
+}
+
 .open-room-capacity {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -8072,7 +8098,7 @@ kbd {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 45%;
+  object-position: center 44%;
   display: block;
 }
 
@@ -8541,7 +8567,7 @@ kbd {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 45%;
+  object-position: center 44%;
   display: block;
 }
 
@@ -9436,6 +9462,43 @@ kbd {
   padding: 12px 14px;
   gap: 10px;
   flex: 1;
+  min-height: 0;
+}
+
+.lobby-col-team.is-dense .team-col-body {
+  padding: 10px 12px;
+  gap: 6px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  max-height: calc(100dvh - 220px);
+  scrollbar-width: thin;
+}
+
+.lobby-col-team.is-dense .lobby-player-row {
+  padding: 5px 8px;
+}
+
+.lobby-col-team.is-dense .lobby-player-card-grid {
+  gap: 5px;
+}
+
+.lobby-col-team.is-dense .lobby-player-info {
+  gap: 3px;
+}
+
+.lobby-col-team.is-dense .lobby-player-weapon-preview {
+  padding: 4px 6px;
+}
+
+.lobby-col-team.is-dense .lobby-player-weapon-svg {
+  width: 76px;
+  height: 28px;
+}
+
+.lobby-col-team.is-dense .empty-slot {
+  min-height: 36px;
+  padding: 6px 8px;
+  font-size: 11px;
 }
 
 .lobby-col-team .team-col-foot {
@@ -9705,7 +9768,7 @@ kbd {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 45%;
+  object-position: center 44%;
   display: block;
 }
 
@@ -9787,6 +9850,18 @@ kbd {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
+}
+
+.lobby-map-upcoming-grid.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lobby-map-upcoming-grid.is-single .lobby-map-card.is-map-locked,
+.lobby-map-upcoming-grid.is-single .lobby-map-card.is-map-locked:disabled {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
 }
 
 .lobby-map-card.is-map-locked,
@@ -9936,6 +10011,29 @@ kbd {
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
+}
+
+.lobby-readonly-item--map {
+  grid-column: 1 / -1;
+}
+
+.lobby-readonly-map-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lobby-readonly-map-thumb {
+  width: 52px;
+  height: 32px;
+  border-radius: var(--carbon-radius-xs);
+  border: 1px solid var(--carbon-border-subtle);
+  object-fit: cover;
+  object-position: center 44%;
+  flex-shrink: 0;
+  display: block;
 }
 
 .lobby-readonly-value {

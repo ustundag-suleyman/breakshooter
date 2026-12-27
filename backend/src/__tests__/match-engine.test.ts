@@ -612,7 +612,7 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Bölgesel H
     expect(engine.getPlayerState('r1')!.hp).toBe(81);
   });
 
-  it('awaitingDeploy ve ölüm süresinde silah değiştirilebilir; canlıyken kesinlikle reddedilir', () => {
+  it('ölüm süresinde silah değiştirilebilir; canlıyken kesinlikle reddedilir', () => {
     let now = 1_000;
     const damages: MatchDamageTakenEvent[] = [];
     const killFeed: MatchKillFeedEvent[] = [];
@@ -621,7 +621,7 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Bölgesel H
       endCondition: 'kills_10',
       players: [
         { id: 'r1', nickname: 'Kirmizi', team: 'red', weaponId: 'shotgun' },
-        { id: 'b1', nickname: 'Mavi', team: 'blue', weaponId: 'rifle' },
+        { id: 'b1', nickname: 'Mavi', team: 'blue', weaponId: 'smg' },
       ],
       colliders: OPEN_ARENA_COLLIDERS,
       spawnPoints: makeFaceToFaceSpawns(4),
@@ -633,11 +633,8 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Bölgesel H
       },
     });
 
-    expect(engine.getPlayerState('b1')!.awaitingDeploy).toBe(true);
-    expect(engine.getPlayerState('b1')!.isAlive).toBe(false);
-
-    const beforeDeploy = engine.selectWeapon('b1', 'smg');
-    expect(beforeDeploy.ok).toBe(true);
+    expect(engine.getPlayerState('b1')!.awaitingDeploy).toBe(false);
+    expect(engine.getPlayerState('b1')!.isAlive).toBe(true);
     expect(engine.getPlayerState('b1')!.weaponId).toBe('smg');
     expect(engine.getPlayerState('b1')!.reserveAmmo).toBe(WEAPONS.smg.reserveAmmo);
 
@@ -649,10 +646,6 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Bölgesel H
     if (!aliveSwitch.ok) {
       expect(aliveSwitch.error.code).toBe('CANNOT_CHANGE_WEAPON_ALIVE');
     }
-
-    now = stepSeconds(engine, 5.1, now);
-    expect(engine.getPlayerState('b1')!.isAlive).toBe(true);
-    expect(engine.getPlayerState('b1')!.weaponId).toBe('smg');
 
     now = stepSeconds(engine, 3.2, now);
     // 2 pompalı atışı (80 + 80) b1'i öldürür

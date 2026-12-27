@@ -3,6 +3,8 @@ import {
   ADS_ZOOM_FACTOR,
   APP_VERSION,
   AVM_MAP_COLLIDERS,
+  AVM_MAP_MATERIAL_IDS,
+  AVM_MATCH_FORMATS,
   COMBAT_SOURCES,
   DEFAULT_MATCH_END_CONDITION,
   EQUIPMENT_SLOTS,
@@ -23,6 +25,7 @@ import {
   PLAYER_PHYSICS,
   POLIGON_SPAWN,
   POLIGON_TARGETS,
+  PORT_MAP_MATERIAL_IDS,
   RADAR_CONFIG,
   RATE_LIMITS,
   SERVER_TICK_DT,
@@ -43,6 +46,8 @@ import {
   getPlayerAABB,
   getPlayerEyeHeight,
   getPlayerHeight,
+  isAvmSupportedMatchFormat,
+  isMapSupportedMatchFormat,
   isValidCombatSourceId,
   isValidEquipmentSlot,
   isValidFirearmId,
@@ -88,9 +93,16 @@ function makeStandingState(
 
 describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
   it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.9.1 sabitleri içerir', () => {
-    expect(APP_VERSION).toBe('v1.3.1');
-    expect(MATCH_FORMATS).toEqual(['1v1', '2v2']);
-    expect(FORMAT_TEAM_CAPACITY).toEqual({ '1v1': 1, '2v2': 2 });
+    expect(APP_VERSION).toBe('v1.4.0');
+    expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '4v4', '6v6', '8v8']);
+    expect(AVM_MATCH_FORMATS).toEqual(['1v1', '2v2']);
+    expect(FORMAT_TEAM_CAPACITY).toEqual({
+      '1v1': 1,
+      '2v2': 2,
+      '4v4': 4,
+      '6v6': 6,
+      '8v8': 8,
+    });
     expect(MATCH_END_CONDITIONS).toEqual([
       'kills_10',
       'kills_25',
@@ -151,7 +163,16 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(isValidMatchFormat('1v1')).toBe(true);
     expect(isValidMatchFormat('2v2')).toBe(true);
     expect(isValidMatchFormat('3v3')).toBe(false);
-    expect(isValidMatchFormat('4v4')).toBe(false);
+    expect(isValidMatchFormat('4v4')).toBe(true);
+    expect(isValidMatchFormat('6v6')).toBe(true);
+    expect(isValidMatchFormat('8v8')).toBe(true);
+    expect(isAvmSupportedMatchFormat('1v1')).toBe(true);
+    expect(isAvmSupportedMatchFormat('2v2')).toBe(true);
+    expect(isAvmSupportedMatchFormat('4v4')).toBe(false);
+    expect(isMapSupportedMatchFormat('avm_food_court', '2v2')).toBe(true);
+    expect(isMapSupportedMatchFormat('avm_food_court', '4v4')).toBe(false);
+    expect(isMapSupportedMatchFormat('abandoned_port', '6v6')).toBe(true);
+    expect(isMapSupportedMatchFormat('abandoned_port', '2v2')).toBe(false);
     expect(isValidMatchEndCondition('kills_50')).toBe(true);
     expect(isValidMatchEndCondition('kills_75')).toBe(true);
     expect(isValidMatchEndCondition('kills_100')).toBe(true);
@@ -215,6 +236,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(PLAYER_PHYSICS.slowWalkSpeed).toBe(3.85);
     expect(PLAYER_PHYSICS.crouchSpeed).toBe(3.0);
     expect(PLAYER_PHYSICS.adsMoveSpeedMultiplier).toBe(0.8);
+    expect(PLAYER_PHYSICS.maxStepHeight).toBe(0.36);
     expect(PLAYER_PHYSICS.spawnProtectionSeconds).toBe(3.0);
 
     expect(WEAPONS.shotgun.adsZoomFactor).toBe(1.1);
@@ -323,8 +345,12 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     }
 
     expect(materials.size).toBe(14);
-    for (const mat of MAP_MATERIAL_IDS) {
+    expect(AVM_MAP_MATERIAL_IDS).toHaveLength(14);
+    expect(PORT_MAP_MATERIAL_IDS).toHaveLength(22);
+    expect(MAP_MATERIAL_IDS).toHaveLength(36);
+    for (const mat of AVM_MAP_MATERIAL_IDS) {
       expect(materials.has(mat)).toBe(true);
+      expect(MAP_MATERIAL_IDS).toContain(mat);
     }
 
     // 58 kutu arasında sıfır iç hacim çakışması (Z-fighting / çarpışma çakışması yok)

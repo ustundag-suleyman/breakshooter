@@ -114,6 +114,219 @@ export function canStandUp(
   return true;
 }
 
+interface HorizontalMoveResult {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  hit: boolean;
+  stepCandidates: number[];
+}
+
+function intersectsAnyCollider(
+  x: number,
+  y: number,
+  z: number,
+  hw: number,
+  height: number,
+  colliders: readonly AABB[]
+): boolean {
+  const minX = x - hw + SKIN_EPS;
+  const maxX = x + hw - SKIN_EPS;
+  const minY = y + SKIN_EPS;
+  const maxY = y + height - SKIN_EPS;
+  const minZ = z - hw + SKIN_EPS;
+  const maxZ = z + hw - SKIN_EPS;
+
+  for (let i = 0; i < colliders.length; i += 1) {
+    const box = colliders[i];
+    if (
+      minX < box.maxX &&
+      maxX > box.minX &&
+      minY < box.maxY &&
+      maxY > box.minY &&
+      minZ < box.maxZ &&
+      maxZ > box.minZ
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasStepUpHeadroom(
+  x: number,
+  y: number,
+  yStep: number,
+  z: number,
+  hw: number,
+  height: number,
+  colliders: readonly AABB[]
+): boolean {
+  const minX = x - hw + SKIN_EPS;
+  const maxX = x + hw - SKIN_EPS;
+  const minY = y + SKIN_EPS;
+  const maxY = yStep + height - SKIN_EPS;
+  const minZ = z - hw + SKIN_EPS;
+  const maxZ = z + hw - SKIN_EPS;
+
+  for (let i = 0; i < colliders.length; i += 1) {
+    const box = colliders[i];
+    if (
+      minX < box.maxX &&
+      maxX > box.minX &&
+      minY < box.maxY &&
+      maxY > box.minY &&
+      minZ < box.maxZ &&
+      maxZ > box.minZ
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function findHighestSupportY(
+  x: number,
+  z: number,
+  maxAllowedY: number,
+  hw: number,
+  colliders: readonly AABB[]
+): number {
+  const minX = x - hw + SKIN_EPS;
+  const maxX = x + hw - SKIN_EPS;
+  const minZ = z - hw + SKIN_EPS;
+  const maxZ = z + hw - SKIN_EPS;
+  let bestY = -Infinity;
+
+  for (let i = 0; i < colliders.length; i += 1) {
+    const box = colliders[i];
+    if (
+      maxX <= box.minX ||
+      minX >= box.maxX ||
+      maxZ <= box.minZ ||
+      minZ >= box.maxZ
+    ) {
+      continue;
+    }
+    if (box.maxY <= maxAllowedY + SKIN_EPS && box.maxY > bestY) {
+      bestY = box.maxY;
+    }
+  }
+  return bestY;
+}
+
+function resolveHorizontalSlide(
+  x: number,
+  y: number,
+  z: number,
+  dx: number,
+  dz: number,
+  vx: number,
+  vz: number,
+  hw: number,
+  height: number,
+  colliders: readonly AABB[],
+  collectStepMaxHeight: number
+): HorizontalMoveResult {
+  let nextX = x + dx;
+  let outVx = vx;
+  let hit = false;
+  const stepCandidates: number[] = [];
+
+  const pushCandidate = (maxY: number): void => {
+    for (let k = 0; k < stepCandidates.length; k += 1) {
+      if (Math.abs(stepCandidates[k] - maxY) < 1e-5) return;
+    }
+    stepCandidates.push(maxY);
+  };
+
+  if (dx !== 0) {
+    const minYCheck = y + SKIN_EPS;
+    const maxYCheck = y + height - SKIN_EPS;
+    const minZCheck = z - hw + SKIN_EPS;
+    const maxZCheck = z + hw - SKIN_EPS;
+
+    for (let i = 0; i < colliders.length; i += 1) {
+      const box = colliders[i];
+      if (
+        maxYCheck <= box.minY ||
+        minYCheck >= box.maxY ||
+        maxZCheck <= box.minZ ||
+        minZCheck >= box.maxZ
+      ) {
+        continue;
+      }
+
+      if (nextX + hw > box.minX && nextX - hw < box.maxX) {
+        hit = true;
+        if (
+          collectStepMaxHeight > 0 &&
+          box.maxY > y + SKIN_EPS &&
+          box.maxY - y <= collectStepMaxHeight + 1e-6
+        ) {
+          pushCandidate(box.maxY);
+        }
+        if (dx > 0) {
+          nextX = Math.min(nextX, box.minX - hw);
+          outVx = 0;
+        } else {
+          nextX = Math.max(nextX, box.maxX + hw);
+          outVx = 0;
+        }
+      }
+    }
+  }
+
+  let nextZ = z + dz;
+  let outVz = vz;
+  if (dz !== 0) {
+    const minYCheck = y + SKIN_EPS;
+    const maxYCheck = y + height - SKIN_EPS;
+    const minXCheck = nextX - hw + SKIN_EPS;
+    const maxXCheck = nextX + hw - SKIN_EPS;
+
+    for (let i = 0; i < colliders.length; i += 1) {
+      const box = colliders[i];
+      if (
+        maxYCheck <= box.minY ||
+        minYCheck >= box.maxY ||
+        maxXCheck <= box.minX ||
+        minXCheck >= box.maxX
+      ) {
+        continue;
+      }
+
+      if (nextZ + hw > box.minZ && nextZ - hw < box.maxZ) {
+        hit = true;
+        if (
+          collectStepMaxHeight > 0 &&
+          box.maxY > y + SKIN_EPS &&
+          box.maxY - y <= collectStepMaxHeight + 1e-6
+        ) {
+          pushCandidate(box.maxY);
+        }
+        if (dz > 0) {
+          nextZ = Math.min(nextZ, box.minZ - hw);
+          outVz = 0;
+        } else {
+          nextZ = Math.max(nextZ, box.maxZ + hw);
+          outVz = 0;
+        }
+      }
+    }
+  }
+
+  return {
+    x: nextX,
+    z: nextZ,
+    vx: outVx,
+    vz: outVz,
+    hit,
+    stepCandidates,
+  };
+}
+
 function stepSinglePhysicsTick(
   state: PlayerPhysicsState,
   input: PlayerMoveInput,
@@ -181,10 +394,12 @@ function stepSinglePhysicsTick(
   let vz = wishZ * baseSpeed * speedMult * adsMult;
 
   // 3. Zıplama + sabit yerçekimi için tam kinematik dikey entegrasyon (dt-bağımsız 1.068m tepe)
+  const wasGrounded = state.isGrounded;
+  const jumped = Boolean(input.jump && wasGrounded);
   let vy = Number.isFinite(state.vy) ? state.vy : 0;
-  let isGrounded = state.isGrounded;
+  let isGrounded = wasGrounded;
 
-  if (input.jump && isGrounded) {
+  if (jumped) {
     vy = PLAYER_PHYSICS.jumpVelocity;
     isGrounded = false;
   }
@@ -197,74 +412,84 @@ function stepSinglePhysicsTick(
   let y = state.y;
   let z = state.z;
 
-  // 4. Eksen bazlı AABB kayma: X ekseni
+  // 4 & 5. Eksen bazlı AABB yatay kayma + yerdeyken basamak çıkma (step-up <= maxStepHeight)
   const dx = vx * dt;
-  let nextX = x + dx;
-  if (dx !== 0) {
-    const minYCheck = y + SKIN_EPS;
-    const maxYCheck = y + height - SKIN_EPS;
-    const minZCheck = z - hw + SKIN_EPS;
-    const maxZCheck = z + hw - SKIN_EPS;
-
-    for (let i = 0; i < colliders.length; i += 1) {
-      const box = colliders[i];
-      if (
-        maxYCheck <= box.minY ||
-        minYCheck >= box.maxY ||
-        maxZCheck <= box.minZ ||
-        minZCheck >= box.maxZ
-      ) {
-        continue;
-      }
-
-      if (nextX + hw > box.minX && nextX - hw < box.maxX) {
-        if (dx > 0) {
-          nextX = Math.min(nextX, box.minX - hw);
-          vx = 0;
-        } else {
-          nextX = Math.max(nextX, box.maxX + hw);
-          vx = 0;
-        }
-      }
-    }
-  }
-  x = nextX;
-
-  // 5. Eksen bazlı AABB kayma: Z ekseni
   const dz = vz * dt;
-  let nextZ = z + dz;
-  if (dz !== 0) {
-    const minYCheck = y + SKIN_EPS;
-    const maxYCheck = y + height - SKIN_EPS;
-    const minXCheck = x - hw + SKIN_EPS;
-    const maxXCheck = x + hw - SKIN_EPS;
+  const allowStepUp = wasGrounded && !jumped && (dx !== 0 || dz !== 0);
+  const flatMove = resolveHorizontalSlide(
+    x,
+    y,
+    z,
+    dx,
+    dz,
+    vx,
+    vz,
+    hw,
+    height,
+    colliders,
+    allowStepUp ? PLAYER_PHYSICS.maxStepHeight : 0
+  );
 
-    for (let i = 0; i < colliders.length; i += 1) {
-      const box = colliders[i];
-      if (
-        maxYCheck <= box.minY ||
-        minYCheck >= box.maxY ||
-        maxXCheck <= box.minX ||
-        minXCheck >= box.maxX
-      ) {
+  let chosenX = flatMove.x;
+  let chosenY = y;
+  let chosenZ = flatMove.z;
+  let chosenVx = flatMove.vx;
+  let chosenVz = flatMove.vz;
+
+  if (allowStepUp && flatMove.hit && flatMove.stepCandidates.length > 0) {
+    const flatDistSq = (flatMove.x - x) ** 2 + (flatMove.z - z) ** 2;
+    flatMove.stepCandidates.sort((a, b) => a - b);
+
+    let bestDistSq = flatDistSq;
+    for (let c = 0; c < flatMove.stepCandidates.length; c += 1) {
+      const yStep = flatMove.stepCandidates[c];
+      if (!hasStepUpHeadroom(x, y, yStep, z, hw, height, colliders)) {
         continue;
       }
 
-      if (nextZ + hw > box.minZ && nextZ - hw < box.maxZ) {
-        if (dz > 0) {
-          nextZ = Math.min(nextZ, box.minZ - hw);
-          vz = 0;
-        } else {
-          nextZ = Math.max(nextZ, box.maxZ + hw);
-          vz = 0;
-        }
+      const stepMove = resolveHorizontalSlide(
+        x,
+        yStep,
+        z,
+        dx,
+        dz,
+        vx,
+        vz,
+        hw,
+        height,
+        colliders,
+        0
+      );
+      const stepDistSq = (stepMove.x - x) ** 2 + (stepMove.z - z) ** 2;
+      if (stepDistSq <= bestDistSq + 1e-8) {
+        continue;
       }
+      if (intersectsAnyCollider(stepMove.x, yStep, stepMove.z, hw, height, colliders)) {
+        continue;
+      }
+      const supportY = findHighestSupportY(stepMove.x, stepMove.z, yStep, hw, colliders);
+      if (supportY < yStep - 1e-4) {
+        continue;
+      }
+
+      bestDistSq = stepDistSq;
+      chosenX = stepMove.x;
+      chosenY = yStep;
+      chosenZ = stepMove.z;
+      chosenVx = stepMove.vx;
+      chosenVz = stepMove.vz;
     }
   }
-  z = nextZ;
+
+  x = chosenX;
+  y = chosenY;
+  z = chosenZ;
+  vx = chosenVx;
+  vz = chosenVz;
 
   // 6. Eksen bazlı AABB çözümü: Y ekseni
-  let nextY = y + dy;
+  const prevY = y;
+  let nextY = prevY + dy;
   isGrounded = false;
   const minXCheck = x - hw + SKIN_EPS;
   const maxXCheck = x + hw - SKIN_EPS;
@@ -284,18 +509,33 @@ function stepSinglePhysicsTick(
 
     if (nextY < box.maxY && nextY + height > box.minY) {
       if (dy <= 0) {
-        if (nextY < box.maxY && y >= box.maxY - 0.15) {
+        if (nextY < box.maxY && prevY >= box.maxY - 0.15) {
           nextY = Math.max(nextY, box.maxY);
           vy = 0;
           isGrounded = true;
         }
-      } else if (nextY + height > box.minY && y + height <= box.minY + 0.15) {
+      } else if (nextY + height > box.minY && prevY + height <= box.minY + 0.15) {
         nextY = Math.min(nextY, box.minY - height);
         vy = 0;
       }
     }
   }
   y = nextY;
+
+  // 6b. Basamak/rampa inme kenetlenmesi (step-down snap <= maxStepHeight)
+  if (!isGrounded && wasGrounded && !jumped && vy <= 0) {
+    const supportY = findHighestSupportY(x, z, prevY, hw, colliders);
+    if (
+      supportY > -Infinity &&
+      prevY - supportY > 0 &&
+      prevY - supportY <= PLAYER_PHYSICS.maxStepHeight + 1e-6 &&
+      !intersectsAnyCollider(x, supportY, z, hw, height, colliders)
+    ) {
+      y = supportY;
+      vy = 0;
+      isGrounded = true;
+    }
+  }
 
   return {
     x,
@@ -454,6 +694,100 @@ export function raycastAABB(
       z: hitAxis === 'z' ? hitSign : 0,
     },
   };
+}
+
+/**
+ * Işının bir AABB ile [0, maxDist] aralığında kesişip kesişmediğini tahsissiz test eder.
+ */
+export function rayIntersectsAABB(
+  origin: Vec3,
+  dir: Vec3,
+  maxDist: number,
+  box: AABB
+): boolean {
+  if (!Number.isFinite(maxDist) || maxDist < 0) {
+    return false;
+  }
+
+  let tMin = -Infinity;
+  let tMax = Infinity;
+
+  if (Math.abs(dir.x) < RAY_EPS) {
+    if (origin.x < box.minX || origin.x > box.maxX) return false;
+  } else {
+    const inv = 1 / dir.x;
+    let t1 = (box.minX - origin.x) * inv;
+    let t2 = (box.maxX - origin.x) * inv;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    if (t1 > tMin) tMin = t1;
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) return false;
+  }
+
+  if (Math.abs(dir.y) < RAY_EPS) {
+    if (origin.y < box.minY || origin.y > box.maxY) return false;
+  } else {
+    const inv = 1 / dir.y;
+    let t1 = (box.minY - origin.y) * inv;
+    let t2 = (box.maxY - origin.y) * inv;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    if (t1 > tMin) tMin = t1;
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) return false;
+  }
+
+  if (Math.abs(dir.z) < RAY_EPS) {
+    if (origin.z < box.minZ || origin.z > box.maxZ) return false;
+  } else {
+    const inv = 1 / dir.z;
+    let t1 = (box.minZ - origin.z) * inv;
+    let t2 = (box.maxZ - origin.z) * inv;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    if (t1 > tMin) tMin = t1;
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) return false;
+  }
+
+  if (tMax < 0) return false;
+  const distance = tMin >= 0 ? tMin : 0;
+  return distance <= maxDist;
+}
+
+/**
+ * İki 3D nokta arasında engel olmadan doğrudan görüş hattı (LOS) olup olmadığını kontrol eder.
+ */
+export function hasLineOfSight(
+  origin: Vec3,
+  target: Vec3,
+  colliders: readonly MapCollider[] = AVM_MAP_COLLIDERS,
+  marginMeters = 0.05
+): boolean {
+  const dx = target.x - origin.x;
+  const dy = target.y - origin.y;
+  const dz = target.z - origin.z;
+  const dist = Math.hypot(dx, dy, dz);
+  if (dist <= marginMeters) return true;
+
+  const dir: Vec3 = { x: dx / dist, y: dy / dist, z: dz / dist };
+  const maxDist = Math.max(0, dist - marginMeters);
+  for (let i = 0; i < colliders.length; i += 1) {
+    if (rayIntersectsAABB(origin, dir, maxDist, colliders[i])) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AFK_HOST_TIMEOUT_SECONDS,
   DEFAULT_GAME_MODE,
+  DEFAULT_MAP_ID,
   DEFAULT_OPERATOR_ID,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
@@ -11,6 +12,7 @@ import {
   getFirearmAdsZoomFactor,
   type EquipmentSlot,
   type GameMode,
+  type MapId,
   type MatchEndedEvent,
   type MatchKillFeedEvent,
   type MatchSnapshot,
@@ -275,6 +277,7 @@ export function GameView({
       }));
       const { sorted, mvp } = sortMatchStatsAndPickMvp(rawStats, winnerTeam);
       return {
+        mapId: room.mapId ?? DEFAULT_MAP_ID,
         winnerTeam,
         isOvertimeWin: Boolean(snap?.isOvertime),
         scoreRed,
@@ -313,6 +316,11 @@ export function GameView({
     !hud.deathFallActive &&
     (mode === 'poligon' || hud.isAlive);
 
+  const resolvedMapId: MapId =
+    mode === 'poligon'
+      ? DEFAULT_MAP_ID
+      : (room?.mapId ?? latestSnapshotRef.current?.mapId ?? DEFAULT_MAP_ID);
+
   // Saf Three.js motorunu başlat ve temizle
   useEffect(() => {
     const host = canvasHostRef.current;
@@ -321,6 +329,7 @@ export function GameView({
     const engine = new GameEngine({
       container: host,
       mode,
+      mapId: resolvedMapId,
       gameMode: initialGameMode,
       localPlayerId,
       initialWeaponId:
@@ -390,7 +399,7 @@ export function GameView({
       pointerLockedRef.current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, localPlayerId]);
+  }, [mode, localPlayerId, resolvedMapId]);
 
   useEffect(() => {
     engineRef.current?.updateSettings(settings);
@@ -685,6 +694,7 @@ export function GameView({
         isPhone={isPhone}
         scoreboardOpen={scoreboardVisible}
         minimapVisible={showMinimap}
+        mapId={resolvedMapId}
         onMinimapCanvasRef={handleMinimapCanvasRef}
         onToggleFullscreen={toggleFullscreen}
         onOpenMenu={handleOpenMenu}

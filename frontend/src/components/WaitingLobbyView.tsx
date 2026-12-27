@@ -14,10 +14,11 @@ import {
   OPERATOR_LIST,
   VALIDATION,
   WEAPONS,
-  isAvmSupportedMatchFormat,
+  isMapSupportedMatchFormat,
   type BotDifficulty,
   type GameMode,
   type LobbyRole,
+  type MapId,
   type MatchEndCondition,
   type MatchFormat,
   type OperatorId,
@@ -33,7 +34,13 @@ import {
   DEFAULT_PLAYABLE_MODE_ID,
   GAME_MODE_CHOICES,
 } from '../data/gameModes.ts';
-import { DEFAULT_MAP_ID, MAP_CATALOG, MAP_CHOICES } from '../data/maps.ts';
+import {
+  MAP_CATALOG,
+  MAP_CHOICES,
+  getMapCatalogItem,
+  getMapLobbyFormatHint,
+  getUnsupportedFormatTitle,
+} from '../data/maps.ts';
 import { buildInviteUrl, copyToClipboard } from '../utils/format.ts';
 import { BotBadge, BotDifficultyBadge } from './BotBadge.tsx';
 import { BrandMark } from './BrandMark.tsx';
@@ -68,9 +75,6 @@ interface WaitingLobbyViewProps {
   onOperatorChange?: (operatorId: OperatorId) => void;
   onLeave: () => void;
 }
-
-const DEFAULT_MAP =
-  MAP_CATALOG.find((item) => item.id === DEFAULT_MAP_ID) ?? MAP_CATALOG[0];
 
 const UPCOMING_MAP_CHOICES = MAP_CHOICES.filter((item) => !item.available);
 
@@ -134,7 +138,6 @@ export function WaitingLobbyView({
   const { settings, toggleMute, toggleMenuMusic } = useSettings();
   const { pushToast } = useToast();
 
-  const [selectedMapId, setSelectedMapId] = useState<string>(DEFAULT_MAP.id);
   const [selectedPlayableModeId, setSelectedPlayableModeId] = useState<string>(
     DEFAULT_PLAYABLE_MODE.id
   );
@@ -156,6 +159,8 @@ export function WaitingLobbyView({
 
   const isHost = room.hostId === playerId;
   const teamCapacity = FORMAT_TEAM_CAPACITY[room.format];
+  const isDenseTeamLayout = teamCapacity >= 4;
+  const activeMap = getMapCatalogItem(room.mapId);
 
   const myPlayer = useMemo(
     () => room.players.find((p) => p.id === playerId) ?? null,
@@ -271,14 +276,41 @@ export function WaitingLobbyView({
   };
 
   const handleSettingUpdate = async (payload: {
+    mapId?: MapId;
     format?: MatchFormat;
     endCondition?: MatchEndCondition;
     gameMode?: GameMode;
     botDifficulty?: BotDifficulty;
   }) => {
-    if (payload.format !== undefined && !isAvmSupportedMatchFormat(payload.format)) {
+    const targetMapId = payload.mapId ?? activeMap.id;
+    if (
+      payload.format !== undefined &&
+      !isMapSupportedMatchFormat(targetMapId, payload.format)
+    ) {
       return;
     }
+    const res = await updateRoomSettings(payload);
+    if (!res.ok) {
+      pushToast(res.error.message, 'warning');
+    }
+  };
+
+  const handleSelectMap = async (nextMapId: MapId) => {
+    if (!isHost || nextMapId === activeMap.id) return;
+    const nextMap = getMapCatalogItem(nextMapId);
+    const payload: {
+      mapId: MapId;
+      format?: MatchFormat;
+      endCondition?: MatchEndCondition;
+    } = { mapId: nextMap.id };
+
+    if (!isMapSupportedMatchFormat(nextMap.id, room.format)) {
+      payload.format = nextMap.defaultFormat;
+    }
+    if (room.endCondition === activeMap.defaultEndCondition) {
+      payload.endCondition = nextMap.defaultEndCondition;
+    }
+
     const res = await updateRoomSettings(payload);
     if (!res.ok) {
       pushToast(res.error.message, 'warning');
@@ -487,8 +519,8 @@ export function WaitingLobbyView({
           >
             <WeaponPixelSprite
               weaponId={effectiveWeaponId}
-              width={88}
-              height={33}
+              width={isDenseTeamLayout ? 76 : 88}
+              height={isDenseTeamLayout ? 28 : 33}
               className="lobby-player-weapon-svg"
             />
           </div>
@@ -501,16 +533,15 @@ export function WaitingLobbyView({
   const emptyBlue = Math.max(0, teamCapacity - bluePlayers.length);
   const totalEmptyTeamSlots = emptyRed + emptyBlue;
   const endCfg = MATCH_END_CONFIG[room.endCondition];
-  const selectedMap =
-    MAP_CATALOG.find((item) => item.id === selectedMapId) ?? DEFAULT_MAP;
   const activePlayableMode =
     GAME_MODE_CHOICES.find(
       (item) => item.id === selectedPlayableModeId && item.available
     ) ?? DEFAULT_PLAYABLE_MODE;
+  const unsupportedFormatTitle = getUnsupportedFormatTitle(activeMap.id);
 
   return (
     <div className="app-shell carbon-shell carbon-shell--lobby">
-      <CarbonSceneBg />
+      <CarbonSceneBg variant="lobby" mapId={activeMap.id} />
 
       {/* Tam Genişlik Üst Çubuk (Anasayfa .home-topbar ile birebir görsel dil) */}
       <header className="lobby-topbar">
@@ -537,6 +568,14 @@ export function WaitingLobbyView({
           </h1>
 
           <div className="lobby-room-badges">
+            <span
+              className={`open-room-map-badge${
+                activeMap.id === 'abandoned_port' ? ' is-port' : ' is-avm'
+              }`}
+              title={activeMap.badgeTitle}
+            >
+              {activeMap.name}
+            </span>
             <span className="open-room-chip">{room.format}</span>
             <span className="open-room-chip">{endCfg.label}</span>
             {room.gameMode === 'shotgun_only' && (
@@ -733,7 +772,7 @@ export function WaitingLobbyView({
 
         {/* 2. Sütun: KIRMIZI TAKIM */}
         <section
-          className="tactical-card lobby-col-team team-red"
+          className={`tactical-card lobby-col-team team-red${isDenseTeamLayout ? ' is-dense' : ''}`}
           aria-label="Kırmızı takım"
         >
           <div className="team-col-bar red" />
@@ -791,7 +830,7 @@ export function WaitingLobbyView({
 
         {/* 3. Sütun: MAVİ TAKIM */}
         <section
-          className="tactical-card lobby-col-team team-blue"
+          className={`tactical-card lobby-col-team team-blue${isDenseTeamLayout ? ' is-dense' : ''}`}
           aria-label="Mavi takım"
         >
           <div className="team-col-bar blue" />
@@ -884,7 +923,7 @@ export function WaitingLobbyView({
                   aria-label="Oyun Haritaları"
                 >
                   {MAP_CATALOG.map((map) => {
-                    const selected = map.id === selectedMap.id;
+                    const selected = map.id === activeMap.id;
                     return (
                       <button
                         key={map.id}
@@ -893,7 +932,7 @@ export function WaitingLobbyView({
                         aria-checked={selected}
                         title={`${map.name} · ${map.playerSummary}`}
                         className={`lobby-map-card${selected ? ' is-selected' : ''}`}
-                        onClick={() => setSelectedMapId(map.id)}
+                        onClick={() => void handleSelectMap(map.id)}
                       >
                         <div className="lobby-map-thumb">
                           <img
@@ -922,7 +961,11 @@ export function WaitingLobbyView({
                     );
                   })}
 
-                  <div className="lobby-map-upcoming-grid">
+                  <div
+                    className={`lobby-map-upcoming-grid${
+                      UPCOMING_MAP_CHOICES.length === 1 ? ' is-single' : ''
+                    }`}
+                  >
                     {UPCOMING_MAP_CHOICES.map((map) => (
                       <button
                         key={map.id}
@@ -994,7 +1037,7 @@ export function WaitingLobbyView({
                   aria-label="Maç Formatı"
                 >
                   {MATCH_FORMATS.map((fmt) => {
-                    const supported = isAvmSupportedMatchFormat(fmt);
+                    const supported = isMapSupportedMatchFormat(activeMap.id, fmt);
                     const active = room.format === fmt && supported;
                     return (
                       <button
@@ -1004,11 +1047,7 @@ export function WaitingLobbyView({
                         aria-checked={active}
                         aria-disabled={!supported || undefined}
                         disabled={!supported}
-                        title={
-                          !supported
-                            ? 'AVM haritasında geçerli değil · Yeni haritalar için'
-                            : undefined
-                        }
+                        title={!supported ? unsupportedFormatTitle : undefined}
                         className={`tactical-choice-btn${active ? ' is-active' : ''}${
                           !supported ? ' is-format-locked' : ''
                         }`}
@@ -1023,7 +1062,7 @@ export function WaitingLobbyView({
                   })}
                 </div>
                 <span className="tactical-format-hint">
-                  AVM haritasında geçerli değil · 4v4, 6v6, 8v8 yeni haritalar için
+                  {getMapLobbyFormatHint(activeMap.id)}
                 </span>
               </div>
 
@@ -1107,9 +1146,16 @@ export function WaitingLobbyView({
             </div>
           ) : (
             <div className="lobby-readonly-grid" aria-label="Lobi ayarları özeti">
-              <div className="lobby-readonly-item">
+              <div className="lobby-readonly-item lobby-readonly-item--map">
                 <span className="tactical-field-label">HARİTA</span>
-                <span className="lobby-readonly-value">{selectedMap.name}</span>
+                <div className="lobby-readonly-map-row">
+                  <img
+                    src={activeMap.coverImage}
+                    alt={activeMap.coverAlt}
+                    className="lobby-readonly-map-thumb"
+                  />
+                  <span className="lobby-readonly-value">{activeMap.name}</span>
+                </div>
               </div>
               <div className="lobby-readonly-item">
                 <span className="tactical-field-label">OYUN MODU</span>

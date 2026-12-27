@@ -4,8 +4,7 @@ import {
   BOT_DIFFICULTY_CONFIG,
   DEFAULT_BOT_DIFFICULTY,
   DEFAULT_GAME_MODE,
-  DEFAULT_MATCH_END_CONDITION,
-  DEFAULT_MATCH_FORMAT,
+  DEFAULT_MAP_ID,
   FORMAT_TEAM_CAPACITY,
   GAME_MODES,
   GAME_MODE_DESCRIPTIONS,
@@ -15,6 +14,7 @@ import {
   MATCH_FORMATS,
   type BotDifficulty,
   type GameMode,
+  type MapId,
   type MatchEndCondition,
   type MatchFormat,
 } from '@breakshooter/shared';
@@ -22,15 +22,23 @@ import {
   DEFAULT_PLAYABLE_MODE_ID,
   GAME_MODE_CHOICES,
 } from '../data/gameModes.ts';
-import { DEFAULT_MAP_ID, MAP_CATALOG, MAP_CHOICES } from '../data/maps.ts';
+import {
+  MAP_CATALOG,
+  MAP_CHOICES,
+  getMapCatalogItem,
+  getMapFormatHint,
+  getUnsupportedFormatTitle,
+} from '../data/maps.ts';
 import { AlertIcon } from './Icons.tsx';
 import { Modal } from './Modal.tsx';
 import { SegmentedControl } from './SegmentedControl.tsx';
 
 interface CreateBotMatchModalProps {
   open: boolean;
+  initialMapId?: MapId;
   onClose: () => void;
   onSubmit: (payload: {
+    mapId: MapId;
     format: MatchFormat;
     endCondition: MatchEndCondition;
     gameMode: GameMode;
@@ -60,67 +68,61 @@ const END_CONDITION_OPTIONS = MATCH_END_CONDITIONS.map((id) => ({
   label: MATCH_END_CONFIG[id].label,
 }));
 
-const DEFAULT_MAP =
-  MAP_CATALOG.find((item) => item.id === DEFAULT_MAP_ID) ?? MAP_CATALOG[0];
-
 const UPCOMING_MAP_CHOICES = MAP_CHOICES.filter((item) => !item.available);
 
 const DEFAULT_PLAYABLE_MODE =
   GAME_MODE_CHOICES.find((item) => item.id === DEFAULT_PLAYABLE_MODE_ID && item.available) ??
   GAME_MODE_CHOICES[0];
 
-function getFallbackFormatForMap(supportedFormats: readonly MatchFormat[]): MatchFormat {
-  if (supportedFormats.includes(DEFAULT_MATCH_FORMAT)) {
-    return DEFAULT_MATCH_FORMAT;
-  }
-  return supportedFormats[0] ?? DEFAULT_MATCH_FORMAT;
-}
-
 export function CreateBotMatchModal({
   open,
+  initialMapId = DEFAULT_MAP_ID,
   onClose,
   onSubmit,
 }: CreateBotMatchModalProps) {
-  const [selectedMapId, setSelectedMapId] = useState<string>(DEFAULT_MAP.id);
+  const initialMap = getMapCatalogItem(initialMapId);
+  const [selectedMapId, setSelectedMapId] = useState<MapId>(initialMap.id);
   const [selectedPlayableModeId, setSelectedPlayableModeId] = useState<string>(
     DEFAULT_PLAYABLE_MODE.id
   );
-  const [format, setFormat] = useState<MatchFormat>(() =>
-    getFallbackFormatForMap(DEFAULT_MAP.formats)
-  );
+  const [format, setFormat] = useState<MatchFormat>(initialMap.defaultFormat);
   const [gameMode, setGameMode] = useState<GameMode>(DEFAULT_GAME_MODE);
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>(DEFAULT_BOT_DIFFICULTY);
   const [endCondition, setEndCondition] = useState<MatchEndCondition>(
-    DEFAULT_MATCH_END_CONDITION
+    initialMap.defaultEndCondition
   );
+  const [endConditionCustomized, setEndConditionCustomized] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setSelectedMapId(DEFAULT_MAP.id);
+      const startMap = getMapCatalogItem(initialMapId);
+      setSelectedMapId(startMap.id);
       setSelectedPlayableModeId(DEFAULT_PLAYABLE_MODE.id);
-      setFormat(getFallbackFormatForMap(DEFAULT_MAP.formats));
+      setFormat(startMap.defaultFormat);
       setGameMode(DEFAULT_GAME_MODE);
       setBotDifficulty(DEFAULT_BOT_DIFFICULTY);
-      setEndCondition(DEFAULT_MATCH_END_CONDITION);
+      setEndCondition(startMap.defaultEndCondition);
+      setEndConditionCustomized(false);
       setError(null);
       setSubmitting(false);
     }
-  }, [open]);
+  }, [open, initialMapId]);
 
-  const selectedMap = MAP_CATALOG.find((item) => item.id === selectedMapId) ?? DEFAULT_MAP;
+  const selectedMap = getMapCatalogItem(selectedMapId);
   const activePlayableMode =
     GAME_MODE_CHOICES.find(
       (item) => item.id === selectedPlayableModeId && item.available
     ) ?? DEFAULT_PLAYABLE_MODE;
   const activeFormat = selectedMap.formats.includes(format)
     ? format
-    : getFallbackFormatForMap(selectedMap.formats);
+    : selectedMap.defaultFormat;
   const totalPlayers = FORMAT_TEAM_CAPACITY[activeFormat] * 2;
   const unsupportedFormats = MATCH_FORMATS.filter(
     (fmt) => !selectedMap.formats.includes(fmt)
   );
+  const unsupportedFormatTitle = getUnsupportedFormatTitle(selectedMap.id);
   const formatOptions = MATCH_FORMATS.map((fmt) => {
     const supported = selectedMap.formats.includes(fmt);
     return {
@@ -129,16 +131,19 @@ export function CreateBotMatchModal({
       disabled: !supported,
       title: supported
         ? `${fmt} · Toplam ${FORMAT_TEAM_CAPACITY[fmt] * 2} oyuncu`
-        : 'AVM haritasında geçerli değil · Yeni haritalar için',
+        : unsupportedFormatTitle,
     };
   });
 
-  const handleSelectMap = (nextMapId: string) => {
-    const nextMap = MAP_CATALOG.find((item) => item.id === nextMapId) ?? DEFAULT_MAP;
+  const handleSelectMap = (nextMapId: MapId) => {
+    const nextMap = getMapCatalogItem(nextMapId);
     setSelectedMapId(nextMap.id);
 
     if (!nextMap.formats.includes(format)) {
-      setFormat(getFallbackFormatForMap(nextMap.formats));
+      setFormat(nextMap.defaultFormat);
+    }
+    if (!endConditionCustomized) {
+      setEndCondition(nextMap.defaultEndCondition);
     }
     if (error) setError(null);
   };
@@ -146,6 +151,12 @@ export function CreateBotMatchModal({
   const handleFormatChange = (nextFormat: MatchFormat) => {
     if (!selectedMap.formats.includes(nextFormat)) return;
     setFormat(nextFormat);
+    if (error) setError(null);
+  };
+
+  const handleEndConditionChange = (nextEnd: MatchEndCondition) => {
+    setEndCondition(nextEnd);
+    setEndConditionCustomized(true);
     if (error) setError(null);
   };
 
@@ -163,15 +174,14 @@ export function CreateBotMatchModal({
     if (submitting) return;
 
     if (!selectedMap.formats.includes(activeFormat)) {
-      setError(
-        '4v4, 6v6 ve 8v8 formatları AVM haritasında geçerli değil; yeni haritalar için ayrılmıştır.'
-      );
+      setError('Seçili maç formatı bu haritada desteklenmiyor.');
       return;
     }
 
     setError(null);
     setSubmitting(true);
     const res = await onSubmit({
+      mapId: selectedMap.id,
       format: activeFormat,
       endCondition,
       gameMode,
@@ -221,7 +231,7 @@ export function CreateBotMatchModal({
             aria-label="Harita Seçimi"
           >
             {MAP_CATALOG.map((map) => {
-              const selected = map.id === selectedMapId;
+              const selected = map.id === selectedMap.id;
               return (
                 <button
                   key={map.id}
@@ -345,9 +355,7 @@ export function CreateBotMatchModal({
             </span>
             {unsupportedFormats.length > 0 && (
               <span className="field-hint create-lobby-format-note">
-                {selectedMap.id === DEFAULT_MAP_ID
-                  ? '4v4, 6v6 ve 8v8 AVM haritasında geçerli değil; yeni haritalar için ayrılmıştır.'
-                  : `${unsupportedFormats.join(', ')} bu haritada geçerli değil.`}
+                {getMapFormatHint(selectedMap.id)}
               </span>
             )}
           </div>
@@ -388,7 +396,7 @@ export function CreateBotMatchModal({
             className="create-lobby-end-segmented"
             options={END_CONDITION_OPTIONS}
             value={endCondition}
-            onChange={setEndCondition}
+            onChange={handleEndConditionChange}
             disabled={submitting}
           />
           <span className="field-hint">

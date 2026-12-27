@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  DEFAULT_MAP_ID,
   DEFAULT_OPERATOR_ID,
   MATCH_END_CONFIG,
   OPERATORS,
   VALIDATION,
-  isAvmSupportedMatchFormat,
   validateNickname,
   type BotDifficulty,
   type ErrorCode,
   type GameMode,
+  type MapId,
   type MatchEndCondition,
   type MatchFormat,
   type OperatorId,
@@ -54,7 +55,11 @@ import {
   ACTIVE_GAME_MODES,
   UPCOMING_GAME_MODES,
 } from '../data/gameModes.ts';
-import { MAP_CATALOG } from '../data/maps.ts';
+import {
+  MAP_CATALOG,
+  MAP_CHOICES,
+  getMapCatalogItem,
+} from '../data/maps.ts';
 import { extractRoomCodeInput } from '../utils/format.ts';
 
 type RoomFilter = 'all' | 'waiting' | 'open';
@@ -146,7 +151,9 @@ export function HomePage({
   const [joiningCode, setJoiningCode] = useState<string | null>(null);
   const [filter, setFilter] = useState<RoomFilter>('all');
   const [createOpen, setCreateOpen] = useState(false);
+  const [createInitialMapId, setCreateInitialMapId] = useState<MapId>(DEFAULT_MAP_ID);
   const [botMatchOpen, setBotMatchOpen] = useState(false);
+  const [botMatchInitialMapId, setBotMatchInitialMapId] = useState<MapId>(DEFAULT_MAP_ID);
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [passwordTarget, setPasswordTarget] = useState<{
@@ -243,7 +250,7 @@ export function HomePage({
     pushToast(res.error.message, 'danger');
   };
 
-  const handleOpenBotMatchModal = () => {
+  const handleOpenBotMatchModal = (initialMapId: MapId = DEFAULT_MAP_ID) => {
     if (isBusyAction) return;
     setQuickMatchNotice(null);
     if (!ensureValidNickname()) return;
@@ -251,10 +258,12 @@ export function HomePage({
       pushToast('Sunucuya bağlanılamadı. Bağlantı kurulduğunda tekrar dene.', 'danger');
       return;
     }
+    setBotMatchInitialMapId(initialMapId);
     setBotMatchOpen(true);
   };
 
   const handleCreateBotMatchSubmit = async (payload: {
+    mapId: MapId;
     format: MatchFormat;
     endCondition: MatchEndCondition;
     gameMode: GameMode;
@@ -267,6 +276,7 @@ export function HomePage({
 
     const res = await createBotMatch({
       nickname: validNick,
+      mapId: payload.mapId,
       format: payload.format,
       endCondition: payload.endCondition,
       gameMode: payload.gameMode,
@@ -283,7 +293,7 @@ export function HomePage({
     return { ok: false, error: res.error.message };
   };
 
-  const handleOpenCreateModal = () => {
+  const handleOpenCreateModal = (initialMapId: MapId = DEFAULT_MAP_ID) => {
     if (isBusyAction) return;
     setQuickMatchNotice(null);
     if (!ensureValidNickname()) return;
@@ -291,11 +301,13 @@ export function HomePage({
       pushToast('Sunucuya bağlanılamadı. Bağlantı kurulduğunda tekrar dene.', 'danger');
       return;
     }
+    setCreateInitialMapId(initialMapId);
     setCreateOpen(true);
   };
 
   const handleCreateSubmit = async (payload: {
     roomName: string;
+    mapId: MapId;
     format: MatchFormat;
     endCondition: MatchEndCondition;
     gameMode: GameMode;
@@ -309,6 +321,7 @@ export function HomePage({
     const res = await createRoom({
       nickname: validNick,
       roomName: payload.roomName,
+      mapId: payload.mapId,
       format: payload.format,
       endCondition: payload.endCondition,
       gameMode: payload.gameMode,
@@ -464,7 +477,7 @@ export function HomePage({
             type="button"
             className="btn-tactical-create btn-tactical-create--sm"
             disabled={isBusyAction}
-            onClick={handleOpenCreateModal}
+            onClick={() => handleOpenCreateModal()}
           >
             <PlusIcon size={13} />
             <span>LOBİ OLUŞTUR</span>
@@ -481,6 +494,7 @@ export function HomePage({
           } = getRoomJoinActionState(room);
           const isBusy = joiningCode === room.code;
           const endCfg = MATCH_END_CONFIG[room.endCondition];
+          const mapMeta = getMapCatalogItem(room.mapId);
 
           return (
             <div key={room.code} className="open-room-item">
@@ -497,6 +511,14 @@ export function HomePage({
                   )}
                 </div>
                 <div className="open-room-meta">
+                  <span
+                    className={`open-room-map-badge${
+                      mapMeta.id === 'abandoned_port' ? ' is-port' : ' is-avm'
+                    }`}
+                    title={mapMeta.badgeTitle}
+                  >
+                    {mapMeta.shortBadge}
+                  </span>
                   <span className="open-room-chip">{room.format}</span>
                   <span className="open-room-chip" title={endCfg.label}>
                     {endCfg.shortLabel}
@@ -978,7 +1000,7 @@ export function HomePage({
                   type="button"
                   className="btn-tactical-create"
                   disabled={isBusyAction}
-                  onClick={handleOpenCreateModal}
+                  onClick={() => handleOpenCreateModal()}
                 >
                   <PlusIcon size={14} />
                   <span>LOBİ OLUŞTUR</span>
@@ -999,7 +1021,7 @@ export function HomePage({
                   type="button"
                   className="btn-bot-match-steel"
                   disabled={isBusyAction}
-                  onClick={handleOpenBotMatchModal}
+                  onClick={() => handleOpenBotMatchModal()}
                 >
                   <span>BOT MAÇI BAŞLAT</span>
                 </button>
@@ -1175,7 +1197,7 @@ export function HomePage({
                     <span className="open-rooms-count tabular-nums">{rooms.length}</span>
                   </h1>
                   <p className="home-subview-desc">
-                    Kodla doğrudan katıl, açık lobileri filtrele veya kendi AVM lobini kur.
+                    Kodla doğrudan katıl, açık lobileri filtrele veya kendi lobini kur.
                   </p>
                 </div>
                 <button
@@ -1224,7 +1246,7 @@ export function HomePage({
                     type="button"
                     className="btn-tactical-create"
                     disabled={isBusyAction}
-                    onClick={handleOpenCreateModal}
+                    onClick={() => handleOpenCreateModal()}
                   >
                     <PlusIcon size={14} />
                     <span>LOBİ OLUŞTUR</span>
@@ -1440,24 +1462,11 @@ export function HomePage({
                       <div className="home-map-header">
                         <h2 className="home-map-title">{mode.name}</h2>
                         <div className="home-map-formats" aria-label="Uygun maç formatları">
-                          {mode.formats.map((fmt) => {
-                            const supportedOnAvm = isAvmSupportedMatchFormat(fmt);
-                            return (
-                              <span
-                                key={fmt}
-                                className={`home-map-format-badge${
-                                  !supportedOnAvm ? ' is-format-upcoming' : ''
-                                }`}
-                                title={
-                                  !supportedOnAvm
-                                    ? 'AVM haritasında geçerli değil · Yeni haritalar için'
-                                    : undefined
-                                }
-                              >
-                                {fmt}
-                              </span>
-                            );
-                          })}
+                          {mode.formats.map((fmt) => (
+                            <span key={fmt} className="home-map-format-badge">
+                              {fmt}
+                            </span>
+                          ))}
                         </div>
                       </div>
 
@@ -1491,7 +1500,7 @@ export function HomePage({
                           type="button"
                           className="btn btn-secondary home-mode-create-btn"
                           disabled={isBusyAction}
-                          onClick={handleOpenCreateModal}
+                          onClick={() => handleOpenCreateModal()}
                         >
                           <PlusIcon size={14} />
                           <span>Lobi Oluştur</span>
@@ -1538,7 +1547,7 @@ export function HomePage({
                   <p className="tactical-card-eyebrow">ARENA REHBERİ</p>
                   <h1 className="home-subview-title">HARİTALAR</h1>
                   <p className="home-subview-desc">
-                    Aktif oynanabilir arena, uygun maç formatları ve taktik hat yapısı.
+                    Aktif oynanabilir arenalar, uygun maç formatları ve taktik hat yapıları.
                   </p>
                 </div>
                 <button
@@ -1598,43 +1607,69 @@ export function HomePage({
                       </div>
 
                       <div className="home-map-actions">
-                        <button
-                          type="button"
-                          className="btn btn-primary home-map-play-btn"
-                          onClick={() => setActiveTab('play')}
-                        >
-                          <PlayIcon size={14} />
-                          <span>Hemen Oyna</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary home-map-poligon-btn"
-                          onClick={onNavigatePoligon}
-                        >
-                          <TargetIcon size={15} />
-                          <span>Poligonda Dene</span>
-                        </button>
+                        {map.id === 'avm_food_court' ? (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-primary home-map-play-btn"
+                              onClick={() => setActiveTab('play')}
+                            >
+                              <PlayIcon size={14} />
+                              <span>Hemen Oyna</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary home-map-poligon-btn"
+                              onClick={onNavigatePoligon}
+                            >
+                              <TargetIcon size={15} />
+                              <span>Poligonda Dene</span>
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-primary home-map-play-btn"
+                              disabled={isBusyAction}
+                              onClick={() => handleOpenCreateModal(map.id)}
+                            >
+                              <PlusIcon size={14} />
+                              <span>Lobi Oluştur</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary home-map-poligon-btn"
+                              disabled={isBusyAction}
+                              onClick={() => handleOpenBotMatchModal(map.id)}
+                            >
+                              <UsersIcon size={14} />
+                              <span>Bot Maçı Kur</span>
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                   </article>
                 ))}
 
-                {(['upcoming-1', 'upcoming-2'] as const).map((slotId) => (
+                {MAP_CHOICES.filter((slot) => !slot.available).map((slot) => (
                   <article
-                    key={slotId}
+                    key={slot.id}
                     className="home-map-card home-map-card--soon"
-                    aria-label="Yeni harita — Çok yakında"
+                    aria-label={`${slot.name} — ${slot.badge ?? 'Çok yakında'}`}
                   >
                     <div className="home-map-soon-inner">
-                      <span className="home-map-soon-eyebrow">YENİ HARİTA</span>
-                      <span className="home-map-soon-title">Çok yakında</span>
+                      <span className="home-map-soon-eyebrow">{slot.name}</span>
+                      <span className="home-map-soon-title">{slot.badge ?? 'Çok yakında'}</span>
+                      <p className="home-mode-soon-desc">{slot.description}</p>
                     </div>
                   </article>
                 ))}
               </div>
 
               <p className="home-maps-upcoming-note">
-                Yeni haritalar ve daha geniş maç formatları sonraki güncellemelerde eklenecek.
+                Yeni arenalar sonraki güncellemelerde eklenecek.
               </p>
             </section>
 
@@ -1684,12 +1719,14 @@ export function HomePage({
       <CreateLobbyModal
         open={createOpen}
         nickname={nickname}
+        initialMapId={createInitialMapId}
         onClose={() => setCreateOpen(false)}
         onSubmit={handleCreateSubmit}
       />
 
       <CreateBotMatchModal
         open={botMatchOpen}
+        initialMapId={botMatchInitialMapId}
         onClose={() => setBotMatchOpen(false)}
         onSubmit={handleCreateBotMatchSubmit}
       />

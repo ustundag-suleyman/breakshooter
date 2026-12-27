@@ -1,14 +1,15 @@
 import {
-  AVM_MAP_COLLIDERS,
   BOT_DIFFICULTY_CONFIG,
   DEFAULT_BOT_DIFFICULTY,
   DEFAULT_GAME_MODE,
+  DEFAULT_MAP_ID,
   KNIFE_CONFIG,
-  RADAR_CONFIG,
   VALIDATION,
   WEAPONS,
   clampPitch,
+  getMapDefinition,
   getPlayerEyeHeight,
+  hasLineOfSight,
   normalizeYaw,
   raycastMap,
   type BotDifficulty,
@@ -16,6 +17,8 @@ import {
   type EquipmentSlot,
   type GameMode,
   type MapCollider,
+  type MapDefinition,
+  type MapId,
   type PlayerInputPacket,
   type PlayerShootPacket,
   type TeamId,
@@ -24,8 +27,7 @@ import {
 } from '@breakshooter/shared';
 import {
   NavGrid,
-  getDefaultNavGrid,
-  type NavLane,
+  getNavGridForMap,
   type NavPoint,
   type PatrolWaypoint,
 } from './NavGrid.js';
@@ -76,10 +78,12 @@ export interface BotActionBridge {
 }
 
 export interface BotControllerOptions {
+  mapId?: MapId;
   difficulty?: BotDifficulty;
   gameMode?: GameMode;
   colliders?: readonly MapCollider[];
   navGrid?: NavGrid;
+  visionRangeMultiplier?: number;
   rng?: () => number;
 }
 
@@ -87,7 +91,7 @@ type BotState = 'PATROL' | 'INVESTIGATE' | 'ENGAGE' | 'HEAL_RETREAT';
 
 interface BotBrain {
   state: BotState;
-  preferredLane: NavLane;
+  preferredLane: string;
   deployDelayMs: number;
   decisionAccumMs: number;
   path: NavPoint[];
@@ -97,7 +101,7 @@ interface BotBrain {
   targetFirstSeenMs: number;
   lastEnemyVisibleMs: number;
   lastKnownEnemyPos: { x: number; y: number; z: number; seenAtMs: number } | null;
-  alertPos: { x: number; z: number; alertAtMs: number } | null;
+  alertPos: { x: number; y: number; z: number; alertAtMs: number } | null;
   desiredYaw: number;
   desiredPitch: number;
   strafeDir: -1 | 0 | 1;
@@ -127,7 +131,7 @@ const HEAL_HP_THRESHOLD = 50;
 const GRENADE_MIN_DIST = 7.0;
 const GRENADE_MAX_DIST = 18.0;
 const CLOSE_PROXIMITY_AWARENESS_METERS = 2.6;
-const PRIMARY_LANES: readonly NavLane[] = ['west', 'mid', 'east'] as const;
+const DEFAULT_PRIMARY_LANES: readonly string[] = ['west', 'mid', 'east'] as const;
 
 interface WeaponCombatRange {
   minDist: number;
@@ -166,9 +170,15 @@ function approachValue(current: number, target: number, maxStep: number): number
  * - ~12.5 Hz karar döngüsü + 60 Hz yumuşak nişan ve hareket girdisi üretir.
  */
 export class BotController {
+  private readonly mapDef: MapDefinition;
   private readonly difficulty: BotDifficulty;
   private readonly gameMode: GameMode;
   private readonly config: BotDifficultyConfig;
+  private readonly visionRangeMeters: number;
+  private readonly visionRangeSq: number;
+  private readonly visionMultiplier: number;
+  private readonly radarRangeSq: number;
+  private readonly availableLanes: readonly string[];
   private readonly colliders: readonly MapCollider[];
   private readonly navGrid: NavGrid;
   private readonly rng: () => number;
@@ -176,16 +186,33 @@ export class BotController {
   private botOrderCounter = 0;
 
   constructor(options: BotControllerOptions = {}) {
+    this.mapDef = getMapDefinition(options.mapId ?? DEFAULT_MAP_ID);
     this.difficulty = options.difficulty ?? DEFAULT_BOT_DIFFICULTY;
     this.gameMode = options.gameMode ?? DEFAULT_GAME_MODE;
     this.config = BOT_DIFFICULTY_CONFIG[this.difficulty];
-    this.colliders = options.colliders ?? AVM_MAP_COLLIDERS;
+    this.visionMultiplier =
+      options.visionRangeMultiplier ?? this.mapDef.botVisionMultiplier;
+    this.visionRangeMeters = this.config.visionRangeMeters * this.visionMultiplier;
+    this.visionRangeSq = this.visionRangeMeters * this.visionRangeMeters;
+    this.radarRangeSq =
+      this.mapDef.radarRangeMeters * this.mapDef.radarRangeMeters;
+    this.colliders = options.colliders ?? this.mapDef.colliders;
     this.navGrid =
       options.navGrid ??
-      (this.colliders === AVM_MAP_COLLIDERS
-        ? getDefaultNavGrid()
+      (this.colliders === this.mapDef.colliders
+        ? getNavGridForMap(this.mapDef.id)
         : new NavGrid(this.colliders));
     this.rng = options.rng ?? Math.random;
+
+    const discoveredLanes: string[] = [];
+    for (const wp of this.navGrid.getPatrolWaypoints()) {
+      if (wp.lane === 'north' || wp.lane === 'south') continue;
+      if (!discoveredLanes.includes(wp.lane)) {
+        discoveredLanes.push(wp.lane);
+      }
+    }
+    this.availableLanes =
+      discoveredLanes.length > 0 ? discoveredLanes : DEFAULT_PRIMARY_LANES;
   }
 
   public getDifficulty(): BotDifficulty {
@@ -196,8 +223,12 @@ export class BotController {
     return this.navGrid;
   }
 
+  public getVisionRangeMeters(): number {
+    return this.visionRangeMeters;
+  }
+
   public registerBot(botId: string, initialYaw = 0, x = 0, z = 0): void {
-    const lane = PRIMARY_LANES[this.botOrderCounter % PRIMARY_LANES.length];
+    const lane = this.availableLanes[this.botOrderCounter % this.availableLanes.length];
     const staggerMs = (this.botOrderCounter * 17) % DECISION_INTERVAL_MS;
     this.botOrderCounter += 1;
 
@@ -246,10 +277,9 @@ export class BotController {
 
     // Her doğuşta taze koridor veya mevcut koridordan yeni rota seç
     const laneShift = this.rng() < 0.55 ? 1 : 0;
-    const laneIdx =
-      (PRIMARY_LANES.indexOf(existing.preferredLane) + laneShift) %
-      PRIMARY_LANES.length;
-    existing.preferredLane = PRIMARY_LANES[laneIdx];
+    const currentIdx = Math.max(0, this.availableLanes.indexOf(existing.preferredLane));
+    const laneIdx = (currentIdx + laneShift) % this.availableLanes.length;
+    existing.preferredLane = this.availableLanes[laneIdx];
     existing.state = 'PATROL';
     existing.path = [];
     existing.pathIndex = 0;
@@ -284,7 +314,7 @@ export class BotController {
     allPlayers: Iterable<BotPlayerView>,
     nowMs: number
   ): void {
-    const hearRadiusSq = RADAR_CONFIG.rangeMeters * RADAR_CONFIG.rangeMeters;
+    const hearRadiusSq = this.radarRangeSq;
     for (const player of allPlayers) {
       if (!player.isBot || !player.isAlive) continue;
       if (player.id === shooterId || player.team === shooterTeam) continue;
@@ -302,6 +332,7 @@ export class BotController {
       const noiseZ = (this.rng() - 0.5) * 1.4;
       brain.alertPos = {
         x: origin.x + noiseX,
+        y: Math.max(0, origin.y - 1.4),
         z: origin.z + noiseZ,
         alertAtMs: nowMs,
       };
@@ -315,12 +346,14 @@ export class BotController {
     victimId: string,
     attackerX: number,
     attackerZ: number,
-    nowMs: number
+    nowMs: number,
+    attackerY = 0
   ): void {
     const brain = this.brains.get(victimId);
     if (!brain) return;
     brain.alertPos = {
       x: attackerX,
+      y: attackerY,
       z: attackerZ,
       alertAtMs: nowMs,
     };
@@ -582,11 +615,12 @@ export class BotController {
     // 5. Durum makinesi geçişleri ve rota güncelleme
     if (visibleEnemy) {
       brain.state = 'ENGAGE';
-      const dist = Math.hypot(visibleEnemy.x - bot.x, visibleEnemy.z - bot.z);
-      const range =
-        bot.activeSlot === 'knife'
-          ? { minDist: 0.7, idealDist: 1.4, maxDist: 2.0 }
-          : WEAPON_COMBAT_RANGES[bot.weaponId];
+      const dist = Math.hypot(
+        visibleEnemy.x - bot.x,
+        visibleEnemy.y - bot.y,
+        visibleEnemy.z - bot.z
+      );
+      const range = this.getCombatRange(bot);
 
       // Strafe yönünü periyodik olarak yenile
       if (brain.strafeTimerMs <= 0) {
@@ -602,8 +636,10 @@ export class BotController {
       if (dist > range.maxDist && brain.repathCooldownMs <= 0) {
         brain.path = this.navGrid.findPath(
           bot.x,
+          bot.y,
           bot.z,
           visibleEnemy.x,
+          visibleEnemy.y,
           visibleEnemy.z
         );
         brain.pathIndex = 0;
@@ -618,15 +654,20 @@ export class BotController {
     // Görüşte düşman yoksa son bilinen konumu veya ses/hasar alarmını araştır
     const investigatePos =
       brain.lastKnownEnemyPos !== null
-        ? { x: brain.lastKnownEnemyPos.x, z: brain.lastKnownEnemyPos.z }
+        ? {
+            x: brain.lastKnownEnemyPos.x,
+            y: brain.lastKnownEnemyPos.y,
+            z: brain.lastKnownEnemyPos.z,
+          }
         : brain.alertPos !== null
-          ? { x: brain.alertPos.x, z: brain.alertPos.z }
+          ? { x: brain.alertPos.x, y: brain.alertPos.y, z: brain.alertPos.z }
           : null;
 
     if (investigatePos) {
       brain.state = 'INVESTIGATE';
       const distToInvestigate = Math.hypot(
         investigatePos.x - bot.x,
+        investigatePos.y - bot.y,
         investigatePos.z - bot.z
       );
       if (distToInvestigate < 1.35) {
@@ -638,8 +679,10 @@ export class BotController {
       ) {
         brain.path = this.navGrid.findPath(
           bot.x,
+          bot.y,
           bot.z,
           investigatePos.x,
+          investigatePos.y,
           investigatePos.z
         );
         brain.pathIndex = 0;
@@ -654,7 +697,14 @@ export class BotController {
       const nextWp = this.pickNextPatrolWaypoint(bot, brain);
       if (nextWp) {
         brain.lastWaypointId = nextWp.id;
-        brain.path = this.navGrid.findPath(bot.x, bot.z, nextWp.x, nextWp.z);
+        brain.path = this.navGrid.findPath(
+          bot.x,
+          bot.y,
+          bot.z,
+          nextWp.x,
+          nextWp.y,
+          nextWp.z
+        );
         brain.pathIndex = 0;
         brain.repathCooldownMs = 700;
       }
@@ -757,7 +807,11 @@ export class BotController {
     nowMs: number
   ): void {
     if (bot.activeSlot === 'knife') {
-      const dist = Math.hypot(enemy.x - bot.x, enemy.z - bot.z);
+      const dist = Math.hypot(
+        enemy.x - bot.x,
+        enemy.y - bot.y,
+        enemy.z - bot.z
+      );
       if (
         dist <= KNIFE_CONFIG.rangeMeters &&
         nowMs - brain.targetFirstSeenMs >= this.config.reactionTimeMs
@@ -876,7 +930,16 @@ export class BotController {
       if (brain.retreatDir) {
         const probeX = bot.x + brain.retreatDir.x * 1.4;
         const probeZ = bot.z + brain.retreatDir.z * 1.4;
-        if (this.navGrid.hasWalkableLineOfSight(bot.x, bot.z, probeX, probeZ)) {
+        if (
+          this.navGrid.hasWalkableLineOfSight(
+            bot.x,
+            bot.z,
+            probeX,
+            probeZ,
+            bot.y,
+            bot.y
+          )
+        ) {
           moveWorldX = brain.retreatDir.x;
           moveWorldZ = brain.retreatDir.z;
           wantsMove = true;
@@ -885,13 +948,11 @@ export class BotController {
     } else if (brain.state === 'ENGAGE' && visibleEnemy) {
       const toX = visibleEnemy.x - bot.x;
       const toZ = visibleEnemy.z - bot.z;
-      const dist = Math.hypot(toX, toZ) || 1;
-      const dirX = toX / dist;
-      const dirZ = toZ / dist;
-      const range =
-        bot.activeSlot === 'knife'
-          ? { minDist: 0.7, idealDist: 1.4, maxDist: 2.0 }
-          : WEAPON_COMBAT_RANGES[bot.weaponId];
+      const horizDist = Math.hypot(toX, toZ) || 1;
+      const dist = Math.hypot(toX, visibleEnemy.y - bot.y, toZ) || 1;
+      const dirX = toX / horizDist;
+      const dirZ = toZ / horizDist;
+      const range = this.getCombatRange(bot);
 
       // İdeal mesafeye göre ileri/geri yaklaşma
       if (dist > range.maxDist && brain.pathIndex < brain.path.length) {
@@ -902,7 +963,16 @@ export class BotController {
       } else if (dist > range.idealDist + 2.5) {
         const probeX = bot.x + dirX * 1.4;
         const probeZ = bot.z + dirZ * 1.4;
-        if (this.navGrid.hasWalkableLineOfSight(bot.x, bot.z, probeX, probeZ)) {
+        if (
+          this.navGrid.hasWalkableLineOfSight(
+            bot.x,
+            bot.z,
+            probeX,
+            probeZ,
+            bot.y,
+            bot.y
+          )
+        ) {
           moveWorldX += dirX * 0.85;
           moveWorldZ += dirZ * 0.85;
           wantsMove = true;
@@ -910,14 +980,23 @@ export class BotController {
       } else if (dist < range.minDist) {
         const probeX = bot.x - dirX * 1.4;
         const probeZ = bot.z - dirZ * 1.4;
-        if (this.navGrid.hasWalkableLineOfSight(bot.x, bot.z, probeX, probeZ)) {
+        if (
+          this.navGrid.hasWalkableLineOfSight(
+            bot.x,
+            bot.z,
+            probeX,
+            probeZ,
+            bot.y,
+            bot.y
+          )
+        ) {
           moveWorldX -= dirX * 0.85;
           moveWorldZ -= dirZ * 0.85;
           wantsMove = true;
         }
       }
 
-      // Duvara çarpmadan sağa-sola strafe
+      // Duvara çarpmadan veya köprüden düşmeden sağa-sola strafe
       if (brain.strafeDir !== 0) {
         const rightX = -dirZ;
         const rightZ = dirX;
@@ -925,7 +1004,16 @@ export class BotController {
         const sZ = rightZ * brain.strafeDir;
         const probeX = bot.x + sX * 1.5;
         const probeZ = bot.z + sZ * 1.5;
-        if (this.navGrid.hasWalkableLineOfSight(bot.x, bot.z, probeX, probeZ)) {
+        if (
+          this.navGrid.hasWalkableLineOfSight(
+            bot.x,
+            bot.z,
+            probeX,
+            probeZ,
+            bot.y,
+            bot.y
+          )
+        ) {
           moveWorldX += sX;
           moveWorldZ += sZ;
           wantsMove = true;
@@ -933,7 +1021,16 @@ export class BotController {
           // Diğer yöne dönmeyi dene
           const altX = bot.x - sX * 1.5;
           const altZ = bot.z - sZ * 1.5;
-          if (this.navGrid.hasWalkableLineOfSight(bot.x, bot.z, altX, altZ)) {
+          if (
+            this.navGrid.hasWalkableLineOfSight(
+              bot.x,
+              bot.z,
+              altX,
+              altZ,
+              bot.y,
+              bot.y
+            )
+          ) {
             brain.strafeDir = (brain.strafeDir * -1) as -1 | 1;
             moveWorldX -= sX;
             moveWorldZ -= sZ;
@@ -996,7 +1093,7 @@ export class BotController {
         brain.stuckTimerMs = 0;
 
         if (moved < STUCK_MIN_PROGRESS_METERS) {
-          const nearest = this.navGrid.findNearestWalkable(bot.x, bot.z);
+          const nearest = this.navGrid.findNearestWalkable(bot.x, bot.z, bot.y);
           const distToNearest = Math.hypot(nearest.x - bot.x, nearest.z - bot.z);
           if (distToNearest > 0.2) {
             brain.stuckRecoveryTarget = nearest;
@@ -1005,7 +1102,8 @@ export class BotController {
             const escapeAngle = this.rng() * Math.PI * 2;
             brain.stuckRecoveryTarget = this.navGrid.findNearestWalkable(
               bot.x + Math.cos(escapeAngle) * 2.2,
-              bot.z + Math.sin(escapeAngle) * 2.2
+              bot.z + Math.sin(escapeAngle) * 2.2,
+              bot.y
             );
           }
           brain.stuckRecoveryTimerMs = STUCK_RECOVERY_DURATION_MS;
@@ -1048,13 +1146,36 @@ export class BotController {
       const dx = target.x - bot.x;
       const dz = target.z - bot.z;
       const dist = Math.hypot(dx, dz);
-      if (dist <= WAYPOINT_REACH_RADIUS) {
+      const yOk = target.y === undefined || Math.abs(target.y - bot.y) <= 0.75;
+      if (dist <= WAYPOINT_REACH_RADIUS && yOk) {
+        brain.pathIndex += 1;
+        continue;
+      }
+      if (dist < 1e-4) {
         brain.pathIndex += 1;
         continue;
       }
       return { x: dx / dist, z: dz / dist, active: true };
     }
     return { x: 0, z: 0, active: false };
+  }
+
+  private getCombatRange(bot: BotPlayerView): WeaponCombatRange {
+    if (bot.activeSlot === 'knife') {
+      return { minDist: 0.7, idealDist: 1.4, maxDist: 2.0 };
+    }
+    const base = WEAPON_COMBAT_RANGES[bot.weaponId];
+    if (this.visionMultiplier <= 1.0) {
+      return base;
+    }
+    if (bot.weaponId === 'sniper' || bot.weaponId === 'rifle') {
+      return {
+        minDist: base.minDist,
+        idealDist: base.idealDist * Math.min(1.3, this.visionMultiplier),
+        maxDist: base.maxDist * this.visionMultiplier,
+      };
+    }
+    return base;
   }
 
   private selectBestVisibleEnemy(
@@ -1068,10 +1189,13 @@ export class BotController {
     for (let i = 0; i < players.length; i += 1) {
       const candidate = players[i];
       if (!candidate.isAlive || candidate.team === bot.team) continue;
-      if (!this.canSeeEnemy(bot, candidate)) continue;
 
-      const dist = Math.hypot(candidate.x - bot.x, candidate.z - bot.z);
-      // Mevcut hedefe hafif öncelik ver (hedef zıplamasını azaltır)
+      const dx = candidate.x - bot.x;
+      const dz = candidate.z - bot.z;
+      const distSq = dx * dx + dz * dz;
+      if (distSq > this.visionRangeSq) continue;
+
+      const dist = Math.sqrt(distSq);
       let score = dist;
       if (candidate.id === brain.targetEnemyId) {
         score *= 0.85;
@@ -1079,10 +1203,12 @@ export class BotController {
       if (candidate.spawnProtected) {
         score += 10;
       }
-      if (score < bestScore) {
-        bestScore = score;
-        best = candidate;
-      }
+      // En iyi mevcut skordan daha kötü aday için pahalı ışın dökümünü atla
+      if (score >= bestScore) continue;
+      if (!this.canSeeEnemy(bot, candidate)) continue;
+
+      bestScore = score;
+      best = candidate;
     }
 
     return best;
@@ -1109,10 +1235,11 @@ export class BotController {
   public canSeeEnemy(bot: BotPlayerView, enemy: BotPlayerView): boolean {
     const dx = enemy.x - bot.x;
     const dz = enemy.z - bot.z;
-    const horizDist = Math.hypot(dx, dz);
-    if (horizDist > this.config.visionRangeMeters) {
+    const horizDistSq = dx * dx + dz * dz;
+    if (horizDistSq > this.visionRangeSq) {
       return false;
     }
+    const horizDist = Math.sqrt(horizDistSq);
 
     // İleri görüş konisi kontrolü (çok yakın temas hariç)
     if (horizDist > CLOSE_PROXIMITY_AWARENESS_METERS) {
@@ -1140,20 +1267,7 @@ export class BotController {
   }
 
   private hasClearRay(origin: Vec3, target: Vec3): boolean {
-    const dx = target.x - origin.x;
-    const dy = target.y - origin.y;
-    const dz = target.z - origin.z;
-    const dist = Math.hypot(dx, dy, dz);
-    if (dist < 0.05) return true;
-
-    const dir: Vec3 = { x: dx / dist, y: dy / dist, z: dz / dist };
-    const hit = raycastMap(
-      origin,
-      dir,
-      Math.max(0, dist - 0.08),
-      this.colliders
-    );
-    return hit === null;
+    return hasLineOfSight(origin, target, this.colliders, 0.08);
   }
 
   private computeAimAngles(
@@ -1240,14 +1354,16 @@ export class BotController {
 
     if (pool.length === 0) return null;
 
-    // Düşman yarısına ve mevcut konumdan en az 5 m uzağa yönelme eğilimi
+    // Düşman yarısına ve mevcut konumdan yeterince uzağa yönelme eğilimi
     const enemyHalfSign = bot.team === 'red' ? 1 : -1;
+    const minDist = this.mapDef.bounds.maxZ > 35 ? 10.0 : 4.5;
+    const forwardThreshold = -(this.mapDef.bounds.maxZ * 0.25);
     const candidates: PatrolWaypoint[] = [];
     for (let i = 0; i < pool.length; i += 1) {
       const wp = pool[i];
       if (wp.id === brain.lastWaypointId) continue;
       const dist = Math.hypot(wp.x - bot.x, wp.z - bot.z);
-      if (dist < 4.5) continue;
+      if (dist < minDist) continue;
       candidates.push(wp);
     }
 
@@ -1255,7 +1371,7 @@ export class BotController {
 
     // %65 ihtimalle orta veya düşman tarafına doğru ileri devriye seç
     const forwardBias = activePool.filter(
-      (wp) => wp.z * enemyHalfSign >= -6
+      (wp) => wp.z * enemyHalfSign >= forwardThreshold
     );
     const finalPool =
       forwardBias.length > 0 && this.rng() < 0.65 ? forwardBias : activePool;
@@ -1264,7 +1380,7 @@ export class BotController {
     // Koridor değiştirme şansı
     if (this.rng() < 0.25) {
       brain.preferredLane =
-        PRIMARY_LANES[Math.floor(this.rng() * PRIMARY_LANES.length)];
+        this.availableLanes[Math.floor(this.rng() * this.availableLanes.length)];
     }
     return picked ?? null;
   }
