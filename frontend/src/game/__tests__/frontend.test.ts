@@ -3422,7 +3422,7 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve MP3 Tema Müziği', () => {
     vi.useFakeTimers();
 
     expect(MENU_MUSIC_SRC).toBe('/audio/menu-theme.mp3');
-    expect(MENU_MUSIC_TARGET_GAIN).toBe(0.14);
+    expect(MENU_MUSIC_TARGET_GAIN).toBe(0.10);
 
     // Eski Web Audio synth ana sayfa müziği kodunun tamamen kaldırıldığını doğrula
     const audioSource = readFileSync(
