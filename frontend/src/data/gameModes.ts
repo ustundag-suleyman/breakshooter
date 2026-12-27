@@ -45,7 +45,7 @@ export const ACTIVE_GAME_MODES: readonly ActiveGameModeCatalogItem[] = [
       },
       {
         label: 'MAÇ BİTİŞİ',
-        value: '10 / 25 Öldürme · 5 / 10 Dakika',
+        value: '10 / 25 / 50 / 75 / 100 Öldürme · 5 / 10 / 15 / 20 Dakika',
       },
       {
         label: 'VARYANTLAR',

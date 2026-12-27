@@ -941,6 +941,120 @@ describe('Maç Bitiş Koşulları (10/25 Öldürme, 3/5 Dakika ve Son Vuruş Uza
     expect(ended!.mvp?.playerId).toBe('r1');
     expect(ended!.mvp?.damageDealt).toBe(100);
   });
+
+  it('kills_50/kills_75/kills_100 hedefleri ile time_900 (15 dk) ve time_1200 (20 dk) süre bitiş koşulları doğru başlatılır ve sonuçlanır', () => {
+    const baseNow = 1_000;
+    const basePlayers = [
+      { id: 'r1', nickname: 'Kirmizi', team: 'red' as const, weaponId: 'shotgun' as const },
+      { id: 'b1', nickname: 'Mavi', team: 'blue' as const, weaponId: 'shotgun' as const },
+    ];
+
+    for (const [endCondition, expectedKills] of [
+      ['kills_50', 50],
+      ['kills_75', 75],
+      ['kills_100', 100],
+    ] as const) {
+      const killEngine = new MatchEngine({
+        format: '1v1',
+        endCondition,
+        players: basePlayers,
+        nowMs: baseNow,
+      });
+      const snap = killEngine.getSnapshot(baseNow);
+      expect(snap.endCondition).toBe(endCondition);
+      expect(snap.targetKills).toBe(expectedKills);
+      expect(snap.remainingSeconds).toBeNull();
+    }
+
+    // time_900: 900 sn ile başlar, eşitlikte Son Vuruş uzatmasına geçer ve ilk öldürmede biter
+    let now900 = baseNow;
+    let overtime900: MatchOvertimeEvent | null = null;
+    let ended900: MatchEndedEvent | null = null;
+    const engine900 = new MatchEngine({
+      format: '1v1',
+      endCondition: 'time_900',
+      players: basePlayers,
+      colliders: OPEN_ARENA_COLLIDERS,
+      spawnPoints: makeFaceToFaceSpawns(4),
+      nowMs: now900,
+      rng: () => 0.5,
+      hooks: {
+        onOvertime: (ev) => {
+          overtime900 = ev;
+        },
+        onMatchEnded: (ev) => {
+          ended900 = ev;
+        },
+      },
+    });
+    expect(engine900.getSnapshot(now900).remainingSeconds).toBe(900);
+    expect(engine900.getSnapshot(now900).targetKills).toBeNull();
+
+    engine900.deploy('r1');
+    engine900.deploy('b1');
+
+    for (let sec = 0; sec < 900; sec += 1) {
+      now900 += 1000;
+      engine900.step(1.0, now900);
+    }
+
+    expect(engine900.getStatus()).toBe('overtime');
+    expect(overtime900).toEqual({ message: 'SON VURUŞ' });
+    expect(ended900).toBeNull();
+
+    engine900.handleShoot('b1', { seq: 1, clientTimeMs: now900, yaw: 0, pitch: -0.12 }, now900);
+    now900 += 750;
+    engine900.step(SERVER_TICK_DT, now900);
+    engine900.handleShoot('b1', { seq: 2, clientTimeMs: now900, yaw: 0, pitch: -0.12 }, now900);
+
+    expect(engine900.isFinished()).toBe(true);
+    expect(ended900).not.toBeNull();
+    expect(ended900!.winnerTeam).toBe('blue');
+    expect(ended900!.isOvertimeWin).toBe(true);
+    expect(ended900!.endCondition).toBe('time_900');
+
+    // time_1200: 1200 sn ile başlar ve önde olan takım varsa uzatmasız biter
+    let now1200 = baseNow;
+    let ended1200: MatchEndedEvent | null = null;
+    const engine1200 = new MatchEngine({
+      format: '1v1',
+      endCondition: 'time_1200',
+      players: basePlayers,
+      colliders: OPEN_ARENA_COLLIDERS,
+      spawnPoints: makeFaceToFaceSpawns(4),
+      nowMs: now1200,
+      rng: () => 0.5,
+      hooks: {
+        onMatchEnded: (ev) => {
+          ended1200 = ev;
+        },
+      },
+    });
+    expect(engine1200.getSnapshot(now1200).remainingSeconds).toBe(1200);
+    expect(engine1200.getSnapshot(now1200).targetKills).toBeNull();
+
+    engine1200.deploy('r1');
+    engine1200.deploy('b1');
+    now1200 = stepSeconds(engine1200, 3.2, now1200);
+
+    engine1200.handleShoot('r1', { seq: 1, clientTimeMs: now1200, yaw: Math.PI, pitch: -0.12 }, now1200);
+    now1200 += 750;
+    engine1200.step(SERVER_TICK_DT, now1200);
+    engine1200.handleShoot('r1', { seq: 2, clientTimeMs: now1200, yaw: Math.PI, pitch: -0.12 }, now1200);
+    expect(engine1200.getScores().red).toBe(1);
+
+    for (let sec = 0; sec < 1200; sec += 1) {
+      if (engine1200.isFinished()) break;
+      now1200 += 1000;
+      engine1200.step(1.0, now1200);
+    }
+
+    expect(engine1200.isFinished()).toBe(true);
+    expect(ended1200).not.toBeNull();
+    expect(ended1200!.winnerTeam).toBe('red');
+    expect(ended1200!.isOvertimeWin).toBe(false);
+    expect(ended1200!.endCondition).toBe('time_1200');
+  });
 });
 
 describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama / MVP', () => {

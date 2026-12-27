@@ -1,7 +1,16 @@
 export type TeamId = 'red' | 'blue';
 export type LobbyRole = TeamId;
 export type MatchFormat = '1v1' | '2v2' | '4v4' | '6v6' | '8v8';
-export type MatchEndCondition = 'kills_10' | 'kills_25' | 'time_300' | 'time_600';
+export type MatchEndCondition =
+  | 'kills_10'
+  | 'kills_25'
+  | 'kills_50'
+  | 'kills_75'
+  | 'kills_100'
+  | 'time_300'
+  | 'time_600'
+  | 'time_900'
+  | 'time_1200';
 export type GameMode = 'standard' | 'shotgun_only';
 export type RoomStatus = 'waiting' | 'playing' | 'overtime' | 'finished';
 export type OperatorId = 'kaplan' | 'tilki' | 'kurt' | 'sahin';

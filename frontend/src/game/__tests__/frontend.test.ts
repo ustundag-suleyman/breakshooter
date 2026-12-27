@@ -25,6 +25,7 @@ import {
 import { QuickNicknameModal } from '../../components/QuickNicknameModal.tsx';
 import { ScoreboardOverlay } from '../../components/ScoreboardOverlay.tsx';
 import { TabletTouchControls } from '../../components/TabletTouchControls.tsx';
+import { WaitingLobbyView } from '../../components/WaitingLobbyView.tsx';
 import { WeaponCardGrid } from '../../components/WeaponCardGrid.tsx';
 import { WeaponPixelSprite } from '../../components/WeaponPixelSprite.tsx';
 import { SettingsProvider } from '../../context/SettingsContext.tsx';
@@ -1276,9 +1277,27 @@ describe('v1.3.2 Paylaşımlı sözleşme uyumu (AVM 1v1/2v2, Bitiş koşulları
     expect(isAvmSupportedMatchFormat('4v4')).toBe(false);
     expect(isAvmSupportedMatchFormat('6v6')).toBe(false);
     expect(isAvmSupportedMatchFormat('8v8')).toBe(false);
-    expect(MATCH_END_CONDITIONS).toEqual(['kills_10', 'kills_25', 'time_300', 'time_600']);
+    expect(MATCH_END_CONDITIONS).toEqual([
+      'kills_10',
+      'kills_25',
+      'kills_50',
+      'kills_75',
+      'kills_100',
+      'time_300',
+      'time_600',
+      'time_900',
+      'time_1200',
+    ]);
     expect(DEFAULT_MATCH_END_CONDITION).toBe('kills_25');
+    expect(MATCH_END_CONFIG.kills_10.label).toBe('10 Öldürme');
+    expect(MATCH_END_CONFIG.kills_25.label).toBe('25 Öldürme');
+    expect(MATCH_END_CONFIG.kills_50.label).toBe('50 Öldürme');
+    expect(MATCH_END_CONFIG.kills_75.label).toBe('75 Öldürme');
+    expect(MATCH_END_CONFIG.kills_100.label).toBe('100 Öldürme');
+    expect(MATCH_END_CONFIG.time_300.label).toBe('5 Dakika');
     expect(MATCH_END_CONFIG.time_600.label).toBe('10 Dakika');
+    expect(MATCH_END_CONFIG.time_900.label).toBe('15 Dakika');
+    expect(MATCH_END_CONFIG.time_1200.label).toBe('20 Dakika');
     expect(GAME_MODES).toEqual(['standard', 'shotgun_only']);
     expect(DEFAULT_GAME_MODE).toBe('standard');
     expect(GAME_MODE_LABELS.standard).toBe('Standart');
@@ -2716,10 +2735,16 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     );
     expect(markup).toContain('Standart');
     expect(markup).toContain('Yıkıcı Mod');
+    expect(markup).toContain('create-lobby-end-segmented');
     expect(markup).toContain('10 Öldürme');
     expect(markup).toContain('25 Öldürme');
+    expect(markup).toContain('50 Öldürme');
+    expect(markup).toContain('75 Öldürme');
+    expect(markup).toContain('100 Öldürme');
     expect(markup).toContain('5 Dakika');
     expect(markup).toContain('10 Dakika');
+    expect(markup).toContain('15 Dakika');
+    expect(markup).toContain('20 Dakika');
     expect(markup).not.toContain('3 Dakika');
   });
 
@@ -3164,10 +3189,16 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
 
     // Maç Bitiş Koşulu
     expect(markup).toContain('>Maç Bitiş Koşulu<');
+    expect(markup).toContain('create-lobby-end-segmented');
     expect(markup).toContain('10 Öldürme');
     expect(markup).toContain('25 Öldürme');
+    expect(markup).toContain('50 Öldürme');
+    expect(markup).toContain('75 Öldürme');
+    expect(markup).toContain('100 Öldürme');
     expect(markup).toContain('5 Dakika');
     expect(markup).toContain('10 Dakika');
+    expect(markup).toContain('15 Dakika');
+    expect(markup).toContain('20 Dakika');
     expect(markup).toContain('Süre bazlı maçlarda eşitlik olursa Son Vuruş başlar.');
   });
 
@@ -3220,7 +3251,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(modesMarkup).toContain('>8v8<');
     expect(modesMarkup).toContain('4v4, 6v6 ve 8v8 yeni haritalar için ayrılmıştır.');
     expect(modesMarkup).toContain('Kırmızı vs Mavi · Hedefe ilk ulaşan takım kazanır');
-    expect(modesMarkup).toContain('10 / 25 Öldürme · 5 / 10 Dakika');
+    expect(modesMarkup).toContain('10 / 25 / 50 / 75 / 100 Öldürme · 5 / 10 / 15 / 20 Dakika');
     expect(modesMarkup).toContain('Standart Mod ve Yıkıcı Mod (Sadece Pompalı)');
     expect(modesMarkup).toContain('Hemen Oyna');
     expect(modesMarkup).toContain('Lobi Oluştur');
@@ -3281,14 +3312,84 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(globalCss).toContain('text-transform: none;');
 
     // Geniş ekran (1920x1080+) yerleşim regresyonu: .home-stage tam genişlik yayılmalı
-    // ve 1400px'e sıkıştırılarak sağdaki silah vitrinini askerin üzerine bindirmemeli
+    // ve tüm alt sekmeler ana sayfa sol+orta menü genişliğine (--home-menu-width) sabitlenmeli
     const homeStageBlock = globalCss.match(/\.home-stage\s*\{[^}]*\}/)?.[0] ?? '';
     expect(homeStageBlock).toContain('max-width: none;');
     expect(homeStageBlock).not.toContain('max-width: 1400px');
-    expect(globalCss).toContain('.home-stage--modes');
-    const homeStageMapsBlock = globalCss.match(/\.home-stage--maps\s*\{[^}]*\}/)?.[0] ?? '';
-    expect(homeStageMapsBlock).toContain('minmax(260px, 1fr)');
-    expect(homeStageMapsBlock).not.toContain('grid-template-columns: minmax(0, 1fr)');
+    expect(homeStageBlock).toContain('--home-left-col: 324px;');
+    expect(homeStageBlock).toContain('--home-mid-col: 415px;');
+    expect(homeStageBlock).toContain('--home-col-gap: 18px;');
+    expect(homeStageBlock).toContain(
+      '--home-menu-width: calc(var(--home-left-col) + var(--home-col-gap) + var(--home-mid-col));'
+    );
+    expect(globalCss).toMatch(
+      /\.home-stage--subview,\s*\.home-stage--rooms,\s*\.home-stage--operators,\s*\.home-stage--modes,\s*\.home-stage--maps,\s*\.home-stage--soon\s*\{\s*grid-template-columns:\s*minmax\(0,\s*var\(--home-menu-width\)\)\s*minmax\(260px,\s*1fr\);/
+    );
+    expect(globalCss).toContain('.create-lobby-form .segmented.create-lobby-end-segmented');
+    expect(globalCss).toContain('grid-template-columns: repeat(5, minmax(0, 1fr));');
+    expect(globalCss).toContain('grid-template-columns: repeat(3, minmax(0, 1fr));');
+    expect(globalCss).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
     expect(globalCss).toContain('@media (min-width: 1680px)');
+    expect(globalCss).toContain('--home-left-col: clamp(340px, 19.5vw, 410px);');
+    expect(globalCss).toContain('--home-mid-col: clamp(435px, 25vw, 525px);');
+    expect(globalCss).toContain('--home-left-col: 298px;');
+    expect(globalCss).toContain('--home-mid-col: 382px;');
+
+    // WaitingLobbyView BİTİŞ seçicisinin 3 sütunlu (3x3) ızgara kullandığını doğrula
+    const lobbyMarkup = renderToStaticMarkup(
+      createElement(
+        ToastProvider,
+        null,
+        createElement(
+          SettingsProvider,
+          null,
+          createElement(
+            SocketProvider,
+            null,
+            createElement(WaitingLobbyView, {
+              room: {
+                code: 'LB0001',
+                name: 'Test Lobi',
+                format: '2v2',
+                endCondition: 'kills_25',
+                gameMode: 'standard',
+                botDifficulty: 'medium',
+                status: 'waiting',
+                hasPassword: false,
+                hostId: 'p1',
+                maxTeamSize: 2,
+                players: [
+                  {
+                    id: 'p1',
+                    nickname: 'Kaptan',
+                    role: 'red',
+                    weaponId: 'rifle',
+                    operatorId: 'kaplan',
+                    isHost: true,
+                    isBot: false,
+                    ping: 20,
+                    joinedAt: 1000,
+                  },
+                ],
+                chat: [],
+                createdAt: 1000,
+              },
+              playerId: 'p1',
+              preferredWeapon: 'rifle',
+              preferredOperator: 'kaplan',
+              onWeaponChange: () => undefined,
+              onOperatorChange: () => undefined,
+              onLeave: () => undefined,
+            })
+          )
+        )
+      )
+    );
+    expect(lobbyMarkup).toContain(
+      'class="tactical-choice-grid tactical-choice-grid--3" role="radiogroup" aria-label="Maç Bitiş Koşulu"'
+    );
+    for (const condId of MATCH_END_CONDITIONS) {
+      expect(lobbyMarkup).toContain(MATCH_END_CONFIG[condId].shortLabel);
+    }
   });
 });

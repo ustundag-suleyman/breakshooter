@@ -888,7 +888,7 @@ export function WaitingLobbyView({
               <div className="lobby-control-group">
                 <span className="tactical-field-label">BİTİŞ</span>
                 <div
-                  className="tactical-choice-grid tactical-choice-grid--2"
+                  className="tactical-choice-grid tactical-choice-grid--3"
                   role="radiogroup"
                   aria-label="Maç Bitiş Koşulu"
                 >

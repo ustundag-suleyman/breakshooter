@@ -4,6 +4,7 @@ import {
   APP_VERSION,
   AVM_MAP_COLLIDERS,
   COMBAT_SOURCES,
+  DEFAULT_MATCH_END_CONDITION,
   EQUIPMENT_SLOTS,
   FIREARM_IDS,
   FORMAT_TEAM_CAPACITY,
@@ -93,11 +94,57 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(MATCH_END_CONDITIONS).toEqual([
       'kills_10',
       'kills_25',
+      'kills_50',
+      'kills_75',
+      'kills_100',
       'time_300',
       'time_600',
+      'time_900',
+      'time_1200',
     ]);
+    expect(DEFAULT_MATCH_END_CONDITION).toBe('kills_25');
+    expect(MATCH_END_CONFIG.kills_50).toEqual({
+      id: 'kills_50',
+      mode: 'kills',
+      targetKills: 50,
+      durationSeconds: null,
+      label: '50 Öldürme',
+      shortLabel: '50 Öld',
+    });
+    expect(MATCH_END_CONFIG.kills_75).toEqual({
+      id: 'kills_75',
+      mode: 'kills',
+      targetKills: 75,
+      durationSeconds: null,
+      label: '75 Öldürme',
+      shortLabel: '75 Öld',
+    });
+    expect(MATCH_END_CONFIG.kills_100).toEqual({
+      id: 'kills_100',
+      mode: 'kills',
+      targetKills: 100,
+      durationSeconds: null,
+      label: '100 Öldürme',
+      shortLabel: '100 Öld',
+    });
     expect(MATCH_END_CONFIG.time_600.durationSeconds).toBe(600);
     expect(MATCH_END_CONFIG.time_600.label).toBe('10 Dakika');
+    expect(MATCH_END_CONFIG.time_900).toEqual({
+      id: 'time_900',
+      mode: 'time',
+      targetKills: null,
+      durationSeconds: 900,
+      label: '15 Dakika',
+      shortLabel: '15 dk',
+    });
+    expect(MATCH_END_CONFIG.time_1200).toEqual({
+      id: 'time_1200',
+      mode: 'time',
+      targetKills: null,
+      durationSeconds: 1200,
+      label: '20 Dakika',
+      shortLabel: '20 dk',
+    });
     expect(GAME_MODES).toEqual(['standard', 'shotgun_only']);
     expect(GAME_MODE_LABELS.shotgun_only).toBe('Yıkıcı Mod');
     expect(GAME_MODE_DESCRIPTIONS.shotgun_only).toContain('Beretta DT11');
@@ -105,7 +152,12 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(isValidMatchFormat('2v2')).toBe(true);
     expect(isValidMatchFormat('3v3')).toBe(false);
     expect(isValidMatchFormat('4v4')).toBe(false);
+    expect(isValidMatchEndCondition('kills_50')).toBe(true);
+    expect(isValidMatchEndCondition('kills_75')).toBe(true);
+    expect(isValidMatchEndCondition('kills_100')).toBe(true);
     expect(isValidMatchEndCondition('time_600')).toBe(true);
+    expect(isValidMatchEndCondition('time_900')).toBe(true);
+    expect(isValidMatchEndCondition('time_1200')).toBe(true);
     expect(isValidMatchEndCondition('time_180')).toBe(false);
     expect(isValidGameMode('standard')).toBe(true);
     expect(isValidGameMode('shotgun_only')).toBe(true);

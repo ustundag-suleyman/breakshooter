@@ -55,8 +55,13 @@ export const LARGE_MAP_MATCH_FORMATS: readonly MatchFormat[] = [
 export const MATCH_END_CONDITIONS: readonly MatchEndCondition[] = [
   'kills_10',
   'kills_25',
+  'kills_50',
+  'kills_75',
+  'kills_100',
   'time_300',
   'time_600',
+  'time_900',
+  'time_1200',
 ] as const;
 export const GAME_MODES: readonly GameMode[] = ['standard', 'shotgun_only'] as const;
 export const OPERATOR_IDS: readonly OperatorId[] = [
@@ -119,6 +124,30 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
     label: '25 Öldürme',
     shortLabel: '25 Öld',
   },
+  kills_50: {
+    id: 'kills_50',
+    mode: 'kills',
+    targetKills: 50,
+    durationSeconds: null,
+    label: '50 Öldürme',
+    shortLabel: '50 Öld',
+  },
+  kills_75: {
+    id: 'kills_75',
+    mode: 'kills',
+    targetKills: 75,
+    durationSeconds: null,
+    label: '75 Öldürme',
+    shortLabel: '75 Öld',
+  },
+  kills_100: {
+    id: 'kills_100',
+    mode: 'kills',
+    targetKills: 100,
+    durationSeconds: null,
+    label: '100 Öldürme',
+    shortLabel: '100 Öld',
+  },
   time_300: {
     id: 'time_300',
     mode: 'time',
@@ -134,6 +163,22 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
     durationSeconds: 600,
     label: '10 Dakika',
     shortLabel: '10 dk',
+  },
+  time_900: {
+    id: 'time_900',
+    mode: 'time',
+    targetKills: null,
+    durationSeconds: 900,
+    label: '15 Dakika',
+    shortLabel: '15 dk',
+  },
+  time_1200: {
+    id: 'time_1200',
+    mode: 'time',
+    targetKills: null,
+    durationSeconds: 1200,
+    label: '20 Dakika',
+    shortLabel: '20 dk',
   },
 } as const;
 

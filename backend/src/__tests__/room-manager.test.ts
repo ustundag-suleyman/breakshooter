@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AFK_HOST_TIMEOUT_SECONDS,
+  DEFAULT_MATCH_END_CONDITION,
   FORMAT_TEAM_CAPACITY,
+  MATCH_END_CONFIG,
   MATCH_FORMATS,
   RATE_LIMITS,
   VALIDATION,
+  type MatchEndCondition,
   type RoomState,
 } from '@breakshooter/shared';
 import { RoomManager } from '../rooms/RoomManager.js';
@@ -949,5 +952,64 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     // removeClient sonrası sayaç sıfırlanır
     limiter.removeClient('p1');
     expect(limiter.allowHeal('p1', baseMs + 250)).toBe(true);
+  });
+
+  it('createRoom, updateSettings ve createBotMatch yeni 5 maç bitiş koşulunu (kills_50/75/100, time_900/1200) kabul eder ve varsayılanı kills_25 korur', () => {
+    const rm = new RoomManager({ enableGameLoop: false });
+    const newConditions: readonly MatchEndCondition[] = [
+      'kills_50',
+      'kills_75',
+      'kills_100',
+      'time_900',
+      'time_1200',
+    ];
+
+    // Varsayılan bitiş koşulu kills_25 olarak kalır
+    const defaultBot = rm.createBotMatch('def_host', {
+      nickname: 'DefHost',
+      format: '1v1',
+    });
+    expect(defaultBot.ok).toBe(true);
+    if (defaultBot.ok) {
+      expect(defaultBot.data.room.endCondition).toBe(DEFAULT_MATCH_END_CONDITION);
+      expect(defaultBot.data.room.endCondition).toBe('kills_25');
+      expect(defaultBot.data.snapshot.targetKills).toBe(25);
+    }
+
+    // createRoom + updateSettings tüm yeni koşulları sorunsuz kabul eder
+    const created = rm.createRoom('cond_host', {
+      nickname: 'CondHost',
+      roomName: 'Uzun Mac',
+      format: '2v2',
+      endCondition: 'kills_50',
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.data.room.endCondition).toBe('kills_50');
+
+    for (const cond of newConditions) {
+      const updated = rm.updateSettings('cond_host', { endCondition: cond });
+      expect(updated.ok).toBe(true);
+      expect(rm.getRoomState(created.data.room.code)?.endCondition).toBe(cond);
+    }
+
+    // createBotMatch tüm yeni koşulları kabul edip MatchEngine snapshot'ına aktarır
+    for (let i = 0; i < newConditions.length; i += 1) {
+      const cond = newConditions[i];
+      const cfg = MATCH_END_CONFIG[cond];
+      const botMatch = rm.createBotMatch(`bot_cond_${i}`, {
+        nickname: `BotCond${i}`,
+        format: '1v1',
+        endCondition: cond,
+      });
+      expect(botMatch.ok).toBe(true);
+      if (!botMatch.ok) continue;
+      expect(botMatch.data.room.endCondition).toBe(cond);
+      expect(botMatch.data.snapshot.endCondition).toBe(cond);
+      expect(botMatch.data.snapshot.targetKills).toBe(cfg.targetKills);
+      expect(botMatch.data.snapshot.remainingSeconds).toBe(cfg.durationSeconds);
+    }
+
+    rm.dispose();
   });
 });

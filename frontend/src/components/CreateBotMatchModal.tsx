@@ -385,6 +385,7 @@ export function CreateBotMatchModal({
           <span className="field-label">Maç Bitiş Koşulu</span>
           <SegmentedControl
             ariaLabel="Maç Bitiş Koşulu"
+            className="create-lobby-end-segmented"
             options={END_CONDITION_OPTIONS}
             value={endCondition}
             onChange={setEndCondition}

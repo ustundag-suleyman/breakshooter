@@ -6683,6 +6683,10 @@ kbd {
 
 /* Ana Sayfa 3 Bölgeli Taktik Sahne (.home-stage) */
 .home-stage {
+  --home-left-col: 324px;
+  --home-mid-col: 415px;
+  --home-col-gap: 18px;
+  --home-menu-width: calc(var(--home-left-col) + var(--home-col-gap) + var(--home-mid-col));
   position: relative;
   z-index: 1;
   width: 100%;
@@ -6690,31 +6694,19 @@ kbd {
   margin: 0;
   padding: 20px 28px 24px;
   display: grid;
-  grid-template-columns: 324px 415px minmax(260px, 1fr);
-  gap: 14px 18px;
+  grid-template-columns: var(--home-left-col) var(--home-mid-col) minmax(260px, 1fr);
+  gap: 14px var(--home-col-gap);
   align-items: start;
 }
 
-.home-stage--subview {
-  grid-template-columns: minmax(0, 700px) minmax(260px, 1fr);
-  gap: 20px;
-}
-
-.home-stage--rooms {
-  grid-template-columns: minmax(0, 740px) minmax(260px, 1fr);
-}
-
-.home-stage--operators {
-  grid-template-columns: minmax(0, 918px) minmax(220px, 1fr);
-}
-
+.home-stage--subview,
+.home-stage--rooms,
+.home-stage--operators,
 .home-stage--modes,
-.home-stage--maps {
-  grid-template-columns: minmax(0, 760px) minmax(260px, 1fr);
-}
-
+.home-stage--maps,
 .home-stage--soon {
-  grid-template-columns: minmax(0, 560px) minmax(260px, 1fr);
+  grid-template-columns: minmax(0, var(--home-menu-width)) minmax(260px, 1fr);
+  gap: 20px;
 }
 
 .home-col-left {
@@ -8219,6 +8211,23 @@ kbd {
   font-size: 12px;
 }
 
+.create-lobby-form .segmented.create-lobby-end-segmented {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.create-lobby-form .segmented.create-lobby-end-segmented .segmented-option {
+  flex: none;
+  min-width: 0;
+  height: auto;
+  min-height: 34px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
 .create-lobby-format-note {
   color: var(--carbon-text-muted);
 }
@@ -8486,34 +8495,26 @@ kbd {
   }
 
   .home-stage {
+    --home-left-col: clamp(340px, 19.5vw, 410px);
+    --home-mid-col: clamp(435px, 25vw, 525px);
+    --home-col-gap: 22px;
+    --home-menu-width: calc(var(--home-left-col) + var(--home-col-gap) + var(--home-mid-col));
     padding: 24px clamp(36px, 2.5vw, 64px) 28px;
     grid-template-columns:
-      clamp(340px, 19.5vw, 410px)
-      clamp(435px, 25vw, 525px)
+      var(--home-left-col)
+      var(--home-mid-col)
       minmax(300px, 1fr);
-    gap: 14px 22px;
+    gap: 14px var(--home-col-gap);
   }
 
-  .home-stage--subview {
-    grid-template-columns: minmax(0, clamp(720px, 44vw, 900px)) minmax(300px, 1fr);
-    gap: 24px;
-  }
-
-  .home-stage--rooms {
-    grid-template-columns: minmax(0, clamp(760px, 46vw, 960px)) minmax(300px, 1fr);
-  }
-
-  .home-stage--operators {
-    grid-template-columns: minmax(0, clamp(948px, 53vw, 1068px)) minmax(260px, 1fr);
-  }
-
+  .home-stage--subview,
+  .home-stage--rooms,
+  .home-stage--operators,
   .home-stage--modes,
-  .home-stage--maps {
-    grid-template-columns: minmax(0, clamp(780px, 46vw, 940px)) minmax(300px, 1fr);
-  }
-
+  .home-stage--maps,
   .home-stage--soon {
-    grid-template-columns: minmax(0, clamp(580px, 34vw, 720px)) minmax(300px, 1fr);
+    grid-template-columns: minmax(0, var(--home-menu-width)) minmax(300px, 1fr);
+    gap: 24px;
   }
 
   .home-holo-weapon-card {
@@ -8534,31 +8535,23 @@ kbd {
   }
 
   .home-stage {
+    --home-left-col: 298px;
+    --home-mid-col: 382px;
+    --home-col-gap: 14px;
+    --home-menu-width: calc(var(--home-left-col) + var(--home-col-gap) + var(--home-mid-col));
     padding: 14px 20px 18px;
-    grid-template-columns: 298px 382px minmax(240px, 1fr);
-    gap: 14px;
+    grid-template-columns: var(--home-left-col) var(--home-mid-col) minmax(240px, 1fr);
+    gap: 14px var(--home-col-gap);
   }
 
-  .home-stage--subview {
-    grid-template-columns: minmax(0, 620px) minmax(240px, 1fr);
-    gap: 16px;
-  }
-
-  .home-stage--rooms {
-    grid-template-columns: minmax(0, 660px) minmax(240px, 1fr);
-  }
-
-  .home-stage--operators {
-    grid-template-columns: minmax(0, clamp(760px, 74vw, 840px)) minmax(180px, 1fr);
-  }
-
+  .home-stage--subview,
+  .home-stage--rooms,
+  .home-stage--operators,
   .home-stage--modes,
-  .home-stage--maps {
-    grid-template-columns: minmax(0, 680px) minmax(240px, 1fr);
-  }
-
+  .home-stage--maps,
   .home-stage--soon {
-    grid-template-columns: minmax(0, 520px) minmax(240px, 1fr);
+    grid-template-columns: minmax(0, var(--home-menu-width)) minmax(240px, 1fr);
+    gap: 16px;
   }
 
   .btn-quick-match-hero {
@@ -8716,6 +8709,10 @@ kbd {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .create-lobby-form .segmented.create-lobby-end-segmented {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .home-map-cover {
     height: 152px;
   }
@@ -8795,6 +8792,18 @@ kbd {
   }
 }
 
+@media (max-width: 480px) {
+  .create-lobby-form .segmented.create-lobby-end-segmented {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .create-lobby-form .segmented.create-lobby-end-segmented .segmented-option {
+    padding: 6px;
+    font-size: 12px;
+    white-space: normal;
+  }
+}
+
 /* === v1.3.0: Canlı OPERATÖRLER Sekmesi, 4 Portre Kartı, Kimlik & Lobi Operatör Entegrasyonu === */
 .identity-operator-tag {
   padding: 2px 7px;
@@ -8835,12 +8844,13 @@ kbd {
 
 .operator-card-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
 
 .operator-card {
   position: relative;
+  min-width: 0;
   text-align: left;
   padding: 0;
   border-radius: var(--carbon-radius-md);
@@ -8900,6 +8910,10 @@ kbd {
 }
 
 .operator-card-role-badge {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 800;
@@ -8926,8 +8940,8 @@ kbd {
 .operator-card-portrait {
   position: relative;
   width: 100%;
-  min-height: 220px;
-  height: clamp(214px, 24vh, 240px);
+  min-height: 196px;
+  height: clamp(196px, 22vh, 224px);
   padding: 12px 12px 0;
   background-color: #0B0E14;
   background-image:
