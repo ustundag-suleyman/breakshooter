@@ -6,12 +6,15 @@ import {
   DEFAULT_OPERATOR_ID,
   EQUIPMENT_SLOTS,
   FIREARM_IDS,
+  FORMAT_TEAM_CAPACITY,
   GAME_MODES,
+  LARGE_FORMAT_END_CONDITIONS,
   LOBBY_ROLES,
   MATCH_END_CONDITIONS,
   MATCH_FORMATS,
   OPERATOR_IDS,
   PLAYER_PHYSICS,
+  SMALL_FORMAT_END_CONDITIONS,
   TEAM_IDS,
   VALIDATION,
   WEAPON_IDS,
@@ -241,6 +244,49 @@ export function isValidMatchEndCondition(value: unknown): value is MatchEndCondi
   return (
     typeof value === 'string' && (MATCH_END_CONDITIONS as readonly string[]).includes(value)
   );
+}
+
+export function getSupportedEndConditionsForFormat(
+  format: MatchFormat
+): readonly MatchEndCondition[] {
+  return FORMAT_TEAM_CAPACITY[format] >= 4
+    ? LARGE_FORMAT_END_CONDITIONS
+    : SMALL_FORMAT_END_CONDITIONS;
+}
+
+export function getDefaultEndConditionForFormat(
+  format: MatchFormat
+): MatchEndCondition {
+  return FORMAT_TEAM_CAPACITY[format] >= 4 ? 'kills_50' : 'kills_25';
+}
+
+export function isFormatSupportedEndCondition(
+  format: MatchFormat,
+  endCondition: MatchEndCondition
+): boolean {
+  return getSupportedEndConditionsForFormat(format).includes(endCondition);
+}
+
+export function validateEndConditionForFormat(
+  format: MatchFormat,
+  endCondition: unknown
+): ValidationResult<MatchEndCondition> {
+  const defaultEndCondition = getDefaultEndConditionForFormat(format);
+  if (!isValidMatchEndCondition(endCondition)) {
+    return {
+      valid: false,
+      value: defaultEndCondition,
+      error: 'Geçersiz maç bitiş koşulu.',
+    };
+  }
+  if (!isFormatSupportedEndCondition(format, endCondition)) {
+    return {
+      valid: false,
+      value: defaultEndCondition,
+      error: 'Seçili maç bitiş koşulu bu maç formatında desteklenmiyor.',
+    };
+  }
+  return { valid: true, value: endCondition };
 }
 
 export function isValidGameMode(value: unknown): value is GameMode {

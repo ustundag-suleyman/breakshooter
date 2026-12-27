@@ -726,6 +726,7 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Ni
     expect(switchToPort.ok).toBe(true);
     expect(rm.getRoomState(avmCode)?.mapId).toBe('abandoned_port');
     expect(rm.getRoomState(avmCode)?.format).toBe('6v6');
+    expect(rm.getRoomState(avmCode)?.endCondition).toBe('kills_50');
 
     // { mapId, format } birlikte gönderildiğinde atomik doğrulanır
     const badCombo = rm.updateSettings('h_avm', {
@@ -830,7 +831,7 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Ni
     const verticalEngine = new MatchEngine({
       mapId: 'abandoned_port',
       format: '4v4',
-      endCondition: 'kills_10',
+      endCondition: 'kills_50',
       botDifficulty: 'hard',
       spawnPoints: verticalSpawns,
       rng: () => 0.99,

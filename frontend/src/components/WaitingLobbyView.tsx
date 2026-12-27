@@ -14,6 +14,8 @@ import {
   OPERATOR_LIST,
   VALIDATION,
   WEAPONS,
+  getDefaultEndConditionForFormat,
+  isFormatSupportedEndCondition,
   isMapSupportedMatchFormat,
   type BotDifficulty,
   type GameMode,
@@ -283,13 +285,30 @@ export function WaitingLobbyView({
     botDifficulty?: BotDifficulty;
   }) => {
     const targetMapId = payload.mapId ?? activeMap.id;
+    const targetFormat = payload.format ?? room.format;
     if (
       payload.format !== undefined &&
       !isMapSupportedMatchFormat(targetMapId, payload.format)
     ) {
       return;
     }
-    const res = await updateRoomSettings(payload);
+    if (
+      payload.endCondition !== undefined &&
+      !isFormatSupportedEndCondition(targetFormat, payload.endCondition)
+    ) {
+      return;
+    }
+
+    const nextPayload = { ...payload };
+    if (
+      payload.format !== undefined &&
+      nextPayload.endCondition === undefined &&
+      !isFormatSupportedEndCondition(payload.format, room.endCondition)
+    ) {
+      nextPayload.endCondition = getDefaultEndConditionForFormat(payload.format);
+    }
+
+    const res = await updateRoomSettings(nextPayload);
     if (!res.ok) {
       pushToast(res.error.message, 'warning');
     }
@@ -304,10 +323,16 @@ export function WaitingLobbyView({
       endCondition?: MatchEndCondition;
     } = { mapId: nextMap.id };
 
-    if (!isMapSupportedMatchFormat(nextMap.id, room.format)) {
-      payload.format = nextMap.defaultFormat;
+    const nextFormat = isMapSupportedMatchFormat(nextMap.id, room.format)
+      ? room.format
+      : nextMap.defaultFormat;
+    if (nextFormat !== room.format) {
+      payload.format = nextFormat;
     }
-    if (room.endCondition === activeMap.defaultEndCondition) {
+
+    if (!isFormatSupportedEndCondition(nextFormat, room.endCondition)) {
+      payload.endCondition = getDefaultEndConditionForFormat(nextFormat);
+    } else if (room.endCondition === activeMap.defaultEndCondition) {
       payload.endCondition = nextMap.defaultEndCondition;
     }
 
@@ -1095,28 +1120,45 @@ export function WaitingLobbyView({
               <div className="lobby-control-group">
                 <span className="tactical-field-label">BİTİŞ</span>
                 <div
-                  className="tactical-choice-grid tactical-choice-grid--3"
+                  className="tactical-choice-grid tactical-choice-grid--5 lobby-end-choice-grid"
                   role="radiogroup"
                   aria-label="Maç Bitiş Koşulu"
                 >
                   {MATCH_END_CONDITIONS.map((condId) => {
-                    const active = room.endCondition === condId;
+                    const supported = isFormatSupportedEndCondition(room.format, condId);
+                    const active = room.endCondition === condId && supported;
                     const cfg = MATCH_END_CONFIG[condId];
+                    const unsupportedEndTitle =
+                      FORMAT_TEAM_CAPACITY[room.format] >= 4
+                        ? `${cfg.label} — 1v1 ve 2v2 maçlarda geçerli`
+                        : `${cfg.label} — 4v4, 6v6 ve 8v8 maçlarda geçerli`;
                     return (
                       <button
                         key={condId}
                         type="button"
                         role="radio"
                         aria-checked={active}
-                        title={cfg.label}
-                        className={`tactical-choice-btn is-mode-btn${active ? ' is-active' : ''}`}
-                        onClick={() => void handleSettingUpdate({ endCondition: condId })}
+                        aria-disabled={!supported || undefined}
+                        disabled={!supported}
+                        title={supported ? cfg.label : unsupportedEndTitle}
+                        className={`tactical-choice-btn is-mode-btn${
+                          active ? ' is-active' : ''
+                        }${!supported ? ' is-format-locked' : ''}`}
+                        onClick={() => {
+                          if (!supported) return;
+                          void handleSettingUpdate({ endCondition: condId });
+                        }}
                       >
                         {cfg.shortLabel}
                       </button>
                     );
                   })}
                 </div>
+                <span className="tactical-format-hint">
+                  {FORMAT_TEAM_CAPACITY[room.format] >= 4
+                    ? '10/25 Öld ve 5 dk yalnızca 1v1/2v2 için'
+                    : '50–100 Öld ve 15–30 dk yalnızca 4v4–8v8 için'}
+                </span>
               </div>
 
               <div className="lobby-control-group">

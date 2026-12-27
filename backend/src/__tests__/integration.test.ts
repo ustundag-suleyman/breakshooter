@@ -1218,9 +1218,9 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     )) as MatchSnapshot;
     const hostPistolNet = pistolAdsSnap.players.find((p) => p.id === host.id)!;
     expect(hostPistolNet.ammo).toBe(25);
-    expect(hostPistolNet.reserveAmmo).toBe(125);
+    expect(hostPistolNet.reserveAmmo).toBe(150);
     expect(hostPistolNet.pistolAmmo).toBe(6);
-    expect(hostPistolNet.pistolReserveAmmo).toBe(21);
+    expect(hostPistolNet.pistolReserveAmmo).toBe(28);
     expect(hostPistolNet.isAds).toBe(true);
     expect(hostPistolNet.stamina).toBe(100);
 

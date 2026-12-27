@@ -13,7 +13,9 @@ import {
   SNAPSHOT_TICK_INTERVAL,
   VALIDATION,
   WEAPON_IDS,
+  getDefaultEndConditionForFormat,
   getMapDefinition,
+  isFormatSupportedEndCondition,
   isMapSupportedMatchFormat,
   isValidBotDifficulty,
   isValidGameMode,
@@ -145,6 +147,8 @@ const TICK_MS = SERVER_TICK_DT * 1000;
 const MAX_FRAME_DELTA_MS = 100;
 const UNSUPPORTED_MAP_FORMAT_MESSAGE =
   'Seçili maç formatı bu haritada desteklenmiyor.';
+const UNSUPPORTED_FORMAT_END_CONDITION_MESSAGE =
+  'Seçili maç bitiş koşulu bu maç formatında desteklenmiyor.';
 
 export class RoomManager {
   private readonly rooms = new Map<string, InternalRoom>();
@@ -228,9 +232,16 @@ export class RoomManager {
       return fail('INVALID_SETTINGS', UNSUPPORTED_MAP_FORMAT_MESSAGE);
     }
 
-    const endCondition = payload?.endCondition ?? mapDef.defaultEndCondition;
+    const endCondition =
+      payload?.endCondition ??
+      (isFormatSupportedEndCondition(format, mapDef.defaultEndCondition)
+        ? mapDef.defaultEndCondition
+        : getDefaultEndConditionForFormat(format));
     if (!isValidMatchEndCondition(endCondition)) {
       return fail('INVALID_SETTINGS', 'Geçersiz maç bitiş koşulu.');
+    }
+    if (!isFormatSupportedEndCondition(format, endCondition)) {
+      return fail('INVALID_SETTINGS', UNSUPPORTED_FORMAT_END_CONDITION_MESSAGE);
     }
 
     const gameMode = payload?.gameMode ?? DEFAULT_GAME_MODE;
@@ -339,9 +350,16 @@ export class RoomManager {
       return fail('INVALID_SETTINGS', UNSUPPORTED_MAP_FORMAT_MESSAGE);
     }
 
-    const endCondition = payload?.endCondition ?? mapDef.defaultEndCondition;
+    const endCondition =
+      payload?.endCondition ??
+      (isFormatSupportedEndCondition(format, mapDef.defaultEndCondition)
+        ? mapDef.defaultEndCondition
+        : getDefaultEndConditionForFormat(format));
     if (!isValidMatchEndCondition(endCondition)) {
       return fail('INVALID_SETTINGS', 'Geçersiz maç bitiş koşulu.');
+    }
+    if (!isFormatSupportedEndCondition(format, endCondition)) {
+      return fail('INVALID_SETTINGS', UNSUPPORTED_FORMAT_END_CONDITION_MESSAGE);
     }
 
     const gameMode = payload?.gameMode ?? DEFAULT_GAME_MODE;
@@ -1058,7 +1076,17 @@ export class RoomManager {
       if (!isValidMatchEndCondition(payload.endCondition)) {
         return fail('INVALID_SETTINGS', 'Geçersiz maç bitiş koşulu.');
       }
+      if (!isFormatSupportedEndCondition(nextFormat, payload.endCondition)) {
+        return fail('INVALID_SETTINGS', UNSUPPORTED_FORMAT_END_CONDITION_MESSAGE);
+      }
       nextEndCondition = payload.endCondition;
+    } else if (!isFormatSupportedEndCondition(nextFormat, nextEndCondition)) {
+      nextEndCondition = isFormatSupportedEndCondition(
+        nextFormat,
+        nextMapDef.defaultEndCondition
+      )
+        ? nextMapDef.defaultEndCondition
+        : getDefaultEndConditionForFormat(nextFormat);
     }
 
     let nextGameMode = room.gameMode;

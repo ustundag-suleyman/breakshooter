@@ -10,7 +10,8 @@ export type MatchEndCondition =
   | 'time_300'
   | 'time_600'
   | 'time_900'
-  | 'time_1200';
+  | 'time_1200'
+  | 'time_1800';
 export type GameMode = 'standard' | 'shotgun_only';
 export type RoomStatus = 'waiting' | 'playing' | 'overtime' | 'finished';
 export type OperatorId = 'kaplan' | 'tilki' | 'kurt' | 'sahin';

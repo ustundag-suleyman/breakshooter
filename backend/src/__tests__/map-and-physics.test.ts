@@ -16,6 +16,7 @@ import {
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
   KNIFE_CONFIG,
+  LARGE_FORMAT_END_CONDITIONS,
   MAP_MATERIAL_IDS,
   MATCH_END_CONDITIONS,
   MATCH_END_CONFIG,
@@ -29,6 +30,7 @@ import {
   RADAR_CONFIG,
   RATE_LIMITS,
   SERVER_TICK_DT,
+  SMALL_FORMAT_END_CONDITIONS,
   SPAWN_POINTS,
   WEAPONS,
   aabbIntersects,
@@ -41,12 +43,15 @@ import {
   generatePelletDirections,
   getAimDirection,
   getCombatSourceMeta,
+  getDefaultEndConditionForFormat,
   getFirearmAdsZoomFactor,
   getFirearmConfig,
   getPlayerAABB,
   getPlayerEyeHeight,
   getPlayerHeight,
+  getSupportedEndConditionsForFormat,
   isAvmSupportedMatchFormat,
+  isFormatSupportedEndCondition,
   isMapSupportedMatchFormat,
   isValidCombatSourceId,
   isValidEquipmentSlot,
@@ -60,6 +65,7 @@ import {
   sanitizePlayerInput,
   stepGrenadePhysics,
   stepPlayerPhysics,
+  validateEndConditionForFormat,
   type AABB,
   type PlayerPhysicsState,
   type RadarConfig,
@@ -113,6 +119,22 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
       'time_600',
       'time_900',
       'time_1200',
+      'time_1800',
+    ]);
+    expect(SMALL_FORMAT_END_CONDITIONS).toEqual([
+      'kills_10',
+      'kills_25',
+      'time_300',
+      'time_600',
+    ]);
+    expect(LARGE_FORMAT_END_CONDITIONS).toEqual([
+      'kills_50',
+      'kills_75',
+      'kills_100',
+      'time_600',
+      'time_900',
+      'time_1200',
+      'time_1800',
     ]);
     expect(DEFAULT_MATCH_END_CONDITION).toBe('kills_25');
     expect(MATCH_END_CONFIG.kills_50).toEqual({
@@ -157,6 +179,14 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
       label: '20 Dakika',
       shortLabel: '20 dk',
     });
+    expect(MATCH_END_CONFIG.time_1800).toEqual({
+      id: 'time_1800',
+      mode: 'time',
+      targetKills: null,
+      durationSeconds: 1800,
+      label: '30 Dakika',
+      shortLabel: '30 dk',
+    });
     expect(GAME_MODES).toEqual(['standard', 'shotgun_only']);
     expect(GAME_MODE_LABELS.shotgun_only).toBe('Yıkıcı Mod');
     expect(GAME_MODE_DESCRIPTIONS.shotgun_only).toContain('Beretta DT11');
@@ -179,7 +209,43 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(isValidMatchEndCondition('time_600')).toBe(true);
     expect(isValidMatchEndCondition('time_900')).toBe(true);
     expect(isValidMatchEndCondition('time_1200')).toBe(true);
+    expect(isValidMatchEndCondition('time_1800')).toBe(true);
     expect(isValidMatchEndCondition('time_180')).toBe(false);
+    expect(getSupportedEndConditionsForFormat('1v1')).toEqual(SMALL_FORMAT_END_CONDITIONS);
+    expect(getSupportedEndConditionsForFormat('2v2')).toEqual(SMALL_FORMAT_END_CONDITIONS);
+    expect(getSupportedEndConditionsForFormat('4v4')).toEqual(LARGE_FORMAT_END_CONDITIONS);
+    expect(getSupportedEndConditionsForFormat('6v6')).toEqual(LARGE_FORMAT_END_CONDITIONS);
+    expect(getSupportedEndConditionsForFormat('8v8')).toEqual(LARGE_FORMAT_END_CONDITIONS);
+    expect(getDefaultEndConditionForFormat('1v1')).toBe('kills_25');
+    expect(getDefaultEndConditionForFormat('2v2')).toBe('kills_25');
+    expect(getDefaultEndConditionForFormat('4v4')).toBe('kills_50');
+    expect(getDefaultEndConditionForFormat('6v6')).toBe('kills_50');
+    expect(getDefaultEndConditionForFormat('8v8')).toBe('kills_50');
+    expect(isFormatSupportedEndCondition('2v2', 'time_600')).toBe(true);
+    expect(isFormatSupportedEndCondition('2v2', 'kills_50')).toBe(false);
+    expect(isFormatSupportedEndCondition('2v2', 'time_1800')).toBe(false);
+    expect(isFormatSupportedEndCondition('6v6', 'time_600')).toBe(true);
+    expect(isFormatSupportedEndCondition('6v6', 'time_1800')).toBe(true);
+    expect(isFormatSupportedEndCondition('6v6', 'kills_25')).toBe(false);
+    expect(isFormatSupportedEndCondition('6v6', 'time_300')).toBe(false);
+    expect(validateEndConditionForFormat('2v2', 'kills_25')).toEqual({
+      valid: true,
+      value: 'kills_25',
+    });
+    expect(validateEndConditionForFormat('2v2', 'kills_50')).toEqual({
+      valid: false,
+      value: 'kills_25',
+      error: 'Seçili maç bitiş koşulu bu maç formatında desteklenmiyor.',
+    });
+    expect(validateEndConditionForFormat('6v6', 'time_1800')).toEqual({
+      valid: true,
+      value: 'time_1800',
+    });
+    expect(validateEndConditionForFormat('6v6', 'kills_10')).toEqual({
+      valid: false,
+      value: 'kills_50',
+      error: 'Seçili maç bitiş koşulu bu maç formatında desteklenmiyor.',
+    });
     expect(isValidGameMode('standard')).toBe(true);
     expect(isValidGameMode('shotgun_only')).toBe(true);
     expect(isValidGameMode('sniper_only')).toBe(false);
@@ -244,11 +310,11 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(WEAPONS.shotgun.pellets).toBe(8);
     expect(WEAPONS.shotgun.fireRatePerSec).toBe(1.75);
     expect(WEAPONS.shotgun.magazineSize).toBe(6);
-    expect(WEAPONS.shotgun.reserveAmmo).toBe(30);
+    expect(WEAPONS.shotgun.reserveAmmo).toBe(36);
     expect(WEAPONS.shotgun.reloadSeconds).toBe(1.6);
     expect(WEAPONS.shotgun.baseSpreadRad).toBe(0.058);
-    expect(WEAPONS.shotgun.falloffStartMeters).toBe(10);
-    expect(WEAPONS.shotgun.falloffEndMeters).toBe(23);
+    expect(WEAPONS.shotgun.falloffStartMeters).toBe(15);
+    expect(WEAPONS.shotgun.falloffEndMeters).toBe(34.5);
     expect(WEAPONS.shotgun.minDamageRatio).toBe(0.35);
     expect(WEAPONS.shotgun.zoneDamage).toBeUndefined();
     expect(WEAPONS.shotgun.moveSpreadRad).toBeUndefined();
@@ -257,7 +323,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(WEAPONS.rifle.damagePerPellet).toBe(14);
     expect(WEAPONS.rifle.fireRatePerSec).toBe(9.0);
     expect(WEAPONS.rifle.magazineSize).toBe(25);
-    expect(WEAPONS.rifle.reserveAmmo).toBe(125);
+    expect(WEAPONS.rifle.reserveAmmo).toBe(150);
     expect(WEAPONS.rifle.moveSpreadRad).toBe(0.01521);
     expect(WEAPONS.rifle.zoneDamage).toEqual({ head: 19, upper: 14, lower: 11 });
 
@@ -265,9 +331,14 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(WEAPONS.smg.damagePerPellet).toBe(12);
     expect(WEAPONS.smg.fireRatePerSec).toBe(11.4);
     expect(WEAPONS.smg.magazineSize).toBe(32);
-    expect(WEAPONS.smg.reserveAmmo).toBe(160);
-    expect(WEAPONS.smg.moveSpreadRad).toBeUndefined();
+    expect(WEAPONS.smg.reserveAmmo).toBe(192);
+    expect(WEAPONS.smg.moveSpreadRad).toBe(0.01085);
     expect(WEAPONS.smg.zoneDamage).toEqual({ head: 16, upper: 12, lower: 10 });
+
+    expect(WEAPONS.sniper.damagePerPellet).toBe(70);
+    expect(WEAPONS.sniper.zoneDamage).toEqual({ head: 90, upper: 70, lower: 60 });
+    expect(WEAPONS.sniper.magazineSize).toBe(5);
+    expect(WEAPONS.sniper.reserveAmmo).toBe(30);
 
     expect(PISTOL_CONFIG).toEqual({
       id: 'pistol',
@@ -280,7 +351,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
       fireRatePerSec: 4.5,
       semiAuto: true,
       magazineSize: 7,
-      reserveAmmo: 21,
+      reserveAmmo: 28,
       reloadSeconds: 1.35,
       moveSpeedMultiplier: 1.08,
       adsZoomFactor: 1.15,
@@ -1200,8 +1271,44 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(angleOf(pFullWalk)).toBeCloseTo(0.02121, 4);
     expect(angleOf(pAir)).toBeCloseTo(0.032, 4);
 
-    // Diğer silahlar (shotgun, smg, pistol) yatay hızdan etkilenmez
-    for (const otherWeapon of [WEAPONS.shotgun, WEAPONS.smg, PISTOL_CONFIG]) {
+    // Kwc M11 Uzi yürürken moveSpreadRad (0.01085) uygular: tam hızda 0.014 + 0.01085 = 0.02485 rad (1.775x)
+    const smgStandStill = computeEffectiveSpreadRad(WEAPONS.smg, false, true, 0);
+    const smgSlowWalk = computeEffectiveSpreadRad(
+      WEAPONS.smg,
+      false,
+      true,
+      PLAYER_PHYSICS.slowWalkSpeed
+    );
+    const smgFullWalk = computeEffectiveSpreadRad(
+      WEAPONS.smg,
+      false,
+      true,
+      PLAYER_PHYSICS.walkSpeed
+    );
+    const smgCrouchMove = computeEffectiveSpreadRad(
+      WEAPONS.smg,
+      true,
+      true,
+      PLAYER_PHYSICS.crouchSpeed
+    );
+    expect(smgStandStill).toBeCloseTo(0.014, 6);
+    expect(smgSlowWalk).toBeCloseTo(0.014 + 0.01085 * (3.85 / 5.5), 6);
+    expect(smgFullWalk).toBeCloseTo(0.02485, 6);
+    expect(smgFullWalk / smgStandStill).toBeCloseTo(1.775, 4);
+    expect(smgCrouchMove).toBeCloseTo(0.014 * 0.75 + 0.01085 * (3.0 / 5.5) * 0.75, 6);
+
+    const [smgMovingPellet] = generatePelletDirections(
+      baseDir,
+      WEAPONS.smg,
+      false,
+      true,
+      maxRng,
+      PLAYER_PHYSICS.walkSpeed
+    );
+    expect(angleOf(smgMovingPellet)).toBeCloseTo(0.02485, 4);
+
+    // Diğer silahlar (shotgun, pistol) yatay hızdan etkilenmez
+    for (const otherWeapon of [WEAPONS.shotgun, PISTOL_CONFIG]) {
       expect(computeEffectiveSpreadRad(otherWeapon, false, true, 0)).toBeCloseTo(
         otherWeapon.baseSpreadRad,
         6
@@ -1289,16 +1396,25 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'upper')).toBe(9);
     expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'lower')).toBe(7);
 
-    // Beretta DT11: zoneDamage tanımsız -> 0-10m: 10, 14m: 8, 18m: 6, 23m+: 4
+    // Beretta DT11: zoneDamage tanımsız -> 0-15m: 10, 21.5m: 8, 27m: 6, 34.5m+: 4
     expect(calculateWeaponDamage(WEAPONS.shotgun, 5, 'head')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 10, 'upper')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 10, 'lower')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 10)).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 14)).toBe(8);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 18, 'head')).toBe(6);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 23, 'head')).toBe(4);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 23, 'upper')).toBe(4);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 23, 'lower')).toBe(4);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 15, 'upper')).toBe(10);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 15, 'lower')).toBe(10);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 15)).toBe(10);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 21.5)).toBe(8);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 27, 'head')).toBe(6);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 34.5, 'head')).toBe(4);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 34.5, 'upper')).toBe(4);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 34.5, 'lower')).toBe(4);
+
+    // Barrett M82: head 90, upper 70, lower 60; falloff 55m..80m (min 0.95)
+    expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'head')).toBe(90);
+    expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'upper')).toBe(70);
+    expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'lower')).toBe(60);
+    expect(calculateWeaponDamage(WEAPONS.sniper, 20)).toBe(70);
+    expect(calculateWeaponDamage(WEAPONS.sniper, 80, 'head')).toBe(86);
+    expect(calculateWeaponDamage(WEAPONS.sniper, 80, 'upper')).toBe(67);
+    expect(calculateWeaponDamage(WEAPONS.sniper, 80, 'lower')).toBe(57);
   });
 
   it('duvar arkasına saklanan oyuncuyu harita raycast engeller', () => {

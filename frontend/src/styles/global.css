@@ -6996,6 +6996,17 @@ kbd {
   letter-spacing: 0.02em;
 }
 
+.tactical-choice-grid--5.lobby-end-choice-grid {
+  gap: 4px;
+}
+
+.tactical-choice-grid--5.lobby-end-choice-grid .tactical-choice-btn {
+  min-width: 0;
+  padding: 0 2px;
+  font-size: 10px;
+  letter-spacing: 0.01em;
+}
+
 .tactical-choice-btn {
   height: 30px;
   padding: 0 8px;

@@ -65,6 +65,7 @@ import {
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
   KNIFE_CONFIG,
+  LARGE_FORMAT_END_CONDITIONS,
   LARGE_MAP_MATCH_FORMATS,
   MAP_IDS,
   MAP_MATERIAL_IDS,
@@ -81,6 +82,7 @@ import {
   PORT_MAP_MATERIAL_IDS,
   RADAR_CONFIG,
   SERVER_TICK_DT,
+  SMALL_FORMAT_END_CONDITIONS,
   WEAPONS,
   calculateGrenadeDamage,
   calculateWeaponDamage,
@@ -88,13 +90,17 @@ import {
   createThrownGrenadeState,
   generatePelletDirections,
   getCombatSourceMeta,
+  getDefaultEndConditionForFormat,
   getFirearmAdsZoomFactor,
   getMapDefinition,
+  getSupportedEndConditionsForFormat,
   getSupportedFormatsForMap,
   isAvmSupportedMatchFormat,
+  isFormatSupportedEndCondition,
   isMapSupportedMatchFormat,
   isValidMapId,
   stepGrenadePhysics,
+  validateEndConditionForFormat,
   type MapMaterialId,
   type PlayerMatchStat,
   type PlayerNetState,
@@ -1686,7 +1692,33 @@ describe('v1.4.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Lim
       'time_600',
       'time_900',
       'time_1200',
+      'time_1800',
     ]);
+    expect(SMALL_FORMAT_END_CONDITIONS).toEqual([
+      'kills_10',
+      'kills_25',
+      'time_300',
+      'time_600',
+    ]);
+    expect(LARGE_FORMAT_END_CONDITIONS).toEqual([
+      'kills_50',
+      'kills_75',
+      'kills_100',
+      'time_600',
+      'time_900',
+      'time_1200',
+      'time_1800',
+    ]);
+    expect(getSupportedEndConditionsForFormat('2v2')).toEqual(SMALL_FORMAT_END_CONDITIONS);
+    expect(getSupportedEndConditionsForFormat('6v6')).toEqual(LARGE_FORMAT_END_CONDITIONS);
+    expect(getDefaultEndConditionForFormat('1v1')).toBe('kills_25');
+    expect(getDefaultEndConditionForFormat('8v8')).toBe('kills_50');
+    expect(isFormatSupportedEndCondition('2v2', 'kills_10')).toBe(true);
+    expect(isFormatSupportedEndCondition('2v2', 'time_1800')).toBe(false);
+    expect(isFormatSupportedEndCondition('4v4', 'time_1800')).toBe(true);
+    expect(isFormatSupportedEndCondition('4v4', 'kills_10')).toBe(false);
+    expect(validateEndConditionForFormat('2v2', 'time_1800').valid).toBe(false);
+    expect(validateEndConditionForFormat('6v6', 'time_1800').valid).toBe(true);
     expect(DEFAULT_MATCH_END_CONDITION).toBe('kills_25');
     expect(MATCH_END_CONFIG.kills_10.label).toBe('10 Öldürme');
     expect(MATCH_END_CONFIG.kills_25.label).toBe('25 Öldürme');
@@ -1697,6 +1729,8 @@ describe('v1.4.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Lim
     expect(MATCH_END_CONFIG.time_600.label).toBe('10 Dakika');
     expect(MATCH_END_CONFIG.time_900.label).toBe('15 Dakika');
     expect(MATCH_END_CONFIG.time_1200.label).toBe('20 Dakika');
+    expect(MATCH_END_CONFIG.time_1800.label).toBe('30 Dakika');
+    expect(MATCH_END_CONFIG.time_1800.shortLabel).toBe('30 dk');
     expect(GAME_MODES).toEqual(['standard', 'shotgun_only']);
     expect(DEFAULT_GAME_MODE).toBe('standard');
     expect(GAME_MODE_LABELS.standard).toBe('Standart');
@@ -1720,28 +1754,38 @@ describe('v1.4.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Lim
     expect(classifyPlayerHitZone(0.7, 0, true)).toBe('upper');
     expect(classifyPlayerHitZone(1.05, 0, true)).toBe('head');
 
-    // v0.7.4 silah dengesi: MPT-76 19/14/11 & 25/125, 9.0/sn, moveSpreadRad 0.01521
+    // v1.4.0 silah dengesi: MPT-76 19/14/11 & 25/150, 9.0/sn, moveSpreadRad 0.01521
     expect(WEAPONS.rifle.fireRatePerSec).toBe(9.0);
     expect(WEAPONS.rifle.damagePerPellet).toBe(14);
     expect(WEAPONS.rifle.magazineSize).toBe(25);
-    expect(WEAPONS.rifle.reserveAmmo).toBe(125);
+    expect(WEAPONS.rifle.reserveAmmo).toBe(150);
     expect(WEAPONS.rifle.moveSpreadRad).toBe(0.01521);
     expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'head')).toBe(19);
     expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'upper')).toBe(14);
     expect(calculateWeaponDamage(WEAPONS.rifle, 5, 'lower')).toBe(11);
 
-    // v0.7.4 silah dengesi: Kwc M11 Uzi 16/12/10 & 32/160 (11.4/sn)
+    // v1.4.0 silah dengesi: Kwc M11 Uzi 16/12/10 & 32/192 (11.4/sn), moveSpreadRad 0.01085
     expect(WEAPONS.smg.name).toBe('Kwc M11 Uzi');
     expect(WEAPONS.smg.shortName).toBe('Kwc M11 Uzi');
     expect(WEAPONS.smg.fireRatePerSec).toBe(11.4);
     expect(WEAPONS.smg.damagePerPellet).toBe(12);
     expect(WEAPONS.smg.magazineSize).toBe(32);
-    expect(WEAPONS.smg.reserveAmmo).toBe(160);
+    expect(WEAPONS.smg.reserveAmmo).toBe(192);
+    expect(WEAPONS.smg.moveSpreadRad).toBe(0.01085);
     expect(calculateWeaponDamage(WEAPONS.smg, 5, 'head')).toBe(16);
     expect(calculateWeaponDamage(WEAPONS.smg, 5, 'upper')).toBe(12);
     expect(calculateWeaponDamage(WEAPONS.smg, 5, 'lower')).toBe(10);
 
-    // v0.7.2 silah dengesi: Tisaş M1911 16/12/10 & 7/21
+    // v1.4.0 silah dengesi: Barrett M82 90/70/60 & 5/30
+    expect(WEAPONS.sniper.damagePerPellet).toBe(70);
+    expect(WEAPONS.sniper.zoneDamage).toEqual({ head: 90, upper: 70, lower: 60 });
+    expect(WEAPONS.sniper.magazineSize).toBe(5);
+    expect(WEAPONS.sniper.reserveAmmo).toBe(30);
+    expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'head')).toBe(90);
+    expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'upper')).toBe(70);
+    expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'lower')).toBe(60);
+
+    // v1.4.0 silah dengesi: Tisaş M1911 16/12/10 & 7/28
     expect(PISTOL_CONFIG.typeLabel).toBe('Tabanca');
     expect(PISTOL_CONFIG.name).toBe('Tisaş M1911');
     expect(PISTOL_CONFIG.shortName).toBe('M1911');
@@ -1751,27 +1795,27 @@ describe('v1.4.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Lim
     expect(calculateWeaponDamage(PISTOL_CONFIG, 5, 'lower')).toBe(10);
     expect(PISTOL_CONFIG.fireRatePerSec).toBe(4.5);
     expect(PISTOL_CONFIG.magazineSize).toBe(7);
-    expect(PISTOL_CONFIG.reserveAmmo).toBe(21);
+    expect(PISTOL_CONFIG.reserveAmmo).toBe(28);
     expect(PISTOL_CONFIG.semiAuto).toBe(true);
     expect(PISTOL_CONFIG.reloadSeconds).toBe(1.35);
     expect(PISTOL_CONFIG.adsZoomFactor).toBe(1.15);
 
-    // v0.7 Beretta DT11: 8×10 bölgesiz, 6/30, falloff 10–23 m, min 0.35, spread 0.058
+    // v1.4.0 Beretta DT11: 8×10 bölgesiz, 6/36, falloff 15–34.5 m, min 0.35, spread 0.058
     expect(WEAPONS.shotgun.zoneDamage).toBeUndefined();
     expect(WEAPONS.shotgun.pellets).toBe(8);
     expect(WEAPONS.shotgun.damagePerPellet).toBe(10);
     expect(WEAPONS.shotgun.magazineSize).toBe(6);
-    expect(WEAPONS.shotgun.reserveAmmo).toBe(30);
-    expect(WEAPONS.shotgun.falloffStartMeters).toBe(10);
-    expect(WEAPONS.shotgun.falloffEndMeters).toBe(23);
+    expect(WEAPONS.shotgun.reserveAmmo).toBe(36);
+    expect(WEAPONS.shotgun.falloffStartMeters).toBe(15);
+    expect(WEAPONS.shotgun.falloffEndMeters).toBe(34.5);
     expect(WEAPONS.shotgun.minDamageRatio).toBe(0.35);
     expect(WEAPONS.shotgun.baseSpreadRad).toBe(0.058);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 10, 'head')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 10, 'upper')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 10, 'lower')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 14)).toBe(8);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 18)).toBe(6);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 23)).toBe(4);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 15, 'head')).toBe(10);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 15, 'upper')).toBe(10);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 15, 'lower')).toBe(10);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 21)).toBe(8);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 27)).toBe(6);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 34.5)).toBe(4);
 
     // v0.7 Can Yenileme İğnesi sözleşmesi
     expect(HEAL_INJECTOR_CONFIG.id).toBe('heal_injector');
@@ -2018,8 +2062,16 @@ describe('v0.7.4 MPT-76 hareket artısı (+%30), 160×160 nişangah tuvali ve Po
     expect(computeCrosshairGapPx(5.5, 0, 1)).toBeCloseTo(5.5, 3);
     expect(computeCrosshairGapPx(5.5, fullSpeedSpread, 1)).toBeCloseTo(5.5 + 25.12 * 0.55, 3);
 
-    // Diğer silahlar ve tabanca slotu değişmez
-    expect(computeCrosshairMoveSpreadPx('smg', 'primary', false, 5.5)).toBeCloseTo(3.85, 5);
+    // v1.4.0 UZI yürürken +%30 nişangâh genişlemesi (~19.53 px = taban 11.0 px'in 1.775x'i)
+    expect(computeCrosshairMoveSpreadPx('smg', 'primary', false, 0)).toBe(0);
+    expect(computeCrosshairMoveSpreadPx('smg', 'primary', false, 5.5)).toBeCloseTo(8.98, 4);
+    expect(11.0 + computeCrosshairMoveSpreadPx('smg', 'primary', false, 5.5) * 0.95).toBeCloseTo(19.531, 3);
+    expect(computeCrosshairMoveSpreadPx('smg', 'primary', true, 0)).toBe(-2);
+    expect(
+      computeCrosshairMoveSpreadPx('smg', 'primary', true, PLAYER_PHYSICS.crouchSpeed)
+    ).toBeCloseTo(-2 + 8.98 * (3.0 / 5.5) * 0.75, 4);
+
+    // Pompalı ve tabanca slotu değişmez
     expect(computeCrosshairMoveSpreadPx('shotgun', 'primary', false, 5.5)).toBeCloseTo(3.85, 5);
     expect(computeCrosshairMoveSpreadPx('rifle', 'pistol', false, 5.5)).toBeCloseTo(3.85, 5);
   });
@@ -3145,7 +3197,8 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     expect(markup).toContain('>6v6<');
     expect(markup).toContain('>8v8<');
     expect(markup).not.toContain('3v3');
-    expect((markup.match(/is-option-locked/g) ?? []).length).toBe(3);
+    // 3 kilitli format (4v4/6v6/8v8) + 6 kilitli bitiş koşulu (50/75/100 Öldürme, 15/20/30 Dakika)
+    expect((markup.match(/is-option-locked/g) ?? []).length).toBe(9);
     expect(markup).toContain(
       '4v4, 6v6 ve 8v8 Terk Edilmiş Liman haritasında geçerlidir.'
     );
@@ -3161,6 +3214,11 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     expect(markup).toContain('10 Dakika');
     expect(markup).toContain('15 Dakika');
     expect(markup).toContain('20 Dakika');
+    expect(markup).toContain('30 Dakika');
+    expect(markup).toContain(
+      '1v1 ve 2v2 maçlarda 10–25 öldürme veya 5–10 dakika seçilebilir.'
+    );
+    expect(markup).toContain('4v4, 6v6 ve 8v8 maçlarda geçerli');
     expect(markup).not.toContain('3 Dakika');
   });
 
@@ -3598,7 +3656,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('>6v6<');
     expect(markup).toContain('>8v8<');
     expect(markup).not.toContain('3v3');
-    expect((markup.match(/is-option-locked/g) ?? []).length).toBe(3);
+    expect((markup.match(/is-option-locked/g) ?? []).length).toBe(9);
     expect(markup).toContain(
       '4v4, 6v6 ve 8v8 Terk Edilmiş Liman haritasında geçerlidir.'
     );
@@ -3625,6 +3683,10 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('10 Dakika');
     expect(markup).toContain('15 Dakika');
     expect(markup).toContain('20 Dakika');
+    expect(markup).toContain('30 Dakika');
+    expect(markup).toContain(
+      '1v1 ve 2v2 maçlarda 10–25 öldürme veya 5–10 dakika seçilebilir.'
+    );
     expect(markup).toContain('Süre bazlı maçlarda eşitlik olursa Son Vuruş başlar.');
   });
 
@@ -3680,7 +3742,9 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       'AVM Food Court: 1v1 ve 2v2 · Terk Edilmiş Liman: 4v4, 6v6 ve 8v8'
     );
     expect(modesMarkup).toContain('Kırmızı vs Mavi · Hedefe ilk ulaşan takım kazanır');
-    expect(modesMarkup).toContain('10 / 25 / 50 / 75 / 100 Öldürme · 5 / 10 / 15 / 20 Dakika');
+    expect(modesMarkup).toContain(
+      '1v1/2v2: 10/25 Öldürme, 5/10 dk · 4v4–8v8: 50/75/100 Öldürme, 10/15/20/30 dk'
+    );
     expect(modesMarkup).toContain('Standart Mod ve Yıkıcı Mod (Sadece Pompalı)');
     expect(modesMarkup).toContain('Hemen Oyna');
     expect(modesMarkup).toContain('Lobi Oluştur');
@@ -3822,11 +3886,13 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       )
     );
     expect(lobbyMarkup).toContain(
-      'class="tactical-choice-grid tactical-choice-grid--3" role="radiogroup" aria-label="Maç Bitiş Koşulu"'
+      'class="tactical-choice-grid tactical-choice-grid--5 lobby-end-choice-grid" role="radiogroup" aria-label="Maç Bitiş Koşulu"'
     );
     for (const condId of MATCH_END_CONDITIONS) {
       expect(lobbyMarkup).toContain(MATCH_END_CONFIG[condId].shortLabel);
     }
+    expect((lobbyMarkup.match(/is-format-locked/g) ?? []).length).toBe(9);
+    expect(lobbyMarkup).toContain('50–100 Öld ve 15–30 dk yalnızca 4v4–8v8 için');
 
     // WaitingLobbyView sağ sütun harita, oyun modları, maç varyantı ve üst çubuk müzik düğmesi
     const lobbyMusicBtnIdx = lobbyMarkup.indexOf('class="home-music-btn"');
@@ -3992,7 +4058,7 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve MP3 Tema Müziği', () => {
       const instance: MockHtmlAudio = {
         src: src ?? '',
         loop: false,
-        preload: 'auto',
+        preload: 'none',
         volume: 1,
         paused: true,
         play: vi.fn(() => {
@@ -4042,7 +4108,7 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve MP3 Tema Müziği', () => {
       const htmlAudio = createdAudios[0];
       expect(htmlAudio.src).toBe('/audio/menu-theme.mp3');
       expect(htmlAudio.loop).toBe(true);
-      expect(htmlAudio.preload).toBe('none');
+      expect(htmlAudio.preload).toBe('auto');
       expect(htmlAudio.play).toHaveBeenCalledTimes(1);
       expect(htmlAudio.volume).toBe(0);
 
@@ -4174,7 +4240,7 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve MP3 Tema Müziği', () => {
       const instance: MockHtmlAudio = {
         src: src ?? '',
         loop: false,
-        preload: 'auto',
+        preload: 'none',
         volume: 1,
         paused: true,
         play: vi.fn(() => {
@@ -4318,6 +4384,15 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve MP3 Tema Müziği', () => {
     expect(appSource).toContain('shouldPlayMenuMusicForRoute');
     expect(appSource).toContain('audioEngine.setMenuMusicActive(menuMusicActive)');
     expect(appSource).toContain('audioEngine.setMenuMusicActive(false)');
+
+    const settingsSource = readFileSync(
+      new URL('../../context/SettingsContext.tsx', import.meta.url),
+      'utf8'
+    );
+    for (const ev of ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click']) {
+      expect(settingsSource).toContain(`'${ev}'`);
+    }
+    expect(settingsSource).toContain('capture: true');
 
     // Merkezi rota kuralı: anasayfa + bekleme lobisi/oda katılımında aktif, aktif maç ve poligonda kapalı
     expect(shouldPlayMenuMusicForRoute({ page: 'home' }, null)).toBe(true);
@@ -4717,8 +4792,14 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
     expect(portCreateMarkup).toContain('value="Kaptan - TERK EDİLMİŞ LİMAN"');
     expect(portCreateMarkup).toContain('TERK EDİLMİŞ LİMAN · 4v4, 6v6 ve 8v8 için uygun (8–16 oyuncu)');
     expect(portCreateMarkup).toContain('6v6 · Toplam 12 oyuncu (Kırmızı vs Mavi)');
-    expect((portCreateMarkup.match(/is-option-locked/g) ?? []).length).toBe(2);
+    // 2 kilitli format (1v1/2v2) + 3 kilitli bitiş koşulu (10/25 Öldürme, 5 Dakika)
+    expect((portCreateMarkup.match(/is-option-locked/g) ?? []).length).toBe(5);
+    expect(portCreateMarkup).toContain('30 Dakika');
     expect(portCreateMarkup).toContain('1v1 ve 2v2 AVM Food Court haritasında geçerlidir.');
+    expect(portCreateMarkup).toContain(
+      '4v4, 6v6 ve 8v8 maçlarda 50–100 öldürme veya 10–30 dakika seçilebilir.'
+    );
+    expect(portCreateMarkup).toContain('1v1 ve 2v2 maçlarda geçerli');
 
     const portBotMarkup = renderToStaticMarkup(
       createElement(CreateBotMatchModal, {
@@ -4729,8 +4810,12 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       })
     );
     expect(portBotMarkup).toContain('6v6 · Toplam 12 oyuncu (Sen + 11 bot)');
-    expect((portBotMarkup.match(/is-option-locked/g) ?? []).length).toBe(2);
+    expect((portBotMarkup.match(/is-option-locked/g) ?? []).length).toBe(5);
+    expect(portBotMarkup).toContain('30 Dakika');
     expect(portBotMarkup).toContain('1v1 ve 2v2 AVM Food Court haritasında geçerlidir.');
+    expect(portBotMarkup).toContain(
+      '4v4, 6v6 ve 8v8 maçlarda 50–100 öldürme veya 10–30 dakika seçilebilir.'
+    );
 
     const portLobbyMarkup = renderToStaticMarkup(
       createElement(
@@ -4786,8 +4871,10 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
     expect(portLobbyMarkup).toContain('open-room-map-badge is-port');
     expect(portLobbyMarkup).toContain('>TERK EDİLMİŞ LİMAN<');
     expect((portLobbyMarkup.match(/lobby-col-team team-(red|blue) is-dense/g) ?? []).length).toBe(2);
-    expect((portLobbyMarkup.match(/is-format-locked/g) ?? []).length).toBe(2);
+    expect((portLobbyMarkup.match(/is-format-locked/g) ?? []).length).toBe(5);
+    expect(portLobbyMarkup).toContain('>30 dk<');
     expect(portLobbyMarkup).toContain('1v1, 2v2 yalnızca AVM Food Court için');
+    expect(portLobbyMarkup).toContain('10/25 Öld ve 5 dk yalnızca 1v1/2v2 için');
 
     // GameEngine.ts statik kaynak doğrulaması (AVM_MAP_COLLIDERS yok, port_afternoon + basamak yumuşatması + centerY)
     const engineSource = readFileSync(new URL('../GameEngine.ts', import.meta.url), 'utf8');

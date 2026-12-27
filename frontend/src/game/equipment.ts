@@ -50,7 +50,7 @@ export const FOOTSTEP_MIN_SPEED = 0.8;
 
 export type WalkCameraBobStance = 'walk' | 'slowWalk' | 'crouch';
 
-/** v0.7.4 + v1.3.0: MPT-76 tam hızda +25.12 (~29.9 px); Barrett M82 yürürken geniş hip-fire açılımı (~42 px). */
+/** v0.7.4 + v1.3.0 + v1.4.0: MPT-76 tam hızda +25.12 (~29.9 px); UZI tam hızda +8.98 (~19.53 px, +%30); Barrett M82 yürürken geniş hip-fire açılımı (~42 px). */
 export function computeCrosshairMoveSpreadPx(
   weaponId: WeaponId,
   activeSlot: EquipmentSlot,
@@ -62,6 +62,12 @@ export function computeCrosshairMoveSpreadPx(
       ? 0
       : Math.min(1, speed / PLAYER_PHYSICS.walkSpeed);
     return isCrouching ? -2 + 25.12 * moveRatio * 0.75 : 25.12 * moveRatio;
+  }
+  if (activeSlot === 'primary' && weaponId === 'smg') {
+    const moveRatio = !Number.isFinite(speed) || speed < 0.15
+      ? 0
+      : Math.min(1, speed / PLAYER_PHYSICS.walkSpeed);
+    return isCrouching ? -2 + 8.98 * moveRatio * 0.75 : 8.98 * moveRatio;
   }
   if (activeSlot === 'primary' && weaponId === 'sniper') {
     const moveRatio = !Number.isFinite(speed) || speed < 0.15

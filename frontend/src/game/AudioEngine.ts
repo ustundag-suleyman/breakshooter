@@ -205,7 +205,7 @@ export class AudioEngine {
     try {
       const audio = new Audio(MENU_MUSIC_SRC);
       audio.loop = true;
-      audio.preload = 'none';
+      audio.preload = 'auto';
       audio.volume = 0;
       this.menuAudio = audio;
       return audio;

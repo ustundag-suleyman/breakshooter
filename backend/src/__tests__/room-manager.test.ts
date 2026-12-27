@@ -4,9 +4,11 @@ import {
   AVM_MATCH_FORMATS,
   DEFAULT_MATCH_END_CONDITION,
   FORMAT_TEAM_CAPACITY,
+  LARGE_FORMAT_END_CONDITIONS,
   MATCH_END_CONFIG,
   MATCH_FORMATS,
   RATE_LIMITS,
+  SMALL_FORMAT_END_CONDITIONS,
   type MatchEndCondition,
   type RoomState,
 } from '@breakshooter/shared';
@@ -947,17 +949,23 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     expect(limiter.allowHeal('p1', baseMs + 250)).toBe(true);
   });
 
-  it('createRoom, updateSettings ve createBotMatch yeni 5 maç bitiş koşulunu (kills_50/75/100, time_900/1200) kabul eder ve varsayılanı kills_25 korur', () => {
+  it('createRoom, updateSettings ve createBotMatch format bazlı bitiş koşulu kısıtlarını (1v1/2v2 vs 4v4/6v6/8v8, time_1800 dahil) ve atomik geçişleri uygular', () => {
     const rm = new RoomManager({ enableGameLoop: false });
-    const newConditions: readonly MatchEndCondition[] = [
+    const smallBlocked: readonly MatchEndCondition[] = [
       'kills_50',
       'kills_75',
       'kills_100',
       'time_900',
       'time_1200',
+      'time_1800',
+    ];
+    const largeBlocked: readonly MatchEndCondition[] = [
+      'kills_10',
+      'kills_25',
+      'time_300',
     ];
 
-    // Varsayılan bitiş koşulu kills_25 olarak kalır
+    // 1. Küçük format (1v1/2v2) varsayılanı kills_25; SMALL_FORMAT_END_CONDITIONS kabul, büyük koşullar reddedilir
     const defaultBot = rm.createBotMatch('def_host', {
       nickname: 'DefHost',
       format: '1v1',
@@ -969,30 +977,102 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
       expect(defaultBot.data.snapshot.targetKills).toBe(25);
     }
 
-    // createRoom + updateSettings tüm yeni koşulları sorunsuz kabul eder
-    const created = rm.createRoom('cond_host', {
-      nickname: 'CondHost',
-      roomName: 'Uzun Mac',
-      format: '2v2',
-      endCondition: 'kills_50',
-    });
-    expect(created.ok).toBe(true);
-    if (!created.ok) return;
-    expect(created.data.room.endCondition).toBe('kills_50');
+    for (const cond of smallBlocked) {
+      const badCreate = rm.createRoom('bad_small_create', {
+        nickname: 'BadSmall',
+        roomName: 'Kucuk Oda',
+        format: '2v2',
+        endCondition: cond,
+      });
+      expect(badCreate.ok).toBe(false);
+      if (!badCreate.ok) {
+        expect(badCreate.error.code).toBe('INVALID_SETTINGS');
+        expect(badCreate.error.message).toBe(
+          'Seçili maç bitiş koşulu bu maç formatında desteklenmiyor.'
+        );
+      }
 
-    for (const cond of newConditions) {
-      const updated = rm.updateSettings('cond_host', { endCondition: cond });
-      expect(updated.ok).toBe(true);
-      expect(rm.getRoomState(created.data.room.code)?.endCondition).toBe(cond);
+      const badBot = rm.createBotMatch('bad_small_bot', {
+        nickname: 'BadSmallBot',
+        format: '1v1',
+        endCondition: cond,
+      });
+      expect(badBot.ok).toBe(false);
+      if (!badBot.ok) expect(badBot.error.code).toBe('INVALID_SETTINGS');
     }
 
-    // createBotMatch tüm yeni koşulları kabul edip MatchEngine snapshot'ına aktarır
-    for (let i = 0; i < newConditions.length; i += 1) {
-      const cond = newConditions[i];
+    const smallRoom = rm.createRoom('small_host', {
+      nickname: 'SmallHost',
+      roomName: 'AVM Kucuk',
+      format: '2v2',
+      endCondition: 'kills_10',
+    });
+    expect(smallRoom.ok).toBe(true);
+    if (!smallRoom.ok) return;
+    const smallCode = smallRoom.data.room.code;
+
+    for (const cond of SMALL_FORMAT_END_CONDITIONS) {
+      expect(rm.updateSettings('small_host', { endCondition: cond }).ok).toBe(true);
+      expect(rm.getRoomState(smallCode)?.endCondition).toBe(cond);
+    }
+    for (const cond of smallBlocked) {
+      const badUpdate = rm.updateSettings('small_host', { endCondition: cond });
+      expect(badUpdate.ok).toBe(false);
+      if (!badUpdate.ok) expect(badUpdate.error.code).toBe('INVALID_SETTINGS');
+    }
+
+    // 2. Büyük format (4v4/6v6/8v8 — abandoned_port): LARGE_FORMAT_END_CONDITIONS (time_600 & time_1800 dahil) kabul, küçük koşullar reddedilir
+    for (const cond of largeBlocked) {
+      const badCreate = rm.createRoom('bad_large_create', {
+        nickname: 'BadLarge',
+        roomName: 'Buyuk Oda',
+        mapId: 'abandoned_port',
+        format: '6v6',
+        endCondition: cond,
+      });
+      expect(badCreate.ok).toBe(false);
+      if (!badCreate.ok) expect(badCreate.error.code).toBe('INVALID_SETTINGS');
+
+      const badBot = rm.createBotMatch('bad_large_bot', {
+        nickname: 'BadLargeBot',
+        mapId: 'abandoned_port',
+        format: '4v4',
+        endCondition: cond,
+      });
+      expect(badBot.ok).toBe(false);
+      if (!badBot.ok) expect(badBot.error.code).toBe('INVALID_SETTINGS');
+    }
+
+    const largeRoom = rm.createRoom('large_host', {
+      nickname: 'LargeHost',
+      roomName: 'Liman Uzun',
+      mapId: 'abandoned_port',
+      format: '6v6',
+      endCondition: 'time_1800',
+    });
+    expect(largeRoom.ok).toBe(true);
+    if (!largeRoom.ok) return;
+    const largeCode = largeRoom.data.room.code;
+    expect(largeRoom.data.room.endCondition).toBe('time_1800');
+
+    for (const cond of LARGE_FORMAT_END_CONDITIONS) {
+      expect(rm.updateSettings('large_host', { endCondition: cond }).ok).toBe(true);
+      expect(rm.getRoomState(largeCode)?.endCondition).toBe(cond);
+    }
+    for (const cond of largeBlocked) {
+      const badUpdate = rm.updateSettings('large_host', { endCondition: cond });
+      expect(badUpdate.ok).toBe(false);
+      if (!badUpdate.ok) expect(badUpdate.error.code).toBe('INVALID_SETTINGS');
+    }
+
+    // 3. createBotMatch tüm büyük format koşullarını (time_1800 dahil) MatchEngine snapshot'ına aktarır
+    for (let i = 0; i < LARGE_FORMAT_END_CONDITIONS.length; i += 1) {
+      const cond = LARGE_FORMAT_END_CONDITIONS[i];
       const cfg = MATCH_END_CONFIG[cond];
       const botMatch = rm.createBotMatch(`bot_cond_${i}`, {
         nickname: `BotCond${i}`,
-        format: '1v1',
+        mapId: 'abandoned_port',
+        format: '4v4',
         endCondition: cond,
       });
       expect(botMatch.ok).toBe(true);
@@ -1002,6 +1082,23 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
       expect(botMatch.data.snapshot.targetKills).toBe(cfg.targetKills);
       expect(botMatch.data.snapshot.remainingSeconds).toBe(cfg.durationSeconds);
     }
+
+    // 4. updateSettings harita/format geçişinde uyumsuz endCondition atomik olarak yeni harita varsayılanına geçer; ortak time_600 korunur
+    expect(rm.updateSettings('small_host', { endCondition: 'kills_25' }).ok).toBe(true);
+    expect(rm.updateSettings('small_host', { mapId: 'abandoned_port' }).ok).toBe(true);
+    expect(rm.getRoomState(smallCode)?.format).toBe('6v6');
+    expect(rm.getRoomState(smallCode)?.endCondition).toBe('kills_50');
+
+    expect(rm.updateSettings('small_host', { endCondition: 'time_600' }).ok).toBe(true);
+    expect(rm.updateSettings('small_host', { mapId: 'avm_food_court' }).ok).toBe(true);
+    expect(rm.getRoomState(smallCode)?.format).toBe('2v2');
+    expect(rm.getRoomState(smallCode)?.endCondition).toBe('time_600');
+
+    // Büyük haritada time_1800 seçiliyken AVM'ye geçilince atomik kills_25 olur
+    expect(rm.updateSettings('large_host', { endCondition: 'time_1800' }).ok).toBe(true);
+    expect(rm.updateSettings('large_host', { mapId: 'avm_food_court' }).ok).toBe(true);
+    expect(rm.getRoomState(largeCode)?.format).toBe('2v2');
+    expect(rm.getRoomState(largeCode)?.endCondition).toBe('kills_25');
 
     rm.dispose();
   });

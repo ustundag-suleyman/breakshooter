@@ -67,7 +67,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  // İlk kullanıcı jestinde ses bağlamını ısıt (0 ms ilk atış gecikmesi) + M kısayoluyla sesi aç/kapa
+  // İlk kullanıcı jestinde ses bağlamını ısıt ve autoplay kilidini 0 ms gecikmeyle aç + M kısayoluyla sesi aç/kapa
   useEffect(() => {
     const warmUp = () => {
       audioRef.current?.unlock();
@@ -87,11 +87,22 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    window.addEventListener('pointerdown', warmUp, { passive: true });
-    window.addEventListener('keydown', onKeyDown);
+    const gestureEvents: readonly (keyof WindowEventMap)[] = [
+      'pointerdown',
+      'mousedown',
+      'touchstart',
+      'touchend',
+      'click',
+    ];
+    for (const eventName of gestureEvents) {
+      window.addEventListener(eventName, warmUp, { capture: true, passive: true });
+    }
+    window.addEventListener('keydown', onKeyDown, { capture: true });
     return () => {
-      window.removeEventListener('pointerdown', warmUp);
-      window.removeEventListener('keydown', onKeyDown);
+      for (const eventName of gestureEvents) {
+        window.removeEventListener(eventName, warmUp, { capture: true });
+      }
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
     };
   }, [toggleMute]);
 

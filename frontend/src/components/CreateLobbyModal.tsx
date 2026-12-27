@@ -10,6 +10,8 @@ import {
   MATCH_END_CONFIG,
   MATCH_FORMATS,
   VALIDATION,
+  getDefaultEndConditionForFormat,
+  isFormatSupportedEndCondition,
   validateRoomName,
   validateRoomPassword,
   type GameMode,
@@ -51,10 +53,6 @@ const GAME_MODE_OPTIONS = GAME_MODES.map((m) => ({
   value: m,
   label: GAME_MODE_LABELS[m],
   title: GAME_MODE_DESCRIPTIONS[m],
-}));
-const END_CONDITION_OPTIONS = MATCH_END_CONDITIONS.map((id) => ({
-  value: id,
-  label: MATCH_END_CONFIG[id].label,
 }));
 
 const UPCOMING_MAP_CHOICES = MAP_CHOICES.filter((item) => !item.available);
@@ -142,12 +140,22 @@ export function CreateLobbyModal({
   const activeFormat = selectedMap.formats.includes(format)
     ? format
     : selectedMap.defaultFormat;
+  const activeEndCondition = isFormatSupportedEndCondition(activeFormat, endCondition)
+    ? endCondition
+    : getDefaultEndConditionForFormat(activeFormat);
+  const isLargeFormat = FORMAT_TEAM_CAPACITY[activeFormat] >= 4;
   const totalPlayers = FORMAT_TEAM_CAPACITY[activeFormat] * 2;
   const defaultRoomName = getDefaultRoomName(nickname, selectedMap.name);
   const unsupportedFormats = MATCH_FORMATS.filter(
     (fmt) => !selectedMap.formats.includes(fmt)
   );
   const unsupportedFormatTitle = getUnsupportedFormatTitle(selectedMap.id);
+  const unsupportedEndTitle = isLargeFormat
+    ? '1v1 ve 2v2 maçlarda geçerli'
+    : '4v4, 6v6 ve 8v8 maçlarda geçerli';
+  const endConditionFormatHint = isLargeFormat
+    ? '4v4, 6v6 ve 8v8 maçlarda 50–100 öldürme veya 10–30 dakika seçilebilir.'
+    : '1v1 ve 2v2 maçlarda 10–25 öldürme veya 5–10 dakika seçilebilir.';
   const formatOptions = MATCH_FORMATS.map((fmt) => {
     const supported = selectedMap.formats.includes(fmt);
     return {
@@ -159,6 +167,16 @@ export function CreateLobbyModal({
         : unsupportedFormatTitle,
     };
   });
+  const endConditionOptions = MATCH_END_CONDITIONS.map((id) => {
+    const supported = isFormatSupportedEndCondition(activeFormat, id);
+    const cfg = MATCH_END_CONFIG[id];
+    return {
+      value: id,
+      label: cfg.label,
+      disabled: !supported,
+      title: supported ? cfg.label : unsupportedEndTitle,
+    };
+  });
 
   const handleSelectMap = (nextMapId: MapId) => {
     const prevDefaultName = getDefaultRoomName(nickname, selectedMap.name);
@@ -166,11 +184,16 @@ export function CreateLobbyModal({
     const nextDefaultName = getDefaultRoomName(nickname, nextMap.name);
     setSelectedMapId(nextMap.id);
 
-    if (!nextMap.formats.includes(format)) {
-      setFormat(nextMap.defaultFormat);
+    const nextFormat = nextMap.formats.includes(format)
+      ? format
+      : nextMap.defaultFormat;
+    if (nextFormat !== format) {
+      setFormat(nextFormat);
     }
 
-    if (!endConditionCustomized) {
+    if (!isFormatSupportedEndCondition(nextFormat, endCondition)) {
+      setEndCondition(getDefaultEndConditionForFormat(nextFormat));
+    } else if (!endConditionCustomized) {
       setEndCondition(nextMap.defaultEndCondition);
     }
 
@@ -190,10 +213,14 @@ export function CreateLobbyModal({
   const handleFormatChange = (nextFormat: MatchFormat) => {
     if (!selectedMap.formats.includes(nextFormat)) return;
     setFormat(nextFormat);
+    if (!isFormatSupportedEndCondition(nextFormat, endCondition)) {
+      setEndCondition(getDefaultEndConditionForFormat(nextFormat));
+    }
     if (error) setError(null);
   };
 
   const handleEndConditionChange = (nextEnd: MatchEndCondition) => {
+    if (!isFormatSupportedEndCondition(activeFormat, nextEnd)) return;
     setEndCondition(nextEnd);
     setEndConditionCustomized(true);
     if (error) setError(null);
@@ -229,13 +256,18 @@ export function CreateLobbyModal({
       return;
     }
 
+    if (!isFormatSupportedEndCondition(activeFormat, activeEndCondition)) {
+      setError('Seçili maç bitiş koşulu bu maç formatında desteklenmiyor.');
+      return;
+    }
+
     setError(null);
     setSubmitting(true);
     const res = await onSubmit({
       roomName: nameCheck.value,
       mapId: selectedMap.id,
       format: activeFormat,
-      endCondition,
+      endCondition: activeEndCondition,
       gameMode,
       password: passCheck.value ?? undefined,
     });
@@ -495,11 +527,14 @@ export function CreateLobbyModal({
           <SegmentedControl
             ariaLabel="Maç Bitiş Koşulu"
             className="create-lobby-end-segmented"
-            options={END_CONDITION_OPTIONS}
-            value={endCondition}
+            options={endConditionOptions}
+            value={activeEndCondition}
             onChange={handleEndConditionChange}
             disabled={submitting}
           />
+          <span className="field-hint create-lobby-format-note">
+            {endConditionFormatHint}
+          </span>
           <span className="field-hint">
             Süre bazlı maçlarda eşitlik olursa Son Vuruş başlar.
           </span>

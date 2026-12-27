@@ -45,7 +45,7 @@ export const ACTIVE_GAME_MODES: readonly ActiveGameModeCatalogItem[] = [
       },
       {
         label: 'MAÇ BİTİŞİ',
-        value: '10 / 25 / 50 / 75 / 100 Öldürme · 5 / 10 / 15 / 20 Dakika',
+        value: '1v1/2v2: 10/25 Öldürme, 5/10 dk · 4v4–8v8: 50/75/100 Öldürme, 10/15/20/30 dk',
       },
       {
         label: 'VARYANTLAR',
