@@ -90,7 +90,12 @@ import {
   type PlayerPhysicsState,
   type RoomSummary,
 } from '@breakshooter/shared';
-import { AudioEngine, MENU_MUSIC_TARGET_GAIN } from '../AudioEngine.ts';
+import {
+  AudioEngine,
+  MENU_MUSIC_BPM,
+  MENU_MUSIC_TARGET_GAIN,
+  MENU_MUSIC_TOTAL_STEPS,
+} from '../AudioEngine.ts';
 import { CharacterRig } from '../CharacterRig.ts';
 import { EffectsPool } from '../EffectsPool.ts';
 import {
@@ -3413,8 +3418,8 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
   });
 });
 
-describe('Ana Sayfa Hızlı Maç Butonu Efekti ve Prosedürel Retro Savaş Ambiyans Müziği', () => {
-  it('AudioEngine retro savaş ambiyans müziği autoplay, fade-in/out, mute, görünürlük ve temizlik yaşam döngüsünü doğru yürütür', async () => {
+describe('Ana Sayfa Hızlı Maç Butonu Efekti ve Prosedürel Retro Savaş Müziği', () => {
+  it('AudioEngine melodik retro savaş müziği sabit drone olmadan 8 ölçülük döngü, fade-in/out, mute, görünürlük ve temizlik yaşam döngüsünü doğru yürütür', async () => {
     vi.useFakeTimers();
 
     type MockOsc = {
@@ -3430,6 +3435,13 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve Prosedürel Retro Savaş Ambiy
     };
 
     const createdOscillators: MockOsc[] = [];
+    const createdBufferSources: Array<{
+      buffer: AudioBuffer | null;
+      connect: ReturnType<typeof vi.fn>;
+      disconnect: ReturnType<typeof vi.fn>;
+      start: ReturnType<typeof vi.fn>;
+      stop: ReturnType<typeof vi.fn>;
+    }> = [];
     const createdGains: Array<{
       gain: {
         value: number;
@@ -3489,13 +3501,17 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve Prosedürel Retro Savaş Ambiy
         createdOscillators.push(osc);
         return osc;
       }),
-      createBufferSource: vi.fn(() => ({
-        buffer: null as AudioBuffer | null,
-        connect: vi.fn(),
-        disconnect: vi.fn(),
-        start: vi.fn(),
-        stop: vi.fn(),
-      })),
+      createBufferSource: vi.fn(() => {
+        const src = {
+          buffer: null as AudioBuffer | null,
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+        };
+        createdBufferSources.push(src);
+        return src;
+      }),
       createBiquadFilter: vi.fn(() => ({
         type: 'lowpass' as BiquadFilterType,
         frequency: {
@@ -3529,6 +3545,17 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve Prosedürel Retro Savaş Ambiy
     try {
       expect(MENU_MUSIC_TARGET_GAIN).toBeGreaterThanOrEqual(0.22);
       expect(MENU_MUSIC_TARGET_GAIN).toBeLessThanOrEqual(0.28);
+      expect(MENU_MUSIC_BPM).toBe(114);
+      expect(MENU_MUSIC_TOTAL_STEPS).toBe(64);
+
+      // Kaynak kodda sürekli drone/uğultu osilatörlerinin kaldırıldığını doğrula
+      const audioSource = readFileSync(
+        new URL('../AudioEngine.ts', import.meta.url),
+        'utf8'
+      );
+      expect(audioSource).not.toContain('subOsc');
+      expect(audioSource).not.toContain('padOsc');
+      expect(audioSource).not.toContain('lfoOsc');
 
       const audio = new AudioEngine();
 
@@ -3543,7 +3570,38 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve Prosedürel Retro Savaş Ambiy
       await Promise.resolve();
       expect(ctxResume).toHaveBeenCalled();
       expect(audio.isMenuMusicPlaying()).toBe(true);
-      expect(createdOscillators.length).toBeGreaterThanOrEqual(3);
+
+      // 0. adım: Lead (square D4) + Bas (sawtooth D2) + Dm akoru (3 triangle) + Kick (sine 140 Hz) = 6 sonlu osilatör; sabit drone yok
+      expect(createdOscillators).toHaveLength(6);
+      for (const osc of createdOscillators) {
+        expect(osc.start).toHaveBeenCalledTimes(1);
+        expect(osc.stop).toHaveBeenCalledTimes(1);
+        const stopArg = osc.stop.mock.calls[0]?.[0];
+        expect(typeof stopArg).toBe('number');
+        expect(stopArg).toBeGreaterThan(2.0);
+      }
+      expect(createdOscillators.some((osc) => osc.type === 'square')).toBe(true);
+      expect(createdOscillators.some((osc) => osc.type === 'sawtooth')).toBe(true);
+      expect(createdOscillators.filter((osc) => osc.type === 'triangle')).toHaveLength(3);
+      expect(createdOscillators.some((osc) => osc.type === 'sine')).toBe(true);
+
+      // 8 ölçülük (64 adım) tam döngü boyunca ilerlet: D5 (587.33 Hz) zirve notası ve 16'lık snare roll tetiklenmeli
+      const stepMs = Math.round((60 / MENU_MUSIC_BPM / 2) * 1000);
+      vi.advanceTimersByTime(stepMs * MENU_MUSIC_TOTAL_STEPS);
+      const allLeadSquareFreqs = createdOscillators
+        .filter((osc) => osc.type === 'square')
+        .map((osc) => osc.frequency.setValueAtTime.mock.calls[0]?.[0]);
+      expect(allLeadSquareFreqs).toContain(293.66); // D4 (Ölçü 1 & döngü başı)
+      expect(allLeadSquareFreqs).toContain(587.33); // D5 (Ölçü 5 B bölümü)
+      expect(allLeadSquareFreqs).toContain(277.18); // C#4 (Ölçü 8 A7 dönüş)
+
+      const snareBodyHits = createdOscillators.filter(
+        (osc) =>
+          osc.type === 'triangle' &&
+          osc.frequency.setValueAtTime.mock.calls[0]?.[0] === 190
+      );
+      expect(snareBodyHits.length).toBeGreaterThanOrEqual(20);
+      expect(createdBufferSources.length).toBeGreaterThanOrEqual(32);
 
       // Music gain node'u MENU_MUSIC_TARGET_GAIN'e doğru yumuşak fade-in yapar
       const musicGainNode = createdGains.find((g) =>
@@ -3551,15 +3609,16 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve Prosedürel Retro Savaş Ambiy
       );
       expect(musicGainNode).toBeDefined();
 
-      // Müzik kapatıldığında fade-out başlatılır ve 420ms sonra tüm drone osilatörleri durdurulup temizlenir
-      const droneOscsBeforeStop = createdOscillators.slice(0, 3);
+      // Müzik kapatıldığında fade-out başlatılır ve 420ms sonra musicGain bağlantısı kesilip kaynaklar temizlenir
       audio.setMenuMusicEnabled(false);
       expect(audio.isMenuMusicPlaying()).toBe(false);
+      expect(musicGainNode!.gain.setTargetAtTime).toHaveBeenCalledWith(
+        0.0001,
+        expect.any(Number),
+        expect.any(Number)
+      );
       vi.advanceTimersByTime(450);
-      for (const osc of droneOscsBeforeStop) {
-        expect(osc.stop).toHaveBeenCalled();
-        expect(osc.disconnect).toHaveBeenCalled();
-      }
+      expect(musicGainNode!.disconnect).toHaveBeenCalled();
 
       // Tekrar açıldığında devam eder; genel ses kapatılınca (muted/volume 0) müzik de susar
       audio.setMenuMusicEnabled(true);
@@ -3677,6 +3736,8 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve Prosedürel Retro Savaş Ambiy
     expect(globalCss).toContain('@keyframes bs-quick-match-shimmer');
     expect(globalCss).toContain('@keyframes bs-quick-match-chevron-left');
     expect(globalCss).toContain('@keyframes bs-quick-match-chevron-right');
+    expect(globalCss).toContain('@keyframes bs-quick-match-text-blink');
+    expect(globalCss).toContain('opacity: 0.32;');
     expect(globalCss).toContain('.tactical-card.quick-match-tile:has(.btn-quick-match-hero:disabled)');
     expect(globalCss).toContain('.quick-match-tile .btn-quick-match-hero {');
     expect(globalCss).toContain('.quick-match-tile .btn-quick-match-hero::before {');
@@ -3687,8 +3748,14 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve Prosedürel Retro Savaş Ambiy
     expect(globalCss).toContain(
       '.quick-match-tile .btn-quick-match-hero:not(:disabled) .btn-quick-match-chevrons:last-child'
     );
+    expect(globalCss).toContain(
+      '.quick-match-tile .btn-quick-match-hero:not(:disabled) .btn-quick-match-main'
+    );
     expect(globalCss).toContain('.quick-match-tile .btn-quick-match-hero:disabled');
     expect(globalCss).toContain('.quick-match-tile .btn-quick-match-hero:disabled::before');
+    expect(globalCss).toContain(
+      '.quick-match-tile .btn-quick-match-hero:disabled .btn-quick-match-main'
+    );
     expect(globalCss).toContain('.home-music-btn,');
 
     // Bekleme lobisindeki .lobby-start-hero bu animasyonlardan etkilenmemeli
@@ -3705,6 +3772,10 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve Prosedürel Retro Savaş Ambiy
     expect(reducedMotionBlock).toContain(
       '.quick-match-tile .btn-quick-match-hero .btn-quick-match-chevrons'
     );
+    expect(reducedMotionBlock).toContain(
+      '.quick-match-tile .btn-quick-match-hero .btn-quick-match-main'
+    );
+    expect(reducedMotionBlock).toContain('opacity: 1 !important;');
     expect(reducedMotionBlock).toContain('animation: none !important;');
   });
 });

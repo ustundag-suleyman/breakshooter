@@ -1,33 +1,122 @@
 import { WEAPONS, type CombatSourceId, type FirearmId } from '@breakshooter/shared';
 
-/** Ana menü retro savaş ambiyansı sabitleri (~94 BPM, D Phrygian / D minör) */
-export const MENU_MUSIC_TARGET_GAIN = 0.24;
+/** Ana menü melodik retro savaş / taktik aksiyon müziği sabitleri (114 BPM, D minör, 8 ölçü / 64 adım) */
+export const MENU_MUSIC_TARGET_GAIN = 0.26;
+export const MENU_MUSIC_BPM = 114;
+export const MENU_MUSIC_TOTAL_STEPS = 64;
 const MENU_MUSIC_FADE_IN_TC = 0.21;
 const MENU_MUSIC_FADE_OUT_TC = 0.11;
 const MENU_MUSIC_STOP_DELAY_MS = 420;
-const MENU_MUSIC_BPM = 94;
-const MENU_MUSIC_STEP_MS = Math.round((60 / MENU_MUSIC_BPM / 2) * 1000);
+const MENU_MUSIC_STEP_SEC = 60 / MENU_MUSIC_BPM / 2;
+const MENU_MUSIC_STEP_MS = Math.round(MENU_MUSIC_STEP_SEC * 1000);
 
-// 32 adımlı (4 ölçü) seyrek karanlık taktik arpej motifi (D minör / Phrygian)
-const MENU_ARPEGGIO_STEPS: readonly (number | null)[] = [
-  146.83, null, 220.0, null, 174.61, null, 155.56, null,
-  146.83, null, null, 220.0, 130.81, null, null, null,
-  116.54, null, 174.61, null, 146.83, null, 155.56, null,
-  110.0, null, null, 164.81, null, 174.61, null, 130.81,
-];
+interface MenuLeadNote {
+  readonly freq: number;
+  readonly steps: number;
+}
 
-// Ölçü başlarında sıcak alt-bas darbesi (D2 -> C2 -> Bb1 -> A1 -> C2)
-const MENU_BASS_STEPS: Readonly<Record<number, number>> = {
-  0: 73.42,
-  8: 65.41,
-  16: 58.27,
-  24: 55.0,
-  30: 65.41,
+// Katman 1: 8 ölçülük (A–B bölümü) D minör retro savaş lead melodisi (D4–D5, 233–588 Hz)
+const MENU_LEAD_NOTES: Readonly<Record<number, MenuLeadNote>> = {
+  // Ölçü 1 (Dm, adım 0–7)
+  0: { freq: 293.66, steps: 2 }, // D4
+  2: { freq: 349.23, steps: 1 }, // F4
+  3: { freq: 440.0, steps: 2 }, // A4
+  5: { freq: 392.0, steps: 1 }, // G4
+  6: { freq: 349.23, steps: 1 }, // F4
+  7: { freq: 329.63, steps: 1 }, // E4
+  // Ölçü 2 (Bb, adım 8–15)
+  8: { freq: 349.23, steps: 2 }, // F4
+  10: { freq: 293.66, steps: 2 }, // D4
+  12: { freq: 233.08, steps: 1 }, // Bb3
+  13: { freq: 293.66, steps: 1 }, // D4
+  14: { freq: 349.23, steps: 2 }, // F4
+  // Ölçü 3 (C, adım 16–23)
+  16: { freq: 329.63, steps: 2 }, // E4
+  18: { freq: 392.0, steps: 1 }, // G4
+  19: { freq: 523.25, steps: 2 }, // C5
+  21: { freq: 466.16, steps: 1 }, // Bb4
+  22: { freq: 440.0, steps: 1 }, // A4
+  23: { freq: 392.0, steps: 1 }, // G4
+  // Ölçü 4 (Dm–A, adım 24–31)
+  24: { freq: 440.0, steps: 4 }, // A4
+  30: { freq: 392.0, steps: 1 }, // G4
+  31: { freq: 440.0, steps: 1 }, // A4
+  // Ölçü 5 (Dm, adım 32–39)
+  32: { freq: 587.33, steps: 2 }, // D5
+  34: { freq: 523.25, steps: 1 }, // C5
+  35: { freq: 440.0, steps: 2 }, // A4
+  37: { freq: 349.23, steps: 1 }, // F4
+  38: { freq: 392.0, steps: 1 }, // G4
+  39: { freq: 440.0, steps: 1 }, // A4
+  // Ölçü 6 (Bb, adım 40–47)
+  40: { freq: 466.16, steps: 2 }, // Bb4
+  42: { freq: 440.0, steps: 1 }, // A4
+  43: { freq: 392.0, steps: 1 }, // G4
+  44: { freq: 349.23, steps: 2 }, // F4
+  46: { freq: 293.66, steps: 2 }, // D4
+  // Ölçü 7 (Gm, adım 48–55)
+  48: { freq: 392.0, steps: 2 }, // G4
+  50: { freq: 466.16, steps: 1 }, // Bb4
+  51: { freq: 440.0, steps: 1 }, // A4
+  52: { freq: 392.0, steps: 2 }, // G4
+  54: { freq: 349.23, steps: 2 }, // F4
+  // Ölçü 8 (A7 dönüş, adım 56–63)
+  56: { freq: 329.63, steps: 3 }, // E4
+  59: { freq: 277.18, steps: 1 }, // C#4
+  60: { freq: 329.63, steps: 2 }, // E4
+  62: { freq: 440.0, steps: 2 }, // A4
 };
 
-// Uzaktan gelen çok hafif, tok taktik perküsyon darbeleri
-const MENU_KICK_STEPS = new Set<number>([0, 6, 8, 16, 22, 24]);
-const MENU_RIM_STEPS = new Set<number>([4, 12, 20, 28]);
+// Katman 2: 64 adımlık oktav zıplamalı ritmik staccato synth bas yürüyüşü
+const MENU_BASS_WALK_HZ: readonly number[] = [
+  // Ölçü 1: Dm (D2 / D3)
+  73.42, 146.83, 73.42, 146.83, 73.42, 146.83, 73.42, 146.83,
+  // Ölçü 2: Bb (Bb1 / Bb2)
+  58.27, 116.54, 58.27, 116.54, 58.27, 116.54, 58.27, 116.54,
+  // Ölçü 3: C (C2 / C3)
+  65.41, 130.81, 65.41, 130.81, 65.41, 130.81, 65.41, 130.81,
+  // Ölçü 4: Dm -> A (D2/D3 -> A1/A2)
+  73.42, 146.83, 73.42, 146.83, 55.0, 110.0, 55.0, 110.0,
+  // Ölçü 5: Dm (D2 / D3)
+  73.42, 146.83, 73.42, 146.83, 73.42, 146.83, 73.42, 146.83,
+  // Ölçü 6: Bb (Bb1 / Bb2)
+  58.27, 116.54, 58.27, 116.54, 58.27, 116.54, 58.27, 116.54,
+  // Ölçü 7: Gm (G1 / G2)
+  49.0, 98.0, 49.0, 98.0, 49.0, 98.0, 49.0, 98.0,
+  // Ölçü 8: A (A1 / A2)
+  55.0, 110.0, 55.0, 110.0, 55.0, 110.0, 55.0, 110.0,
+];
+
+// Katman 3: Ölçü başı ve 5. adım kısa retro akor vuruşları (Dm, Bb, C, Dm/A, Gm, A)
+const CHORD_DM: readonly number[] = [146.83, 174.61, 220.0];
+const CHORD_BB: readonly number[] = [116.54, 146.83, 174.61];
+const CHORD_C: readonly number[] = [130.81, 164.81, 196.0];
+const CHORD_GM: readonly number[] = [146.83, 196.0, 233.08];
+const CHORD_A: readonly number[] = [110.0, 138.59, 164.81];
+
+const MENU_CHORD_STABS: Readonly<Record<number, readonly number[]>> = {
+  0: CHORD_DM,
+  4: CHORD_DM,
+  8: CHORD_BB,
+  12: CHORD_BB,
+  16: CHORD_C,
+  20: CHORD_C,
+  24: CHORD_DM,
+  28: CHORD_A,
+  32: CHORD_DM,
+  36: CHORD_DM,
+  40: CHORD_BB,
+  44: CHORD_BB,
+  48: CHORD_GM,
+  52: CHORD_GM,
+  56: CHORD_A,
+  60: CHORD_A,
+};
+
+interface TrackedMusicSource {
+  readonly source: AudioScheduledSourceNode;
+  readonly stopAt: number;
+}
 
 /**
  * v0.7.1 Düşük Gecikmeli & Çok Katmanlı Prosedürel Web Audio Motoru:
@@ -50,7 +139,7 @@ export class AudioEngine {
   private activeReloadNodes: AudioScheduledSourceNode[] = [];
   private stepAlternator: 1 | -1 = 1;
 
-  // Ana sayfa prosedürel retro savaş ambiyans müziği durumu
+  // Ana sayfa prosedürel melodik retro savaş müziği durumu (sürekli drone/uğultu yok)
   private menuMusicActive = false;
   private menuMusicEnabled = true;
   private menuMusicPlaying = false;
@@ -58,8 +147,7 @@ export class AudioEngine {
   private pageHidden = false;
   private visibilityListenerAttached = false;
   private musicGain: GainNode | null = null;
-  private musicDroneNodes: AudioScheduledSourceNode[] = [];
-  private musicCleanupNodes: AudioNode[] = [];
+  private musicActiveSources: TrackedMusicSource[] = [];
   private musicTimerId: ReturnType<typeof setInterval> | null = null;
   private musicStopTimeoutId: ReturnType<typeof setTimeout> | null = null;
   private musicStepIndex = 0;
@@ -230,7 +318,7 @@ export class AudioEngine {
     // Autoplay politikası: bağlam henüz açılmadıysa veya askıdaysa unlock() sonrası otomatik başlar
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
 
-    // Fade-out sırasında tekrar açılırsa mevcut drone katmanını temizce geri yükselt
+    // Fade-out sırasında tekrar açılırsa mevcut müzik kazancını yumuşakça geri yükselt
     if (this.menuMusicPlaying && this.menuMusicFadingOut && this.musicGain) {
       if (this.musicStopTimeoutId !== null) {
         clearTimeout(this.musicStopTimeoutId);
@@ -270,66 +358,6 @@ export class AudioEngine {
     musicGain.connect(this.masterGain);
     this.musicGain = musicGain;
 
-    // Katman 1A: D2 (73.42 Hz) düşük geçişli alt-bas drone
-    const subOsc = ctx.createOscillator();
-    subOsc.type = 'triangle';
-    subOsc.frequency.setValueAtTime(73.42, now);
-
-    const subFilter = ctx.createBiquadFilter();
-    subFilter.type = 'lowpass';
-    subFilter.frequency.setValueAtTime(210, now);
-    subFilter.Q.value = 0.9;
-
-    const subGain = ctx.createGain();
-    subGain.gain.setValueAtTime(0.26, now);
-
-    subOsc.connect(subFilter);
-    subFilter.connect(subGain);
-    subGain.connect(musicGain);
-
-    // Katman 1B: Hafif detune edilmiş A2 karanlık pad drone + yavaş nefes alan LFO
-    const padOsc = ctx.createOscillator();
-    padOsc.type = 'sawtooth';
-    padOsc.frequency.setValueAtTime(109.6, now);
-
-    const padFilter = ctx.createBiquadFilter();
-    padFilter.type = 'lowpass';
-    padFilter.frequency.setValueAtTime(280, now);
-    padFilter.Q.value = 0.7;
-
-    const padGain = ctx.createGain();
-    padGain.gain.setValueAtTime(0.11, now);
-
-    const lfoOsc = ctx.createOscillator();
-    lfoOsc.type = 'sine';
-    lfoOsc.frequency.setValueAtTime(0.11, now);
-
-    const lfoGain = ctx.createGain();
-    lfoGain.gain.setValueAtTime(55, now);
-
-    lfoOsc.connect(lfoGain);
-    lfoGain.connect(padFilter.frequency);
-
-    padOsc.connect(padFilter);
-    padFilter.connect(padGain);
-    padGain.connect(musicGain);
-
-    subOsc.start(now);
-    padOsc.start(now);
-    lfoOsc.start(now);
-
-    this.musicDroneNodes.push(subOsc, padOsc, lfoOsc);
-    this.musicCleanupNodes.push(
-      subOsc,
-      subFilter,
-      subGain,
-      padOsc,
-      padFilter,
-      padGain,
-      lfoOsc,
-      lfoGain
-    );
-
     this.menuMusicPlaying = true;
     this.menuMusicFadingOut = false;
     this.musicStepIndex = 0;
@@ -361,6 +389,23 @@ export class AudioEngine {
     }, MENU_MUSIC_STOP_DELAY_MS);
   }
 
+  private trackMenuMusicSource(source: AudioScheduledSourceNode, stopAt: number): void {
+    this.musicActiveSources.push({ source, stopAt });
+  }
+
+  private pruneFinishedMenuMusicSources(currentTime: number): void {
+    if (this.musicActiveSources.length === 0) return;
+    let writeIdx = 0;
+    for (let i = 0; i < this.musicActiveSources.length; i += 1) {
+      const entry = this.musicActiveSources[i];
+      if (entry.stopAt > currentTime) {
+        this.musicActiveSources[writeIdx] = entry;
+        writeIdx += 1;
+      }
+    }
+    this.musicActiveSources.length = writeIdx;
+  }
+
   private teardownMenuMusicNodes(): void {
     if (this.musicTimerId !== null) {
       clearInterval(this.musicTimerId);
@@ -370,26 +415,23 @@ export class AudioEngine {
       clearTimeout(this.musicStopTimeoutId);
       this.musicStopTimeoutId = null;
     }
-    for (let i = 0; i < this.musicDroneNodes.length; i += 1) {
+
+    for (let i = 0; i < this.musicActiveSources.length; i += 1) {
+      const { source } = this.musicActiveSources[i];
       try {
-        this.musicDroneNodes[i].stop();
+        source.stop();
       } catch {
         // Zaten durmuş olabilir
       }
-    }
-    this.musicDroneNodes.length = 0;
-
-    for (let i = 0; i < this.musicCleanupNodes.length; i += 1) {
       try {
-        const node = this.musicCleanupNodes[i];
-        if (typeof node.disconnect === 'function') {
-          node.disconnect();
+        if (typeof source.disconnect === 'function') {
+          source.disconnect();
         }
       } catch {
         // Bağlantı kesme hatasını yok say
       }
     }
-    this.musicCleanupNodes.length = 0;
+    this.musicActiveSources.length = 0;
 
     if (this.musicGain) {
       try {
@@ -415,8 +457,9 @@ export class AudioEngine {
     cutoffStartHz: number,
     cutoffEndHz: number,
     gainPeak: number,
-    attackSec = 0.014,
-    q = 1.1
+    attackSec = 0.01,
+    q = 1.0,
+    sustainRatio?: number
   ): void {
     if (!this.musicGain) return;
     const osc = ctx.createOscillator();
@@ -435,19 +478,116 @@ export class AudioEngine {
     filter.Q.value = q;
 
     const gain = ctx.createGain();
+    const peak = Math.max(0.002, gainPeak);
+    const attackEnd = startTime + Math.max(0.005, Math.min(attackSec, durationSec * 0.4));
     gain.gain.setValueAtTime(0.001, startTime);
-    gain.gain.exponentialRampToValueAtTime(
-      Math.max(0.002, gainPeak),
-      startTime + Math.max(0.005, attackSec)
-    );
+    gain.gain.exponentialRampToValueAtTime(peak, attackEnd);
+    if (sustainRatio !== undefined && durationSec > attackSec + 0.06) {
+      const holdEnd = startTime + Math.max(attackSec + 0.02, durationSec * 0.78);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.002, peak * sustainRatio), holdEnd);
+    }
     gain.gain.exponentialRampToValueAtTime(0.001, startTime + durationSec);
 
     osc.connect(filter);
     filter.connect(gain);
     gain.connect(this.musicGain);
 
+    const stopAt = startTime + durationSec + 0.02;
     osc.start(startTime);
-    osc.stop(startTime + durationSec + 0.02);
+    osc.stop(stopAt);
+    this.trackMenuMusicSource(osc, stopAt);
+  }
+
+  private scheduleMenuKick(ctx: AudioContext, startTime: number, gainPeak = 0.30): void {
+    if (!this.musicGain) return;
+    const kickOsc = ctx.createOscillator();
+    kickOsc.type = 'sine';
+    kickOsc.frequency.setValueAtTime(140, startTime);
+    kickOsc.frequency.exponentialRampToValueAtTime(48, startTime + 0.115);
+
+    const kickGain = ctx.createGain();
+    kickGain.gain.setValueAtTime(0.001, startTime);
+    kickGain.gain.exponentialRampToValueAtTime(gainPeak, startTime + 0.005);
+    kickGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.13);
+
+    kickOsc.connect(kickGain);
+    kickGain.connect(this.musicGain);
+
+    const stopAt = startTime + 0.15;
+    kickOsc.start(startTime);
+    kickOsc.stop(stopAt);
+    this.trackMenuMusicSource(kickOsc, stopAt);
+  }
+
+  private scheduleMenuSnare(ctx: AudioContext, startTime: number, gainScale = 1.0): void {
+    if (!this.musicGain) return;
+
+    // Gürültü katmanı (1600–3600 Hz bandpass askeri trampet tel çıtırtısı)
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(2800, startTime);
+      filter.frequency.exponentialRampToValueAtTime(1650, startTime + 0.1);
+      filter.Q.value = 0.9;
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(Math.max(0.002, 0.16 * gainScale), startTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.105);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.musicGain);
+
+      const noiseStopAt = startTime + 0.12;
+      src.start(startTime);
+      src.stop(noiseStopAt);
+      this.trackMenuMusicSource(src, noiseStopAt);
+    }
+
+    // Kısa 190 Hz gövde tıkı
+    const bodyOsc = ctx.createOscillator();
+    bodyOsc.type = 'triangle';
+    bodyOsc.frequency.setValueAtTime(190, startTime);
+    bodyOsc.frequency.exponentialRampToValueAtTime(125, startTime + 0.055);
+
+    const bodyGain = ctx.createGain();
+    bodyGain.gain.setValueAtTime(Math.max(0.002, 0.14 * gainScale), startTime);
+    bodyGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.062);
+
+    bodyOsc.connect(bodyGain);
+    bodyGain.connect(this.musicGain);
+
+    const bodyStopAt = startTime + 0.075;
+    bodyOsc.start(startTime);
+    bodyOsc.stop(bodyStopAt);
+    this.trackMenuMusicSource(bodyOsc, bodyStopAt);
+  }
+
+  private scheduleMenuHiHat(ctx: AudioContext, startTime: number): void {
+    if (!this.musicGain || !this.noiseBuffer) return;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(6500, startTime);
+    filter.Q.value = 0.7;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.055, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.025);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.musicGain);
+
+    const stopAt = startTime + 0.035;
+    src.start(startTime);
+    src.stop(stopAt);
+    this.trackMenuMusicSource(src, stopAt);
   }
 
   private triggerMenuMusicStep(): void {
@@ -462,84 +602,93 @@ export class AudioEngine {
     }
 
     const ctx = this.ctx;
+    this.pruneFinishedMenuMusicSources(ctx.currentTime);
+
     const step = this.musicStepIndex;
-    this.musicStepIndex = (step + 1) % MENU_ARPEGGIO_STEPS.length;
+    this.musicStepIndex = (step + 1) % MENU_MUSIC_TOTAL_STEPS;
+    const barIndex = Math.floor(step / 8);
+    const barStep = step % 8;
     const now = ctx.currentTime + 0.01;
 
-    // Katman 2A: Seyrek, yumuşak düşük geçişli retro synth arpej / taktik nabız
-    const arpFreq = MENU_ARPEGGIO_STEPS[step];
-    if (arpFreq !== null) {
+    // Katman 1: Belirgin Retro Lead Melodi (square + sıcak lowpass 2400 -> 1300 Hz, Q=1.0)
+    const leadNote = MENU_LEAD_NOTES[step];
+    if (leadNote !== undefined) {
+      const leadDurationSec = Math.max(0.14, leadNote.steps * MENU_MUSIC_STEP_SEC * 0.92);
       this.scheduleMusicFilteredTone(
         ctx,
         now,
-        0.26,
-        'triangle',
-        arpFreq,
-        720,
-        260,
-        0.16,
-        0.014,
-        1.1
+        leadDurationSec,
+        'square',
+        leadNote.freq,
+        2400,
+        1300,
+        0.24,
+        0.01,
+        1.0,
+        0.72
       );
     }
 
-    // Katman 2B: Ölçü başı sıcak alt-bas nabzı
-    const bassFreq = MENU_BASS_STEPS[step];
+    // Katman 2: Ritmik Staccato Synth Bas (her 8'lik adımda oktav zıplamalı sawtooth)
+    const bassFreq = MENU_BASS_WALK_HZ[step];
     if (bassFreq !== undefined) {
       this.scheduleMusicFilteredTone(
         ctx,
         now,
-        0.48,
-        'triangle',
+        0.16,
+        'sawtooth',
         bassFreq,
-        185,
-        115,
-        0.24,
-        0.018,
-        0.8
+        620,
+        240,
+        0.19,
+        0.008,
+        1.15
       );
     }
 
-    // Katman 3A: Uzaktan gelen çok hafif, tok perküsyon darbesi
-    if (MENU_KICK_STEPS.has(step)) {
-      const kickOsc = ctx.createOscillator();
-      kickOsc.type = 'sine';
-      kickOsc.frequency.setValueAtTime(74, now);
-      kickOsc.frequency.exponentialRampToValueAtTime(34, now + 0.14);
-
-      const kickGain = ctx.createGain();
-      kickGain.gain.setValueAtTime(0.001, now);
-      kickGain.gain.exponentialRampToValueAtTime(0.24, now + 0.006);
-      kickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-
-      kickOsc.connect(kickGain);
-      kickGain.connect(this.musicGain);
-
-      kickOsc.start(now);
-      kickOsc.stop(now + 0.17);
+    // Katman 3: Ölçü başı ve 5. adımda kısa 3 sesli retro akor vuruşu
+    const chord = MENU_CHORD_STABS[step];
+    if (chord !== undefined) {
+      const chordPeak = barStep === 0 ? 0.065 : 0.048;
+      for (let i = 0; i < chord.length; i += 1) {
+        this.scheduleMusicFilteredTone(
+          ctx,
+          now,
+          0.35,
+          'triangle',
+          chord[i],
+          1100,
+          720,
+          chordPeak,
+          0.016,
+          0.8,
+          0.65
+        );
+      }
     }
 
-    // Katman 3B: Çok hafif uzak taktik ritim fısıltısı
-    if (MENU_RIM_STEPS.has(step) && this.noiseBuffer) {
-      const src = ctx.createBufferSource();
-      src.buffer = this.noiseBuffer;
+    // Katman 4A: Net Askeri Marş Kick (ölçü içi 0, 4 ve geçiş ölçülerinde 6)
+    if (barStep === 0 || barStep === 4 || (barStep === 6 && barIndex % 2 === 1)) {
+      const kickPeak = barStep === 6 ? 0.24 : 0.30;
+      this.scheduleMenuKick(ctx, now, kickPeak);
+    }
 
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(920, now);
-      filter.frequency.exponentialRampToValueAtTime(480, now + 0.026);
-      filter.Q.value = 1.8;
+    // Katman 4B: Askeri Trampet (2 & 6; 4. ve 8. ölçü sonunda 16'lık marş geçişi / snare roll)
+    const isRollStart = step === 30 || step === 62;
+    const isRollEnd = step === 31 || step === 63;
+    if (isRollStart) {
+      this.scheduleMenuSnare(ctx, now, 0.95);
+      this.scheduleMenuSnare(ctx, now + MENU_MUSIC_STEP_SEC * 0.5, 0.72);
+    } else if (isRollEnd) {
+      this.scheduleMenuSnare(ctx, now, 0.85);
+      this.scheduleMenuSnare(ctx, now + MENU_MUSIC_STEP_SEC * 0.5, 1.0);
+    } else if (barStep === 2 || barStep === 6) {
+      this.scheduleMenuSnare(ctx, now, 0.95);
+    }
 
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.048, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.026);
-
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.musicGain);
-
-      src.start(now);
-      src.stop(now + 0.036);
+    // Katman 4C: Tek adımlarda hafif Hi-Hat ritim tiki (1, 3, 5, 7)
+    if (barStep % 2 === 1) {
+      this.scheduleMenuHiHat(ctx, now);
     }
   }
 
