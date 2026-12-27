@@ -822,99 +822,365 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     atlas.dispose();
   });
 
-  it('Yalnızca Kaplan yumuşak 3D (RoundedBoxGeometry + kavisli geometriler + MeshStandardMaterial, outline yok) kullanır; Tilki/Kurt/Şahin mevcut BoxGeometry + MeshLambertMaterial yapısını korur', () => {
+  it('Tüm 4 operatör (Kaplan, Tilki, Kurt, Şahin) önbellekli yumuşak 3D (16 karakter <=420 body dc, <=120k üçgen, <4 MB buffer, güvenli dispose) ve 1.79-1.805m / 1.24-1.255m kalibrasyonuna uyar', () => {
+    const rigSource = readFileSync(
+      new URL('../CharacterRig.ts', import.meta.url),
+      'utf8'
+    );
+    expect(rigSource).not.toContain('MeshLambertMaterial');
+    expect(rigSource).toContain('RoundedBoxGeometry');
+    expect(rigSource).toContain('mergeGeometries');
+    expect(rigSource).toContain('mergeVertices');
+    expect(rigSource).toContain('operatorBodyGeometryCache');
+    expect(rigSource).toContain('sharedRigGeometry');
+    expect(rigSource).toContain('SphereGeometry');
+    expect(rigSource).toContain('CylinderGeometry');
+    expect(rigSource).toContain('CapsuleGeometry');
+    expect(rigSource).toContain('TorusGeometry');
+
+    const atlasSource = readFileSync(
+      new URL('../TextureAtlas.ts', import.meta.url),
+      'utf8'
+    );
+    expect(atlasSource).toContain("operatorId === 'kaplan'");
+    expect(atlasSource).toContain("operatorId === 'tilki'");
+    expect(atlasSource).toContain("operatorId === 'kurt'");
+    expect(atlasSource).toContain('THREE.NearestFilter');
+
     const atlas = makeMockAtlas();
-    const kaplan = new CharacterRig(atlas, 'red', 'Kaplan', false, false, 'kaplan');
 
-    let kaplanStdMatCount = 0;
-    let kaplanSphereCount = 0;
-    let kaplanCylinderCount = 0;
-    let kaplanCapsuleCount = 0;
-    let kaplanRoundedNonIndexedCount = 0;
-    let kaplanOutlineCount = 0;
-
-    kaplan.root.traverse((obj) => {
-      if (!(obj instanceof THREE.Mesh)) return;
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const mat of mats) {
-        if (mat instanceof THREE.MeshStandardMaterial) {
-          kaplanStdMatCount += 1;
-        }
-        if (mat.side === THREE.BackSide) {
-          kaplanOutlineCount += 1;
-        }
+    const isVisibleInHierarchy = (obj: THREE.Object3D): boolean => {
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (!cur.visible) return false;
+        cur = cur.parent;
       }
-      if (obj.geometry instanceof THREE.SphereGeometry) kaplanSphereCount += 1;
-      if (obj.geometry instanceof THREE.CylinderGeometry) kaplanCylinderCount += 1;
-      if (obj.geometry instanceof THREE.CapsuleGeometry) kaplanCapsuleCount += 1;
-      if (obj.geometry instanceof THREE.BoxGeometry && obj.geometry.index === null) {
-        kaplanRoundedNonIndexedCount += 1;
+      return true;
+    };
+
+    const isUnderWeaponSocket = (rig: CharacterRig, obj: THREE.Object3D): boolean => {
+      const socket = (rig as unknown as { weaponSocket: THREE.Object3D }).weaponSocket;
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (cur === socket) return true;
+        cur = cur.parent;
       }
-    });
+      return false;
+    };
 
-    expect(kaplanStdMatCount).toBeGreaterThan(20);
-    expect(kaplanRoundedNonIndexedCount).toBeGreaterThan(20);
-    expect(kaplanSphereCount).toBeGreaterThanOrEqual(5); // miğfer kubbesi + 2 dirsek + 2 bot burnu
-    expect(kaplanCylinderCount).toBeGreaterThanOrEqual(4); // boyun + yaka + boom mikrofon
-    expect(kaplanCapsuleCount).toBeGreaterThanOrEqual(1); // mikrofon ucu
-    expect(kaplanOutlineCount).toBe(0);
-
-    // Hit flash MeshStandardMaterial üzerinde emissive parlayıp 90 ms sonra baz değere döner
-    kaplan.triggerHitFlash();
-    let flashedCount = 0;
-    kaplan.root.traverse((obj) => {
-      if (!(obj instanceof THREE.Mesh)) return;
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const mat of mats) {
-        if (mat instanceof THREE.MeshStandardMaterial && mat.emissive.getHex() === 0xffffff) {
-          flashedCount += 1;
-        }
+    const getGeometryByteLength = (geo: THREE.BufferGeometry): number => {
+      let bytes = 0;
+      for (const attr of Object.values(geo.attributes)) {
+        bytes += (attr.array as ArrayBufferView).byteLength;
       }
-    });
-    expect(flashedCount).toBeGreaterThan(20);
-
-    kaplan.update(0.12, {
-      x: 0,
-      y: 0,
-      z: 0,
-      yaw: 0,
-      pitch: 0.2,
-      speedHoriz: 4,
-      isCrouching: true,
-      isGrounded: true,
-      isAlive: true,
-      awaitingDeploy: false,
-      spawnProtected: false,
-    });
-    let remainingFlashCount = 0;
-    kaplan.root.traverse((obj) => {
-      if (!(obj instanceof THREE.Mesh)) return;
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const mat of mats) {
-        if (mat instanceof THREE.MeshStandardMaterial && mat.emissive.getHex() === 0xffffff) {
-          remainingFlashCount += 1;
-        }
+      if (geo.index) {
+        bytes += (geo.index.array as ArrayBufferView).byteLength;
       }
-    });
-    expect(remainingFlashCount).toBe(0);
-    kaplan.dispose();
+      return bytes;
+    };
 
-    // Tilki, Kurt ve Şahin mevcut MeshLambertMaterial + BoxGeometry yapısını korur
-    for (const opId of ['tilki', 'kurt', 'sahin'] as const) {
-      const rig = new CharacterRig(atlas, 'blue', opId, false, false, opId);
-      let stdMatCount = 0;
-      let lambertMatCount = 0;
+    const inspectRig = (rig: CharacterRig) => {
+      let visibleDrawCalls = 0;
+      let visibleBodyDrawCalls = 0;
+      let visibleTriangles = 0;
+      let indexedMeshCount = 0;
+      let totalVisibleMeshes = 0;
+      let outlineCount = 0;
+      let nanVertexCount = 0;
+      let glossyLensCount = 0;
+      let goldBadgeCount = 0;
+      const bodyStdMaterials = new Set<THREE.MeshStandardMaterial>();
+      const bodyGeometries = new Set<THREE.BufferGeometry>();
+
       rig.root.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh)) return;
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const mat of mats) {
-          if (mat instanceof THREE.MeshStandardMaterial) stdMatCount += 1;
-          if (mat instanceof THREE.MeshLambertMaterial) lambertMatCount += 1;
+          if (mat.side === THREE.BackSide) {
+            outlineCount += 1;
+          }
+          if (mat instanceof THREE.MeshStandardMaterial) {
+            if (mat.roughness <= 0.2 && mat.metalness >= 0.4) {
+              glossyLensCount += 1;
+            }
+            if (mat.color.getHex() === 0xfbbf24 && mat.metalness >= 0.7) {
+              goldBadgeCount += 1;
+            }
+          }
+        }
+
+        const posAttr = obj.geometry.getAttribute('position');
+        if (posAttr) {
+          for (let i = 0; i < posAttr.array.length; i += 1) {
+            if (!Number.isFinite(posAttr.array[i])) {
+              nanVertexCount += 1;
+              break;
+            }
+          }
+        }
+
+        if (!isVisibleInHierarchy(obj)) return;
+        totalVisibleMeshes += 1;
+        const drawCalls = Math.max(1, obj.geometry.groups.length);
+        visibleDrawCalls += drawCalls;
+        if (obj.geometry.index !== null) {
+          indexedMeshCount += 1;
+        }
+        const triCount = obj.geometry.index
+          ? obj.geometry.index.count / 3
+          : (posAttr?.count ?? 0) / 3;
+        visibleTriangles += triCount;
+
+        if (!isUnderWeaponSocket(rig, obj)) {
+          visibleBodyDrawCalls += drawCalls;
+          bodyGeometries.add(obj.geometry);
+          for (const mat of mats) {
+            if (mat instanceof THREE.MeshStandardMaterial) {
+              bodyStdMaterials.add(mat);
+            }
+          }
         }
       });
-      expect(stdMatCount).toBe(0);
-      expect(lambertMatCount).toBeGreaterThan(10);
+
+      return {
+        visibleDrawCalls,
+        visibleBodyDrawCalls,
+        visibleTriangles,
+        indexedMeshCount,
+        totalVisibleMeshes,
+        outlineCount,
+        nanVertexCount,
+        glossyLensCount,
+        goldBadgeCount,
+        bodyStdMaterialCount: bodyStdMaterials.size,
+        bodyGeometries,
+      };
+    };
+
+    const measureMaxY = (rig: CharacterRig): number => {
+      rig.root.updateMatrixWorld(true);
+      const box = new THREE.Box3();
+      const v = new THREE.Vector3();
+      rig.root.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh) || !isVisibleInHierarchy(obj)) return;
+        const pos = obj.geometry.getAttribute('position');
+        if (!pos) return;
+        for (let i = 0; i < pos.count; i += 1) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
+          box.expandByPoint(v);
+        }
+      });
+      return box.max.y;
+    };
+
+    const operators = ['kaplan', 'tilki', 'kurt', 'sahin'] as const;
+    for (const opId of operators) {
+      const team = opId === 'kaplan' || opId === 'kurt' ? 'red' : 'blue';
+      const rig = new CharacterRig(atlas, team, opId, false, false, opId);
+      const metrics = inspectRig(rig);
+
+      // P1: Karakter başı düşük gövde draw call (<= 26) ve düşük üçgen bütçesi (<= 7.500)
+      expect(metrics.visibleBodyDrawCalls).toBeGreaterThanOrEqual(14);
+      expect(metrics.visibleBodyDrawCalls).toBeLessThanOrEqual(26);
+      expect(metrics.visibleDrawCalls).toBeLessThanOrEqual(27);
+      expect(metrics.visibleTriangles).toBeLessThanOrEqual(7500);
+      expect(metrics.indexedMeshCount).toBe(metrics.totalVisibleMeshes);
+      expect(metrics.outlineCount).toBe(0);
+      expect(metrics.nanVertexCount).toBe(0);
+
+      // P2: Ayakta 1.79-1.805m ve eğik sabit 1.24-1.255m kalibrasyonu
+      rig.update(0.016, {
+        x: 0,
+        y: 0,
+        z: 0,
+        yaw: 0,
+        pitch: 0,
+        speedHoriz: 0,
+        isCrouching: false,
+        isGrounded: true,
+        isAlive: true,
+        awaitingDeploy: false,
+        spawnProtected: false,
+      });
+      const standingMaxY = measureMaxY(rig);
+      expect(standingMaxY).toBeGreaterThanOrEqual(1.79);
+      expect(standingMaxY).toBeLessThanOrEqual(1.805);
+
+      // Tam eğilme (crouchBlend -> 1, durgun poz)
+      rig.update(0.5, {
+        x: 0,
+        y: 0,
+        z: 0,
+        yaw: 0,
+        pitch: 0,
+        speedHoriz: 0,
+        isCrouching: true,
+        isGrounded: true,
+        isAlive: true,
+        awaitingDeploy: false,
+        spawnProtected: false,
+      });
+      const crouchStaticMaxY = measureMaxY(rig);
+      expect(crouchStaticMaxY).toBeGreaterThanOrEqual(1.24);
+      expect(crouchStaticMaxY).toBeLessThanOrEqual(1.255);
+
+      let crouchWalkMaxY = crouchStaticMaxY;
+      for (let step = 0; step < 12; step += 1) {
+        rig.update(0.05, {
+          x: 0,
+          y: 0,
+          z: 0,
+          yaw: 0,
+          pitch: 0,
+          speedHoriz: PLAYER_PHYSICS.crouchSpeed,
+          isCrouching: true,
+          isGrounded: true,
+          isAlive: true,
+          awaitingDeploy: false,
+          spawnProtected: false,
+        });
+        crouchWalkMaxY = Math.max(crouchWalkMaxY, measureMaxY(rig));
+      }
+      expect(crouchWalkMaxY).toBeLessThanOrEqual(1.265);
+
+      // Operatöre özgü ayırt edici özellikler
+      if (opId === 'kaplan') {
+        expect(metrics.glossyLensCount).toBeGreaterThanOrEqual(1); // füme gözlük camı
+      } else if (opId === 'tilki') {
+        expect(metrics.glossyLensCount).toBeGreaterThanOrEqual(1); // bilek saati camı
+      } else if (opId === 'kurt') {
+        const tailLeft = rig.root.getObjectByName('kurt-bandana-tail-left') as THREE.Mesh | undefined;
+        const tailRight = rig.root.getObjectByName('kurt-bandana-tail-right') as THREE.Mesh | undefined;
+        expect(tailLeft).toBeInstanceOf(THREE.Mesh);
+        expect(tailRight).toBeInstanceOf(THREE.Mesh);
+
+        const initLeftRotX = tailLeft!.rotation.x;
+        const initRightRotX = tailRight!.rotation.x;
+        rig.update(0.14, {
+          x: 0,
+          y: 0,
+          z: 0,
+          yaw: 0,
+          pitch: 0,
+          speedHoriz: 5.5,
+          isCrouching: false,
+          isGrounded: true,
+          isAlive: true,
+          awaitingDeploy: false,
+          spawnProtected: false,
+        });
+        expect(tailLeft!.rotation.x).not.toBeCloseTo(initLeftRotX, 3);
+        expect(tailRight!.rotation.x).not.toBeCloseTo(initRightRotX, 3);
+      } else if (opId === 'sahin') {
+        expect(metrics.goldBadgeCount).toBeGreaterThanOrEqual(1); // parlak metalik altın rozet
+      }
+
+      // Hit flash gövdedeki tüm MeshStandardMaterial'lerde parlayıp 90 ms sonra baz değere döner
+      rig.triggerHitFlash();
+      const flashedMaterials = new Set<THREE.MeshStandardMaterial>();
+      rig.root.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const mat of mats) {
+          if (mat instanceof THREE.MeshStandardMaterial && mat.emissive.getHex() === 0xffffff) {
+            flashedMaterials.add(mat);
+          }
+        }
+      });
+      expect(flashedMaterials.size).toBe(metrics.bodyStdMaterialCount);
+
+      rig.update(0.12, {
+        x: 0,
+        y: 0,
+        z: 0,
+        yaw: 0,
+        pitch: 0.2,
+        speedHoriz: 4,
+        isCrouching: true,
+        isGrounded: true,
+        isAlive: true,
+        awaitingDeploy: false,
+        spawnProtected: false,
+      });
+      let remainingFlashCount = 0;
+      rig.root.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const mat of mats) {
+          if (mat instanceof THREE.MeshStandardMaterial && mat.emissive.getHex() === 0xffffff) {
+            remainingFlashCount += 1;
+          }
+        }
+      });
+      expect(remainingFlashCount).toBe(0);
       rig.dispose();
+    }
+
+    // 8v8 (16 karakter) toplam bütçe + ortak geometri önbelleği + dispose() güvenliği
+    const squadRigs: CharacterRig[] = [];
+    const uniqueBodyGeometries = new Set<THREE.BufferGeometry>();
+    let totalBodyDrawCalls16 = 0;
+    let totalTriangles16 = 0;
+
+    for (const team of ['red', 'blue'] as const) {
+      for (const opId of operators) {
+        for (let copy = 0; copy < 2; copy += 1) {
+          const rig = new CharacterRig(atlas, team, `${opId}-${copy}`, false, false, opId);
+          squadRigs.push(rig);
+          const m = inspectRig(rig);
+          totalBodyDrawCalls16 += m.visibleBodyDrawCalls;
+          totalTriangles16 += m.visibleTriangles;
+          for (const geo of m.bodyGeometries) {
+            expect(geo.userData.sharedRigGeometry).toBe(true);
+            uniqueBodyGeometries.add(geo);
+          }
+        }
+      }
+    }
+
+    expect(squadRigs).toHaveLength(16);
+    expect(totalBodyDrawCalls16).toBeLessThanOrEqual(420);
+    expect(totalTriangles16).toBeLessThanOrEqual(120000);
+
+    let totalUniqueBodyBufferBytes = 0;
+    for (const geo of uniqueBodyGeometries) {
+      totalUniqueBodyBufferBytes += getGeometryByteLength(geo);
+    }
+    expect(totalUniqueBodyBufferBytes).toBeLessThanOrEqual(4 * 1024 * 1024);
+
+    // Aynı operatör+takım çiftleri aynı paylaşılan gövde geometrilerini kullanır ve birinin dispose() edilmesi ötekini bozmaz
+    const kaplanA = squadRigs[0];
+    const kaplanB = squadRigs[1];
+    const sharedGeosA = inspectRig(kaplanA).bodyGeometries;
+    const sharedGeosB = inspectRig(kaplanB).bodyGeometries;
+    expect(sharedGeosA.size).toBe(sharedGeosB.size);
+    for (const geo of sharedGeosA) {
+      expect(sharedGeosB.has(geo)).toBe(true);
+    }
+
+    const sharedDisposeSpies = Array.from(sharedGeosA).map((geo) => vi.spyOn(geo, 'dispose'));
+    kaplanA.dispose();
+    for (const spy of sharedDisposeSpies) {
+      expect(spy).not.toHaveBeenCalled();
+      spy.mockRestore();
+    }
+
+    // kaplanB hâlâ bağımsız olarak hit-flash ve dispose çalıştırabilir
+    kaplanB.triggerHitFlash();
+    let flashedOnB = 0;
+    kaplanB.root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh) || isUnderWeaponSocket(kaplanB, obj)) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if (mat instanceof THREE.MeshStandardMaterial && mat.emissive.getHex() === 0xffffff) {
+          flashedOnB += 1;
+        }
+      }
+    });
+    expect(flashedOnB).toBeGreaterThan(0);
+
+    for (let i = 1; i < squadRigs.length; i += 1) {
+      squadRigs[i].dispose();
     }
 
     atlas.dispose();
