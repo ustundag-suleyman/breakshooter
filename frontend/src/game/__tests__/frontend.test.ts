@@ -92,9 +92,8 @@ import {
 } from '@breakshooter/shared';
 import {
   AudioEngine,
-  MENU_MUSIC_BPM,
+  MENU_MUSIC_SRC,
   MENU_MUSIC_TARGET_GAIN,
-  MENU_MUSIC_TOTAL_STEPS,
 } from '../AudioEngine.ts';
 import { CharacterRig } from '../CharacterRig.ts';
 import { EffectsPool } from '../EffectsPool.ts';
@@ -3418,111 +3417,77 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
   });
 });
 
-describe('Ana Sayfa Hızlı Maç Butonu Efekti ve Prosedürel Retro Savaş Müziği', () => {
-  it('AudioEngine melodik retro savaş müziği sabit drone olmadan 8 ölçülük döngü, fade-in/out, mute, görünürlük ve temizlik yaşam döngüsünü doğru yürütür', async () => {
+describe('Ana Sayfa Hızlı Maç Butonu Efekti ve MP3 Tema Müziği', () => {
+  it('AudioEngine ana sayfa müziğini /audio/menu-theme.mp3 akışıyla oynatır; autoplay reddi, unlock, fade-in/out, ses/mute, görünürlük, SSR ve dispose temizliğini doğru yürütür', async () => {
     vi.useFakeTimers();
 
-    type MockOsc = {
-      type: OscillatorType;
-      frequency: {
-        setValueAtTime: ReturnType<typeof vi.fn>;
-        exponentialRampToValueAtTime: ReturnType<typeof vi.fn>;
-      };
-      connect: ReturnType<typeof vi.fn>;
-      disconnect: ReturnType<typeof vi.fn>;
-      start: ReturnType<typeof vi.fn>;
-      stop: ReturnType<typeof vi.fn>;
+    expect(MENU_MUSIC_SRC).toBe('/audio/menu-theme.mp3');
+    expect(MENU_MUSIC_TARGET_GAIN).toBe(0.28);
+
+    // Eski Web Audio synth ana sayfa müziği kodunun tamamen kaldırıldığını doğrula
+    const audioSource = readFileSync(
+      new URL('../AudioEngine.ts', import.meta.url),
+      'utf8'
+    );
+    expect(audioSource).not.toContain('MENU_LEAD_NOTES');
+    expect(audioSource).not.toContain('MENU_BASS_WALK_HZ');
+    expect(audioSource).not.toContain('MENU_CHORD_STABS');
+    expect(audioSource).not.toContain('scheduleMusicFilteredTone');
+    expect(audioSource).not.toContain('scheduleMenuKick');
+    expect(audioSource).not.toContain('scheduleMenuSnare');
+    expect(audioSource).not.toContain('scheduleMenuHiHat');
+    expect(audioSource).not.toContain('triggerMenuMusicStep');
+
+    // SSR / Node ortamında Audio tanımlı değilken hata fırlatmamalı
+    vi.stubGlobal('Audio', undefined);
+    try {
+      const ssrAudio = new AudioEngine();
+      expect(() => {
+        ssrAudio.setMenuMusicActive(true);
+        ssrAudio.unlock();
+        ssrAudio.setVolume(80, false);
+        ssrAudio.setMenuMusicEnabled(false);
+        ssrAudio.dispose();
+      }).not.toThrow();
+      expect(ssrAudio.isMenuMusicPlaying()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    type MockHtmlAudio = {
+      src: string;
+      loop: boolean;
+      preload: string;
+      volume: number;
+      paused: boolean;
+      play: ReturnType<typeof vi.fn>;
+      pause: ReturnType<typeof vi.fn>;
     };
 
-    const createdOscillators: MockOsc[] = [];
-    const createdBufferSources: Array<{
-      buffer: AudioBuffer | null;
-      connect: ReturnType<typeof vi.fn>;
-      disconnect: ReturnType<typeof vi.fn>;
-      start: ReturnType<typeof vi.fn>;
-      stop: ReturnType<typeof vi.fn>;
-    }> = [];
-    const createdGains: Array<{
-      gain: {
-        value: number;
-        setValueAtTime: ReturnType<typeof vi.fn>;
-        exponentialRampToValueAtTime: ReturnType<typeof vi.fn>;
-        setTargetAtTime: ReturnType<typeof vi.fn>;
-        cancelScheduledValues: ReturnType<typeof vi.fn>;
+    const createdAudios: MockHtmlAudio[] = [];
+    let nextPlayShouldReject = true;
+
+    const AudioCtor = vi.fn((src?: string) => {
+      const instance: MockHtmlAudio = {
+        src: src ?? '',
+        loop: false,
+        preload: 'auto',
+        volume: 1,
+        paused: true,
+        play: vi.fn(() => {
+          if (nextPlayShouldReject) {
+            return Promise.reject(new Error('NotAllowedError'));
+          }
+          instance.paused = false;
+          return Promise.resolve();
+        }),
+        pause: vi.fn(() => {
+          instance.paused = true;
+        }),
       };
-      connect: ReturnType<typeof vi.fn>;
-      disconnect: ReturnType<typeof vi.fn>;
-    }> = [];
-
-    let ctxState: AudioContextState = 'suspended';
-    const ctxResume = vi.fn(() => {
-      ctxState = 'running';
-      return Promise.resolve();
+      createdAudios.push(instance);
+      return instance;
     });
-
-    const audioContextCtor = vi.fn(() => ({
-      get state() {
-        return ctxState;
-      },
-      currentTime: 2.0,
-      sampleRate: 44100,
-      destination: {},
-      resume: ctxResume,
-      createGain: vi.fn(() => {
-        const node = {
-          gain: {
-            value: 1,
-            setValueAtTime: vi.fn(),
-            exponentialRampToValueAtTime: vi.fn(),
-            setTargetAtTime: vi.fn(),
-            cancelScheduledValues: vi.fn(),
-          },
-          connect: vi.fn(),
-          disconnect: vi.fn(),
-        };
-        createdGains.push(node);
-        return node;
-      }),
-      createBuffer: vi.fn((_channels: number, length: number) => ({
-        getChannelData: () => new Float32Array(length),
-      })),
-      createOscillator: vi.fn(() => {
-        const osc: MockOsc = {
-          type: 'sine',
-          frequency: {
-            setValueAtTime: vi.fn(),
-            exponentialRampToValueAtTime: vi.fn(),
-          },
-          connect: vi.fn(),
-          disconnect: vi.fn(),
-          start: vi.fn(),
-          stop: vi.fn(),
-        };
-        createdOscillators.push(osc);
-        return osc;
-      }),
-      createBufferSource: vi.fn(() => {
-        const src = {
-          buffer: null as AudioBuffer | null,
-          connect: vi.fn(),
-          disconnect: vi.fn(),
-          start: vi.fn(),
-          stop: vi.fn(),
-        };
-        createdBufferSources.push(src);
-        return src;
-      }),
-      createBiquadFilter: vi.fn(() => ({
-        type: 'lowpass' as BiquadFilterType,
-        frequency: {
-          setValueAtTime: vi.fn(),
-          exponentialRampToValueAtTime: vi.fn(),
-        },
-        Q: { value: 1 },
-        connect: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    }));
 
     const docListeners = new Map<string, Set<() => void>>();
     let visibilityState: DocumentVisibilityState = 'visible';
@@ -3539,118 +3504,128 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve Prosedürel Retro Savaş Müzi
       }),
     };
 
-    vi.stubGlobal('window', { AudioContext: audioContextCtor });
+    vi.stubGlobal('Audio', AudioCtor);
     vi.stubGlobal('document', mockDocument);
 
     try {
-      expect(MENU_MUSIC_TARGET_GAIN).toBeGreaterThanOrEqual(0.22);
-      expect(MENU_MUSIC_TARGET_GAIN).toBeLessThanOrEqual(0.28);
-      expect(MENU_MUSIC_BPM).toBe(114);
-      expect(MENU_MUSIC_TOTAL_STEPS).toBe(64);
-
-      // Kaynak kodda sürekli drone/uğultu osilatörlerinin kaldırıldığını doğrula
-      const audioSource = readFileSync(
-        new URL('../AudioEngine.ts', import.meta.url),
-        'utf8'
-      );
-      expect(audioSource).not.toContain('subOsc');
-      expect(audioSource).not.toContain('padOsc');
-      expect(audioSource).not.toContain('lfoOsc');
-
       const audio = new AudioEngine();
 
-      // Autoplay kuralı: kullanıcı jesti olmadan AudioContext açılmaz, müzik beklemede kalır
+      // Autoplay reddi: hata fırlatmadan bekleme durumuna geçer
       audio.setMenuMusicActive(true);
+      await Promise.resolve();
       expect(audio.isMenuMusicActive()).toBe(true);
       expect(audio.isMenuMusicPlaying()).toBe(false);
-      expect(audioContextCtor).not.toHaveBeenCalled();
+      expect(AudioCtor).toHaveBeenCalledTimes(1);
+      expect(AudioCtor).toHaveBeenCalledWith(MENU_MUSIC_SRC);
 
-      // İlk kullanıcı jestiyle unlock() çağrıldığında resume() tamamlanınca müzik yumuşak başlar
+      const htmlAudio = createdAudios[0];
+      expect(htmlAudio.src).toBe('/audio/menu-theme.mp3');
+      expect(htmlAudio.loop).toBe(true);
+      expect(htmlAudio.preload).toBe('none');
+      expect(htmlAudio.play).toHaveBeenCalledTimes(1);
+      expect(htmlAudio.volume).toBe(0);
+
+      // İlk kullanıcı jesti: unlock() sonrası müzik başlar ve ~600 ms fade-in ile hedef sese çıkar
+      nextPlayShouldReject = false;
       audio.unlock();
       await Promise.resolve();
-      expect(ctxResume).toHaveBeenCalled();
       expect(audio.isMenuMusicPlaying()).toBe(true);
+      expect(htmlAudio.play).toHaveBeenCalledTimes(2);
 
-      // 0. adım: Lead (square D4) + Bas (sawtooth D2) + Dm akoru (3 triangle) + Kick (sine 140 Hz) = 6 sonlu osilatör; sabit drone yok
-      expect(createdOscillators).toHaveLength(6);
-      for (const osc of createdOscillators) {
-        expect(osc.start).toHaveBeenCalledTimes(1);
-        expect(osc.stop).toHaveBeenCalledTimes(1);
-        const stopArg = osc.stop.mock.calls[0]?.[0];
-        expect(typeof stopArg).toBe('number');
-        expect(stopArg).toBeGreaterThan(2.0);
-      }
-      expect(createdOscillators.some((osc) => osc.type === 'square')).toBe(true);
-      expect(createdOscillators.some((osc) => osc.type === 'sawtooth')).toBe(true);
-      expect(createdOscillators.filter((osc) => osc.type === 'triangle')).toHaveLength(3);
-      expect(createdOscillators.some((osc) => osc.type === 'sine')).toBe(true);
+      vi.advanceTimersByTime(620);
+      expect(htmlAudio.volume).toBeCloseTo(0.7 * MENU_MUSIC_TARGET_GAIN, 4);
 
-      // 8 ölçülük (64 adım) tam döngü boyunca ilerlet: D5 (587.33 Hz) zirve notası ve 16'lık snare roll tetiklenmeli
-      const stepMs = Math.round((60 / MENU_MUSIC_BPM / 2) * 1000);
-      vi.advanceTimersByTime(stepMs * MENU_MUSIC_TOTAL_STEPS);
-      const allLeadSquareFreqs = createdOscillators
-        .filter((osc) => osc.type === 'square')
-        .map((osc) => osc.frequency.setValueAtTime.mock.calls[0]?.[0]);
-      expect(allLeadSquareFreqs).toContain(293.66); // D4 (Ölçü 1 & döngü başı)
-      expect(allLeadSquareFreqs).toContain(587.33); // D5 (Ölçü 5 B bölümü)
-      expect(allLeadSquareFreqs).toContain(277.18); // C#4 (Ölçü 8 A7 dönüş)
+      // Ses düzeyi ve mute senkronu
+      audio.setVolume(100, false);
+      expect(htmlAudio.volume).toBeCloseTo(MENU_MUSIC_TARGET_GAIN, 4);
 
-      const snareBodyHits = createdOscillators.filter(
-        (osc) =>
-          osc.type === 'triangle' &&
-          osc.frequency.setValueAtTime.mock.calls[0]?.[0] === 190
-      );
-      expect(snareBodyHits.length).toBeGreaterThanOrEqual(20);
-      expect(createdBufferSources.length).toBeGreaterThanOrEqual(32);
+      audio.setVolume(50, false);
+      expect(htmlAudio.volume).toBeCloseTo(0.5 * MENU_MUSIC_TARGET_GAIN, 4);
 
-      // Music gain node'u MENU_MUSIC_TARGET_GAIN'e doğru yumuşak fade-in yapar
-      const musicGainNode = createdGains.find((g) =>
-        g.gain.setTargetAtTime.mock.calls.some((call) => call[0] === MENU_MUSIC_TARGET_GAIN)
-      );
-      expect(musicGainNode).toBeDefined();
-
-      // Müzik kapatıldığında fade-out başlatılır ve 420ms sonra musicGain bağlantısı kesilip kaynaklar temizlenir
-      audio.setMenuMusicEnabled(false);
+      audio.setVolume(50, true);
       expect(audio.isMenuMusicPlaying()).toBe(false);
-      expect(musicGainNode!.gain.setTargetAtTime).toHaveBeenCalledWith(
-        0.0001,
-        expect.any(Number),
-        expect.any(Number)
-      );
-      vi.advanceTimersByTime(450);
-      expect(musicGainNode!.disconnect).toHaveBeenCalled();
-
-      // Tekrar açıldığında devam eder; genel ses kapatılınca (muted/volume 0) müzik de susar
-      audio.setMenuMusicEnabled(true);
-      expect(audio.isMenuMusicPlaying()).toBe(true);
-      audio.setVolume(70, true);
-      expect(audio.isMenuMusicPlaying()).toBe(false);
-      vi.advanceTimersByTime(450);
+      vi.advanceTimersByTime(340);
+      expect(htmlAudio.pause).toHaveBeenCalledTimes(1);
+      expect(htmlAudio.volume).toBe(0);
 
       audio.setVolume(0, false);
+      await Promise.resolve();
       expect(audio.isMenuMusicPlaying()).toBe(false);
 
       audio.setVolume(70, false);
+      await Promise.resolve();
       expect(audio.isMenuMusicPlaying()).toBe(true);
+      vi.advanceTimersByTime(620);
+      expect(htmlAudio.volume).toBeCloseTo(0.7 * MENU_MUSIC_TARGET_GAIN, 4);
 
-      // Sekme gizlenince müzik durur, geri dönünce devam eder
+      // Fade-out sırasında tekrar açılırsa zamanlayıcı iptal edilir, pause edilmeden geri yükselir
+      const pauseCountBeforeCancel = htmlAudio.pause.mock.calls.length;
+      audio.setMenuMusicEnabled(false);
+      expect(audio.isMenuMusicPlaying()).toBe(false);
+      vi.advanceTimersByTime(120);
+      expect(htmlAudio.pause).toHaveBeenCalledTimes(pauseCountBeforeCancel);
+      expect(htmlAudio.volume).toBeLessThan(0.7 * MENU_MUSIC_TARGET_GAIN);
+
+      audio.setMenuMusicEnabled(true);
+      expect(audio.isMenuMusicPlaying()).toBe(true);
+      vi.advanceTimersByTime(620);
+      expect(htmlAudio.pause).toHaveBeenCalledTimes(pauseCountBeforeCancel);
+      expect(htmlAudio.volume).toBeCloseTo(0.7 * MENU_MUSIC_TARGET_GAIN, 4);
+
+      // Tam kapatma: fade-out bitiminde pause() çağrılır
+      audio.setMenuMusicEnabled(false);
+      expect(audio.isMenuMusicEnabled()).toBe(false);
+      expect(audio.isMenuMusicPlaying()).toBe(false);
+      vi.advanceTimersByTime(340);
+      expect(htmlAudio.pause).toHaveBeenCalledTimes(pauseCountBeforeCancel + 1);
+      expect(htmlAudio.volume).toBe(0);
+
+      audio.setMenuMusicEnabled(true);
+      await Promise.resolve();
+      expect(audio.isMenuMusicEnabled()).toBe(true);
+      expect(audio.isMenuMusicPlaying()).toBe(true);
+      vi.advanceTimersByTime(620);
+
+      // Sekme gizlenince fade-out ile duraklatılır, görünür olunca devam eder
+      const pauseCountBeforeHide = htmlAudio.pause.mock.calls.length;
       visibilityState = 'hidden';
       for (const cb of docListeners.get('visibilitychange') ?? []) cb();
       expect(audio.isMenuMusicPlaying()).toBe(false);
-      vi.advanceTimersByTime(450);
+      vi.advanceTimersByTime(340);
+      expect(htmlAudio.pause).toHaveBeenCalledTimes(pauseCountBeforeHide + 1);
 
       visibilityState = 'visible';
       for (const cb of docListeners.get('visibilitychange') ?? []) cb();
+      await Promise.resolve();
       expect(audio.isMenuMusicPlaying()).toBe(true);
+      vi.advanceTimersByTime(620);
 
-      // Ana sayfadan çıkıldığında (Poligon/Oda) müzik durur ve visibilitychange dinleyicisi temizlenir
+      // Ana sayfadan çıkıldığında (Poligon/Oda) duraklatılır ve visibilitychange dinleyicisi temizlenir
+      const pauseCountBeforeLeave = htmlAudio.pause.mock.calls.length;
       audio.setMenuMusicActive(false);
       expect(audio.isMenuMusicActive()).toBe(false);
       expect(audio.isMenuMusicPlaying()).toBe(false);
-      vi.advanceTimersByTime(450);
+      vi.advanceTimersByTime(340);
+      expect(htmlAudio.pause).toHaveBeenCalledTimes(pauseCountBeforeLeave + 1);
       expect(mockDocument.removeEventListener).toHaveBeenCalledWith(
         'visibilitychange',
         expect.any(Function)
+      );
+
+      // Tekrar açıp dispose() ile anında durdurma, fade iptali ve dinleyici temizliği
+      audio.setMenuMusicActive(true);
+      await Promise.resolve();
+      expect(audio.isMenuMusicPlaying()).toBe(true);
+      const pauseCountBeforeDispose = htmlAudio.pause.mock.calls.length;
+      const removeListenerCountBeforeDispose = mockDocument.removeEventListener.mock.calls.length;
+
+      audio.dispose();
+      expect(audio.isMenuMusicActive()).toBe(false);
+      expect(audio.isMenuMusicPlaying()).toBe(false);
+      expect(htmlAudio.pause).toHaveBeenCalledTimes(pauseCountBeforeDispose + 1);
+      expect(htmlAudio.volume).toBe(0);
+      expect(mockDocument.removeEventListener).toHaveBeenCalledTimes(
+        removeListenerCountBeforeDispose + 1
       );
     } finally {
       vi.useRealTimers();
@@ -3658,7 +3633,101 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve Prosedürel Retro Savaş Müzi
     }
   });
 
-  it('HomePage üst çubuğunda ses butonunun solunda müzik aç/kapa düğmesi ve yaşam döngüsü bağlaması yer alır', () => {
+  it('AudioEngine.startMenuMusic eski play() denemesi geç çözülünce yeni denemeyi susturmaz; müzik kapatıldıysa duraklatır', async () => {
+    vi.useFakeTimers();
+
+    type MockHtmlAudio = {
+      src: string;
+      loop: boolean;
+      preload: string;
+      volume: number;
+      paused: boolean;
+      play: ReturnType<typeof vi.fn>;
+      pause: ReturnType<typeof vi.fn>;
+    };
+
+    const resolvers: Array<() => void> = [];
+    const createdAudios: MockHtmlAudio[] = [];
+
+    const AudioCtor = vi.fn((src?: string) => {
+      const instance: MockHtmlAudio = {
+        src: src ?? '',
+        loop: false,
+        preload: 'auto',
+        volume: 1,
+        paused: true,
+        play: vi.fn(() => {
+          instance.paused = false;
+          return new Promise<void>((resolve) => {
+            resolvers.push(resolve);
+          });
+        }),
+        pause: vi.fn(() => {
+          instance.paused = true;
+        }),
+      };
+      createdAudios.push(instance);
+      return instance;
+    });
+
+    const mockDocument = {
+      visibilityState: 'visible' as DocumentVisibilityState,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+
+    vi.stubGlobal('Audio', AudioCtor);
+    vi.stubGlobal('document', mockDocument);
+
+    try {
+      const audio = new AudioEngine();
+
+      // 1. deneme tamponlarken kullanıcı tıklamasıyla unlock() yeni denemeyi başlatır
+      audio.setMenuMusicActive(true);
+      audio.unlock();
+
+      expect(createdAudios).toHaveLength(1);
+      const htmlAudio = createdAudios[0];
+      expect(htmlAudio.play).toHaveBeenCalledTimes(2);
+      expect(resolvers).toHaveLength(2);
+
+      // 2. deneme başarıyla başlar, ardından 1. (eski) deneme geç çözülür -> aynı audio duraklatılmamalı
+      resolvers[1]();
+      await Promise.resolve();
+      expect(audio.isMenuMusicPlaying()).toBe(true);
+
+      resolvers[0]();
+      await Promise.resolve();
+      expect(htmlAudio.pause).not.toHaveBeenCalled();
+      expect(htmlAudio.paused).toBe(false);
+      expect(audio.isMenuMusicPlaying()).toBe(true);
+
+      vi.advanceTimersByTime(620);
+      expect(htmlAudio.volume).toBeCloseTo(0.7 * MENU_MUSIC_TARGET_GAIN, 4);
+
+      // Yeni bir bekleyen deneme varken müzik kapatılırsa geç çözülen deneme audio.pause() çağırmalı
+      audio.setMenuMusicActive(false);
+      vi.advanceTimersByTime(340);
+      const pauseCountAfterStop = htmlAudio.pause.mock.calls.length;
+
+      audio.setMenuMusicActive(true);
+      expect(resolvers).toHaveLength(3);
+      audio.setMenuMusicEnabled(false);
+
+      resolvers[2]();
+      await Promise.resolve();
+      expect(htmlAudio.pause).toHaveBeenCalledTimes(pauseCountAfterStop + 1);
+      expect(htmlAudio.paused).toBe(true);
+      expect(audio.isMenuMusicPlaying()).toBe(false);
+
+      audio.dispose();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('HomePage üst çubuğunda ses butonunun solunda müzik aç/kapa düğmesi, parça atfı ve yaşam döngüsü bağlaması yer alır', () => {
     const musicOnIcon = renderToStaticMarkup(createElement(MusicIcon, { size: 16 }));
     const musicOffIcon = renderToStaticMarkup(createElement(MusicOffIcon, { size: 16 }));
     expect(musicOnIcon).toContain('<svg');
@@ -3694,7 +3763,9 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve Prosedürel Retro Savaş Müzi
     expect(muteBtnIdx).toBeGreaterThan(musicBtnIdx);
     expect(homeMarkup).toContain('aria-pressed="true"');
     expect(homeMarkup).toContain('aria-label="Ana sayfa müziğini kapat"');
-    expect(homeMarkup).toContain('title="Ana sayfa müziğini kapat"');
+    expect(homeMarkup).toContain(
+      'title="Ana sayfa müziğini kapat — Makai Symphony - Dragon Castle"'
+    );
 
     const disabledSettingsMarkup = renderToStaticMarkup(
       createElement(EscSettingsModal, {
@@ -3706,6 +3777,9 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve Prosedürel Retro Savaş Müzi
       })
     );
     expect(disabledSettingsMarkup).toContain('Ana Sayfa Müziği');
+    expect(disabledSettingsMarkup).toContain(
+      'Makai Symphony - Dragon Castle (CC BY-NC 3.0)'
+    );
     expect(disabledSettingsMarkup).toContain('role="switch"');
     expect(disabledSettingsMarkup).toContain('aria-checked="false"');
 

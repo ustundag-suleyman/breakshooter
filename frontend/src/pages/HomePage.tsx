@@ -666,8 +666,8 @@ export function HomePage({
                 !settings.menuMusicEnabled
                   ? 'Ana sayfa müziğini aç'
                   : settings.muted || settings.volume === 0
-                    ? 'Ana sayfa müziği açık (genel ses kapalı)'
-                    : 'Ana sayfa müziğini kapat'
+                    ? 'Ana sayfa müziği açık (genel ses kapalı) — Makai Symphony - Dragon Castle'
+                    : 'Ana sayfa müziğini kapat — Makai Symphony - Dragon Castle'
               }
             >
               {settings.menuMusicEnabled ? (

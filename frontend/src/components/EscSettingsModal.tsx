@@ -182,7 +182,7 @@ export function EscSettingsModal({
       <div className="settings-row-inline">
         <div>
           <div className="field-label">Ana Sayfa Müziği</div>
-          <div className="field-hint">Ana menüde hafif retro savaş ambiyansı</div>
+          <div className="field-hint">Makai Symphony - Dragon Castle (CC BY-NC 3.0)</div>
         </div>
         <button
           type="button"

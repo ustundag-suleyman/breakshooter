@@ -57,3 +57,8 @@ npm run build
 - **Frontend (Vercel):** Vercel panelinde `breakshooter` projesi -> **Deployments** -> önceki **Ready** production dağıtımı (`v0.1`) -> **Promote to Production** (veya **Rollback**). Alternatif: sorunlu commit `git revert <commit>` ile geri alınıp `main` dalına push edilebilir.
 - **Backend (Render):** Render panelinde `breakshooter-backend` servisi -> **Deploys** -> önceki **Live** dağıtım (`v0.1`) -> **Rollback to this deploy**. Ortam değişkenleri sonraki dağıtımda devreye girer; `CORS_ORIGIN` veya `TRUST_PROXY` değişirse yeniden deploy gerekir.
 - **Dikkat:** `CORS_ORIGIN` canlı frontend adresiyle (`https://breakshooter.vercel.app`) eşleşmeli ve Render ortamında `TRUST_PROXY=1` tanımlı olmalıdır. Render ücretsiz planı hareketsizlikte uyur; ilk istek soğuk başlangıç nedeniyle gecikebilir.
+
+## Müzik Lisansı
+- **Ana Sayfa Müziği:** Makai Symphony - Dragon Castle (`frontend/public/audio/menu-theme.mp3`)
+- **Lisans:** Creative Commons BY-NC 3.0 ([creativecommons.org/licenses/by-nc/3.0](https://creativecommons.org/licenses/by-nc/3.0/)) — yalnızca ticari olmayan kullanım için atıf şartıyla.
+- **Kaynak:** Music powered by BreakingCopyright ([youtu.be/9gBTKiVqprE](https://youtu.be/9gBTKiVqprE))

@@ -1,122 +1,11 @@
 import { WEAPONS, type CombatSourceId, type FirearmId } from '@breakshooter/shared';
 
-/** Ana menü melodik retro savaş / taktik aksiyon müziği sabitleri (114 BPM, D minör, 8 ölçü / 64 adım) */
-export const MENU_MUSIC_TARGET_GAIN = 0.26;
-export const MENU_MUSIC_BPM = 114;
-export const MENU_MUSIC_TOTAL_STEPS = 64;
-const MENU_MUSIC_FADE_IN_TC = 0.21;
-const MENU_MUSIC_FADE_OUT_TC = 0.11;
-const MENU_MUSIC_STOP_DELAY_MS = 420;
-const MENU_MUSIC_STEP_SEC = 60 / MENU_MUSIC_BPM / 2;
-const MENU_MUSIC_STEP_MS = Math.round(MENU_MUSIC_STEP_SEC * 1000);
-
-interface MenuLeadNote {
-  readonly freq: number;
-  readonly steps: number;
-}
-
-// Katman 1: 8 ölçülük (A–B bölümü) D minör retro savaş lead melodisi (D4–D5, 233–588 Hz)
-const MENU_LEAD_NOTES: Readonly<Record<number, MenuLeadNote>> = {
-  // Ölçü 1 (Dm, adım 0–7)
-  0: { freq: 293.66, steps: 2 }, // D4
-  2: { freq: 349.23, steps: 1 }, // F4
-  3: { freq: 440.0, steps: 2 }, // A4
-  5: { freq: 392.0, steps: 1 }, // G4
-  6: { freq: 349.23, steps: 1 }, // F4
-  7: { freq: 329.63, steps: 1 }, // E4
-  // Ölçü 2 (Bb, adım 8–15)
-  8: { freq: 349.23, steps: 2 }, // F4
-  10: { freq: 293.66, steps: 2 }, // D4
-  12: { freq: 233.08, steps: 1 }, // Bb3
-  13: { freq: 293.66, steps: 1 }, // D4
-  14: { freq: 349.23, steps: 2 }, // F4
-  // Ölçü 3 (C, adım 16–23)
-  16: { freq: 329.63, steps: 2 }, // E4
-  18: { freq: 392.0, steps: 1 }, // G4
-  19: { freq: 523.25, steps: 2 }, // C5
-  21: { freq: 466.16, steps: 1 }, // Bb4
-  22: { freq: 440.0, steps: 1 }, // A4
-  23: { freq: 392.0, steps: 1 }, // G4
-  // Ölçü 4 (Dm–A, adım 24–31)
-  24: { freq: 440.0, steps: 4 }, // A4
-  30: { freq: 392.0, steps: 1 }, // G4
-  31: { freq: 440.0, steps: 1 }, // A4
-  // Ölçü 5 (Dm, adım 32–39)
-  32: { freq: 587.33, steps: 2 }, // D5
-  34: { freq: 523.25, steps: 1 }, // C5
-  35: { freq: 440.0, steps: 2 }, // A4
-  37: { freq: 349.23, steps: 1 }, // F4
-  38: { freq: 392.0, steps: 1 }, // G4
-  39: { freq: 440.0, steps: 1 }, // A4
-  // Ölçü 6 (Bb, adım 40–47)
-  40: { freq: 466.16, steps: 2 }, // Bb4
-  42: { freq: 440.0, steps: 1 }, // A4
-  43: { freq: 392.0, steps: 1 }, // G4
-  44: { freq: 349.23, steps: 2 }, // F4
-  46: { freq: 293.66, steps: 2 }, // D4
-  // Ölçü 7 (Gm, adım 48–55)
-  48: { freq: 392.0, steps: 2 }, // G4
-  50: { freq: 466.16, steps: 1 }, // Bb4
-  51: { freq: 440.0, steps: 1 }, // A4
-  52: { freq: 392.0, steps: 2 }, // G4
-  54: { freq: 349.23, steps: 2 }, // F4
-  // Ölçü 8 (A7 dönüş, adım 56–63)
-  56: { freq: 329.63, steps: 3 }, // E4
-  59: { freq: 277.18, steps: 1 }, // C#4
-  60: { freq: 329.63, steps: 2 }, // E4
-  62: { freq: 440.0, steps: 2 }, // A4
-};
-
-// Katman 2: 64 adımlık oktav zıplamalı ritmik staccato synth bas yürüyüşü
-const MENU_BASS_WALK_HZ: readonly number[] = [
-  // Ölçü 1: Dm (D2 / D3)
-  73.42, 146.83, 73.42, 146.83, 73.42, 146.83, 73.42, 146.83,
-  // Ölçü 2: Bb (Bb1 / Bb2)
-  58.27, 116.54, 58.27, 116.54, 58.27, 116.54, 58.27, 116.54,
-  // Ölçü 3: C (C2 / C3)
-  65.41, 130.81, 65.41, 130.81, 65.41, 130.81, 65.41, 130.81,
-  // Ölçü 4: Dm -> A (D2/D3 -> A1/A2)
-  73.42, 146.83, 73.42, 146.83, 55.0, 110.0, 55.0, 110.0,
-  // Ölçü 5: Dm (D2 / D3)
-  73.42, 146.83, 73.42, 146.83, 73.42, 146.83, 73.42, 146.83,
-  // Ölçü 6: Bb (Bb1 / Bb2)
-  58.27, 116.54, 58.27, 116.54, 58.27, 116.54, 58.27, 116.54,
-  // Ölçü 7: Gm (G1 / G2)
-  49.0, 98.0, 49.0, 98.0, 49.0, 98.0, 49.0, 98.0,
-  // Ölçü 8: A (A1 / A2)
-  55.0, 110.0, 55.0, 110.0, 55.0, 110.0, 55.0, 110.0,
-];
-
-// Katman 3: Ölçü başı ve 5. adım kısa retro akor vuruşları (Dm, Bb, C, Dm/A, Gm, A)
-const CHORD_DM: readonly number[] = [146.83, 174.61, 220.0];
-const CHORD_BB: readonly number[] = [116.54, 146.83, 174.61];
-const CHORD_C: readonly number[] = [130.81, 164.81, 196.0];
-const CHORD_GM: readonly number[] = [146.83, 196.0, 233.08];
-const CHORD_A: readonly number[] = [110.0, 138.59, 164.81];
-
-const MENU_CHORD_STABS: Readonly<Record<number, readonly number[]>> = {
-  0: CHORD_DM,
-  4: CHORD_DM,
-  8: CHORD_BB,
-  12: CHORD_BB,
-  16: CHORD_C,
-  20: CHORD_C,
-  24: CHORD_DM,
-  28: CHORD_A,
-  32: CHORD_DM,
-  36: CHORD_DM,
-  40: CHORD_BB,
-  44: CHORD_BB,
-  48: CHORD_GM,
-  52: CHORD_GM,
-  56: CHORD_A,
-  60: CHORD_A,
-};
-
-interface TrackedMusicSource {
-  readonly source: AudioScheduledSourceNode;
-  readonly stopAt: number;
-}
+/** Ana sayfa MP3 tema müziği sabitleri (Makai Symphony - Dragon Castle, CC BY-NC 3.0) */
+export const MENU_MUSIC_SRC = '/audio/menu-theme.mp3';
+export const MENU_MUSIC_TARGET_GAIN = 0.28;
+const MENU_MUSIC_FADE_IN_MS = 600;
+const MENU_MUSIC_FADE_OUT_MS = 320;
+const MENU_MUSIC_FADE_STEP_MS = 20;
 
 /**
  * v0.7.1 Düşük Gecikmeli & Çok Katmanlı Prosedürel Web Audio Motoru:
@@ -127,6 +16,7 @@ interface TrackedMusicSource {
  * - Tamamen ayrışan kuru duvar/beton isabet sesi
  * - Sol/sağ ±%6 alternatifli sıcak AVM normal yürüyüş ayak sesi (Shift yavaş yürüme ve C/Ctrl eğilmede tamamen sessiz) + iniş darbesi
  * - Taktik bıçak, el bombası pim/atış/sekme/patlama, can yenileme iğnesi ve 1P ölüm yere düşme sesi
+ * - Ana sayfa müziği: HTMLAudioElement üzerinden streaming MP3 akışı (fade-in/out + autoplay güvenli)
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -139,31 +29,24 @@ export class AudioEngine {
   private activeReloadNodes: AudioScheduledSourceNode[] = [];
   private stepAlternator: 1 | -1 = 1;
 
-  // Ana sayfa prosedürel melodik retro savaş müziği durumu (sürekli drone/uğultu yok)
+  // Ana sayfa streaming MP3 müziği durumu
+  private menuAudio: HTMLAudioElement | null = null;
   private menuMusicActive = false;
   private menuMusicEnabled = true;
   private menuMusicPlaying = false;
   private menuMusicFadingOut = false;
+  private menuMusicPlayPending = false;
+  private menuMusicBlockedByAutoplay = false;
+  private menuMusicPlayAttemptId = 0;
+  private menuFadeTimerId: ReturnType<typeof setInterval> | null = null;
+  private menuFadeTargetVolume = 0;
   private pageHidden = false;
   private visibilityListenerAttached = false;
-  private musicGain: GainNode | null = null;
-  private musicActiveSources: TrackedMusicSource[] = [];
-  private musicTimerId: ReturnType<typeof setInterval> | null = null;
-  private musicStopTimeoutId: ReturnType<typeof setTimeout> | null = null;
-  private musicStepIndex = 0;
 
   private readonly handleVisibilityChange = (): void => {
     if (typeof document === 'undefined') return;
     this.pageHidden = document.visibilityState === 'hidden';
-    if (
-      !this.pageHidden &&
-      this.ctx &&
-      this.ctx.state === 'suspended' &&
-      this.shouldPlayMenuMusic()
-    ) {
-      this.resumeContext(this.ctx);
-    }
-    this.syncMenuMusic();
+    this.syncMenuMusic(!this.pageHidden);
   };
 
   public setVolume(volumePercent: number, muted: boolean): void {
@@ -173,12 +56,12 @@ export class AudioEngine {
       const target = this.muted ? 0 : this.volume;
       this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.012);
     }
-    this.syncMenuMusic();
+    this.syncMenuMusic(false);
   }
 
   public setMenuMusicActive(active: boolean): void {
     if (this.menuMusicActive === active) {
-      if (active) this.syncMenuMusic();
+      if (active) this.syncMenuMusic(true);
       return;
     }
     this.menuMusicActive = active;
@@ -189,13 +72,16 @@ export class AudioEngine {
     } else {
       this.detachVisibilityListener();
     }
-    this.syncMenuMusic();
+    this.syncMenuMusic(active);
   }
 
   public setMenuMusicEnabled(enabled: boolean): void {
-    if (this.menuMusicEnabled === enabled) return;
+    if (this.menuMusicEnabled === enabled) {
+      if (enabled) this.syncMenuMusic(true);
+      return;
+    }
     this.menuMusicEnabled = enabled;
-    this.syncMenuMusic();
+    this.syncMenuMusic(enabled);
   }
 
   public isMenuMusicPlaying(): boolean {
@@ -211,13 +97,13 @@ export class AudioEngine {
   }
 
   /**
-   * İlk kullanıcı jestinde çağrılır: ses bağlamını 'interactive' gecikmeyle başlatır
-   * ve 1 örneklik sessiz tampon oynatarak ses hattını anında ısıtır (0 ms ilk atış).
+   * İlk kullanıcı jestinde çağrılır: ses bağlamını 'interactive' gecikmeyle başlatır,
+   * 1 örneklik sessiz tampon oynatarak ses hattını anında ısıtır (0 ms ilk atış)
+   * ve autoplay engeli bekleyen ana sayfa müziğini başlatır.
    */
   public unlock(): void {
     const ctx = this.ensureContext();
-    if (!ctx) return;
-    if (!this.warmedUp && this.silentBuffer) {
+    if (ctx && !this.warmedUp && this.silentBuffer) {
       try {
         const src = ctx.createBufferSource();
         src.buffer = this.silentBuffer;
@@ -228,24 +114,55 @@ export class AudioEngine {
         // Ignore warm-up error
       }
     }
-    if (ctx.state === 'running') {
-      this.syncMenuMusic();
-    }
+    this.syncMenuMusic(true);
   }
 
   public isWarmedUp(): boolean {
     return this.warmedUp;
   }
 
+  public dispose(): void {
+    this.clearMenuFadeTimer();
+    this.menuMusicPlayAttemptId += 1;
+    this.menuMusicActive = false;
+    this.menuMusicPlaying = false;
+    this.menuMusicFadingOut = false;
+    this.menuMusicPlayPending = false;
+    this.menuMusicBlockedByAutoplay = false;
+    this.detachVisibilityListener();
+
+    if (this.menuAudio) {
+      try {
+        this.menuAudio.pause();
+      } catch {
+        // Yoksay
+      }
+      this.menuAudio.volume = 0;
+      this.menuAudio = null;
+    }
+
+    this.cancelReload();
+    if (this.ctx) {
+      try {
+        if (typeof this.ctx.close === 'function') {
+          void this.ctx.close();
+        }
+      } catch {
+        // Yoksay
+      }
+      this.ctx = null;
+      this.masterGain = null;
+      this.noiseBuffer = null;
+      this.silentBuffer = null;
+      this.warmedUp = false;
+    }
+  }
+
   private resumeContext(ctx: AudioContext): void {
     if (ctx.state !== 'suspended') return;
     const resumed = ctx.resume();
     if (resumed && typeof resumed.then === 'function') {
-      void resumed
-        .then(() => {
-          this.syncMenuMusic();
-        })
-        .catch(() => undefined);
+      void resumed.catch(() => undefined);
     }
   }
 
@@ -282,8 +199,28 @@ export class AudioEngine {
     return this.ctx;
   }
 
+  private ensureMenuAudio(): HTMLAudioElement | null {
+    if (this.menuAudio) return this.menuAudio;
+    if (typeof Audio === 'undefined') return null;
+    try {
+      const audio = new Audio(MENU_MUSIC_SRC);
+      audio.loop = true;
+      audio.preload = 'none';
+      audio.volume = 0;
+      this.menuAudio = audio;
+      return audio;
+    } catch {
+      return null;
+    }
+  }
+
   private canPlay(): boolean {
     return !this.muted && this.volume > 0.001;
+  }
+
+  private getMenuMusicTargetVolume(): number {
+    if (!this.canPlay()) return 0;
+    return Math.max(0, Math.min(1, this.volume * MENU_MUSIC_TARGET_GAIN));
   }
 
   private shouldPlayMenuMusic(): boolean {
@@ -307,389 +244,210 @@ export class AudioEngine {
     this.visibilityListenerAttached = false;
   }
 
-  private syncMenuMusic(): void {
+  private clearMenuFadeTimer(): void {
+    if (this.menuFadeTimerId !== null) {
+      clearInterval(this.menuFadeTimerId);
+      this.menuFadeTimerId = null;
+    }
+  }
+
+  private fadeMenuMusicTo(
+    targetVolume: number,
+    durationMs: number,
+    pauseOnComplete = false
+  ): void {
+    const audio = this.menuAudio;
+    if (!audio) return;
+
+    this.clearMenuFadeTimer();
+    const clampedTarget = Math.max(0, Math.min(1, targetVolume));
+    this.menuFadeTargetVolume = clampedTarget;
+
+    const startVolume = Number.isFinite(audio.volume)
+      ? Math.max(0, Math.min(1, audio.volume))
+      : 0;
+
+    if (durationMs <= 0) {
+      audio.volume = clampedTarget;
+      if (pauseOnComplete) {
+        try {
+          audio.pause();
+        } catch {
+          // Yoksay
+        }
+        this.menuMusicPlaying = false;
+        this.menuMusicFadingOut = false;
+      }
+      return;
+    }
+
+    const startTime = Date.now();
+    this.menuFadeTimerId = setInterval(() => {
+      if (this.menuAudio !== audio) {
+        this.clearMenuFadeTimer();
+        return;
+      }
+      const elapsed = Date.now() - startTime;
+      const progress = Math.max(0, Math.min(1, elapsed / durationMs));
+      const currentTarget = this.menuFadeTargetVolume;
+      const nextVolume = startVolume + (currentTarget - startVolume) * progress;
+      audio.volume = Math.max(0, Math.min(1, nextVolume));
+
+      if (progress >= 1) {
+        this.clearMenuFadeTimer();
+        audio.volume = currentTarget;
+        if (pauseOnComplete) {
+          try {
+            audio.pause();
+          } catch {
+            // Yoksay
+          }
+          this.menuMusicPlaying = false;
+          this.menuMusicFadingOut = false;
+        }
+      }
+    }, MENU_MUSIC_FADE_STEP_MS);
+  }
+
+  private syncMenuMusic(retryPlayback = false): void {
     if (!this.shouldPlayMenuMusic()) {
       if (this.menuMusicPlaying && !this.menuMusicFadingOut) {
         this.fadeOutMenuMusic();
+      } else if (!this.menuMusicPlaying) {
+        this.menuMusicPlayAttemptId += 1;
+        this.menuMusicPlayPending = false;
+        this.menuMusicBlockedByAutoplay = false;
       }
       return;
     }
 
-    // Autoplay politikası: bağlam henüz açılmadıysa veya askıdaysa unlock() sonrası otomatik başlar
-    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    const targetVolume = this.getMenuMusicTargetVolume();
 
-    // Fade-out sırasında tekrar açılırsa mevcut müzik kazancını yumuşakça geri yükselt
-    if (this.menuMusicPlaying && this.menuMusicFadingOut && this.musicGain) {
-      if (this.musicStopTimeoutId !== null) {
-        clearTimeout(this.musicStopTimeoutId);
-        this.musicStopTimeoutId = null;
-      }
+    // Fade-out sırasında tekrar aktif olursa mevcut zamanlayıcıyı iptal edip yumuşakça geri yükselt
+    if (this.menuMusicPlaying && this.menuMusicFadingOut && this.menuAudio) {
+      this.clearMenuFadeTimer();
       this.menuMusicFadingOut = false;
-      const now = this.ctx.currentTime;
-      if (typeof this.musicGain.gain.cancelScheduledValues === 'function') {
-        this.musicGain.gain.cancelScheduledValues(now);
-      }
-      this.musicGain.gain.setTargetAtTime(
-        MENU_MUSIC_TARGET_GAIN,
-        now,
-        MENU_MUSIC_FADE_IN_TC
-      );
-      if (this.musicTimerId === null) {
-        this.musicTimerId = setInterval(() => this.triggerMenuMusicStep(), MENU_MUSIC_STEP_MS);
+      if (this.menuAudio.paused) {
+        this.startMenuMusic();
+      } else {
+        this.fadeMenuMusicTo(targetVolume, MENU_MUSIC_FADE_IN_MS, false);
       }
       return;
     }
 
-    if (!this.menuMusicPlaying) {
-      this.startMenuMusic();
+    // Zaten çalıyorsa güncel ses düzeyini anında veya aktif fade hedefine yansıt
+    if (this.menuMusicPlaying && this.menuAudio) {
+      if (this.menuFadeTimerId !== null) {
+        this.menuFadeTargetVolume = targetVolume;
+      } else {
+        this.menuAudio.volume = targetVolume;
+      }
+      return;
     }
+
+    if ((this.menuMusicPlayPending || this.menuMusicBlockedByAutoplay) && !retryPlayback) {
+      return;
+    }
+
+    this.startMenuMusic();
   }
 
   private startMenuMusic(): void {
-    if (!this.ctx || !this.masterGain) return;
-    this.teardownMenuMusicNodes();
+    const audio = this.ensureMenuAudio();
+    if (!audio) return;
 
-    const ctx = this.ctx;
-    const now = ctx.currentTime;
+    this.clearMenuFadeTimer();
+    const attemptId = ++this.menuMusicPlayAttemptId;
+    this.menuMusicPlayPending = true;
 
-    const musicGain = ctx.createGain();
-    musicGain.gain.setValueAtTime(0.0001, now);
-    musicGain.gain.setTargetAtTime(MENU_MUSIC_TARGET_GAIN, now, MENU_MUSIC_FADE_IN_TC);
-    musicGain.connect(this.masterGain);
-    this.musicGain = musicGain;
+    const onPlaybackStarted = (): void => {
+      if (this.menuAudio !== audio) {
+        try {
+          audio.pause();
+        } catch {
+          // Yoksay
+        }
+        return;
+      }
+      if (attemptId !== this.menuMusicPlayAttemptId) {
+        if (!this.shouldPlayMenuMusic()) {
+          try {
+            audio.pause();
+          } catch {
+            // Yoksay
+          }
+        }
+        return;
+      }
+      this.menuMusicPlayPending = false;
+      if (!this.shouldPlayMenuMusic()) {
+        try {
+          audio.pause();
+        } catch {
+          // Yoksay
+        }
+        audio.volume = 0;
+        this.menuMusicPlaying = false;
+        this.menuMusicFadingOut = false;
+        return;
+      }
+      this.menuMusicBlockedByAutoplay = false;
+      this.menuMusicPlaying = true;
+      this.menuMusicFadingOut = false;
+      this.fadeMenuMusicTo(this.getMenuMusicTargetVolume(), MENU_MUSIC_FADE_IN_MS, false);
+    };
 
-    this.menuMusicPlaying = true;
-    this.menuMusicFadingOut = false;
-    this.musicStepIndex = 0;
+    const onPlaybackRejected = (): void => {
+      if (attemptId !== this.menuMusicPlayAttemptId) return;
+      this.menuMusicPlayPending = false;
+      this.menuMusicBlockedByAutoplay = true;
+      this.menuMusicPlaying = false;
+      this.menuMusicFadingOut = false;
+      if (this.menuAudio === audio) {
+        audio.volume = 0;
+      }
+    };
 
-    this.triggerMenuMusicStep();
-    this.musicTimerId = setInterval(() => this.triggerMenuMusicStep(), MENU_MUSIC_STEP_MS);
+    try {
+      const playResult = audio.play();
+      if (playResult && typeof playResult.then === 'function') {
+        void playResult.then(onPlaybackStarted, onPlaybackRejected);
+      } else {
+        onPlaybackStarted();
+      }
+    } catch {
+      onPlaybackRejected();
+    }
   }
 
   private fadeOutMenuMusic(): void {
-    this.menuMusicFadingOut = true;
-    if (this.musicTimerId !== null) {
-      clearInterval(this.musicTimerId);
-      this.musicTimerId = null;
-    }
+    this.menuMusicPlayAttemptId += 1;
+    this.menuMusicPlayPending = false;
+    this.menuMusicBlockedByAutoplay = false;
 
-    if (this.ctx && this.musicGain) {
-      const now = this.ctx.currentTime;
-      if (typeof this.musicGain.gain.cancelScheduledValues === 'function') {
-        this.musicGain.gain.cancelScheduledValues(now);
-      }
-      this.musicGain.gain.setTargetAtTime(0.0001, now, MENU_MUSIC_FADE_OUT_TC);
-    }
-
-    if (this.musicStopTimeoutId !== null) {
-      clearTimeout(this.musicStopTimeoutId);
-    }
-    this.musicStopTimeoutId = setTimeout(() => {
-      this.teardownMenuMusicNodes();
-    }, MENU_MUSIC_STOP_DELAY_MS);
-  }
-
-  private trackMenuMusicSource(source: AudioScheduledSourceNode, stopAt: number): void {
-    this.musicActiveSources.push({ source, stopAt });
-  }
-
-  private pruneFinishedMenuMusicSources(currentTime: number): void {
-    if (this.musicActiveSources.length === 0) return;
-    let writeIdx = 0;
-    for (let i = 0; i < this.musicActiveSources.length; i += 1) {
-      const entry = this.musicActiveSources[i];
-      if (entry.stopAt > currentTime) {
-        this.musicActiveSources[writeIdx] = entry;
-        writeIdx += 1;
-      }
-    }
-    this.musicActiveSources.length = writeIdx;
-  }
-
-  private teardownMenuMusicNodes(): void {
-    if (this.musicTimerId !== null) {
-      clearInterval(this.musicTimerId);
-      this.musicTimerId = null;
-    }
-    if (this.musicStopTimeoutId !== null) {
-      clearTimeout(this.musicStopTimeoutId);
-      this.musicStopTimeoutId = null;
-    }
-
-    for (let i = 0; i < this.musicActiveSources.length; i += 1) {
-      const { source } = this.musicActiveSources[i];
-      try {
-        source.stop();
-      } catch {
-        // Zaten durmuş olabilir
-      }
-      try {
-        if (typeof source.disconnect === 'function') {
-          source.disconnect();
-        }
-      } catch {
-        // Bağlantı kesme hatasını yok say
-      }
-    }
-    this.musicActiveSources.length = 0;
-
-    if (this.musicGain) {
-      try {
-        if (typeof this.musicGain.disconnect === 'function') {
-          this.musicGain.disconnect();
-        }
-      } catch {
-        // Bağlantı kesme hatasını yok say
-      }
-      this.musicGain = null;
-    }
-
-    this.menuMusicPlaying = false;
-    this.menuMusicFadingOut = false;
-  }
-
-  private scheduleMusicFilteredTone(
-    ctx: AudioContext,
-    startTime: number,
-    durationSec: number,
-    type: OscillatorType,
-    freqHz: number,
-    cutoffStartHz: number,
-    cutoffEndHz: number,
-    gainPeak: number,
-    attackSec = 0.01,
-    q = 1.0,
-    sustainRatio?: number
-  ): void {
-    if (!this.musicGain) return;
-    const osc = ctx.createOscillator();
-    osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(24, freqHz), startTime);
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(Math.max(40, cutoffStartHz), startTime);
-    if (cutoffEndHz !== cutoffStartHz) {
-      filter.frequency.exponentialRampToValueAtTime(
-        Math.max(40, cutoffEndHz),
-        startTime + Math.max(0.02, durationSec)
-      );
-    }
-    filter.Q.value = q;
-
-    const gain = ctx.createGain();
-    const peak = Math.max(0.002, gainPeak);
-    const attackEnd = startTime + Math.max(0.005, Math.min(attackSec, durationSec * 0.4));
-    gain.gain.setValueAtTime(0.001, startTime);
-    gain.gain.exponentialRampToValueAtTime(peak, attackEnd);
-    if (sustainRatio !== undefined && durationSec > attackSec + 0.06) {
-      const holdEnd = startTime + Math.max(attackSec + 0.02, durationSec * 0.78);
-      gain.gain.exponentialRampToValueAtTime(Math.max(0.002, peak * sustainRatio), holdEnd);
-    }
-    gain.gain.exponentialRampToValueAtTime(0.001, startTime + durationSec);
-
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.musicGain);
-
-    const stopAt = startTime + durationSec + 0.02;
-    osc.start(startTime);
-    osc.stop(stopAt);
-    this.trackMenuMusicSource(osc, stopAt);
-  }
-
-  private scheduleMenuKick(ctx: AudioContext, startTime: number, gainPeak = 0.30): void {
-    if (!this.musicGain) return;
-    const kickOsc = ctx.createOscillator();
-    kickOsc.type = 'sine';
-    kickOsc.frequency.setValueAtTime(140, startTime);
-    kickOsc.frequency.exponentialRampToValueAtTime(48, startTime + 0.115);
-
-    const kickGain = ctx.createGain();
-    kickGain.gain.setValueAtTime(0.001, startTime);
-    kickGain.gain.exponentialRampToValueAtTime(gainPeak, startTime + 0.005);
-    kickGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.13);
-
-    kickOsc.connect(kickGain);
-    kickGain.connect(this.musicGain);
-
-    const stopAt = startTime + 0.15;
-    kickOsc.start(startTime);
-    kickOsc.stop(stopAt);
-    this.trackMenuMusicSource(kickOsc, stopAt);
-  }
-
-  private scheduleMenuSnare(ctx: AudioContext, startTime: number, gainScale = 1.0): void {
-    if (!this.musicGain) return;
-
-    // Gürültü katmanı (1600–3600 Hz bandpass askeri trampet tel çıtırtısı)
-    if (this.noiseBuffer) {
-      const src = ctx.createBufferSource();
-      src.buffer = this.noiseBuffer;
-
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(2800, startTime);
-      filter.frequency.exponentialRampToValueAtTime(1650, startTime + 0.1);
-      filter.Q.value = 0.9;
-
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(Math.max(0.002, 0.16 * gainScale), startTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.105);
-
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.musicGain);
-
-      const noiseStopAt = startTime + 0.12;
-      src.start(startTime);
-      src.stop(noiseStopAt);
-      this.trackMenuMusicSource(src, noiseStopAt);
-    }
-
-    // Kısa 190 Hz gövde tıkı
-    const bodyOsc = ctx.createOscillator();
-    bodyOsc.type = 'triangle';
-    bodyOsc.frequency.setValueAtTime(190, startTime);
-    bodyOsc.frequency.exponentialRampToValueAtTime(125, startTime + 0.055);
-
-    const bodyGain = ctx.createGain();
-    bodyGain.gain.setValueAtTime(Math.max(0.002, 0.14 * gainScale), startTime);
-    bodyGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.062);
-
-    bodyOsc.connect(bodyGain);
-    bodyGain.connect(this.musicGain);
-
-    const bodyStopAt = startTime + 0.075;
-    bodyOsc.start(startTime);
-    bodyOsc.stop(bodyStopAt);
-    this.trackMenuMusicSource(bodyOsc, bodyStopAt);
-  }
-
-  private scheduleMenuHiHat(ctx: AudioContext, startTime: number): void {
-    if (!this.musicGain || !this.noiseBuffer) return;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.setValueAtTime(6500, startTime);
-    filter.Q.value = 0.7;
-
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.055, startTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.025);
-
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.musicGain);
-
-    const stopAt = startTime + 0.035;
-    src.start(startTime);
-    src.stop(stopAt);
-    this.trackMenuMusicSource(src, stopAt);
-  }
-
-  private triggerMenuMusicStep(): void {
-    if (
-      !this.ctx ||
-      !this.musicGain ||
-      !this.menuMusicPlaying ||
-      this.menuMusicFadingOut ||
-      this.ctx.state !== 'running'
-    ) {
+    const audio = this.menuAudio;
+    if (!audio) {
+      this.clearMenuFadeTimer();
+      this.menuMusicPlaying = false;
+      this.menuMusicFadingOut = false;
       return;
     }
 
-    const ctx = this.ctx;
-    this.pruneFinishedMenuMusicSources(ctx.currentTime);
-
-    const step = this.musicStepIndex;
-    this.musicStepIndex = (step + 1) % MENU_MUSIC_TOTAL_STEPS;
-    const barIndex = Math.floor(step / 8);
-    const barStep = step % 8;
-    const now = ctx.currentTime + 0.01;
-
-    // Katman 1: Belirgin Retro Lead Melodi (square + sıcak lowpass 2400 -> 1300 Hz, Q=1.0)
-    const leadNote = MENU_LEAD_NOTES[step];
-    if (leadNote !== undefined) {
-      const leadDurationSec = Math.max(0.14, leadNote.steps * MENU_MUSIC_STEP_SEC * 0.92);
-      this.scheduleMusicFilteredTone(
-        ctx,
-        now,
-        leadDurationSec,
-        'square',
-        leadNote.freq,
-        2400,
-        1300,
-        0.24,
-        0.01,
-        1.0,
-        0.72
-      );
-    }
-
-    // Katman 2: Ritmik Staccato Synth Bas (her 8'lik adımda oktav zıplamalı sawtooth)
-    const bassFreq = MENU_BASS_WALK_HZ[step];
-    if (bassFreq !== undefined) {
-      this.scheduleMusicFilteredTone(
-        ctx,
-        now,
-        0.16,
-        'sawtooth',
-        bassFreq,
-        620,
-        240,
-        0.19,
-        0.008,
-        1.15
-      );
-    }
-
-    // Katman 3: Ölçü başı ve 5. adımda kısa 3 sesli retro akor vuruşu
-    const chord = MENU_CHORD_STABS[step];
-    if (chord !== undefined) {
-      const chordPeak = barStep === 0 ? 0.065 : 0.048;
-      for (let i = 0; i < chord.length; i += 1) {
-        this.scheduleMusicFilteredTone(
-          ctx,
-          now,
-          0.35,
-          'triangle',
-          chord[i],
-          1100,
-          720,
-          chordPeak,
-          0.016,
-          0.8,
-          0.65
-        );
+    if (!this.menuMusicPlaying || audio.paused) {
+      this.clearMenuFadeTimer();
+      audio.volume = 0;
+      try {
+        audio.pause();
+      } catch {
+        // Yoksay
       }
+      this.menuMusicPlaying = false;
+      this.menuMusicFadingOut = false;
+      return;
     }
 
-    // Katman 4A: Net Askeri Marş Kick (ölçü içi 0, 4 ve geçiş ölçülerinde 6)
-    if (barStep === 0 || barStep === 4 || (barStep === 6 && barIndex % 2 === 1)) {
-      const kickPeak = barStep === 6 ? 0.24 : 0.30;
-      this.scheduleMenuKick(ctx, now, kickPeak);
-    }
-
-    // Katman 4B: Askeri Trampet (2 & 6; 4. ve 8. ölçü sonunda 16'lık marş geçişi / snare roll)
-    const isRollStart = step === 30 || step === 62;
-    const isRollEnd = step === 31 || step === 63;
-    if (isRollStart) {
-      this.scheduleMenuSnare(ctx, now, 0.95);
-      this.scheduleMenuSnare(ctx, now + MENU_MUSIC_STEP_SEC * 0.5, 0.72);
-    } else if (isRollEnd) {
-      this.scheduleMenuSnare(ctx, now, 0.85);
-      this.scheduleMenuSnare(ctx, now + MENU_MUSIC_STEP_SEC * 0.5, 1.0);
-    } else if (barStep === 2 || barStep === 6) {
-      this.scheduleMenuSnare(ctx, now, 0.95);
-    }
-
-    // Katman 4C: Tek adımlarda hafif Hi-Hat ritim tiki (1, 3, 5, 7)
-    if (barStep % 2 === 1) {
-      this.scheduleMenuHiHat(ctx, now);
-    }
+    this.menuMusicFadingOut = true;
+    this.fadeMenuMusicTo(0, MENU_MUSIC_FADE_OUT_MS, true);
   }
 
   private scheduleNoiseBurst(
