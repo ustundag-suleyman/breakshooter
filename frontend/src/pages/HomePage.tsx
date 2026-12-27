@@ -134,7 +134,7 @@ export function HomePage({
     joinRoom,
     quickMatch,
   } = useSocket();
-  const { settings, audioEngine, updateSettings, toggleMute, toggleMenuMusic } = useSettings();
+  const { settings, updateSettings, toggleMute, toggleMenuMusic } = useSettings();
   const { pushToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<HomeTab>(initialTab);
@@ -177,13 +177,6 @@ export function HomePage({
   useEffect(() => {
     document.title = 'breakshooter';
   }, []);
-
-  useEffect(() => {
-    audioEngine.setMenuMusicActive(true);
-    return () => {
-      audioEngine.setMenuMusicActive(false);
-    };
-  }, [audioEngine]);
 
   const nickValidation = useMemo(() => validateNickname(nickname), [nickname]);
 

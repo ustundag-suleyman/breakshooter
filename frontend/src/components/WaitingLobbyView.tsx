@@ -29,6 +29,11 @@ import {
 import { useSettings } from '../context/SettingsContext.tsx';
 import { useSocket } from '../context/SocketContext.tsx';
 import { useToast } from '../context/ToastContext.tsx';
+import {
+  DEFAULT_PLAYABLE_MODE_ID,
+  GAME_MODE_CHOICES,
+} from '../data/gameModes.ts';
+import { DEFAULT_MAP_ID, MAP_CATALOG, MAP_CHOICES } from '../data/maps.ts';
 import { buildInviteUrl, copyToClipboard } from '../utils/format.ts';
 import { BotBadge, BotDifficultyBadge } from './BotBadge.tsx';
 import { BrandMark } from './BrandMark.tsx';
@@ -44,6 +49,8 @@ import {
   LinkIcon,
   LockIcon,
   MessageSquareIcon,
+  MusicIcon,
+  MusicOffIcon,
   SendIcon,
   VolumeOffIcon,
   VolumeOnIcon,
@@ -61,6 +68,16 @@ interface WaitingLobbyViewProps {
   onOperatorChange?: (operatorId: OperatorId) => void;
   onLeave: () => void;
 }
+
+const DEFAULT_MAP =
+  MAP_CATALOG.find((item) => item.id === DEFAULT_MAP_ID) ?? MAP_CATALOG[0];
+
+const UPCOMING_MAP_CHOICES = MAP_CHOICES.filter((item) => !item.available);
+
+const DEFAULT_PLAYABLE_MODE =
+  GAME_MODE_CHOICES.find(
+    (item) => item.id === DEFAULT_PLAYABLE_MODE_ID && item.available
+  ) ?? GAME_MODE_CHOICES[0];
 
 function HeroChevrons({ flipped = false }: { flipped?: boolean }) {
   return (
@@ -114,9 +131,13 @@ export function WaitingLobbyView({
     sendChat,
     startMatch,
   } = useSocket();
-  const { settings, toggleMute } = useSettings();
+  const { settings, toggleMute, toggleMenuMusic } = useSettings();
   const { pushToast } = useToast();
 
+  const [selectedMapId, setSelectedMapId] = useState<string>(DEFAULT_MAP.id);
+  const [selectedPlayableModeId, setSelectedPlayableModeId] = useState<string>(
+    DEFAULT_PLAYABLE_MODE.id
+  );
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [kickConfirmId, setKickConfirmId] = useState<string | null>(null);
@@ -480,6 +501,12 @@ export function WaitingLobbyView({
   const emptyBlue = Math.max(0, teamCapacity - bluePlayers.length);
   const totalEmptyTeamSlots = emptyRed + emptyBlue;
   const endCfg = MATCH_END_CONFIG[room.endCondition];
+  const selectedMap =
+    MAP_CATALOG.find((item) => item.id === selectedMapId) ?? DEFAULT_MAP;
+  const activePlayableMode =
+    GAME_MODE_CHOICES.find(
+      (item) => item.id === selectedPlayableModeId && item.available
+    ) ?? DEFAULT_PLAYABLE_MODE;
 
   return (
     <div className="app-shell carbon-shell carbon-shell--lobby">
@@ -592,6 +619,37 @@ export function WaitingLobbyView({
               >
                 {unreadCount > 9 ? '9+' : unreadCount}
               </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className={`home-music-btn${
+              !settings.menuMusicEnabled
+                ? ' is-off'
+                : settings.muted || settings.volume === 0
+                  ? ' is-muted'
+                  : ''
+            }`}
+            onClick={toggleMenuMusic}
+            aria-pressed={settings.menuMusicEnabled}
+            aria-label={
+              settings.menuMusicEnabled
+                ? 'Ana sayfa müziğini kapat'
+                : 'Ana sayfa müziğini aç'
+            }
+            title={
+              !settings.menuMusicEnabled
+                ? 'Ana sayfa müziğini aç'
+                : settings.muted || settings.volume === 0
+                  ? 'Ana sayfa müziği açık (genel ses kapalı) — Makai Symphony - Dragon Castle'
+                  : 'Ana sayfa müziğini kapat — Makai Symphony - Dragon Castle'
+            }
+          >
+            {settings.menuMusicEnabled ? (
+              <MusicIcon size={16} />
+            ) : (
+              <MusicOffIcon size={16} />
             )}
           </button>
 
@@ -819,6 +877,116 @@ export function WaitingLobbyView({
           {isHost ? (
             <div className="lobby-controls-stack">
               <div className="lobby-control-group">
+                <span className="tactical-field-label">OYUN HARİTALARI</span>
+                <div
+                  className="lobby-map-list"
+                  role="radiogroup"
+                  aria-label="Oyun Haritaları"
+                >
+                  {MAP_CATALOG.map((map) => {
+                    const selected = map.id === selectedMap.id;
+                    return (
+                      <button
+                        key={map.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        title={`${map.name} · ${map.playerSummary}`}
+                        className={`lobby-map-card${selected ? ' is-selected' : ''}`}
+                        onClick={() => setSelectedMapId(map.id)}
+                      >
+                        <div className="lobby-map-thumb">
+                          <img
+                            src={map.coverImage}
+                            alt={map.coverAlt}
+                            className="lobby-map-img"
+                          />
+                          <div className="lobby-map-scrim" aria-hidden="true" />
+                        </div>
+                        <div className="lobby-map-info">
+                          <div className="lobby-map-top">
+                            <span className="lobby-map-name">{map.name}</span>
+                            {selected && (
+                              <span className="lobby-map-selected-badge">SEÇİLİ</span>
+                            )}
+                          </div>
+                          <div className="lobby-map-formats">
+                            {map.formats.map((fmt) => (
+                              <span key={fmt} className="lobby-map-format-chip">
+                                {fmt}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                  <div className="lobby-map-upcoming-grid">
+                    {UPCOMING_MAP_CHOICES.map((map) => (
+                      <button
+                        key={map.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={false}
+                        aria-disabled={true}
+                        disabled
+                        title={`${map.name} · ${map.badge ?? 'Çok yakında'} — ${map.description}`}
+                        className="lobby-map-card is-map-locked"
+                      >
+                        <span className="lobby-map-locked-name">{map.name}</span>
+                        {map.badge && (
+                          <span className="lobby-soon-badge">{map.badge}</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="lobby-control-group">
+                <span className="tactical-field-label">OYUN MODLARI</span>
+                <div
+                  className="lobby-playable-mode-list"
+                  role="radiogroup"
+                  aria-label="Oyun Modları"
+                >
+                  {GAME_MODE_CHOICES.map((mode) => {
+                    const selected =
+                      mode.available && mode.id === activePlayableMode.id;
+                    const isDisabled = !mode.available;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        aria-disabled={isDisabled || undefined}
+                        disabled={isDisabled}
+                        title={
+                          mode.available
+                            ? mode.description
+                            : `${mode.name} · ${mode.badge ?? 'Çok yakında'} — ${mode.description}`
+                        }
+                        className={`lobby-playable-mode-btn${
+                          selected ? ' is-selected' : ''
+                        }${isDisabled ? ' is-mode-locked' : ''}`}
+                        onClick={() => {
+                          if (!mode.available) return;
+                          setSelectedPlayableModeId(mode.id);
+                        }}
+                      >
+                        <span className="lobby-playable-mode-name">{mode.name}</span>
+                        {!mode.available && mode.badge && (
+                          <span className="lobby-soon-badge">{mode.badge}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="lobby-control-group">
                 <span className="tactical-field-label">FORMAT</span>
                 <div
                   className="tactical-choice-grid tactical-choice-grid--5"
@@ -860,11 +1028,11 @@ export function WaitingLobbyView({
               </div>
 
               <div className="lobby-control-group">
-                <span className="tactical-field-label">OYUN MODU</span>
+                <span className="tactical-field-label">MAÇ VARYANTI</span>
                 <div
                   className="tactical-choice-grid tactical-choice-grid--2"
                   role="radiogroup"
-                  aria-label="Oyun Modu"
+                  aria-label="Maç Varyantı"
                 >
                   {GAME_MODES.map((m) => {
                     const active = room.gameMode === m;
@@ -940,11 +1108,19 @@ export function WaitingLobbyView({
           ) : (
             <div className="lobby-readonly-grid" aria-label="Lobi ayarları özeti">
               <div className="lobby-readonly-item">
+                <span className="tactical-field-label">HARİTA</span>
+                <span className="lobby-readonly-value">{selectedMap.name}</span>
+              </div>
+              <div className="lobby-readonly-item">
+                <span className="tactical-field-label">OYUN MODU</span>
+                <span className="lobby-readonly-value">{activePlayableMode.name}</span>
+              </div>
+              <div className="lobby-readonly-item">
                 <span className="tactical-field-label">FORMAT</span>
                 <span className="lobby-readonly-value">{room.format}</span>
               </div>
               <div className="lobby-readonly-item">
-                <span className="tactical-field-label">OYUN MODU</span>
+                <span className="tactical-field-label">MAÇ VARYANTI</span>
                 <span
                   className={`lobby-readonly-value${
                     room.gameMode === 'shotgun_only' ? ' is-accent' : ''

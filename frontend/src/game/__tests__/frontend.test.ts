@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { shouldPlayMenuMusicForRoute } from '../../App.tsx';
 import { BotBadge, BotDifficultyBadge } from '../../components/BotBadge.tsx';
 import { BrandMark } from '../../components/BrandMark.tsx';
 import { CarbonSceneBg } from '../../components/CarbonSceneBg.tsx';
@@ -3512,6 +3513,109 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     for (const condId of MATCH_END_CONDITIONS) {
       expect(lobbyMarkup).toContain(MATCH_END_CONFIG[condId].shortLabel);
     }
+
+    // WaitingLobbyView sağ sütun harita, oyun modları, maç varyantı ve üst çubuk müzik düğmesi
+    const lobbyMusicBtnIdx = lobbyMarkup.indexOf('class="home-music-btn"');
+    const lobbyMuteBtnIdx = lobbyMarkup.indexOf('class="home-mute-btn"');
+    expect(lobbyMusicBtnIdx).toBeGreaterThan(-1);
+    expect(lobbyMuteBtnIdx).toBeGreaterThan(lobbyMusicBtnIdx);
+    expect(lobbyMarkup).toContain('aria-label="Ana sayfa müziğini kapat"');
+    expect(lobbyMarkup).toContain(
+      'title="Ana sayfa müziğini kapat — Makai Symphony - Dragon Castle"'
+    );
+
+    expect(lobbyMarkup).toContain('>OYUN HARİTALARI<');
+    expect(lobbyMarkup).toContain('aria-label="Oyun Haritaları"');
+    expect(lobbyMarkup).toContain('AVM FOOD COURT');
+    expect(lobbyMarkup).toContain('lobby-map-selected-badge">SEÇİLİ</span>');
+    expect(lobbyMarkup).toContain('lobby-map-format-chip">1v1</span>');
+    expect(lobbyMarkup).toContain('lobby-map-format-chip">2v2</span>');
+    expect((lobbyMarkup.match(/lobby-map-card is-map-locked/g) ?? []).length).toBe(2);
+    expect((lobbyMarkup.match(/>YENİ HARİTA</g) ?? []).length).toBe(2);
+
+    expect(lobbyMarkup).toContain('>OYUN MODLARI<');
+    expect(lobbyMarkup).toContain('aria-label="Oyun Modları"');
+    expect(lobbyMarkup).toContain('Takımlı Ölüm Maçı');
+    expect(lobbyMarkup).toContain('Bayrak Taşıma');
+    expect(lobbyMarkup).toContain('Bomba Kurma');
+    expect((lobbyMarkup.match(/lobby-playable-mode-btn is-mode-locked/g) ?? []).length).toBe(2);
+    expect((lobbyMarkup.match(/lobby-soon-badge">Çok yakında</g) ?? []).length).toBe(4);
+
+    expect(lobbyMarkup).toContain('>MAÇ VARYANTI<');
+    expect(lobbyMarkup).toContain('aria-label="Maç Varyantı"');
+    expect(lobbyMarkup).not.toContain('aria-label="Oyun Modu"');
+
+    // Misafir (salt okunur) görünümünde HARİTA, OYUN MODU ve MAÇ VARYANTI kartları
+    const guestLobbyMarkup = renderToStaticMarkup(
+      createElement(
+        ToastProvider,
+        null,
+        createElement(
+          SettingsProvider,
+          null,
+          createElement(
+            SocketProvider,
+            null,
+            createElement(WaitingLobbyView, {
+              room: {
+                code: 'LB0001',
+                name: 'Test Lobi',
+                format: '2v2',
+                endCondition: 'kills_25',
+                gameMode: 'standard',
+                botDifficulty: 'medium',
+                status: 'waiting',
+                hasPassword: false,
+                hostId: 'p1',
+                maxTeamSize: 2,
+                players: [
+                  {
+                    id: 'p1',
+                    nickname: 'Kaptan',
+                    role: 'red',
+                    weaponId: 'rifle',
+                    operatorId: 'kaplan',
+                    isHost: true,
+                    isBot: false,
+                    ping: 20,
+                    joinedAt: 1000,
+                  },
+                  {
+                    id: 'p2',
+                    nickname: 'Mert',
+                    role: 'blue',
+                    weaponId: 'smg',
+                    operatorId: 'tilki',
+                    isHost: false,
+                    isBot: false,
+                    ping: 24,
+                    joinedAt: 1005,
+                  },
+                ],
+                chat: [],
+                createdAt: 1000,
+              },
+              playerId: 'p2',
+              preferredWeapon: 'smg',
+              preferredOperator: 'tilki',
+              onWeaponChange: () => undefined,
+              onOperatorChange: () => undefined,
+              onLeave: () => undefined,
+            })
+          )
+        )
+      )
+    );
+    expect(guestLobbyMarkup).toContain('lobby-readonly-grid');
+    expect(guestLobbyMarkup).toContain('>HARİTA<');
+    expect(guestLobbyMarkup).toContain('AVM FOOD COURT');
+    expect(guestLobbyMarkup).toContain('>OYUN MODU<');
+    expect(guestLobbyMarkup).toContain('Takımlı Ölüm Maçı');
+    expect(guestLobbyMarkup).toContain('>MAÇ VARYANTI<');
+    expect(guestLobbyMarkup).toContain('Standart');
+    expect(guestLobbyMarkup).toContain('>FORMAT<');
+    expect(guestLobbyMarkup).toContain('>BİTİŞ<');
+    expect(guestLobbyMarkup).toContain('>BOT ZORLUĞU<');
   });
 });
 
@@ -3885,9 +3989,51 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve MP3 Tema Müziği', () => {
       new URL('../../pages/HomePage.tsx', import.meta.url),
       'utf8'
     );
-    expect(homeSource).toContain('audioEngine.setMenuMusicActive(true)');
-    expect(homeSource).toContain('audioEngine.setMenuMusicActive(false)');
+    expect(homeSource).not.toContain('setMenuMusicActive');
     expect(homeSource).toContain('onClick={toggleMenuMusic}');
+
+    const appSource = readFileSync(
+      new URL('../../App.tsx', import.meta.url),
+      'utf8'
+    );
+    expect(appSource).toContain('shouldPlayMenuMusicForRoute');
+    expect(appSource).toContain('audioEngine.setMenuMusicActive(menuMusicActive)');
+    expect(appSource).toContain('audioEngine.setMenuMusicActive(false)');
+
+    // Merkezi rota kuralı: anasayfa + bekleme lobisi/oda katılımında aktif, aktif maç ve poligonda kapalı
+    expect(shouldPlayMenuMusicForRoute({ page: 'home' }, null)).toBe(true);
+    expect(shouldPlayMenuMusicForRoute({ page: 'room', code: 'A7K9P2' }, null)).toBe(true);
+    expect(
+      shouldPlayMenuMusicForRoute(
+        { page: 'room', code: 'A7K9P2' },
+        { code: 'A7K9P2', status: 'waiting' }
+      )
+    ).toBe(true);
+    expect(
+      shouldPlayMenuMusicForRoute(
+        { page: 'room', code: 'A7K9P2' },
+        { code: 'A7K9P2', status: 'playing' }
+      )
+    ).toBe(false);
+    expect(
+      shouldPlayMenuMusicForRoute(
+        { page: 'room', code: 'A7K9P2' },
+        { code: 'A7K9P2', status: 'finished' }
+      )
+    ).toBe(false);
+    expect(
+      shouldPlayMenuMusicForRoute(
+        { page: 'room', code: 'A7K9P2' },
+        { code: 'OTHER1', status: 'playing' }
+      )
+    ).toBe(true);
+    expect(shouldPlayMenuMusicForRoute({ page: 'poligon' }, null)).toBe(false);
+
+    const lobbySource = readFileSync(
+      new URL('../../components/WaitingLobbyView.tsx', import.meta.url),
+      'utf8'
+    );
+    expect(lobbySource).toContain('onClick={toggleMenuMusic}');
 
     const settingsCtxSource = readFileSync(
       new URL('../../context/SettingsContext.tsx', import.meta.url),

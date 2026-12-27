@@ -4,15 +4,16 @@ import {
   isValidWeaponId,
   validateNickname,
   type OperatorId,
+  type RoomState,
   type WeaponId,
 } from '@breakshooter/shared';
-import { SettingsProvider } from './context/SettingsContext.tsx';
+import { SettingsProvider, useSettings } from './context/SettingsContext.tsx';
 import { SocketProvider, useSocket } from './context/SocketContext.tsx';
 import { ToastProvider } from './context/ToastContext.tsx';
 import { HomePage } from './pages/HomePage.tsx';
 import { PoligonPage } from './pages/PoligonPage.tsx';
 import { RoomPage } from './pages/RoomPage.tsx';
-import { useAppRouter } from './utils/router.ts';
+import { useAppRouter, type AppRoute } from './utils/router.ts';
 import {
   loadStoredNickname,
   loadStoredOperator,
@@ -22,8 +23,26 @@ import {
   saveStoredWeapon,
 } from './utils/storage.ts';
 
+export function shouldPlayMenuMusicForRoute(
+  route: AppRoute,
+  currentRoom: Pick<RoomState, 'code' | 'status'> | null
+): boolean {
+  if (route.page === 'home') {
+    return true;
+  }
+  if (route.page === 'room') {
+    const isInActiveMatch =
+      currentRoom !== null &&
+      currentRoom.code === route.code &&
+      currentRoom.status !== 'waiting';
+    return !isInActiveMatch;
+  }
+  return false;
+}
+
 function BreakshooterAppContent() {
   const { route, navigate } = useAppRouter();
+  const { audioEngine } = useSettings();
   const { currentRoom, leaveRoom } = useSocket();
   const [nickname, setNicknameState] = useState<string>(() => loadStoredNickname());
   const [preferredWeapon, setPreferredWeaponState] = useState<WeaponId>(() =>
@@ -52,6 +71,18 @@ function BreakshooterAppContent() {
     setPreferredOperatorState(next);
     saveStoredOperator(next);
   }, []);
+
+  const menuMusicActive = shouldPlayMenuMusicForRoute(route, currentRoom);
+
+  useEffect(() => {
+    audioEngine.setMenuMusicActive(menuMusicActive);
+  }, [audioEngine, menuMusicActive]);
+
+  useEffect(() => {
+    return () => {
+      audioEngine.setMenuMusicActive(false);
+    };
+  }, [audioEngine]);
 
   // Tarayıcı geri tuşuyla odadan çıkıldığında sunucudan da temiz çık
   useEffect(() => {
