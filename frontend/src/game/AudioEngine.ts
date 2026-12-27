@@ -2,7 +2,7 @@ import { WEAPONS, type CombatSourceId, type FirearmId } from '@breakshooter/shar
 
 /** Ana sayfa MP3 tema müziği sabitleri (Makai Symphony - Dragon Castle, CC BY-NC 3.0) */
 export const MENU_MUSIC_SRC = '/audio/menu-theme.mp3';
-export const MENU_MUSIC_TARGET_GAIN = 0.07;
+export const MENU_MUSIC_TARGET_GAIN = 0.05;
 const MENU_MUSIC_FADE_IN_MS = 600;
 const MENU_MUSIC_FADE_OUT_MS = 320;
 const MENU_MUSIC_FADE_STEP_MS = 20;
