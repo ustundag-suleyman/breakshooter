@@ -278,10 +278,10 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(GRENADE_CONFIG.poligonRegenSeconds).toBe(0);
     expect(GRENADE_CONFIG.throwSpeed).toBe(24.5);
     expect(GRENADE_CONFIG.throwUpwardBoost).toBe(4.1);
-    expect(GRENADE_CONFIG.maxDamage).toBe(30);
+    expect(GRENADE_CONFIG.maxDamage).toBe(50);
     expect(GRENADE_CONFIG.minDamage).toBe(8);
-    expect(GRENADE_CONFIG.fullDamageRadiusMeters).toBe(1.5);
-    expect(GRENADE_CONFIG.blastRadiusMeters).toBe(5.0);
+    expect(GRENADE_CONFIG.fullDamageRadiusMeters).toBe(2.0);
+    expect(GRENADE_CONFIG.blastRadiusMeters).toBe(8.0);
     expect(GRENADE_CONFIG.fuseSeconds).toBe(2.0);
 
     expect(HEAL_INJECTOR_CONFIG).toEqual({
@@ -1467,13 +1467,13 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
 });
 
 describe('El Bombası Fiziği (stepGrenadePhysics) ve Hasar Düşüşü (calculateGrenadeDamage)', () => {
-  it('calculateGrenadeDamage <= 1.5m tam 30, 1.5–5.0m doğrusal düşüş (min 8) ve > 5.0m 0 döndürür', () => {
-    expect(calculateGrenadeDamage(0)).toBe(30);
-    expect(calculateGrenadeDamage(1.0)).toBe(30);
-    expect(calculateGrenadeDamage(1.5)).toBe(30);
-    expect(calculateGrenadeDamage(3.25)).toBe(19);
-    expect(calculateGrenadeDamage(5.0)).toBe(8);
-    expect(calculateGrenadeDamage(5.001)).toBe(0);
+  it('calculateGrenadeDamage <= 2.0m tam 50, 2.0–8.0m doğrusal düşüş (min 8) ve > 8.0m 0 döndürür', () => {
+    expect(calculateGrenadeDamage(0)).toBe(50);
+    expect(calculateGrenadeDamage(1.5)).toBe(50);
+    expect(calculateGrenadeDamage(2.0)).toBe(50);
+    expect(calculateGrenadeDamage(5.0)).toBe(29);
+    expect(calculateGrenadeDamage(8.0)).toBe(8);
+    expect(calculateGrenadeDamage(8.001)).toBe(0);
     expect(calculateGrenadeDamage(12)).toBe(0);
   });
 

@@ -3,6 +3,7 @@ import { io as createClient, type Socket } from 'socket.io-client';
 import {
   AFK_HOST_TIMEOUT_SECONDS,
   APP_VERSION,
+  GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
   PISTOL_CONFIG,
   RATE_LIMITS,
@@ -369,7 +370,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
 
     // quickJoiner room:quick_match ile 2v2 odaya katılır
     const quickJoined = await new Promise<
-      AckResponse<{ room: RoomState; playerId: string }>
+      AckResponse<{ room: RoomState; playerId: string; snapshot?: MatchSnapshot }>
     >((resolve) => {
       quickJoiner.emit(
         'room:quick_match',
@@ -381,12 +382,41 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     if (!quickJoined.ok) return;
     expect(quickJoined.data.room.code).toBe(created.data.room.code);
     expect(quickJoined.data.room.maxTeamSize).toBe(2);
+    expect(quickJoined.data.snapshot).toBeUndefined();
 
-    // Maçı başlat -> aktif maçta non-host return_lobby reddedilir, Host return_lobby ile odayı waiting'e döndürür
+    // Maçı başlat -> aktif maçta üçüncü oyuncu room:quick_match ile doğrudan katılır ve snapshot alır
     const startRes = await new Promise<AckResponse<{ ok: true }>>((resolve) => {
       host.emit('match:start', resolve);
     });
     expect(startRes.ok).toBe(true);
+
+    const midJoiner = await connectClient(baseUrl);
+    sockets.push(midJoiner);
+    const hostMidSnapPromise = waitForEvent(
+      host,
+      'match:snapshot',
+      (snap) => snap.players.some((p) => p.id === midJoiner.id)
+    );
+    const midQuickJoined = await new Promise<
+      AckResponse<{ room: RoomState; playerId: string; snapshot?: MatchSnapshot }>
+    >((resolve) => {
+      midJoiner.emit(
+        'room:quick_match',
+        { nickname: 'AktifHizli', format: '2v2', weaponId: 'smg' },
+        resolve
+      );
+    });
+    expect(midQuickJoined.ok).toBe(true);
+    if (!midQuickJoined.ok) return;
+    expect(midQuickJoined.data.room.code).toBe(created.data.room.code);
+    expect(midQuickJoined.data.snapshot).toBeDefined();
+    expect(
+      midQuickJoined.data.snapshot?.players.some(
+        (p) => p.id === midJoiner.id && !p.isBot && p.isAlive
+      )
+    ).toBe(true);
+    const hostMidSnap = (await hostMidSnapPromise) as MatchSnapshot;
+    expect(hostMidSnap.players.some((p) => p.id === midJoiner.id)).toBe(true);
 
     const nonHostReturn = await new Promise<AckResponse<{ ok: true }>>((resolve) => {
       quickJoiner.emit('match:return_lobby', resolve);
@@ -406,7 +436,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
 
     const returnedRoom = (await lobbyReturnEvent) as RoomState;
     expect(returnedRoom.status).toBe('waiting');
-    expect(returnedRoom.players).toHaveLength(2);
+    expect(returnedRoom.players).toHaveLength(3);
   });
 
   it('varsayılan (trustProxy=0) modda sahte x-forwarded-for, x-real-ip ve cf-connecting-ip rotasyonuyla şifre kilidi atlatılamaz', async () => {
@@ -1126,7 +1156,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     ])) as [MatchGrenadeExplodeEvent, MatchGrenadeExplodeEvent];
     expect(explodeEvent.ownerId).toBe(host.id);
     expect(explodeEvent.team).toBe('red');
-    expect(explodeEvent.radius).toBe(5);
+    expect(explodeEvent.radius).toBe(GRENADE_CONFIG.blastRadiusMeters);
     expect(Number.isFinite(explodeEvent.position.x)).toBe(true);
     expect(Number.isFinite(explodeEvent.position.y)).toBe(true);
     expect(Number.isFinite(explodeEvent.position.z)).toBe(true);

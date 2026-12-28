@@ -26,6 +26,11 @@ import {
   type ServerToClientEvents,
   type SpawnPoint,
 } from '@breakshooter/shared';
+import {
+  BotController,
+  type BotActionBridge,
+  type BotPlayerView,
+} from '../bot/BotController.js';
 import { NavGrid, getDefaultNavGrid } from '../bot/NavGrid.js';
 import { MatchEngine } from '../match/MatchEngine.js';
 import { RoomManager } from '../rooms/RoomManager.js';
@@ -397,7 +402,7 @@ describe('v1.0.0 BotController & MatchEngine Simülasyonu', () => {
   it('hasarlı bot (<= 50 HP) Can İğnesi kullanır (+50 HP) ve uygun menzilde El Bombası fırlatıp ana silaha döner', () => {
     const spawns: SpawnPoint[] = [
       { id: 'r_t', team: 'red', x: -4.8, y: 0, z: -6.0, yaw: Math.PI },
-      { id: 'b_t', team: 'blue', x: -4.8, y: 0, z: 6.0, yaw: 0 }, // 12 m (bomba için ideal 7-18 m)
+      { id: 'b_t', team: 'blue', x: -4.8, y: 0, z: 6.0, yaw: 0 }, // 12 m (bomba için ideal 9.5–20 m)
     ];
 
     const healEvents: MatchHealEvent[] = [];
@@ -470,6 +475,92 @@ describe('v1.0.0 BotController & MatchEngine Simülasyonu', () => {
     expect(completed.healAmount).toBeLessThanOrEqual(HEAL_INJECTOR_CONFIG.healAmount);
 
     expect(grenadeExplosions.some((g) => g.ownerId === 'bot_r')).toBe(true);
+  });
+
+  it('botlar 8.0 m patlama yarıçapı nedeniyle kendi menziline düşecek kadar yakındaki (7.5 m) düşmana el bombası atmaz, 12.0 m mesafede güvenle atar', () => {
+    const controller = new BotController({
+      difficulty: 'hard',
+      rng: () => 0.05,
+    });
+    controller.registerBot('bot_safe', Math.PI, -4.8, -6.0);
+
+    const botView: BotPlayerView = {
+      id: 'bot_safe',
+      team: 'red',
+      isBot: true,
+      x: -4.8,
+      y: 0,
+      z: -6.0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      yaw: Math.PI,
+      pitch: 0,
+      hp: 100,
+      isAlive: true,
+      awaitingDeploy: false,
+      isCrouching: false,
+      isGrounded: true,
+      weaponId: 'rifle',
+      activeSlot: 'primary',
+      ammo: 25,
+      reserveAmmo: 150,
+      pistolAmmo: 7,
+      pistolReserveAmmo: 28,
+      grenades: 1,
+      healCharges: 1,
+      isHealing: false,
+      isReloading: false,
+      spawnProtected: false,
+      actionLockUntilMs: 0,
+      nextShotAllowedAtMs: 0,
+    };
+
+    const closeEnemy: BotPlayerView = {
+      ...botView,
+      id: 'enemy_close',
+      team: 'blue',
+      isBot: false,
+      z: 1.5, // 7.5 m (< 8.0 m blastRadiusMeters ve < 9.5 m GRENADE_MIN_DIST)
+      yaw: 0,
+    };
+
+    let throwCount = 0;
+    const bridge: BotActionBridge = {
+      isFinished: () => false,
+      deploy: () => {},
+      enqueueInput: () => {},
+      shoot: () => false,
+      reload: () => {},
+      switchSlot: () => true,
+      throwGrenade: () => {
+        throwCount += 1;
+        botView.grenades = Math.max(0, botView.grenades - 1);
+        return true;
+      },
+      heal: () => false,
+    };
+
+    let now = 10_000;
+    for (let i = 0; i < 120; i += 1) {
+      now += Math.round(SERVER_TICK_DT * 1000);
+      controller.update(SERVER_TICK_DT, now, [botView, closeEnemy], bridge);
+    }
+    expect(throwCount).toBe(0);
+    expect(botView.grenades).toBe(1);
+
+    // 12.0 m güvenli mesafedeki düşmana bomba atışı yapılır
+    const safeEnemy: BotPlayerView = {
+      ...closeEnemy,
+      id: 'enemy_safe',
+      z: 6.0, // 12.0 m (>= 9.5 m)
+    };
+    for (let i = 0; i < 120; i += 1) {
+      now += Math.round(SERVER_TICK_DT * 1000);
+      controller.update(SERVER_TICK_DT, now, [botView, safeEnemy], bridge);
+    }
+    expect(throwCount).toBe(1);
+    expect(botView.grenades).toBe(0);
   });
 
   it('maç içi bot -> insan değişiminde (replacePlayer) skor korunur, maç bitmez ve KillFeed/MVP isBot etiketlerini taşır', () => {

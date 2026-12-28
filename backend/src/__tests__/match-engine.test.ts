@@ -1424,8 +1424,8 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     expect(grenade.z).toBeLessThan(2.0 - PLAYER_PHYSICS.halfWidth);
   });
 
-  it('El Bombası: yaşam başına 1 adet (yeniden doğuşta 1’e tamamlanır), 30 tam hasar, falloff, duvar LOS engeli, kendi/dost hasarsızlık ve maç bitiş temizliği', () => {
-    // 1. Doğrudan düşmana atış: 30 tam hasar; kendi bombası ve dostu hasar almaz; 0 stokta sessiz ret
+  it('El Bombası: yaşam başına 1 adet (yeniden doğuşta 1’e tamamlanır), 50 tam hasar, 8.0 m falloff, duvar LOS engeli, kendi/dost hasarsızlık ve maç bitiş temizliği', () => {
+    // 1. Doğrudan düşmana atış: 50 tam hasar; kendi bombası ve dostu hasar almaz; 0 stokta sessiz ret
     let now = 10_000;
     const explosions: MatchGrenadeExplodeEvent[] = [];
     const hitConfirms: MatchHitConfirmEvent[] = [];
@@ -1455,7 +1455,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     engine.deploy('b1');
     now = stepSeconds(engine, 3.2, now);
 
-    // Kendi ayak ucuna bakıp atmadan önce doğrudan b1'e at: b1 gövdesinden sekip ayağına düşer -> <=1.5m -> 30 hasar
+    // Kendi ayak ucuna bakıp atmadan önce doğrudan b1'e at: b1 gövdesinden sekip ayağına düşer -> <=2.0m -> 50 hasar
     expect(engine.switchSlot('r1', 'grenade').ok).toBe(true);
     expect(
       engine.handleThrowGrenade(
@@ -1481,13 +1481,13 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     expect(explosions).toHaveLength(1);
     expect(explosions[0].radius).toBe(GRENADE_CONFIG.blastRadiusMeters);
     expect(engine.getSnapshot(now).grenades).toHaveLength(0);
-    expect(engine.getPlayerState('b1')!.hp).toBe(70);
+    expect(engine.getPlayerState('b1')!.hp).toBe(50);
     expect(engine.getPlayerState('r1')!.hp).toBe(100);
     expect(engine.getPlayerState('r2')!.hp).toBe(100);
-    expect(engine.getPlayerState('r1')!.damageDealt).toBe(30);
-    expect(hitConfirms[0]).toMatchObject({ targetId: 'b1', damage: 30, isKill: false, source: 'grenade' });
+    expect(engine.getPlayerState('r1')!.damageDealt).toBe(50);
+    expect(hitConfirms[0]).toMatchObject({ targetId: 'b1', damage: 50, isKill: false, source: 'grenade' });
 
-    // Kendi ayak ucuna atılan bomba r1'in kendisine hasar vermez; r2 bombası test:
+    // Kendi ayak ucuna atılan bomba r2'nin kendisine hasar vermez; yakındaki 50 HP'li b1 ise ikinci 50 hasarla ölür
     expect(engine.switchSlot('r2', 'grenade').ok).toBe(true);
     expect(
       engine.handleThrowGrenade(
@@ -1498,8 +1498,9 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     ).toBe(true);
     now = stepSeconds(engine, 2.05, now);
     expect(engine.getPlayerState('r2')!.hp).toBe(100);
+    expect(engine.getPlayerState('b1')!.isAlive).toBe(false);
 
-    // 2. Duvar arkası engel ve mesafe falloff (1.5–5.0m) testi
+    // 2. Duvar arkası engel ve mesafe falloff (2.0–8.0m) testi
     let wallNow = 20_000;
     const wallColliders: readonly MapCollider[] = [
       ...OPEN_ARENA_COLLIDERS,
@@ -1523,20 +1524,28 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
         { id: 'r1', nickname: 'K1', team: 'red', weaponId: 'rifle' },
         { id: 'b_wall', nickname: 'DuvarArkasi', team: 'blue', weaponId: 'rifle' },
         { id: 'b_mid', nickname: 'OrtaMesafe', team: 'blue', weaponId: 'rifle' },
+        { id: 'b_far', nickname: 'UzakMesafe', team: 'blue', weaponId: 'rifle' },
+        { id: 'b_out', nickname: 'MenzilDisi', team: 'blue', weaponId: 'rifle' },
       ],
       colliders: wallColliders,
       spawnPoints: [
         { id: 'r1', team: 'red', x: 0, y: 0, z: 0, yaw: Math.PI },
         // Duvarın arkasında, patlamaya ~2.5m mesafede
         { id: 'b_wall', team: 'blue', x: 0, y: 0, z: 3.3, yaw: 0 },
-        // Açık alanda, patlamaya ~3.3m mesafede (1.5m < d < 5.0m -> falloff)
+        // Açık alanda, patlamaya ~3.3m mesafede (2.0m < d < 8.0m -> falloff)
         { id: 'b_mid', team: 'blue', x: 3.3, y: 0, z: 0.5, yaw: 0 },
+        // Açık alanda, patlamaya ~6.5m mesafede (yeni 8.0m yarıçap içinde -> daha düşük falloff)
+        { id: 'b_far', team: 'blue', x: 6.5, y: 0, z: 0.5, yaw: 0 },
+        // Açık alanda, patlamaya ~9.0m mesafede (> 8.0m -> 0 hasar)
+        { id: 'b_out', team: 'blue', x: 9.0, y: 0, z: 0.5, yaw: 0 },
       ],
       nowMs: wallNow,
     });
     wallEngine.deploy('r1');
     wallEngine.deploy('b_wall');
     wallEngine.deploy('b_mid');
+    wallEngine.deploy('b_far');
+    wallEngine.deploy('b_out');
     wallNow = stepSeconds(wallEngine, 3.2, wallNow);
 
     // r1 bombayı tam altına/önüne atar (~z=0.5 civarına düşer, duvara değmeden önünde kalır)
@@ -1548,14 +1557,23 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     );
     wallNow = stepSeconds(wallEngine, 2.05, wallNow);
 
-    // Duvar arkasındaki b_wall 0 hasar alır; açık alandaki b_mid falloff hasarı (8..29) alır!
+    // Duvar arkasındaki b_wall ve > 8.0m b_out 0 hasar alır; b_mid ve b_far (6.5m) falloff hasarı alır!
     expect(wallEngine.getPlayerState('b_wall')!.hp).toBe(100);
+    expect(wallEngine.getPlayerState('b_out')!.hp).toBe(100);
     const midHp = wallEngine.getPlayerState('b_mid')!.hp;
+    const farHp = wallEngine.getPlayerState('b_far')!.hp;
     expect(midHp).toBeLessThan(100);
-    expect(midHp).toBeGreaterThan(70); // 30 tam hasardan az, >= 8 hasar
+    expect(midHp).toBeGreaterThan(100 - GRENADE_CONFIG.maxDamage); // 50 tam hasardan az, >= 8 hasar
     expect(100 - midHp).toBeGreaterThanOrEqual(GRENADE_CONFIG.minDamage);
+    expect(farHp).toBeLessThan(100);
+    expect(farHp).toBeGreaterThan(midHp);
+    expect(100 - farHp).toBeGreaterThanOrEqual(GRENADE_CONFIG.minDamage);
 
     // v0.6: Atılan bomba aynı yaşamda geri gelmez; yeniden doğuşta tek bomba yenilenir.
+    // b1 ikinci 50 hasarlı bombadan öldüğü için önce yeniden doğmasını bekle (r1 hâlâ 0 bombada)
+    now = stepSeconds(engine, 5.1, now);
+    expect(engine.getPlayerState('b1')!.isAlive).toBe(true);
+    expect(engine.getPlayerState('r1')!.grenades).toBe(0);
     for (let i = 1; i <= 6; i += 1) {
       now += 150;
       engine.step(SERVER_TICK_DT, now);
@@ -1656,7 +1674,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
     }
     expect(otEngine.getStatus()).toBe('overtime');
 
-    // Bombayı tam yere (ikisinin de <= 1.5m yakınına) at -> patlama ilk hedefte maçı bitirir, 2. hedefe fazladan ölüm işlemez!
+    // Bombayı tam yere (ikisinin de <= 2.0m yakınına) at -> patlama ilk hedefte maçı bitirir, 2. hedefe fazladan ölüm işlemez!
     otEngine.switchSlot('r1', 'grenade');
     otEngine.handleThrowGrenade(
       'r1',

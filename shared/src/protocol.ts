@@ -110,10 +110,10 @@ export interface ClientToServerEvents {
     ack: AckCallback<{ room: RoomState; playerId: string; snapshot?: MatchSnapshot }>
   ) => void;
 
-  /** Şifresiz, waiting durumunda, boş yeri veya bot ile değiştirilebilir yeri olan en dolu ve en eski açık lobiye katılır; format verilmezse müsait herhangi bir açık lobiye katılır, verilirse o formata göre filtreler */
+  /** Şifresiz, waiting veya devam eden (playing/overtime) durumda, boş yeri veya bot ile değiştirilebilir yeri olan en dolu ve en eski açık odaya katılır; format verilmezse müsait herhangi bir açık odaya katılır, verilirse o formata göre filtreler */
   'room:quick_match': (
     payload: QuickMatchPayload,
-    ack: AckCallback<{ room: RoomState; playerId: string }>
+    ack: AckCallback<{ room: RoomState; playerId: string; snapshot?: MatchSnapshot }>
   ) => void;
 
   /** Mevcut odadan ayrılır (host devri / boş oda temizliği) */

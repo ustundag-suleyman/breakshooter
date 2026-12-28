@@ -1834,8 +1834,10 @@ describe('v1.4.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Lim
     expect(GRENADE_CONFIG.poligonRegenSeconds).toBe(0);
     expect(GRENADE_CONFIG.throwSpeed).toBe(24.5);
     expect(GRENADE_CONFIG.throwUpwardBoost).toBe(4.1);
-    expect(GRENADE_CONFIG.maxDamage).toBe(30);
+    expect(GRENADE_CONFIG.maxDamage).toBe(50);
     expect(GRENADE_CONFIG.minDamage).toBe(8);
+    expect(GRENADE_CONFIG.fullDamageRadiusMeters).toBe(2.0);
+    expect(GRENADE_CONFIG.blastRadiusMeters).toBe(8.0);
     expect(GRENADE_CONFIG.fuseSeconds).toBe(2.0);
 
     expect(getCombatSourceMeta('pistol').shortName).toBe('M1911');
@@ -1843,10 +1845,10 @@ describe('v1.4.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Lim
     expect(getCombatSourceMeta('knife').shortName).toBe('Bıçak');
     expect(getCombatSourceMeta('grenade').shortName).toBe('El Bombası');
 
-    expect(calculateGrenadeDamage(1.0)).toBe(30);
-    expect(calculateGrenadeDamage(1.5)).toBe(30);
-    expect(calculateGrenadeDamage(5.0)).toBe(8);
-    expect(calculateGrenadeDamage(5.5)).toBe(0);
+    expect(calculateGrenadeDamage(1.0)).toBe(50);
+    expect(calculateGrenadeDamage(2.0)).toBe(50);
+    expect(calculateGrenadeDamage(8.0)).toBe(8);
+    expect(calculateGrenadeDamage(8.5)).toBe(0);
 
     let g = createThrownGrenadeState({ x: 0, y: 1.62, z: -13.5 }, Math.PI, 0);
     for (let i = 0; i < 120; i += 1) {
@@ -1872,7 +1874,7 @@ function makeTestHud(overrides: Partial<HudTelemetry> = {}): HudTelemetry {
     activeSlot: 'primary', grenades: 1, healCharges: 1, isHealing: false, healProgress: 0,
     healCornerOpacity: 0, healToastSeq: 0, healToastAmount: 30, adsBlend: 0,
     activeAdsZoomFactor: 1, meleeSwingActive: false, ammo: 25, maxAmmo: 25,
-    reserveAmmo: 125, pistolAmmo: 7, pistolMaxAmmo: 7, pistolReserveAmmo: 21,
+    reserveAmmo: 150, pistolAmmo: 7, pistolMaxAmmo: 7, pistolReserveAmmo: 28,
     isReloading: false, reloadProgress: 0, spawnProtected: false,
     spawnProtectionRemainingMs: 0, crosshairSpreadPx: 0, hitmarkerKind: 'none',
     hitmarkerIsHeadshot: false, hitmarkerSeq: 0, damageIndicatorAngleRad: null,
@@ -2342,14 +2344,14 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     expect(normalMarkup).toContain('[4]');
     expect(normalMarkup).toContain('Beretta DT11');
     expect(normalMarkup).toContain('Hasar: 8×10 (Saçma)');
-    expect(normalMarkup).toContain('Şarjör: 6 / 30');
+    expect(normalMarkup).toContain('Şarjör: 6 / 36');
     expect(normalMarkup).toContain('Sarsılmaz MPT-76');
     expect(normalMarkup).toContain('Kafa 19 · Üst 14 · Alt 11');
-    expect(normalMarkup).toContain('Şarjör: 25 / 125');
+    expect(normalMarkup).toContain('Şarjör: 25 / 150');
     expect(normalMarkup).toContain('Kwc M11 Uzi');
     expect(normalMarkup).toContain('Yakın-Orta · Çok Seri');
     expect(normalMarkup).toContain('Kafa 16 · Üst 12 · Alt 10');
-    expect(normalMarkup).toContain('Şarjör: 32 / 160');
+    expect(normalMarkup).toContain('Şarjör: 32 / 192');
     expect(normalMarkup).toContain('Barrett M82');
     expect(normalMarkup).toContain('Uzak Mesafe · Keskin Dürbün');
     expect(normalMarkup).not.toContain('/sn');
@@ -2364,9 +2366,9 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
       })
     );
     expect(compactMarkup).not.toContain('weapon-card-preview');
-    expect(compactMarkup).toContain('8×10 · 6/30');
-    expect(compactMarkup).toContain('19/14/11 · 25/125');
-    expect(compactMarkup).toContain('16/12/10 · 32/160');
+    expect(compactMarkup).toContain('8×10 · 6/36');
+    expect(compactMarkup).toContain('19/14/11 · 25/150');
+    expect(compactMarkup).toContain('16/12/10 · 32/192');
     expect(compactMarkup).not.toContain('/sn');
     expect(compactMarkup).not.toContain(['K', 'W', 'C'].join(''));
   });
@@ -2429,7 +2431,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
     expect(escPoligonMarkup).toContain('v1.4.0');
-    expect(escPoligonMarkup).toContain('19/14/11 · 25/125');
+    expect(escPoligonMarkup).toContain('19/14/11 · 25/150');
     expect(escPoligonMarkup).toContain('Q iğne');
     expect(escPoligonMarkup).not.toContain('/sn');
 
@@ -2760,7 +2762,7 @@ describe('v0.9.1 MinimapRenderer: dönen radar matematiği, RADAR_CONFIG sönüm
     expect(computeEnemyPingAlpha(2500)).toBe(0);
     expect(computeEnemyPingAlpha(3000)).toBe(0);
 
-    // Bomba dalgası: 0..1200 ms arası 1.2 m -> 5.0 m genişler, 0.85 -> 0 sönümlenir
+    // Bomba dalgası: 0..1200 ms arası 1.2 m -> 8.0 m (GRENADE_CONFIG.blastRadiusMeters) genişler, 0.85 -> 0 sönümlenir
     const gStart = computeGrenadePingVisual(0);
     expect(gStart.active).toBe(true);
     expect(gStart.radiusMeters).toBeCloseTo(1.2, 4);
@@ -2768,8 +2770,17 @@ describe('v0.9.1 MinimapRenderer: dönen radar matematiği, RADAR_CONFIG sönüm
 
     const gMid = computeGrenadePingVisual(600);
     expect(gMid.active).toBe(true);
-    expect(gMid.radiusMeters).toBeCloseTo(3.1, 4);
+    expect(gMid.radiusMeters).toBeCloseTo(4.6, 4);
     expect(gMid.alpha).toBeCloseTo(0.425, 4);
+
+    const gNearEnd = computeGrenadePingVisual(1199);
+    expect(gNearEnd.active).toBe(true);
+    expect(gNearEnd.radiusMeters).toBeCloseTo(
+      1.2 + (GRENADE_CONFIG.blastRadiusMeters - 1.2) * (1199 / 1200),
+      4
+    );
+    expect(gNearEnd.radiusMeters).toBeGreaterThan(7.95);
+    expect(gNearEnd.radiusMeters).toBeLessThanOrEqual(GRENADE_CONFIG.blastRadiusMeters);
 
     const gEnd = computeGrenadePingVisual(1200);
     expect(gEnd.active).toBe(false);
@@ -3704,8 +3715,12 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(weaponsMarkup).toContain('BİRİNCİL SİLAH SEÇİMİ');
     expect(weaponsMarkup).toContain('SABİT YAN EKİPMANLAR');
     expect(weaponsMarkup).toContain('Tisaş M1911');
+    expect(weaponsMarkup).toContain('Kafa 16 · Üst 12 · Alt 10 · 7/28');
+    expect(weaponsMarkup).not.toContain('7/21');
     expect(weaponsMarkup).toContain('Taktik Bıçak');
     expect(weaponsMarkup).toContain('El Bombası');
+    expect(weaponsMarkup).toContain('50 Tam Hasar · 8 m Menzil · Her doğuşta 1 adet');
+    expect(weaponsMarkup).not.toContain('30 Tam Hasar');
     expect(weaponsMarkup).toContain('Can İğnesi');
     expect(weaponsMarkup).toContain('<kbd>Q</kbd>');
     expect(weaponsMarkup).toContain('home-holo-weapon-card');
@@ -4891,5 +4906,71 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
     expect(mapRegPort.radarRangeMeters).toBe(32);
     expect(mapRegPort.defaultFormat).toBe('6v6');
     expect(mapRegPort.defaultEndCondition).toBe('kills_50');
+  });
+
+  it('v1.4.0 Hızlı Maç mid-match snapshot desteği ve El Bombası 50 hasar / 8 m menzil güncellemeleri tüm katmanlarda tutarlıdır', () => {
+    // 1. MatchHud Poligon El Bombası düğmesi title metni
+    const poligonHudMarkup = renderToStaticMarkup(
+      createElement(MatchHud, {
+        hud: makeTestHud({ mode: 'poligon', grenades: 1 }),
+        pingMs: null,
+        showPerformanceHud: false,
+        killFeed: [],
+        floatingDamages: [],
+        healToast: null,
+        localPlayerId: 'local',
+        overtimeBannerVisible: false,
+        isFullscreen: false,
+        isTablet: false,
+        isPhone: false,
+        scoreboardOpen: false,
+        onToggleFullscreen: () => undefined,
+        onOpenMenu: () => undefined,
+        onToggleScoreboard: () => undefined,
+      })
+    );
+    expect(poligonHudMarkup).toContain(
+      'title="Patlayıcı — El Bombası (Her doğuşta 1 adet, 50 Tam Hasar, 8 m Menzil)"'
+    );
+    expect(poligonHudMarkup).not.toContain('30 Tam Hasar');
+
+    // 2. MinimapRenderer bomba patlama dalgası GRENADE_CONFIG.blastRadiusMeters (8.0 m) kullanır
+    const minimapSource = readFileSync(new URL('../MinimapRenderer.ts', import.meta.url), 'utf8');
+    expect(minimapSource).toContain(
+      'const GRENADE_END_RADIUS_METERS = GRENADE_CONFIG.blastRadiusMeters;'
+    );
+    expect(minimapSource).not.toContain('const GRENADE_END_RADIUS_METERS = 5.0;');
+    const peakPing = computeGrenadePingVisual(1199);
+    expect(peakPing.active).toBe(true);
+    expect(peakPing.radiusMeters).toBeGreaterThan(7.95);
+    expect(peakPing.radiusMeters).toBeLessThanOrEqual(8.0);
+
+    // 3. SocketContext quickMatch mid-match snapshot işleme akışı (joinRoom ile birebir uyumlu)
+    const socketCtxSource = readFileSync(
+      new URL('../../context/SocketContext.tsx', import.meta.url),
+      'utf8'
+    );
+    const quickMatchBlockMatch = socketCtxSource.match(
+      /const quickMatch = useCallback\([\s\S]*?\n  \);/
+    );
+    expect(quickMatchBlockMatch).not.toBeNull();
+    const quickMatchBlock = quickMatchBlockMatch![0];
+    expect(quickMatchBlock).toContain("socket.emit('room:quick_match', payload, done)");
+    expect(quickMatchBlock).toContain('snapshot?: MatchSnapshot');
+    expect(quickMatchBlock).toContain('latestSnapshotRef.current = res.data.snapshot');
+    expect(quickMatchBlock).toContain('applyRoomState(res.data.room)');
+    expect(quickMatchBlock).toContain('sub.onSnapshot?.(res.data.snapshot)');
+    expect(socketCtxSource).toMatch(
+      /quickMatch:\s*\(\s*payload:\s*QuickMatchPayload\s*\)\s*=>\s*Promise<AckResponse<\{\s*room:\s*RoomState;\s*playerId:\s*string;\s*snapshot\?:\s*MatchSnapshot\s*\}>>/
+    );
+
+    // 4. HomePage handleQuickMatch devam eden maç / açık lobi ayrımı
+    const homeSource = readFileSync(
+      new URL('../../pages/HomePage.tsx', import.meta.url),
+      'utf8'
+    );
+    expect(homeSource).toContain("res.data.room.status === 'playing' || res.data.room.status === 'overtime'");
+    expect(homeSource).toContain("'Devam eden maça katıldın!'");
+    expect(homeSource).toContain("'Uygun açık lobiye katıldın!'");
   });
 });

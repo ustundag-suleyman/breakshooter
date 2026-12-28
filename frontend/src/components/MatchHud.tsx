@@ -1,4 +1,5 @@
 import {
+  GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
   PISTOL_CONFIG,
   PLAYER_PHYSICS,
@@ -705,7 +706,7 @@ export function MatchHud({
                 className={`hud-poligon-weapon-pill hud-poligon-equip-pill${
                   hud.activeSlot === 'grenade' ? ' active' : ''
                 }${hud.grenades === 0 ? ' depleted' : ''}`}
-                title="Patlayıcı — El Bombası (Her doğuşta 1 adet, 30 Tam Hasar)"
+                title={`${GRENADE_CONFIG.typeLabel} — ${GRENADE_CONFIG.name} (Her doğuşta ${GRENADE_CONFIG.maxCarry} adet, ${GRENADE_CONFIG.maxDamage} Tam Hasar, ${GRENADE_CONFIG.blastRadiusMeters} m Menzil)`}
                 disabled={hud.grenades === 0}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {

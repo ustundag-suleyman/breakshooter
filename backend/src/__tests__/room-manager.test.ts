@@ -10,6 +10,7 @@ import {
   RATE_LIMITS,
   SMALL_FORMAT_END_CONDITIONS,
   type MatchEndCondition,
+  type MatchSnapshot,
   type RoomState,
 } from '@breakshooter/shared';
 import { RoomManager } from '../rooms/RoomManager.js';
@@ -515,7 +516,7 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     if (!switchRes.ok) expect(switchRes.error.code).toBe('TEAM_FULL');
   });
 
-  it('quickMatch (Hızlı Maç) şifresiz + waiting + en dolu & en eski odayı seçer; uygun oda yoksa yeni oda kurmadan NO_AVAILABLE_ROOM döner', () => {
+  it('quickMatch (Hızlı Maç) şifresiz + uygun (waiting/playing/overtime) + en dolu & en eski odayı seçer; uygun oda yoksa yeni oda kurmadan NO_AVAILABLE_ROOM döner', () => {
     const rm = new RoomManager({ enableGameLoop: false });
 
     // Hiç oda yokken yeni oda KURMAZ ve NO_AVAILABLE_ROOM döner
@@ -541,7 +542,7 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
       endCondition: 'kills_25',
     });
 
-    // Dolu 2v2 oda (4/4 -> elenmeli, izleyici olarak atmamalı)
+    // Dolu 2v2 oda (4/4 gerçek insan -> elenmeli)
     const fullRoom = rm.createRoom('h_full', {
       nickname: 'HostFull',
       roomName: 'Dolu Oda',
@@ -553,22 +554,53 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     rm.joinRoom('f3', { nickname: 'Full3', code: fullRoom.data.room.code });
     rm.joinRoom('f4', { nickname: 'Full4', code: fullRoom.data.room.code });
 
-    // Playing durumundaki 2v2 oda (2/4 ama oynanıyor -> elenmeli)
-    const playingRoom = rm.createRoom('h_play', {
-      nickname: 'HostPlay',
-      roomName: 'Oyunda Oda',
+    // Finished durumundaki 2v2 oda (1/4 ama bitmiş -> elenmeli)
+    const finishedRoom = rm.createRoom('h_fin', {
+      nickname: 'HostFin',
+      roomName: 'Biten Oda',
       format: '2v2',
       endCondition: 'kills_25',
     });
-    if (!playingRoom.ok) throw new Error('create failed');
-    rm.joinRoom('pl2', { nickname: 'Play2', code: playingRoom.data.room.code });
-    rm.startMatch('h_play');
+    if (!finishedRoom.ok) throw new Error('create failed');
+    rm.joinRoom('fin2', { nickname: 'Fin2', code: finishedRoom.data.room.code });
+    rm.startMatch('h_fin');
+    rm.leaveRoom('fin2');
+    expect(rm.getRoomState(finishedRoom.data.room.code)?.status).toBe('finished');
 
-    // Şu ana kadar uygun 2v2 oda yok -> NO_AVAILABLE_ROOM, oda sayısı 4 kalır
+    // Şifreli + playing 2v2 oda (2/4 ama şifreli -> elenmeli)
+    const lockedPlaying = rm.createRoom('h_pw_play', {
+      nickname: 'HostPWPlay',
+      roomName: 'Şifreli Aktif',
+      format: '2v2',
+      endCondition: 'kills_25',
+      password: 'gizli',
+    });
+    if (!lockedPlaying.ok) throw new Error('create failed');
+    rm.joinRoom('pw_p2', {
+      nickname: 'PWPlay2',
+      code: lockedPlaying.data.room.code,
+      password: 'gizli',
+    });
+    rm.startMatch('h_pw_play');
+
+    // Tamamen gerçek insanla dolu playing 2v2 oda (4/4 -> elenmeli)
+    const fullPlaying = rm.createRoom('h_fp', {
+      nickname: 'HostFullPlay',
+      roomName: 'Dolu Aktif',
+      format: '2v2',
+      endCondition: 'kills_25',
+    });
+    if (!fullPlaying.ok) throw new Error('create failed');
+    rm.joinRoom('fp2', { nickname: 'FP2', code: fullPlaying.data.room.code });
+    rm.joinRoom('fp3', { nickname: 'FP3', code: fullPlaying.data.room.code });
+    rm.joinRoom('fp4', { nickname: 'FP4', code: fullPlaying.data.room.code });
+    rm.startMatch('h_fp');
+
+    // Şu ana kadar uygun 2v2 oda yok -> NO_AVAILABLE_ROOM, oda sayısı 6 kalır
     const noneEligible = rm.quickMatch('qm1', { nickname: 'Hizli1', format: '2v2' });
     expect(noneEligible.ok).toBe(false);
     if (!noneEligible.ok) expect(noneEligible.error.code).toBe('NO_AVAILABLE_ROOM');
-    expect(rm.getRoomCount()).toBe(4);
+    expect(rm.getRoomCount()).toBe(6);
 
     // 3 uygun 2v2 oda oluştur:
     // roomOldOne: 1/4 (eski)
@@ -605,6 +637,7 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     expect(matched.ok).toBe(true);
     if (matched.ok) {
       expect(matched.data.room.code).toBe(roomOldTwo.data.room.code);
+      expect(matched.data.snapshot).toBeUndefined();
       const joinedPlayer = matched.data.room.players.find((p) => p.id === 'qm2');
       expect(joinedPlayer?.role).toBe('blue');
       expect(joinedPlayer?.weaponId).toBe('smg');
@@ -624,6 +657,140 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     if (matched3.ok) {
       expect(matched3.data.room.code).toBe(roomNewTwo.data.room.code);
     }
+
+    rm.dispose();
+  });
+
+  it('quickMatch devam eden (playing ve overtime) şifresiz, botlu veya boş slotlu maçlara katılır; botu değiştirir veya boş slota eklenir ve snapshot döndürür', () => {
+    const snapshots: Array<{
+      roomCode: string;
+      snapshot: MatchSnapshot;
+      volatile?: boolean;
+    }> = [];
+    const rm = new RoomManager({
+      enableGameLoop: false,
+      hooks: {
+        onMatchSnapshot: (roomCode, snapshot, options) => {
+          snapshots.push({ roomCode, snapshot, volatile: options?.volatile });
+        },
+      },
+    });
+
+    // 1. 8v8 Terk Edilmiş Liman bot maçı (1 insan + 15 bot / 16, playing) -> format/map filtresiz quickMatch botun yerini alır
+    const botMatch = rm.createBotMatch('h_port_bot', {
+      nickname: 'Komutan',
+      mapId: 'abandoned_port',
+      format: '8v8',
+      endCondition: 'kills_50',
+    });
+    expect(botMatch.ok).toBe(true);
+    if (!botMatch.ok) return;
+    const botCode = botMatch.data.room.code;
+    expect(botMatch.data.room.status).toBe('playing');
+    expect(botMatch.data.room.players.filter((p) => p.isBot)).toHaveLength(15);
+
+    snapshots.length = 0;
+    const qmBot = rm.quickMatch('qm_bot_join', {
+      nickname: 'HizliLiman',
+      weaponId: 'smg',
+    });
+    expect(qmBot.ok).toBe(true);
+    if (!qmBot.ok) return;
+    expect(qmBot.data.room.code).toBe(botCode);
+    expect(qmBot.data.room.status).toBe('playing');
+    expect(qmBot.data.room.players).toHaveLength(16);
+    expect(qmBot.data.room.players.filter((p) => p.isBot)).toHaveLength(14);
+    expect(qmBot.data.room.players.filter((p) => !p.isBot)).toHaveLength(2);
+    expect(
+      qmBot.data.room.chat.some(
+        (m) => m.isSystem && m.message.includes('(BOT) yerine HizliLiman maça katıldı.')
+      )
+    ).toBe(true);
+    expect(qmBot.data.snapshot).toBeDefined();
+    expect(qmBot.data.snapshot?.mapId).toBe('abandoned_port');
+    const qmBotSnapPlayer = qmBot.data.snapshot?.players.find(
+      (p) => p.id === 'qm_bot_join'
+    );
+    expect(qmBotSnapPlayer?.isBot).toBe(false);
+    expect(qmBotSnapPlayer?.isAlive).toBe(true);
+    expect(qmBotSnapPlayer?.awaitingDeploy).toBe(false);
+    expect(rm.getMatchEngine(botCode)?.getPlayerState('qm_bot_join')?.weaponId).toBe('smg');
+    expect(
+      snapshots.some(
+        (s) =>
+          s.roomCode === botCode &&
+          s.volatile === false &&
+          s.snapshot.players.some((p) => p.id === 'qm_bot_join')
+      )
+    ).toBe(true);
+
+    // 2. Boş slotlu playing 2v2 oda (2/4 insan, 0 bot) -> quickMatch engine.addPlayer ile boş slota katılır
+    const openPlaying = rm.createRoom('h_open_play', {
+      nickname: 'AcikHost',
+      roomName: 'Aktif 2v2',
+      format: '2v2',
+      endCondition: 'time_300',
+    });
+    expect(openPlaying.ok).toBe(true);
+    if (!openPlaying.ok) return;
+    const openCode = openPlaying.data.room.code;
+    rm.joinRoom('p_open_2', { nickname: 'AcikMisafir', code: openCode });
+    expect(rm.startMatch('h_open_play').ok).toBe(true);
+
+    snapshots.length = 0;
+    const qmOpen = rm.quickMatch('qm_open_join', {
+      nickname: 'SonradanGelen',
+      format: '2v2',
+    });
+    expect(qmOpen.ok).toBe(true);
+    if (!qmOpen.ok) return;
+    expect(qmOpen.data.room.code).toBe(openCode);
+    expect(qmOpen.data.room.players).toHaveLength(3);
+    expect(qmOpen.data.snapshot).toBeDefined();
+    expect(
+      qmOpen.data.snapshot?.players.some(
+        (p) => p.id === 'qm_open_join' && !p.isBot && p.isAlive
+      )
+    ).toBe(true);
+    expect(
+      qmOpen.data.room.chat.some(
+        (m) => m.isSystem && m.message.includes('SonradanGelen') && m.message.includes('maça katıldı.')
+      )
+    ).toBe(true);
+    expect(snapshots.some((s) => s.roomCode === openCode && s.volatile === false)).toBe(true);
+
+    // 3. Overtime durumundaki 2v2 oda (3/4 -> hâlâ 1 boş slot) -> quickMatch overtime'a da katılır
+    const openEngine = rm.getMatchEngine(openCode)!;
+    openEngine.deploy('h_open_play');
+    openEngine.deploy('p_open_2');
+    let now = Date.now();
+    for (let sec = 0; sec < 300; sec += 1) {
+      now += 1000;
+      openEngine.step(1.0, now);
+    }
+    expect(rm.getRoomState(openCode)?.status).toBe('overtime');
+
+    const qmOvertime = rm.quickMatch('qm_ot_join', {
+      nickname: 'UzatmaOyuncusu',
+      format: '2v2',
+    });
+    expect(qmOvertime.ok).toBe(true);
+    if (!qmOvertime.ok) return;
+    expect(qmOvertime.data.room.code).toBe(openCode);
+    expect(qmOvertime.data.room.status).toBe('overtime');
+    expect(qmOvertime.data.room.players).toHaveLength(4);
+    expect(qmOvertime.data.snapshot?.status).toBe('overtime');
+    expect(
+      qmOvertime.data.snapshot?.players.some((p) => p.id === 'qm_ot_join')
+    ).toBe(true);
+
+    // Artık 2v2 oda 4/4 insanla doldu -> 5. oyuncu NO_AVAILABLE_ROOM alır
+    const qmFull = rm.quickMatch('qm_full_reject', {
+      nickname: 'Sigmayan',
+      format: '2v2',
+    });
+    expect(qmFull.ok).toBe(false);
+    if (!qmFull.ok) expect(qmFull.error.code).toBe('NO_AVAILABLE_ROOM');
 
     rm.dispose();
   });

@@ -1,5 +1,6 @@
 import {
   DEFAULT_MAP_ID,
+  GRENADE_CONFIG,
   RADAR_CONFIG,
   getMapDefinition,
   type MapCollider,
@@ -76,7 +77,7 @@ export interface GrenadePingVisual {
 const ENEMY_PULSE_DURATION_MS = 650;
 const ENEMY_HOLD_RATIO = 0.6; // 1500 ms tam parlak + 1000 ms kademeli sönüm (toplam 2500 ms)
 const GRENADE_START_RADIUS_METERS = 1.2;
-const GRENADE_END_RADIUS_METERS = 5.0;
+const GRENADE_END_RADIUS_METERS = GRENADE_CONFIG.blastRadiusMeters;
 const UPPER_LEVEL_THRESHOLD_Y = 2.6;
 
 /**
@@ -175,7 +176,7 @@ export function computeEnemyPingAlpha(
 }
 
 /**
- * El bombası patlama dalgası: 1.2 sn boyunca 1.2 m -> 5.0 m genişler, 0.85 -> 0 sönümlenir.
+ * El bombası patlama dalgası: 1.2 sn boyunca 1.2 m -> 8.0 m (GRENADE_CONFIG.blastRadiusMeters) genişler, 0.85 -> 0 sönümlenir.
  */
 export function computeGrenadePingVisual(
   ageMs: number,

@@ -3,6 +3,7 @@ import {
   DEFAULT_BOT_DIFFICULTY,
   DEFAULT_GAME_MODE,
   DEFAULT_MAP_ID,
+  GRENADE_CONFIG,
   KNIFE_CONFIG,
   VALIDATION,
   WEAPONS,
@@ -128,8 +129,16 @@ const STUCK_MIN_PROGRESS_METERS = 0.24;
 const STUCK_RECOVERY_DURATION_MS = 380;
 const WAYPOINT_REACH_RADIUS = 0.72;
 const HEAL_HP_THRESHOLD = 50;
-const GRENADE_MIN_DIST = 7.0;
-const GRENADE_MAX_DIST = 18.0;
+const GRENADE_MIN_DIST = GRENADE_CONFIG.blastRadiusMeters + 1.5; // 8.0 m patlama yarıçapı + 1.5 m güvenli tampon (9.5 m)
+const GRENADE_MAX_DIST = 20.0;
+const GRENADE_OBSTACLE_CLEARANCE_METERS = Math.max(
+  4.5,
+  GRENADE_CONFIG.blastRadiusMeters * 0.65
+); // Yakın duvar/sütundan geri sekip kendi patlama menziline düşmesini önler
+const GRENADE_FRIENDLY_CLEARANCE_METERS = Math.max(
+  3.5,
+  GRENADE_CONFIG.blastRadiusMeters * 0.55
+);
 const CLOSE_PROXIMITY_AWARENESS_METERS = 2.6;
 const DEFAULT_PRIMARY_LANES: readonly string[] = ['west', 'mid', 'east'] as const;
 
@@ -558,7 +567,7 @@ export class BotController {
     // 3. Silah / şarjör / tabanca yönetimi
     this.manageWeaponsAndReload(bot, visibleEnemy, bridge, nowMs);
 
-    // 4. El Bombası fırsatı (7–18 m arası düşman veya taze son konum; Yıkıcı Modda kapalı)
+    // 4. El Bombası fırsatı (9.5–20 m arası düşman veya taze son konum; 8.0 m patlama yarıçapına güvenli tamponla; Yıkıcı Modda kapalı)
     if (
       this.gameMode !== 'shotgun_only' &&
       bot.grenades > 0 &&
@@ -1296,7 +1305,10 @@ export class BotController {
     dist: number,
     players: readonly BotPlayerView[]
   ): boolean {
-    // Yakın önünde duvar/sütun varsa bomba geri seker — fırlatma
+    // 8.0 m patlama yarıçapı nedeniyle bot kendi menziline/kendine zarar verecek kadar yakına atmasın
+    if (dist < GRENADE_MIN_DIST) return false;
+
+    // Yakın önünde duvar/sütun varsa bomba geri sekip kendi patlama menziline düşer — fırlatma
     const botEye: Vec3 = {
       x: bot.x,
       y: bot.y + getPlayerEyeHeight(bot.isCrouching),
@@ -1311,7 +1323,16 @@ export class BotController {
     throwDir.y /= dirLen;
     throwDir.z /= dirLen;
 
-    const nearObstacle = raycastMap(botEye, throwDir, 3.5, this.colliders);
+    const obstacleCheckDist = Math.min(
+      dist - 0.5,
+      GRENADE_OBSTACLE_CLEARANCE_METERS
+    );
+    const nearObstacle = raycastMap(
+      botEye,
+      throwDir,
+      obstacleCheckDist,
+      this.colliders
+    );
     if (nearObstacle) return false;
 
     // Dost oyuncunun üzerine gereksiz bomba fırlatma
@@ -1319,7 +1340,7 @@ export class BotController {
       const p = players[i];
       if (!p.isAlive || p.id === bot.id || p.team !== bot.team) continue;
       const mateDist = Math.hypot(p.x - target.x, p.z - target.z);
-      if (mateDist < 3.5) {
+      if (mateDist < GRENADE_FRIENDLY_CLEARANCE_METERS) {
         return false;
       }
     }

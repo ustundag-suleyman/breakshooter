@@ -89,7 +89,7 @@ interface SocketContextValue {
   ) => Promise<AckResponse<{ room: RoomState; playerId: string; snapshot?: MatchSnapshot }>>;
   quickMatch: (
     payload: QuickMatchPayload
-  ) => Promise<AckResponse<{ room: RoomState; playerId: string }>>;
+  ) => Promise<AckResponse<{ room: RoomState; playerId: string; snapshot?: MatchSnapshot }>>;
   leaveRoom: () => Promise<void>;
   setRole: (role: LobbyRole, targetPlayerId?: string) => Promise<AckResponse<{ ok: true }>>;
   selectLobbyWeapon: (weaponId: WeaponId) => Promise<AckResponse<{ weaponId: WeaponId }>>;
@@ -519,13 +519,25 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
   const quickMatch = useCallback(
     async (payload: QuickMatchPayload) => {
-      const res = await emitWithAck<{ room: RoomState; playerId: string }>((socket, done) => {
+      const res = await emitWithAck<{
+        room: RoomState;
+        playerId: string;
+        snapshot?: MatchSnapshot;
+      }>((socket, done) => {
         socket.emit('room:quick_match', payload, done);
       });
       if (res.ok) {
         playerIdRef.current = res.data.playerId;
         setPlayerId(res.data.playerId);
+        if (res.data.snapshot) {
+          latestSnapshotRef.current = res.data.snapshot;
+        }
         applyRoomState(res.data.room);
+        if (res.data.snapshot) {
+          for (const sub of subscribersRef.current) {
+            sub.onSnapshot?.(res.data.snapshot);
+          }
+        }
       }
       return res;
     },

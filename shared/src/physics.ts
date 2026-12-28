@@ -1003,7 +1003,7 @@ export function generatePelletDirections(
 
 /**
  * El bombası mesafe bazlı hasar hesabı:
- * <= 1.5 m -> tam 30; 1.5–5.0 m -> doğrusal düşüş (min 8); > 5.0 m -> 0.
+ * <= 2.0 m -> tam 50; 2.0–8.0 m -> doğrusal düşüş (min 8); > 8.0 m -> 0.
  */
 export function calculateGrenadeDamage(distanceMeters: number): number {
   if (!Number.isFinite(distanceMeters) || distanceMeters < 0) {

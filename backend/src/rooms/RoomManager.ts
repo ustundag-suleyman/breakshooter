@@ -591,14 +591,14 @@ export class RoomManager {
   }
 
   /**
-   * Şifresiz, `waiting` durumunda, boş yeri veya bot ile değiştirilebilir yeri olan
-   * en dolu ve en eski açık lobiye katılır. `format` verilmezse müsait herhangi bir açık lobi seçilir;
-   * verilirse o formata göre filtrelenir. Uygun lobi yoksa yeni lobi kurmaz, NO_AVAILABLE_ROOM döner.
+   * Şifresiz, `waiting` veya devam eden (`playing`/`overtime`) durumda, boş yeri veya bot ile değiştirilebilir yeri olan
+   * en dolu ve en eski açık odaya katılır. `format` verilmezse müsait herhangi bir açık oda seçilir;
+   * verilirse o formata göre filtrelenir. Uygun oda yoksa yeni oda kurmaz, NO_AVAILABLE_ROOM döner.
    */
   public quickMatch(
     playerId: string,
     payload: QuickMatchPayload
-  ): AckResponse<{ room: RoomState; playerId: string }> {
+  ): AckResponse<{ room: RoomState; playerId: string; snapshot?: MatchSnapshot }> {
     const nickCheck = validateNickname(payload?.nickname);
     if (!nickCheck.valid) {
       return fail('INVALID_NICKNAME', nickCheck.error ?? 'Geçersiz kullanıcı adı.');
@@ -634,7 +634,11 @@ export class RoomManager {
 
     for (const room of this.rooms.values()) {
       if (room.passwordHash !== null) continue;
-      if (room.status !== 'waiting') continue;
+      const isWaiting = room.status === 'waiting';
+      const isActiveMatch =
+        (room.status === 'playing' || room.status === 'overtime') &&
+        room.engine !== null;
+      if (!isWaiting && !isActiveMatch) continue;
       if (requestedMapId !== undefined && room.mapId !== requestedMapId) continue;
       if (format !== undefined && room.format !== format) continue;
       if (room.players.has(playerId)) continue;
@@ -676,6 +680,10 @@ export class RoomManager {
           ? payload.weaponId
           : DEFAULT_WEAPON_ID;
 
+    const isActiveMatch =
+      (targetRoom.status === 'playing' || targetRoom.status === 'overtime') &&
+      targetRoom.engine !== null;
+
     if (slotPlan.replacedBot) {
       targetRoom.players.delete(slotPlan.replacedBot.id);
     }
@@ -696,7 +704,35 @@ export class RoomManager {
     this.playerToRoom.set(playerId, targetRoom.code);
 
     const roleLabel = slotPlan.team === 'red' ? 'Kırmızı takıma' : 'Mavi takıma';
-    if (slotPlan.replacedBot) {
+    if (isActiveMatch && targetRoom.engine) {
+      const humanInit: MatchPlayerInit = {
+        id: player.id,
+        nickname: player.nickname,
+        team: player.role,
+        weaponId: player.weaponId,
+        operatorId: player.operatorId,
+        ping: player.ping,
+        isBot: false,
+      };
+      if (slotPlan.replacedBot) {
+        targetRoom.engine.replacePlayer(slotPlan.replacedBot.id, humanInit);
+        this.pushSystemMessage(
+          targetRoom,
+          `${slotPlan.replacedBot.nickname} (BOT) yerine ${player.nickname} maça katıldı.`
+        );
+      } else {
+        targetRoom.engine.addPlayer(humanInit);
+        this.pushSystemMessage(
+          targetRoom,
+          `${player.nickname} ${roleLabel} maça katıldı.`
+        );
+      }
+      this.hooks.onMatchSnapshot?.(
+        targetRoom.code,
+        targetRoom.engine.getSnapshot(),
+        { volatile: false }
+      );
+    } else if (slotPlan.replacedBot) {
       this.pushSystemMessage(
         targetRoom,
         `${slotPlan.replacedBot.nickname} (BOT) yerine ${player.nickname} ${roleLabel} katıldı.`
@@ -711,6 +747,7 @@ export class RoomManager {
     return ok({
       room: this.toRoomState(targetRoom),
       playerId,
+      snapshot: targetRoom.engine ? targetRoom.engine.getSnapshot() : undefined,
     });
   }
 

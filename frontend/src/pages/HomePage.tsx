@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   DEFAULT_MAP_ID,
   DEFAULT_OPERATOR_ID,
+  GRENADE_CONFIG,
   MATCH_END_CONFIG,
   OPERATORS,
+  PISTOL_CONFIG,
   VALIDATION,
   validateNickname,
   type BotDifficulty,
@@ -233,7 +235,12 @@ export function HomePage({
     setQuickMatching(false);
 
     if (res.ok) {
-      pushToast('Uygun açık lobiye katıldın!', 'success');
+      const isActiveMatch =
+        res.data.room.status === 'playing' || res.data.room.status === 'overtime';
+      pushToast(
+        isActiveMatch ? 'Devam eden maça katıldın!' : 'Uygun açık lobiye katıldın!',
+        'success'
+      );
       onNavigateRoom(res.data.room.code);
       return;
     }
@@ -1120,7 +1127,7 @@ export function HomePage({
                         <kbd>2</kbd>
                       </div>
                       <span className="home-sidearm-stats tabular-nums">
-                        Kafa 16 · Üst 12 · Alt 10 · 7/21
+                        {`Kafa ${PISTOL_CONFIG.zoneDamage?.head ?? 16} · Üst ${PISTOL_CONFIG.zoneDamage?.upper ?? 12} · Alt ${PISTOL_CONFIG.zoneDamage?.lower ?? 10} · ${PISTOL_CONFIG.magazineSize}/${PISTOL_CONFIG.reserveAmmo}`}
                       </span>
                     </div>
                   </div>
@@ -1150,7 +1157,7 @@ export function HomePage({
                         <kbd>4</kbd>
                       </div>
                       <span className="home-sidearm-stats">
-                        30 Tam Hasar · Her doğuşta 1 adet
+                        {`${GRENADE_CONFIG.maxDamage} Tam Hasar · ${GRENADE_CONFIG.blastRadiusMeters} m Menzil · Her doğuşta ${GRENADE_CONFIG.maxCarry} adet`}
                       </span>
                     </div>
                   </div>
