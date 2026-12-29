@@ -19,8 +19,8 @@ All audio files in this directory (`frontend/public/audio/sfx/*.m4a`) are source
 | `grenade-bounce.m4a`, `wall-impact-concrete.m4a`, `heal-start.m4a` | 100 CC0 SFX #2 (rubberduck) | CC0 1.0 Universal | https://opengameart.org/content/100-cc0-sfx-2 |
 | `hit-headshot.m4a` | Headshot.wav (Pablobd) | CC0 1.0 Universal | https://freesound.org/people/Pablobd/sounds/511194/ |
 | `wall-impact-metal.m4a`, `target-break.m4a`, `land-metal.m4a` | 100 CC0 metal and wood SFX (rubberduck) | CC0 1.0 Universal | https://opengameart.org/content/100-cc0-metal-and-wood-sfx |
-| `step-tile-1..4.m4a` | Fantozzi's Footsteps (Stone) | CC0 1.0 Universal | https://opengameart.org/content/fantozzis-footsteps-grasssand-stone |
-| `step-asphalt-1..4.m4a` | Footsteps (`footsteps-0`) | CC0 1.0 Universal | https://opengameart.org/content/footsteps-0 |
-| `step-metal-1..4.m4a` | Metal footsteps on concrete | CC0 1.0 Universal | https://opengameart.org/content/metal-footsteps-on-concrete |
+| `step-tile-1..4.m4a` | Footsteps, Tile, Male Tennis Shoes, Medium Pace.wav (SpliceSound) | CC0 1.0 Universal | https://freesound.org/people/SpliceSound/sounds/170500/ |
+| `step-asphalt-1..4.m4a` | Footsteps on concrete (florianreichelt) | CC0 1.0 Universal | https://freesound.org/people/florianreichelt/sounds/459964/ |
+| `step-metal-1..4.m4a` | footsteps_steel.wav (Ottomaani138) | CC0 1.0 Universal | https://freesound.org/people/Ottomaani138/sounds/232692/ |
 | `ambience-avm.m4a` | The Shop (LEGIT Audio, seamless 7.5s loop) | CC0 1.0 Universal | https://opengameart.org/content/the-shop |
 | `ambience-port.m4a` | Mild Wind Background Noise (seamless 8.0s loop) | CC0 1.0 Universal | https://opengameart.org/content/mild-wind-background-noise |
