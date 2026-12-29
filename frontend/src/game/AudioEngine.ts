@@ -103,7 +103,7 @@ export type SfxKey =
   | 'heli-rope-deploy'
   | 'heli-rope-slide';
 
-/** Önce yüklenen kritik çatışma, hareket ve helikopter iniş efektleri (29 dosya) */
+/** Önce yüklenen kritik çatışma, hareket, ölüm ve helikopter iniş efektleri (30 dosya) */
 export const PRIORITY_SFX_KEYS: readonly SfxKey[] = [
   'shot-shotgun',
   'shot-rifle',
@@ -112,6 +112,7 @@ export const PRIORITY_SFX_KEYS: readonly SfxKey[] = [
   'shot-pistol',
   'hit-body',
   'hit-headshot',
+  'death-fall',
   'grenade-explode',
   'grenade-bounce',
   'grenade-throw',
@@ -136,13 +137,12 @@ export const PRIORITY_SFX_KEYS: readonly SfxKey[] = [
   'heli-rope-slide',
 ] as const;
 
-/** İkincil mekanik, şarjör ve ortam döngüleri (13 dosya) */
+/** İkincil mekanik, şarjör ve ortam döngüleri (12 dosya) */
 export const SECONDARY_SFX_KEYS: readonly SfxKey[] = [
   'dry-fire',
   'equip-click',
   'melee-swing',
   'heal-start',
-  'death-fall',
   'target-break',
   'reload-rifle',
   'reload-pistol',
@@ -2221,9 +2221,9 @@ export class AudioEngine {
     if (
       this.playBufferSample(ctx, {
         key: 'death-fall',
-        gain: 0.56,
-        pitchJitter: 0.04,
-        gainJitter: 0.04,
+        gain: 0.66,
+        pitchJitter: 0.025,
+        gainJitter: 0.03,
         priority: 'local',
       })
     ) {
@@ -2264,11 +2264,11 @@ export class AudioEngine {
         const isRemote = Boolean(spatial?.position);
         const baseGain = isRemote
           ? surface === 'metal'
-            ? 0.40
-            : 0.34
+            ? 0.32
+            : 0.272
           : surface === 'metal'
-            ? 0.30
-            : 0.26;
+            ? 0.24
+            : 0.208;
         this.playBufferSample(ctx, {
           key: resolvedKey,
           gain: baseGain,
@@ -2296,7 +2296,7 @@ export class AudioEngine {
       'triangle',
       150 * pitchFactor,
       72 * pitchFactor,
-      0.1828125
+      0.14625
     );
     this.scheduleNoiseBurst(
       ctx,
@@ -2305,7 +2305,7 @@ export class AudioEngine {
       'bandpass',
       480 * pitchFactor,
       420 * pitchFactor,
-      0.2315625,
+      0.18525,
       1.4
     );
   }

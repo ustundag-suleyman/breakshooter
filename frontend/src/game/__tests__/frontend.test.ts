@@ -117,6 +117,8 @@ import {
   MENU_MUSIC_INTRO_GAIN,
   MENU_MUSIC_SRC,
   MENU_MUSIC_TARGET_GAIN,
+  PRIORITY_SFX_KEYS,
+  SECONDARY_SFX_KEYS,
   SFX_BASE_PATH,
   computeDistanceLowpassHz,
 } from '../AudioEngine.ts';
@@ -141,6 +143,8 @@ import {
   DEATH_FALL_MAX_ROLL_RAD,
   DEATH_FALL_REDUCED_DURATION_SEC,
   DEATH_FALL_REDUCED_MAX_ROLL_RAD,
+  DEATH_FALL_REDUCED_SOUND_AT_SEC,
+  DEATH_FALL_SOUND_AT_SEC,
   FOOTSTEP_MIN_SPEED,
   WALK_CAMERA_BOB_AMPLITUDES,
   canUseAds,
@@ -1440,7 +1444,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     expect(shouldPlayFootstep('walk', true, Number.POSITIVE_INFINITY)).toBe(false);
   });
 
-  it('AudioEngine.playFootstep walk duruşunda 0.1828125 / 0.2315625 tepe kazancı üretir; slowWalk ve crouch 0 düğüm üretir, iniş darbesi korunur', () => {
+  it('AudioEngine.playFootstep walk duruşunda 0.14625 / 0.18525 tepe kazancı üretir; slowWalk ve crouch 0 düğüm üretir, iniş darbesi korunur', () => {
     type MockOscillator = {
       type: OscillatorType;
       frequency: {
@@ -1569,7 +1573,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
       expect(createBiquadFilter).not.toHaveBeenCalled();
       expect(createGain).not.toHaveBeenCalled();
 
-      // Normal ayakta yürüme ('walk') -> 1. adım (pitchFactor = 0.94): triangle 0.1828125 & bandpass 0.2315625
+      // Normal ayakta yürüme ('walk') -> 1. adım (pitchFactor = 0.94): triangle 0.14625 & bandpass 0.18525
       audio.playFootstep('walk');
       expect(createOscillator).toHaveBeenCalledTimes(1);
       expect(createBufferSource).toHaveBeenCalledTimes(1);
@@ -1582,8 +1586,8 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         72 * 0.94,
         1.0 + 0.042
       );
-      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.1828125, 1.0);
-      expect(gains[0].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.1828125, 6);
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.14625, 1.0);
+      expect(gains[0].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.14625, 6);
 
       expect(filters[0].type).toBe('bandpass');
       expect(filters[0].Q.value).toBe(1.4);
@@ -1592,8 +1596,8 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         420 * 0.94,
         1.0 + 0.044
       );
-      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.2315625, 1.0);
-      expect(gains[1].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.2315625, 6);
+      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.18525, 1.0);
+      expect(gains[1].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.18525, 6);
 
       // Varsayılan parametre de 'walk' olarak çalışır ve 2. adımda ±%6 alternatif (pitchFactor = 1.06) uygular
       clearRecordedNodes();
@@ -1608,7 +1612,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         72 * 1.06,
         1.0 + 0.042
       );
-      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.1828125, 1.0);
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.14625, 1.0);
       expect(filters[0].type).toBe('bandpass');
       expect(filters[0].Q.value).toBe(1.4);
       expect(filters[0].frequency.setValueAtTime).toHaveBeenCalledWith(480 * 1.06, 1.0);
@@ -1616,7 +1620,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         420 * 1.06,
         1.0 + 0.044
       );
-      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.2315625, 1.0);
+      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.18525, 1.0);
 
       // Havadan yere iniş darbe sesi (playLandingImpact) kazançları ve düğümleriyle aynen korunur
       clearRecordedNodes();
@@ -6329,5 +6333,211 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
     expect(engineSource).toContain('this.audio.startHeliRopeSlide()');
     expect(engineSource).toContain("this.audio.playLand('asphalt', 7.0)");
     expect(engineSource).toContain('justExitedIntro');
+  });
+
+  it('v1.4.0 yeni ölüm sesi önceliği/tetikleme gecikmeleri (0.04 / 0.0), 0.66 kazancı ve gerçekçi mod %20 kısılmış ayak sesi seviyeleri (0.208 / 0.24 / 0.272 / 0.32)', async () => {
+    expect(APP_VERSION).toBe('v1.4.0');
+    expect(PRIORITY_SFX_KEYS).toContain('death-fall');
+    expect(SECONDARY_SFX_KEYS).not.toContain('death-fall');
+    expect(PRIORITY_SFX_KEYS).toHaveLength(30);
+    expect(SECONDARY_SFX_KEYS).toHaveLength(12);
+    expect(ALL_SFX_KEYS).toHaveLength(42);
+    expect(DEATH_FALL_SOUND_AT_SEC).toBe(0.04);
+    expect(DEATH_FALL_REDUCED_SOUND_AT_SEC).toBe(0.0);
+
+    const makeParam = (initial = 0) => {
+      const p = {
+        value: initial,
+        setValueAtTime: vi.fn((v: number) => {
+          p.value = v;
+        }),
+        linearRampToValueAtTime: vi.fn((v: number) => {
+          p.value = v;
+        }),
+        exponentialRampToValueAtTime: vi.fn((v: number) => {
+          p.value = v;
+        }),
+        setTargetAtTime: vi.fn((v: number) => {
+          p.value = v;
+        }),
+      };
+      return p;
+    };
+
+    const bufferSources: Array<{
+      buffer: { key?: string; duration?: number } | null;
+      loop: boolean;
+      playbackRate: { value: number };
+      onended: (() => void) | null;
+      connect: ReturnType<typeof vi.fn>;
+      start: ReturnType<typeof vi.fn>;
+      stop: ReturnType<typeof vi.fn>;
+    }> = [];
+    const gains: Array<{ gain: ReturnType<typeof makeParam>; connect: ReturnType<typeof vi.fn> }> = [];
+    const oscillators: Array<{ start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }> = [];
+    const urlByAb = new WeakMap<ArrayBuffer, string>();
+
+    const fetchMock = vi.fn(async (url: string) => {
+      const ab = new ArrayBuffer(8);
+      urlByAb.set(ab, url);
+      return { ok: true, arrayBuffer: async () => ab };
+    });
+
+    const audioCtxCtor = vi.fn(() => ({
+      state: 'running',
+      currentTime: 2.0,
+      sampleRate: 44100,
+      destination: {},
+      listener: {
+        positionX: makeParam(),
+        positionY: makeParam(),
+        positionZ: makeParam(),
+        forwardX: makeParam(),
+        forwardY: makeParam(),
+        forwardZ: makeParam(),
+        upX: makeParam(),
+        upY: makeParam(),
+        upZ: makeParam(),
+      },
+      resume: vi.fn(),
+      close: vi.fn(),
+      createGain: vi.fn(() => {
+        const node = { gain: makeParam(1), connect: vi.fn() };
+        gains.push(node);
+        return node;
+      }),
+      createDynamicsCompressor: vi.fn(() => ({
+        threshold: makeParam(-24),
+        knee: makeParam(30),
+        ratio: makeParam(12),
+        attack: makeParam(0.003),
+        release: makeParam(0.25),
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      })),
+      createPanner: vi.fn(() => ({
+        panningModel: 'equalpower' as PanningModelType,
+        distanceModel: 'inverse' as DistanceModelType,
+        refDistance: 1,
+        maxDistance: 10000,
+        rolloffFactor: 1,
+        positionX: makeParam(),
+        positionY: makeParam(),
+        positionZ: makeParam(),
+        connect: vi.fn(),
+      })),
+      createBiquadFilter: vi.fn(() => ({
+        type: 'lowpass' as BiquadFilterType,
+        frequency: makeParam(350),
+        Q: { value: 1 },
+        connect: vi.fn(),
+      })),
+      createOscillator: vi.fn(() => {
+        const node = {
+          type: 'sine' as OscillatorType,
+          frequency: makeParam(440),
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+        };
+        oscillators.push(node);
+        return node;
+      }),
+      createBufferSource: vi.fn(() => {
+        const node = {
+          buffer: null as { key?: string; duration?: number } | null,
+          loop: false,
+          playbackRate: { value: 1 },
+          onended: null as (() => void) | null,
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+        };
+        bufferSources.push(node);
+        return node;
+      }),
+      createBuffer: vi.fn((_c: number, len: number) => ({
+        getChannelData: () => new Float32Array(len),
+      })),
+      decodeAudioData: vi.fn(async (ab: ArrayBuffer) => {
+        const url = urlByAb.get(ab) ?? '';
+        const key = url.replace(SFX_BASE_PATH, '').replace('.m4a', '');
+        return { key, duration: 1.35 } as unknown as AudioBuffer;
+      }),
+    }));
+
+    const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    vi.stubGlobal('window', { AudioContext: audioCtxCtor });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      const audio = new AudioEngine();
+      audio.unlock();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(audio.hasBuffer('death-fall')).toBe(true);
+
+      // 1. playDeathFall() gerçekçi modda 'death-fall' örneğini ~0.66 kazançla çalar
+      bufferSources.length = 0;
+      gains.length = 0;
+      oscillators.length = 0;
+      audio.playDeathFall();
+      expect(bufferSources).toHaveLength(1);
+      expect(bufferSources[0].buffer?.key).toBe('death-fall');
+      expect(gains).toHaveLength(1);
+      expect(gains[0].gain.value).toBeCloseTo(0.66, 4);
+      expect(oscillators).toHaveLength(0);
+
+      // 2. Gerçekçi mod playFootstep yerel & uzak tile/metal kazançları (%20 kısılmış: 0.208 / 0.24 / 0.272 / 0.32)
+      audio.updateListener({ x: 0, y: 1.62, z: 0 }, { x: 0, y: 0, z: -1 });
+
+      bufferSources.length = 0;
+      gains.length = 0;
+      audio.playFootstep('walk', { surface: 'tile' });
+      expect(bufferSources).toHaveLength(1);
+      expect(bufferSources[0].buffer?.key).toMatch(/^step-tile-/);
+      expect(gains[0].gain.value).toBeCloseTo(0.208, 4);
+
+      bufferSources.length = 0;
+      gains.length = 0;
+      audio.playFootstep('walk', { surface: 'metal' });
+      expect(bufferSources).toHaveLength(1);
+      expect(bufferSources[0].buffer?.key).toMatch(/^step-metal-/);
+      expect(gains[0].gain.value).toBeCloseTo(0.24, 4);
+
+      bufferSources.length = 0;
+      gains.length = 0;
+      audio.playFootstep('walk', { surface: 'tile', position: { x: 4, y: 0, z: 0 } });
+      expect(bufferSources).toHaveLength(1);
+      expect(bufferSources[0].buffer?.key).toMatch(/^step-tile-/);
+      expect(gains[0].gain.value).toBeCloseTo(0.272, 4);
+
+      bufferSources.length = 0;
+      gains.length = 0;
+      audio.playFootstep('walk', { surface: 'metal', position: { x: 4, y: 0, z: 0 } });
+      expect(bufferSources).toHaveLength(1);
+      expect(bufferSources[0].buffer?.key).toMatch(/^step-metal-/);
+      expect(gains[0].gain.value).toBeCloseTo(0.32, 4);
+
+      // slowWalk ve crouch yine 0 ses
+      bufferSources.length = 0;
+      gains.length = 0;
+      audio.playFootstep('slowWalk', { surface: 'metal' });
+      audio.playFootstep('crouch', { surface: 'tile', position: { x: 2, y: 0, z: 0 } });
+      expect(bufferSources).toHaveLength(0);
+      expect(gains).toHaveLength(0);
+
+      // Klasik Sentez playDeathFall yedeği korunur
+      audio.setAudioMode('classic');
+      bufferSources.length = 0;
+      oscillators.length = 0;
+      audio.playDeathFall();
+      expect(oscillators).toHaveLength(2);
+      expect(bufferSources).toHaveLength(1);
+
+      audio.dispose();
+    } finally {
+      randomSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });

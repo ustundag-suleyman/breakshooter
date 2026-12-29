@@ -29,8 +29,8 @@ export const WHEEL_MIN_DELTA_Y = 4;
 
 export const DEATH_FALL_DURATION_SEC = 0.75;
 export const DEATH_FALL_REDUCED_DURATION_SEC = 0.35;
-export const DEATH_FALL_SOUND_AT_SEC = 0.42;
-export const DEATH_FALL_REDUCED_SOUND_AT_SEC = 0.18;
+export const DEATH_FALL_SOUND_AT_SEC = 0.04;
+export const DEATH_FALL_REDUCED_SOUND_AT_SEC = 0.0;
 export const DEATH_FALL_WEAPON_DROP_SEC = 0.22;
 export const DEATH_FALL_SETTLE_START_SEC = 0.58;
 export const DEATH_FALL_GROUND_EYE_Y = 0.22;

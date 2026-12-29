@@ -15,7 +15,8 @@ All audio files in this directory (`frontend/public/audio/sfx/*.m4a`) are source
 | `grenade-explode.m4a` | Explosion, Medium Blast (Kinoton) | CC0 1.0 Universal | https://freesound.org/people/Kinoton/sounds/516914/ |
 | `grenade-throw.m4a`, `melee-swing.m4a` | 3 Melee sounds (qubodup / remaxim) | CC0 1.0 Universal | https://opengameart.org/content/3-melee-sounds |
 | `hit-body.m4a` | VisceralBulletImpacts.wav (u1769092) | CC0 1.0 Universal | https://freesound.org/people/u1769092/sounds/423301/ |
-| `death-fall.m4a`, `land-hard.m4a` | 100 CC0 SFX (rubberduck) | CC0 1.0 Universal | https://opengameart.org/content/100-cc0-sfx |
+| `land-hard.m4a` | 100 CC0 SFX (rubberduck) | CC0 1.0 Universal | https://opengameart.org/content/100-cc0-sfx |
+| `death-fall.m4a` | Composite mix: `Grunt1 - Death Pain.wav` (tonsil5), `Body fall_01.wav` (deleted_user_2104797), `Sub Drop Smooth.wav` (newagesoup) | CC0 1.0 Universal | https://freesound.org/people/tonsil5/sounds/416839/ · https://freesound.org/people/deleted_user_2104797/sounds/346695/ · https://freesound.org/people/newagesoup/sounds/428073/ |
 | `grenade-bounce.m4a`, `wall-impact-concrete.m4a`, `heal-start.m4a` | 100 CC0 SFX #2 (rubberduck) | CC0 1.0 Universal | https://opengameart.org/content/100-cc0-sfx-2 |
 | `hit-headshot.m4a` | Headshot.wav (Pablobd) | CC0 1.0 Universal | https://freesound.org/people/Pablobd/sounds/511194/ |
 | `wall-impact-metal.m4a`, `target-break.m4a`, `land-metal.m4a` | 100 CC0 metal and wood SFX (rubberduck) | CC0 1.0 Universal | https://opengameart.org/content/100-cc0-metal-and-wood-sfx |
