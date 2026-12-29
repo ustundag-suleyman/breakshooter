@@ -2532,7 +2532,9 @@ describe('v0.7 Bölgesel Vuruş Hasarları (Kafa / Üst / Alt), UZI 11.4/sn, Pom
     expect(crouchKills[0]?.isHeadshot).toBe(true);
   });
 
-  it('Beretta DT11 kafa hizasına ateş edilse bile bölgesel ayrım yapmaz (hitZone tanımsız, isHeadshot === false, 10x8 sabit)', () => {
+  it('Beretta DT11 zoneDamage tanımsız ve hasar sabit 10x8 kalırken kafa/gövde hitZone ve isHeadshot ayrımını iletir', () => {
+    expect(WEAPONS.shotgun.zoneDamage).toBeUndefined();
+
     let now = 30_000;
     const shots: MatchShotEvent[] = [];
     const hitConfirms: MatchHitConfirmEvent[] = [];
@@ -2561,27 +2563,54 @@ describe('v0.7 Bölgesel Vuruş Hasarları (Kafa / Üst / Alt), UZI 11.4/sn, Pom
     engine.deploy('b1');
     now = stepSeconds(engine, 3.2, now);
 
-    // Kafa hizasına doğrudan (pitch: 0 -> y = 1.62) 2 pompalı atışı
+    // 1. Gövde hizasına (pitch: -0.15 -> tüm 8 saçma üst gövde [0.80, 1.42)) pompalı atışı: sabit 80 hasar, isHeadshot === false
     expect(
-      engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now)
+      engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: -0.15 }, now)
     ).toBe(true);
-    expect(shots[0].hits.some((h) => h.hitPlayerId === 'b1')).toBe(true);
-    for (const h of shots[0].hits) {
-      expect(h.hitZone).toBeUndefined();
+    const bodyPelletHits = shots[0].hits.filter((h) => h.hitPlayerId === 'b1');
+    expect(bodyPelletHits).toHaveLength(WEAPONS.shotgun.pellets);
+    for (const h of bodyPelletHits) {
+      expect(h.hitZone).toBe('upper');
     }
-    expect(hitConfirms[0].hitZone).toBeUndefined();
-    expect(hitConfirms[0].isHeadshot).toBe(false);
-    expect(damages[0].hitZone).toBeUndefined();
+    expect(engine.getPlayerState('b1')!.hp).toBe(20);
+    expect(hitConfirms[0]).toMatchObject({
+      damage: 80,
+      source: 'shotgun',
+      hitZone: 'upper',
+      isHeadshot: false,
+      isKill: false,
+    });
+    expect(damages[0]).toMatchObject({
+      damage: 80,
+      weaponId: 'shotgun',
+      hitZone: 'upper',
+    });
 
+    // 2. Kafa hizasına (pitch: -0.05 -> kafa + üst gövde karma saçma) atış: hasar yine sabit 10x8 = 80, öncelik kuralıyla hitZone: 'head' ve isHeadshot: true
     now += 750;
     engine.step(SERVER_TICK_DT, now);
     expect(
       engine.handleShoot('r1', { seq: 2, clientTimeMs: now, yaw: Math.PI, pitch: -0.05 }, now)
     ).toBe(true);
+    const headPelletHits = shots[1].hits.filter((h) => h.hitPlayerId === 'b1');
+    expect(headPelletHits).toHaveLength(WEAPONS.shotgun.pellets);
+    expect(headPelletHits.some((h) => h.hitZone === 'head')).toBe(true);
+    expect(headPelletHits.some((h) => h.hitZone === 'upper')).toBe(true);
     expect(engine.getPlayerState('b1')!.isAlive).toBe(false);
-    expect(engine.getPlayerState('b1')!.lastDeath?.isHeadshot).toBe(false);
-    expect(killFeed[0]?.isHeadshot).toBe(false);
-    expect(hitConfirms[1].isHeadshot).toBe(false);
+    expect(hitConfirms[1]).toMatchObject({
+      damage: 80,
+      source: 'shotgun',
+      hitZone: 'head',
+      isHeadshot: true,
+      isKill: true,
+    });
+    expect(damages[1]).toMatchObject({
+      damage: 80,
+      weaponId: 'shotgun',
+      hitZone: 'head',
+    });
+    expect(engine.getPlayerState('b1')!.lastDeath?.isHeadshot).toBe(true);
+    expect(killFeed[0]?.isHeadshot).toBe(true);
   });
 
   it('MatchEngine Shift yavaş yürüme (-%30), ADS + walk (3.08 m/s), crouch önceliği (3.0 m/s), sprint engeli ve strict boolean doğrulamasını sunucuda uygular', () => {

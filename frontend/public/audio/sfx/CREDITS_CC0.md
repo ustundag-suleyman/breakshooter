@@ -12,11 +12,13 @@ All audio files in this directory (`frontend/public/audio/sfx/*.m4a`) are source
 | `reload-pistol.m4a` | Handgun Reload Sound Effect | CC0 1.0 Universal | https://opengameart.org/content/handgun-reload-sound-effect |
 | `reload-shotgun-shell.m4a` | Shotgun Reload Sound effects | CC0 1.0 Universal | https://opengameart.org/content/shotgun-reload-sound-effects |
 | `equip-click.m4a` | Equipment Clicks II | CC0 1.0 Universal | https://opengameart.org/content/equipment-clicks-ii |
-| `grenade-explode.m4a` | Explosion (`explosion-0`) | CC0 1.0 Universal | https://opengameart.org/content/explosion-0 |
+| `grenade-explode.m4a` | Explosion, Medium Blast (Kinoton) | CC0 1.0 Universal | https://freesound.org/people/Kinoton/sounds/516914/ |
 | `grenade-throw.m4a`, `melee-swing.m4a` | 3 Melee sounds (qubodup / remaxim) | CC0 1.0 Universal | https://opengameart.org/content/3-melee-sounds |
-| `hit-body.m4a`, `death-fall.m4a`, `land-hard.m4a` | 100 CC0 SFX (rubberduck) | CC0 1.0 Universal | https://opengameart.org/content/100-cc0-sfx |
+| `hit-body.m4a` | VisceralBulletImpacts.wav (u1769092) | CC0 1.0 Universal | https://freesound.org/people/u1769092/sounds/423301/ |
+| `death-fall.m4a`, `land-hard.m4a` | 100 CC0 SFX (rubberduck) | CC0 1.0 Universal | https://opengameart.org/content/100-cc0-sfx |
 | `grenade-bounce.m4a`, `wall-impact-concrete.m4a`, `heal-start.m4a` | 100 CC0 SFX #2 (rubberduck) | CC0 1.0 Universal | https://opengameart.org/content/100-cc0-sfx-2 |
-| `wall-impact-metal.m4a`, `hit-headshot.m4a`, `target-break.m4a`, `land-metal.m4a` | 100 CC0 metal and wood SFX (rubberduck) | CC0 1.0 Universal | https://opengameart.org/content/100-cc0-metal-and-wood-sfx |
+| `hit-headshot.m4a` | Headshot.wav (Pablobd) | CC0 1.0 Universal | https://freesound.org/people/Pablobd/sounds/511194/ |
+| `wall-impact-metal.m4a`, `target-break.m4a`, `land-metal.m4a` | 100 CC0 metal and wood SFX (rubberduck) | CC0 1.0 Universal | https://opengameart.org/content/100-cc0-metal-and-wood-sfx |
 | `step-tile-1..4.m4a` | Fantozzi's Footsteps (Stone) | CC0 1.0 Universal | https://opengameart.org/content/fantozzis-footsteps-grasssand-stone |
 | `step-asphalt-1..4.m4a` | Footsteps (`footsteps-0`) | CC0 1.0 Universal | https://opengameart.org/content/footsteps-0 |
 | `step-metal-1..4.m4a` | Metal footsteps on concrete | CC0 1.0 Universal | https://opengameart.org/content/metal-footsteps-on-concrete |

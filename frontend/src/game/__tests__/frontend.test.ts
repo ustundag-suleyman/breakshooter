@@ -5419,4 +5419,310 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       vi.unstubAllGlobals();
     }
   });
+
+  it('v1.4.0 gerçekçi CC0 vuruş miksajı (metalik çınlamasız kafa, ön planda gövde, pompalı kazancı), yeni patlama ayarları ve Poligon pompalı kafa isabeti ayrımı', async () => {
+    type MockParam = {
+      value: number;
+      setValueAtTime: ReturnType<typeof vi.fn>;
+      exponentialRampToValueAtTime: ReturnType<typeof vi.fn>;
+      setTargetAtTime: ReturnType<typeof vi.fn>;
+    };
+    const makeParam = (initial = 0): MockParam => {
+      const p: MockParam = {
+        value: initial,
+        setValueAtTime: vi.fn((v: number) => {
+          p.value = v;
+        }),
+        exponentialRampToValueAtTime: vi.fn((v: number) => {
+          p.value = v;
+        }),
+        setTargetAtTime: vi.fn((v: number) => {
+          p.value = v;
+        }),
+      };
+      return p;
+    };
+
+    type MockBufferSource = {
+      buffer: { key?: string; duration?: number } | null;
+      loop: boolean;
+      playbackRate: { value: number };
+      onended: (() => void) | null;
+      connect: ReturnType<typeof vi.fn>;
+      start: ReturnType<typeof vi.fn>;
+      stop: ReturnType<typeof vi.fn>;
+    };
+    type MockOscillator = {
+      type: OscillatorType;
+      frequency: MockParam;
+      connect: ReturnType<typeof vi.fn>;
+      start: ReturnType<typeof vi.fn>;
+      stop: ReturnType<typeof vi.fn>;
+    };
+    type MockGain = {
+      gain: MockParam;
+      connect: ReturnType<typeof vi.fn>;
+    };
+    type MockPanner = {
+      panningModel: PanningModelType;
+      distanceModel: DistanceModelType;
+      refDistance: number;
+      maxDistance: number;
+      rolloffFactor: number;
+      positionX: MockParam;
+      positionY: MockParam;
+      positionZ: MockParam;
+      connect: ReturnType<typeof vi.fn>;
+    };
+
+    const bufferSources: MockBufferSource[] = [];
+    const oscillators: MockOscillator[] = [];
+    const gains: MockGain[] = [];
+    const panners: MockPanner[] = [];
+    const urlByArrayBuffer = new WeakMap<ArrayBuffer, string>();
+
+    const fetchMock = vi.fn(async (url: string) => {
+      const ab = new ArrayBuffer(8);
+      urlByArrayBuffer.set(ab, url);
+      return {
+        ok: true,
+        arrayBuffer: async () => ab,
+      };
+    });
+
+    const audioContextCtor = vi.fn(() => ({
+      state: 'running',
+      currentTime: 3.0,
+      sampleRate: 44100,
+      destination: {},
+      listener: {
+        positionX: makeParam(),
+        positionY: makeParam(),
+        positionZ: makeParam(),
+        forwardX: makeParam(),
+        forwardY: makeParam(),
+        forwardZ: makeParam(),
+        upX: makeParam(),
+        upY: makeParam(),
+        upZ: makeParam(),
+      },
+      resume: vi.fn(),
+      close: vi.fn(),
+      createGain: vi.fn(() => {
+        const node: MockGain = { gain: makeParam(1), connect: vi.fn() };
+        gains.push(node);
+        return node;
+      }),
+      createDynamicsCompressor: vi.fn(() => ({
+        threshold: makeParam(-24),
+        knee: makeParam(30),
+        ratio: makeParam(12),
+        attack: makeParam(0.003),
+        release: makeParam(0.25),
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      })),
+      createPanner: vi.fn(() => {
+        const node: MockPanner = {
+          panningModel: 'equalpower',
+          distanceModel: 'inverse',
+          refDistance: 1,
+          maxDistance: 10000,
+          rolloffFactor: 1,
+          positionX: makeParam(),
+          positionY: makeParam(),
+          positionZ: makeParam(),
+          connect: vi.fn(),
+        };
+        panners.push(node);
+        return node;
+      }),
+      createBiquadFilter: vi.fn(() => ({
+        type: 'lowpass' as BiquadFilterType,
+        frequency: makeParam(350),
+        Q: { value: 1 },
+        connect: vi.fn(),
+      })),
+      createOscillator: vi.fn(() => {
+        const node: MockOscillator = {
+          type: 'sine',
+          frequency: makeParam(440),
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+        };
+        oscillators.push(node);
+        return node;
+      }),
+      createBufferSource: vi.fn(() => {
+        const node: MockBufferSource = {
+          buffer: null,
+          loop: false,
+          playbackRate: { value: 1 },
+          onended: null,
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+        };
+        bufferSources.push(node);
+        return node;
+      }),
+      createBuffer: vi.fn((_c: number, len: number) => ({
+        getChannelData: () => new Float32Array(len),
+      })),
+      decodeAudioData: vi.fn(async (ab: ArrayBuffer) => {
+        const url = urlByArrayBuffer.get(ab) ?? '';
+        const key = url.replace(SFX_BASE_PATH, '').replace('.m4a', '');
+        return { key, duration: 0.4 } as unknown as AudioBuffer;
+      }),
+    }));
+
+    const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    vi.stubGlobal('window', { AudioContext: audioContextCtor });
+    vi.stubGlobal('document', {
+      visibilityState: 'visible',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      const audio = new AudioEngine();
+      audio.unlock();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(audio.hasBuffer('hit-body')).toBe(true);
+      expect(audio.hasBuffer('hit-headshot')).toBe(true);
+      expect(audio.hasBuffer('grenade-explode')).toBe(true);
+
+      const resetCaptured = () => {
+        bufferSources.length = 0;
+        oscillators.length = 0;
+        gains.length = 0;
+        panners.length = 0;
+      };
+
+      // 1. Vücut isabeti (tüfek): hit-body ön planda (gain 0.74, rate 1.05) + tek hafif netlik tıkı (2650->1950, 0.09)
+      resetCaptured();
+      audio.playHit(false, 'rifle', false);
+      expect(bufferSources).toHaveLength(1);
+      expect(bufferSources[0].buffer?.key).toBe('hit-body');
+      expect(bufferSources[0].playbackRate.value).toBeCloseTo(1.05, 4);
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.74, 3.0);
+      expect(oscillators).toHaveLength(1);
+      expect(oscillators[0].type).toBe('triangle');
+      expect(oscillators[0].frequency.setValueAtTime).toHaveBeenCalledWith(2650, 3.0);
+      expect(oscillators[0].frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(
+        1950,
+        expect.closeTo(3.012, 4)
+      );
+      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.09, 3.0);
+
+      // 2. Vücut isabeti (pompalı): daha belirgin 0.84 kazanç
+      resetCaptured();
+      audio.playHit(false, 'shotgun', false);
+      expect(bufferSources[0].buffer?.key).toBe('hit-body');
+      expect(bufferSources[0].playbackRate.value).toBeCloseTo(1.05, 4);
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.84, 3.0);
+
+      // 3. Kafa isabeti (tüfek): hit-headshot (gain 0.84, rate 1.02), metalik sinüs çınlama YOK, yalnızca tok-kuru 2 üçgen vurgu
+      resetCaptured();
+      audio.playHit(false, 'rifle', true);
+      expect(bufferSources).toHaveLength(1);
+      expect(bufferSources[0].buffer?.key).toBe('hit-headshot');
+      expect(bufferSources[0].playbackRate.value).toBeCloseTo(1.02, 4);
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.84, 3.0);
+      expect(oscillators).toHaveLength(2);
+      expect(oscillators.every((o) => o.type === 'triangle')).toBe(true);
+      expect(oscillators[0].frequency.setValueAtTime).toHaveBeenCalledWith(290, 3.0);
+      expect(oscillators[0].frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(
+        115,
+        expect.closeTo(3.024, 4)
+      );
+      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.24, 3.0);
+      expect(oscillators[1].frequency.setValueAtTime).toHaveBeenCalledWith(980, 3.0);
+      expect(oscillators[1].frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(
+        620,
+        expect.closeTo(3.018, 4)
+      );
+      expect(gains[2].gain.setValueAtTime).toHaveBeenCalledWith(0.18, 3.0);
+
+      // 4. Kafa isabeti (pompalı) + öldürme onay notaları (0.26 / 0.28 dengeli kazanç)
+      resetCaptured();
+      audio.playHit(true, 'shotgun', true);
+      expect(bufferSources[0].buffer?.key).toBe('hit-headshot');
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.94, 3.0);
+      expect(oscillators).toHaveLength(4);
+      expect(oscillators[2].type).toBe('sine');
+      expect(oscillators[2].frequency.setValueAtTime).toHaveBeenCalledWith(
+        1046.5,
+        expect.closeTo(3.012, 4)
+      );
+      expect(gains[3].gain.setValueAtTime).toHaveBeenCalledWith(
+        0.26,
+        expect.closeTo(3.012, 4)
+      );
+      expect(oscillators[3].type).toBe('sine');
+      expect(oscillators[3].frequency.setValueAtTime).toHaveBeenCalledWith(
+        1567.98,
+        expect.closeTo(3.052, 4)
+      );
+      expect(gains[4].gain.setValueAtTime).toHaveBeenCalledWith(
+        0.28,
+        expect.closeTo(3.052, 4)
+      );
+
+      // 5. Yeni 2.75 sn patlama ayarları (spatial: gain 0.98, ref 6.5, max 60, rolloff 1.0; non-spatial: 0.94)
+      resetCaptured();
+      audio.playGrenadeExplode(12, { position: { x: 12, y: 1, z: 0 } });
+      expect(bufferSources).toHaveLength(1);
+      expect(bufferSources[0].buffer?.key).toBe('grenade-explode');
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.98, 3.0);
+      expect(panners).toHaveLength(1);
+      expect(panners[0].refDistance).toBe(6.5);
+      expect(panners[0].maxDistance).toBe(60);
+      expect(panners[0].rolloffFactor).toBe(1.0);
+
+      resetCaptured();
+      audio.playGrenadeExplode(0);
+      expect(bufferSources[0].buffer?.key).toBe('grenade-explode');
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.94, 3.0);
+
+      // 6. Klasik Sentez modu bozulmadan korunur (kafa isabeti 3100/1850 sentez tonlarıyla çalar)
+      audio.setAudioMode('classic');
+      resetCaptured();
+      audio.playHit(false, 'rifle', true);
+      expect(bufferSources.some((s) => s.buffer?.key === 'hit-headshot')).toBe(false);
+      expect(
+        oscillators.some((o) =>
+          o.frequency.setValueAtTime.mock.calls.some((args) => args[0] === 3100)
+        )
+      ).toBe(true);
+      expect(
+        oscillators.some((o) =>
+          o.frequency.setValueAtTime.mock.calls.some((args) => args[0] === 1850)
+        )
+      ).toBe(true);
+
+      audio.dispose();
+
+      // 7. GameEngine Poligon pompalı kafa isabeti öncelik takibi (head > upper > lower) ve sabit hasar korunumu
+      const engineSource = readFileSync(
+        new URL('../GameEngine.ts', import.meta.url),
+        'utf8'
+      );
+      expect(engineSource).toContain(
+        "hitZone === 'head' ||\n          (hitZone === 'upper' && lastHitZone !== 'head') ||\n          !lastHitZone"
+      );
+      expect(engineSource).toContain(
+        'const dmg = weapon.zoneDamage\n          ? calculateWeaponDamage(weapon, bestDist, hitZone)\n          : calculateWeaponDamage(weapon, bestDist);'
+      );
+      expect(engineSource).toContain('`Kafa · ${pelletsHit} saçma -${totalDamageDealt}`');
+      expect(engineSource).toContain('`Son Vuruş: ${pelletsHit} saçma -${totalDamageDealt}`');
+      expect(engineSource).toContain('this.poligonLastDamageIsHeadshot = anyHeadshot;');
+    } finally {
+      randomSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
 });

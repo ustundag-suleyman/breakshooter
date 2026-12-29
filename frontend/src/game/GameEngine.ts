@@ -1563,7 +1563,7 @@ export class GameEngine {
     );
     this.audio.playGrenadeExplode(dist, {
       position,
-      maxDistance: 55,
+      maxDistance: 60,
     });
 
     if (dist <= 8 && !this.reducedMotion) {
@@ -2600,11 +2600,15 @@ export class GameEngine {
         const dmg = weapon.zoneDamage
           ? calculateWeaponDamage(weapon, bestDist, hitZone)
           : calculateWeaponDamage(weapon, bestDist);
-        if (weapon.zoneDamage) {
+        if (
+          hitZone === 'head' ||
+          (hitZone === 'upper' && lastHitZone !== 'head') ||
+          !lastHitZone
+        ) {
           lastHitZone = hitZone;
-          if (hitZone === 'head') {
-            anyHeadshot = true;
-          }
+        }
+        if (hitZone === 'head') {
+          anyHeadshot = true;
         }
         totalDamageDealt += dmg;
         pelletsHit += 1;
@@ -2642,15 +2646,17 @@ export class GameEngine {
       this.hitmarkerSeq += 1;
       this.audio.playHit(anyKill, firearmId, anyHeadshot);
       this.emitFloatingDamage(totalDamageDealt, anyKill, anyHeadshot, lastHitZone);
-      if (weapon.zoneDamage && lastHitZone) {
+      if (weapon.pellets > 1) {
+        this.poligonLastDamageText = anyHeadshot
+          ? `Kafa · ${pelletsHit} saçma -${totalDamageDealt}`
+          : `Son Vuruş: ${pelletsHit} saçma -${totalDamageDealt}`;
+        this.poligonLastDamageIsHeadshot = anyHeadshot;
+      } else if (weapon.zoneDamage && lastHitZone) {
         this.poligonLastDamageText = `${formatHitZoneLabel(lastHitZone)} -${totalDamageDealt}`;
         this.poligonLastDamageIsHeadshot = lastHitZone === 'head';
       } else {
-        this.poligonLastDamageText =
-          weapon.pellets > 1
-            ? `Son Vuruş: ${pelletsHit} saçma -${totalDamageDealt}`
-            : `Son Vuruş: ${weapon.shortName} -${totalDamageDealt}`;
-        this.poligonLastDamageIsHeadshot = false;
+        this.poligonLastDamageText = `Son Vuruş: ${weapon.shortName} -${totalDamageDealt}`;
+        this.poligonLastDamageIsHeadshot = anyHeadshot;
       }
     } else if (closestWallHit && closestWallDist < 28) {
       const hitCollider = closestWallHit.colliderId

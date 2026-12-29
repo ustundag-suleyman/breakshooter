@@ -1662,7 +1662,8 @@ export class AudioEngine {
 
   /**
    * Rakip isabet, kafa vuruşu ve öldürme onayı.
-   * Gerçekçi modda CC0 darbe örneği + rekabetçi netlik için dengeli hitmarker/kafa/kill tını katmanı.
+   * Gerçekçi modda yeni CC0 organik darbe örnekleri ön planda çalar (metalik kafa çınlaması yok);
+   * klasik modda veya tampon hazır değilken eski prosedürel sentez korunur.
    */
   public playHit(
     isKill: boolean,
@@ -1681,32 +1682,40 @@ export class AudioEngine {
 
     if (hasRealisticHit) {
       const resolvedKey: SfxKey = this.getRealisticBuffer(hitKey) ? hitKey : 'hit-body';
-      this.playBufferSample(ctx, {
-        key: resolvedKey,
-        gain: isHeadshot ? 0.54 : 0.46,
-        pitchJitter: 0.05,
-        gainJitter: 0.04,
-        priority: 'local',
-      });
-
-      // Rekabetçi netlik için keskin hitmarker onay tiki + kafa tınısı + öldürme çift notası
-      this.scheduleTone(ctx, now, 0.024, 'triangle', 2450, 1780, 0.36);
-      this.scheduleTone(ctx, now, 0.016, 'triangle', 3900, 2600, 0.18);
-
-      if (source === 'knife') {
-        this.scheduleTone(ctx, now, 0.05, 'sawtooth', 1450, 620, 0.18);
-      } else if (source === 'grenade') {
-        this.scheduleTone(ctx, now, 0.032, 'triangle', 2100, 1850, 0.22);
+      if (isHeadshot) {
+        this.playBufferSample(ctx, {
+          key: resolvedKey,
+          gain: source === 'shotgun' ? 0.94 : 0.84,
+          playbackRate: 1.02,
+          pitchJitter: 0.035,
+          gainJitter: 0.04,
+          priority: 'local',
+        });
+        // Metalik çınlama olmadan tok-kuru organik kafa darbe vurgusu
+        this.scheduleTone(ctx, now, 0.024, 'triangle', 290, 115, 0.24);
+        this.scheduleTone(ctx, now, 0.018, 'triangle', 980, 620, 0.18);
+      } else {
+        this.playBufferSample(ctx, {
+          key: resolvedKey,
+          gain: source === 'shotgun' ? 0.84 : 0.74,
+          playbackRate: 1.05,
+          pitchJitter: 0.045,
+          gainJitter: 0.04,
+          priority: 'local',
+        });
+        // Yoğun ateş altında seçilebilirlik için çok hafif, kısa, metalik olmayan netlik tıkı
+        this.scheduleTone(ctx, now, 0.012, 'triangle', 2650, 1950, 0.09);
       }
 
-      if (isHeadshot) {
-        this.scheduleTone(ctx, now, 0.022, 'triangle', 3100, 2200, 0.42);
-        this.scheduleTone(ctx, now, 0.068, 'sine', 1850, 1820, 0.30);
+      if (source === 'knife') {
+        this.scheduleTone(ctx, now, 0.048, 'sawtooth', 1450, 620, 0.14);
+      } else if (source === 'grenade') {
+        this.scheduleTone(ctx, now, 0.03, 'triangle', 2100, 1850, 0.16);
       }
 
       if (isKill) {
-        this.scheduleTone(ctx, now + 0.012, 0.095, 'sine', 1046.5, 1040, 0.34);
-        this.scheduleTone(ctx, now + 0.052, 0.135, 'sine', 1567.98, 1560, 0.36);
+        this.scheduleTone(ctx, now + 0.012, 0.095, 'sine', 1046.5, 1040, 0.26);
+        this.scheduleTone(ctx, now + 0.052, 0.135, 'sine', 1567.98, 1560, 0.28);
       }
       return;
     }
@@ -1921,13 +1930,13 @@ export class AudioEngine {
       const g = Math.max(0.12, 1 - (clamped / 36) * 0.85);
       this.playBufferSample(ctx, {
         key: 'grenade-explode',
-        gain: isSpatial ? 0.95 : 0.90 * g,
+        gain: isSpatial ? 0.98 : 0.94 * g,
         pitchJitter: 0.04,
         gainJitter: 0.04,
         spatial,
-        defaultRefDistance: 6.0,
-        defaultMaxDistance: 55,
-        defaultRolloff: 1.05,
+        defaultRefDistance: 6.5,
+        defaultMaxDistance: 60,
+        defaultRolloff: 1.0,
         priority: 'world_high',
       });
       return;

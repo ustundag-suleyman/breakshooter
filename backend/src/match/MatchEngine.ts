@@ -924,14 +924,11 @@ export class MatchEngine {
       }
 
       if (closestVictimId && closestVictimPose) {
-        const rawHitZone = classifyPlayerHitZone(
+        const hitZone = classifyPlayerHitZone(
           closestPoint.y,
           closestVictimPose.y,
           closestVictimPose.isCrouching
         );
-        const effectiveHitZone: HitZone | undefined = firearm.zoneDamage
-          ? rawHitZone
-          : undefined;
 
         hits.push({
           endPoint: {
@@ -941,27 +938,26 @@ export class MatchEngine {
           },
           hitPlayerId: closestVictimId,
           hitWall: false,
-          ...(effectiveHitZone ? { hitZone: effectiveHitZone } : {}),
+          hitZone,
         });
 
-        const dmg = calculateWeaponDamage(firearm, closestDist, effectiveHitZone);
+        const dmg = calculateWeaponDamage(firearm, closestDist, hitZone);
         const prev = damageByVictim.get(closestVictimId);
         if (!prev) {
           damageByVictim.set(closestVictimId, {
             totalDamage: dmg,
-            hitZone: effectiveHitZone,
-            isHeadshot: effectiveHitZone === 'head',
+            hitZone,
+            isHeadshot: hitZone === 'head',
           });
         } else {
           prev.totalDamage += dmg;
           if (
-            effectiveHitZone &&
-            (!prev.hitZone ||
-              HIT_ZONE_PRIORITY[effectiveHitZone] > HIT_ZONE_PRIORITY[prev.hitZone])
+            !prev.hitZone ||
+            HIT_ZONE_PRIORITY[hitZone] > HIT_ZONE_PRIORITY[prev.hitZone]
           ) {
-            prev.hitZone = effectiveHitZone;
+            prev.hitZone = hitZone;
           }
-          if (effectiveHitZone === 'head') {
+          if (hitZone === 'head') {
             prev.isHeadshot = true;
           }
         }
