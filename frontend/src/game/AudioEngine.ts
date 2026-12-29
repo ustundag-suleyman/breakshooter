@@ -23,6 +23,25 @@ const AMBIENCE_GAIN_AVM = 0.065;
 const AMBIENCE_GAIN_PORT = 0.08;
 const PRELOAD_BATCH_SIZE = 6;
 
+/** Gerçekçi mod Ton A ateşli silah isabet kazançları (silahın kendi atış tamponu) */
+const FIREARM_HIT_TONE_A_GAIN: Record<FirearmId, number> = {
+  rifle: 0.58,
+  shotgun: 0.62,
+  smg: 0.76,
+  sniper: 0.54,
+  pistol: 0.56,
+};
+
+function isFirearmSource(source?: CombatSourceId): source is FirearmId {
+  return (
+    source === 'rifle' ||
+    source === 'shotgun' ||
+    source === 'smg' ||
+    source === 'sniper' ||
+    source === 'pistol'
+  );
+}
+
 export interface SpatialAudioOptions {
   position?: { x: number; y: number; z: number };
   surface?: SurfaceMaterial;
@@ -186,6 +205,7 @@ export class AudioEngine {
   private activeReloadNodes: AudioScheduledSourceNode[] = [];
   private stepAlternator: 1 | -1 = 1;
   private stepVariantCounter = 0;
+  private lastLocalShotAt = -Infinity;
 
   // CC0 tampon önbelleği, 3D dinleyici, dünya ses havuzu ve harita ortam döngüsü
   private readonly sfxBuffers = new Map<SfxKey, AudioBuffer>();
@@ -453,6 +473,7 @@ export class AudioEngine {
     this.sfxBuffers.clear();
     this.sfxLoadingKeys.clear();
     this.preloadRunning = false;
+    this.lastLocalShotAt = -Infinity;
 
     if (this.compressor) {
       try {
@@ -852,6 +873,69 @@ export class AudioEngine {
     }
 
     src.start(startTime);
+    return true;
+  }
+
+  /**
+   * Gerçekçi mod Ton A ateşli silah isabet yankısı:
+   * Silahın kendi `shot-${weaponId}` tamponunu 1.55x hız, 750 Hz highpass (Q=0.75) ve
+   * 0.26–0.32 sn yumuşak kuyruk sönümlemesiyle çalar (0.33 sn'de keser).
+   */
+  private playFirearmHitToneA(
+    ctx: AudioContext,
+    weaponId: FirearmId,
+    startOffsetSec = 0
+  ): boolean {
+    if (!this.masterGain) return false;
+    const shotKey: SfxKey = `shot-${weaponId}`;
+    const buffer = this.getRealisticBuffer(shotKey);
+    if (!buffer) return false;
+
+    const startTime = ctx.currentTime + Math.max(0, startOffsetSec);
+    const rate = Math.max(
+      0.5,
+      Math.min(2.0, 1.55 * (1 + (Math.random() * 2 - 1) * 0.025))
+    );
+    const finalGain = Math.max(
+      0.001,
+      FIREARM_HIT_TONE_A_GAIN[weaponId] * (1 + (Math.random() * 2 - 1) * 0.03)
+    );
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    if (src.playbackRate) {
+      src.playbackRate.value = rate;
+    }
+
+    const gainNode = ctx.createGain();
+    this.setAudioParamValue(gainNode.gain, finalGain, startTime);
+    this.setAudioParamValue(gainNode.gain, finalGain, startTime + 0.26);
+    if (typeof gainNode.gain.linearRampToValueAtTime === 'function') {
+      gainNode.gain.linearRampToValueAtTime(0.001, startTime + 0.32);
+    } else if (typeof gainNode.gain.exponentialRampToValueAtTime === 'function') {
+      gainNode.gain.exponentialRampToValueAtTime(0.001, startTime + 0.32);
+    } else {
+      this.setAudioParamValue(gainNode.gain, 0.001, startTime + 0.32);
+    }
+
+    if (typeof ctx.createBiquadFilter === 'function') {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      this.setAudioParamValue(filter.frequency, 750, startTime);
+      if (filter.Q) {
+        filter.Q.value = 0.75;
+      }
+      src.connect(filter);
+      filter.connect(gainNode);
+    } else {
+      src.connect(gainNode);
+    }
+    gainNode.connect(this.masterGain);
+
+    src.start(startTime);
+    if (typeof src.stop === 'function') {
+      src.stop(startTime + 0.33);
+    }
     return true;
   }
 
@@ -1263,6 +1347,11 @@ export class AudioEngine {
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
 
+    const isRemote = Boolean(spatial?.position);
+    if (!isRemote) {
+      this.lastLocalShotAt = ctx.currentTime;
+    }
+
     const shotKey: SfxKey = `shot-${weaponId}`;
     if (this.getRealisticBuffer(shotKey)) {
       const baseGain =
@@ -1275,7 +1364,6 @@ export class AudioEngine {
               : weaponId === 'pistol'
                 ? 0.64
                 : 0.58;
-      const isRemote = Boolean(spatial?.position);
       const g = isRemote
         ? baseGain * 0.92
         : baseGain * Math.max(0.05, Math.min(1, distanceAttenuation));
@@ -1661,9 +1749,10 @@ export class AudioEngine {
   }
 
   /**
-   * Rakip isabet, kafa vuruşu ve öldürme onayı.
-   * Gerçekçi modda yeni CC0 organik darbe örnekleri ön planda çalar (metalik kafa çınlaması yok);
-   * klasik modda veya tampon hazır değilken eski prosedürel sentez korunur.
+   * Rakip isabet ve öldürme onayı.
+   * Gerçekçi modda ateşli silahlar kendi `shot-*` tamponunun incelmiş Ton A yankısını
+   * (kafa ayrımı ve metalik/sentetik tık olmadan) çalar; bıçak/el bombası veya yedekte
+   * tek tip `hit-body` kullanılır; klasik modda eski prosedürel sentez korunur.
    */
   public playHit(
     isKill: boolean,
@@ -1675,49 +1764,45 @@ export class AudioEngine {
     if (!ctx || !this.masterGain) return;
 
     const now = ctx.currentTime;
-    const hitKey: SfxKey = isHeadshot ? 'hit-headshot' : 'hit-body';
-    const hasRealisticHit = Boolean(
-      this.getRealisticBuffer(hitKey) || this.getRealisticBuffer('hit-body')
-    );
 
-    if (hasRealisticHit) {
-      const resolvedKey: SfxKey = this.getRealisticBuffer(hitKey) ? hitKey : 'hit-body';
-      if (isHeadshot) {
+    if (this.audioMode === 'realistic') {
+      if (isFirearmSource(source)) {
+        const sinceShot = now - this.lastLocalShotAt;
+        const startOffsetSec =
+          sinceShot >= 0 && sinceShot < 0.035 ? 0.035 - sinceShot : 0;
+
+        if (this.playFirearmHitToneA(ctx, source, startOffsetSec)) {
+          if (isKill) {
+            const killBase = now + startOffsetSec;
+            this.scheduleTone(ctx, killBase + 0.012, 0.095, 'sine', 1046.5, 1040, 0.26);
+            this.scheduleTone(ctx, killBase + 0.052, 0.135, 'sine', 1567.98, 1560, 0.28);
+          }
+          return;
+        }
+      }
+
+      if (this.getRealisticBuffer('hit-body')) {
         this.playBufferSample(ctx, {
-          key: resolvedKey,
-          gain: source === 'shotgun' ? 0.94 : 0.84,
-          playbackRate: 1.02,
-          pitchJitter: 0.035,
-          gainJitter: 0.04,
-          priority: 'local',
-        });
-        // Metalik çınlama olmadan tok-kuru organik kafa darbe vurgusu
-        this.scheduleTone(ctx, now, 0.024, 'triangle', 290, 115, 0.24);
-        this.scheduleTone(ctx, now, 0.018, 'triangle', 980, 620, 0.18);
-      } else {
-        this.playBufferSample(ctx, {
-          key: resolvedKey,
-          gain: source === 'shotgun' ? 0.84 : 0.74,
+          key: 'hit-body',
+          gain: 0.74,
           playbackRate: 1.05,
           pitchJitter: 0.045,
           gainJitter: 0.04,
           priority: 'local',
         });
-        // Yoğun ateş altında seçilebilirlik için çok hafif, kısa, metalik olmayan netlik tıkı
-        this.scheduleTone(ctx, now, 0.012, 'triangle', 2650, 1950, 0.09);
-      }
 
-      if (source === 'knife') {
-        this.scheduleTone(ctx, now, 0.048, 'sawtooth', 1450, 620, 0.14);
-      } else if (source === 'grenade') {
-        this.scheduleTone(ctx, now, 0.03, 'triangle', 2100, 1850, 0.16);
-      }
+        if (source === 'knife') {
+          this.scheduleTone(ctx, now, 0.048, 'sawtooth', 1450, 620, 0.14);
+        } else if (source === 'grenade') {
+          this.scheduleTone(ctx, now, 0.03, 'triangle', 2100, 1850, 0.16);
+        }
 
-      if (isKill) {
-        this.scheduleTone(ctx, now + 0.012, 0.095, 'sine', 1046.5, 1040, 0.26);
-        this.scheduleTone(ctx, now + 0.052, 0.135, 'sine', 1567.98, 1560, 0.28);
+        if (isKill) {
+          this.scheduleTone(ctx, now + 0.012, 0.095, 'sine', 1046.5, 1040, 0.26);
+          this.scheduleTone(ctx, now + 0.052, 0.135, 'sine', 1567.98, 1560, 0.28);
+        }
+        return;
       }
-      return;
     }
 
     // Klasik Sentez

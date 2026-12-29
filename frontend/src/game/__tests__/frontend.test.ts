@@ -5420,10 +5420,11 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
     }
   });
 
-  it('v1.4.0 gerçekçi CC0 vuruş miksajı (metalik çınlamasız kafa, ön planda gövde, pompalı kazancı), yeni patlama ayarları ve Poligon pompalı kafa isabeti ayrımı', async () => {
+  it('v1.4.0 gerçekçi mod Ton A ateşli silah isabeti (kendi shot-* tamponu, 1.55x, 750 Hz highpass, 35 ms Poligon ayrımı, kafa ayrımı yok), bıçak/bomba yedeği ve klasik mod koruması', async () => {
     type MockParam = {
       value: number;
       setValueAtTime: ReturnType<typeof vi.fn>;
+      linearRampToValueAtTime: ReturnType<typeof vi.fn>;
       exponentialRampToValueAtTime: ReturnType<typeof vi.fn>;
       setTargetAtTime: ReturnType<typeof vi.fn>;
     };
@@ -5431,6 +5432,9 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       const p: MockParam = {
         value: initial,
         setValueAtTime: vi.fn((v: number) => {
+          p.value = v;
+        }),
+        linearRampToValueAtTime: vi.fn((v: number) => {
           p.value = v;
         }),
         exponentialRampToValueAtTime: vi.fn((v: number) => {
@@ -5463,6 +5467,12 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       gain: MockParam;
       connect: ReturnType<typeof vi.fn>;
     };
+    type MockFilter = {
+      type: BiquadFilterType;
+      frequency: MockParam;
+      Q: { value: number };
+      connect: ReturnType<typeof vi.fn>;
+    };
     type MockPanner = {
       panningModel: PanningModelType;
       distanceModel: DistanceModelType;
@@ -5478,8 +5488,10 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
     const bufferSources: MockBufferSource[] = [];
     const oscillators: MockOscillator[] = [];
     const gains: MockGain[] = [];
+    const filters: MockFilter[] = [];
     const panners: MockPanner[] = [];
     const urlByArrayBuffer = new WeakMap<ArrayBuffer, string>();
+    let mockCurrentTime = 3.0;
 
     const fetchMock = vi.fn(async (url: string) => {
       const ab = new ArrayBuffer(8);
@@ -5492,7 +5504,9 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
 
     const audioContextCtor = vi.fn(() => ({
       state: 'running',
-      currentTime: 3.0,
+      get currentTime() {
+        return mockCurrentTime;
+      },
       sampleRate: 44100,
       destination: {},
       listener: {
@@ -5537,12 +5551,16 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
         panners.push(node);
         return node;
       }),
-      createBiquadFilter: vi.fn(() => ({
-        type: 'lowpass' as BiquadFilterType,
-        frequency: makeParam(350),
-        Q: { value: 1 },
-        connect: vi.fn(),
-      })),
+      createBiquadFilter: vi.fn(() => {
+        const node: MockFilter = {
+          type: 'lowpass',
+          frequency: makeParam(350),
+          Q: { value: 1 },
+          connect: vi.fn(),
+        };
+        filters.push(node);
+        return node;
+      }),
       createOscillator: vi.fn(() => {
         const node: MockOscillator = {
           type: 'sine',
@@ -5591,6 +5609,11 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       audio.unlock();
       await new Promise((resolve) => setTimeout(resolve, 0));
 
+      expect(audio.hasBuffer('shot-rifle')).toBe(true);
+      expect(audio.hasBuffer('shot-shotgun')).toBe(true);
+      expect(audio.hasBuffer('shot-smg')).toBe(true);
+      expect(audio.hasBuffer('shot-sniper')).toBe(true);
+      expect(audio.hasBuffer('shot-pistol')).toBe(true);
       expect(audio.hasBuffer('hit-body')).toBe(true);
       expect(audio.hasBuffer('hit-headshot')).toBe(true);
       expect(audio.hasBuffer('grenade-explode')).toBe(true);
@@ -5599,85 +5622,180 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
         bufferSources.length = 0;
         oscillators.length = 0;
         gains.length = 0;
+        filters.length = 0;
         panners.length = 0;
       };
 
-      // 1. Vücut isabeti (tüfek): hit-body ön planda (gain 0.74, rate 1.05) + tek hafif netlik tıkı (2650->1950, 0.09)
-      resetCaptured();
-      audio.playHit(false, 'rifle', false);
-      expect(bufferSources).toHaveLength(1);
-      expect(bufferSources[0].buffer?.key).toBe('hit-body');
-      expect(bufferSources[0].playbackRate.value).toBeCloseTo(1.05, 4);
-      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.74, 3.0);
-      expect(oscillators).toHaveLength(1);
-      expect(oscillators[0].type).toBe('triangle');
-      expect(oscillators[0].frequency.setValueAtTime).toHaveBeenCalledWith(2650, 3.0);
-      expect(oscillators[0].frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(
-        1950,
-        expect.closeTo(3.012, 4)
-      );
-      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.09, 3.0);
+      // 1. Her 5 ateşli silah gerçekçi modda kendi shot-${weapon} tamponunu Ton A (1.55x, 750 Hz highpass, Q=0.75)
+      //    ve onaylı silah kazancı + 0.26–0.32 sn kuyruk sönümlemesiyle çalar; metalik/sentetik tık YOKTUR.
+      const firearmCases = [
+        ['rifle', 0.58],
+        ['shotgun', 0.62],
+        ['smg', 0.76],
+        ['sniper', 0.54],
+        ['pistol', 0.56],
+      ] as const;
 
-      // 2. Vücut isabeti (pompalı): daha belirgin 0.84 kazanç
-      resetCaptured();
-      audio.playHit(false, 'shotgun', false);
-      expect(bufferSources[0].buffer?.key).toBe('hit-body');
-      expect(bufferSources[0].playbackRate.value).toBeCloseTo(1.05, 4);
-      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.84, 3.0);
+      for (const [weaponId, expectedGain] of firearmCases) {
+        resetCaptured();
+        audio.playHit(false, weaponId, false);
+        expect(bufferSources).toHaveLength(1);
+        expect(bufferSources[0].buffer?.key).toBe(`shot-${weaponId}`);
+        expect(bufferSources[0].playbackRate.value).toBeCloseTo(1.55, 4);
+        expect(bufferSources[0].start).toHaveBeenCalledWith(expect.closeTo(3.0, 5));
+        expect(bufferSources[0].stop).toHaveBeenCalledWith(expect.closeTo(3.33, 5));
 
-      // 3. Kafa isabeti (tüfek): hit-headshot (gain 0.84, rate 1.02), metalik sinüs çınlama YOK, yalnızca tok-kuru 2 üçgen vurgu
+        expect(filters).toHaveLength(1);
+        expect(filters[0].type).toBe('highpass');
+        expect(filters[0].frequency.setValueAtTime).toHaveBeenCalledWith(
+          750,
+          expect.closeTo(3.0, 5)
+        );
+        expect(filters[0].Q.value).toBeCloseTo(0.75, 4);
+
+        expect(gains).toHaveLength(1);
+        expect(gains[0].gain.setValueAtTime).toHaveBeenNthCalledWith(
+          1,
+          expectedGain,
+          expect.closeTo(3.0, 5)
+        );
+        expect(gains[0].gain.setValueAtTime).toHaveBeenNthCalledWith(
+          2,
+          expectedGain,
+          expect.closeTo(3.26, 5)
+        );
+        expect(gains[0].gain.linearRampToValueAtTime).toHaveBeenCalledWith(
+          0.001,
+          expect.closeTo(3.32, 5)
+        );
+        expect(oscillators).toHaveLength(0);
+      }
+
+      // 2. Kafa ayrımı YOK: isHeadshot true veya false ateşli silahta birebir aynı Ton A sesini çalar
       resetCaptured();
       audio.playHit(false, 'rifle', true);
       expect(bufferSources).toHaveLength(1);
-      expect(bufferSources[0].buffer?.key).toBe('hit-headshot');
-      expect(bufferSources[0].playbackRate.value).toBeCloseTo(1.02, 4);
-      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.84, 3.0);
-      expect(oscillators).toHaveLength(2);
-      expect(oscillators.every((o) => o.type === 'triangle')).toBe(true);
-      expect(oscillators[0].frequency.setValueAtTime).toHaveBeenCalledWith(290, 3.0);
-      expect(oscillators[0].frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(
-        115,
-        expect.closeTo(3.024, 4)
+      expect(bufferSources[0].buffer?.key).toBe('shot-rifle');
+      expect(bufferSources[0].playbackRate.value).toBeCloseTo(1.55, 4);
+      expect(filters).toHaveLength(1);
+      expect(filters[0].type).toBe('highpass');
+      expect(gains[0].gain.setValueAtTime).toHaveBeenNthCalledWith(
+        1,
+        0.58,
+        expect.closeTo(3.0, 5)
       );
-      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.24, 3.0);
-      expect(oscillators[1].frequency.setValueAtTime).toHaveBeenCalledWith(980, 3.0);
-      expect(oscillators[1].frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(
-        620,
-        expect.closeTo(3.018, 4)
-      );
-      expect(gains[2].gain.setValueAtTime).toHaveBeenCalledWith(0.18, 3.0);
+      expect(oscillators).toHaveLength(0);
 
-      // 4. Kafa isabeti (pompalı) + öldürme onay notaları (0.26 / 0.28 dengeli kazanç)
+      // 3. Öldürme (isKill=true): yalnızca mevcut 2 sinüs kill onay notası (0.26 / 0.28) eklenir
       resetCaptured();
       audio.playHit(true, 'shotgun', true);
-      expect(bufferSources[0].buffer?.key).toBe('hit-headshot');
-      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.94, 3.0);
-      expect(oscillators).toHaveLength(4);
-      expect(oscillators[2].type).toBe('sine');
-      expect(oscillators[2].frequency.setValueAtTime).toHaveBeenCalledWith(
+      expect(bufferSources).toHaveLength(1);
+      expect(bufferSources[0].buffer?.key).toBe('shot-shotgun');
+      expect(gains[0].gain.setValueAtTime).toHaveBeenNthCalledWith(
+        1,
+        0.62,
+        expect.closeTo(3.0, 5)
+      );
+      expect(oscillators).toHaveLength(2);
+      expect(oscillators[0].type).toBe('sine');
+      expect(oscillators[0].frequency.setValueAtTime).toHaveBeenCalledWith(
         1046.5,
         expect.closeTo(3.012, 4)
       );
-      expect(gains[3].gain.setValueAtTime).toHaveBeenCalledWith(
+      expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(
         0.26,
         expect.closeTo(3.012, 4)
       );
-      expect(oscillators[3].type).toBe('sine');
-      expect(oscillators[3].frequency.setValueAtTime).toHaveBeenCalledWith(
+      expect(oscillators[1].type).toBe('sine');
+      expect(oscillators[1].frequency.setValueAtTime).toHaveBeenCalledWith(
         1567.98,
         expect.closeTo(3.052, 4)
       );
-      expect(gains[4].gain.setValueAtTime).toHaveBeenCalledWith(
+      expect(gains[2].gain.setValueAtTime).toHaveBeenCalledWith(
         0.28,
         expect.closeTo(3.052, 4)
       );
 
-      // 5. Yeni 2.75 sn patlama ayarları (spatial: gain 0.98, ref 6.5, max 60, rolloff 1.0; non-spatial: 0.94)
+      // 4. Poligon aynı kare zamanlama ayrımı: yerel playShot hemen ardından playHit ~35 ms gecikmeyle başlar
+      mockCurrentTime = 4.0;
+      audio.playShot('rifle', 1.0);
+      resetCaptured();
+      audio.playHit(false, 'rifle', false);
+      expect(bufferSources).toHaveLength(1);
+      expect(bufferSources[0].start).toHaveBeenCalledWith(expect.closeTo(4.035, 5));
+      expect(bufferSources[0].stop).toHaveBeenCalledWith(expect.closeTo(4.365, 5));
+      expect(gains[0].gain.setValueAtTime).toHaveBeenNthCalledWith(
+        1,
+        0.58,
+        expect.closeTo(4.035, 5)
+      );
+      expect(gains[0].gain.setValueAtTime).toHaveBeenNthCalledWith(
+        2,
+        0.58,
+        expect.closeTo(4.295, 5)
+      );
+      expect(gains[0].gain.linearRampToValueAtTime).toHaveBeenCalledWith(
+        0.001,
+        expect.closeTo(4.355, 5)
+      );
+
+      // Kısmi aralıkta (15 ms sonra) yalnızca kalan 20 ms kadar ötelenir (toplam 35 ms ayrım)
+      mockCurrentTime = 4.015;
+      resetCaptured();
+      audio.playHit(false, 'rifle', true);
+      expect(bufferSources[0].start).toHaveBeenCalledWith(expect.closeTo(4.035, 5));
+
+      // Çevrimiçi maçta (>= 35 ms sonra) ekstra 0 ms gecikmeyle anında çalar
+      mockCurrentTime = 4.05;
+      resetCaptured();
+      audio.playHit(false, 'rifle', false);
+      expect(bufferSources[0].start).toHaveBeenCalledWith(expect.closeTo(4.05, 5));
+
+      // Uzak oyuncu atışı (spatial.position dolu) yerel atış zamanlayıcısını etkilemez
+      mockCurrentTime = 5.0;
+      audio.playShot('rifle', 0.8, { position: { x: 10, y: 1.5, z: 0 } });
+      resetCaptured();
+      audio.playHit(false, 'rifle', false);
+      expect(bufferSources[0].start).toHaveBeenCalledWith(expect.closeTo(5.0, 5));
+
+      // 5. Bıçak, el bombası ve tanımsız kaynak isabetleri: kafa ayrımı olmadan tek tip hit-body + kısa kaynak vurgusu
+      resetCaptured();
+      audio.playHit(false, 'knife', true);
+      expect(bufferSources).toHaveLength(1);
+      expect(bufferSources[0].buffer?.key).toBe('hit-body');
+      expect(oscillators).toHaveLength(1);
+      expect(oscillators[0].type).toBe('sawtooth');
+      expect(oscillators[0].frequency.setValueAtTime).toHaveBeenCalledWith(
+        1450,
+        expect.closeTo(5.0, 5)
+      );
+
+      resetCaptured();
+      audio.playHit(true, 'grenade', false);
+      expect(bufferSources).toHaveLength(1);
+      expect(bufferSources[0].buffer?.key).toBe('hit-body');
+      expect(oscillators).toHaveLength(3);
+      expect(oscillators[0].type).toBe('triangle');
+      expect(oscillators[0].frequency.setValueAtTime).toHaveBeenCalledWith(
+        2100,
+        expect.closeTo(5.0, 5)
+      );
+
+      resetCaptured();
+      audio.playHit(false, undefined, true);
+      expect(bufferSources).toHaveLength(1);
+      expect(bufferSources[0].buffer?.key).toBe('hit-body');
+      expect(oscillators).toHaveLength(0);
+
+      // 6. Patlama ayarları (spatial: gain 0.98, ref 6.5, max 60, rolloff 1.0; non-spatial: 0.94)
       resetCaptured();
       audio.playGrenadeExplode(12, { position: { x: 12, y: 1, z: 0 } });
       expect(bufferSources).toHaveLength(1);
       expect(bufferSources[0].buffer?.key).toBe('grenade-explode');
-      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.98, 3.0);
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(
+        0.98,
+        expect.closeTo(5.0, 5)
+      );
       expect(panners).toHaveLength(1);
       expect(panners[0].refDistance).toBe(6.5);
       expect(panners[0].maxDistance).toBe(60);
@@ -5686,12 +5804,16 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       resetCaptured();
       audio.playGrenadeExplode(0);
       expect(bufferSources[0].buffer?.key).toBe('grenade-explode');
-      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.94, 3.0);
+      expect(gains[0].gain.setValueAtTime).toHaveBeenCalledWith(
+        0.94,
+        expect.closeTo(5.0, 5)
+      );
 
-      // 6. Klasik Sentez modu bozulmadan korunur (kafa isabeti 3100/1850 sentez tonlarıyla çalar)
+      // 7. Klasik Sentez modu bozulmadan korunur (kafa isabeti 3100/1850 sentez tonlarıyla çalar)
       audio.setAudioMode('classic');
       resetCaptured();
       audio.playHit(false, 'rifle', true);
+      expect(bufferSources.some((s) => s.buffer?.key === 'shot-rifle')).toBe(false);
       expect(bufferSources.some((s) => s.buffer?.key === 'hit-headshot')).toBe(false);
       expect(
         oscillators.some((o) =>
@@ -5706,7 +5828,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
 
       audio.dispose();
 
-      // 7. GameEngine Poligon pompalı kafa isabeti öncelik takibi (head > upper > lower) ve sabit hasar korunumu
+      // 8. GameEngine Poligon pompalı kafa isabeti öncelik takibi (head > upper > lower) ve sabit hasar korunumu
       const engineSource = readFileSync(
         new URL('../GameEngine.ts', import.meta.url),
         'utf8'
