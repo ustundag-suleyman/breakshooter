@@ -37,6 +37,7 @@ import {
   type GrenadeNetState,
   type GrenadePhysicsState,
   type HitZone,
+  type MapCollider,
   type MapDefinition,
   type MapId,
   type MatchDamageTakenEvent,
@@ -51,11 +52,17 @@ import {
   type PlayerNetState,
   type PlayerPhysicsState,
   type PlayerShootPacket,
+  type RaycastHit,
   type TeamId,
   type Vec3,
   type WeaponId,
 } from '@breakshooter/shared';
 import type { AudioEngine } from './AudioEngine.ts';
+import {
+  resolveColliderSurface,
+  resolveImpactSurface,
+  resolveSurfaceMaterial,
+} from './audioSurface.ts';
 import { CharacterRig } from './CharacterRig.ts';
 import { EffectsPool } from './EffectsPool.ts';
 import {
@@ -316,6 +323,9 @@ export class GameEngine {
   private readonly interpolator = new RemotePlayerInterpolator();
   private readonly remoteRigs = new Map<string, CharacterRig>();
   private readonly remoteGrenades = new Map<string, RemoteGrenadeTrack>();
+  private readonly remoteStepDistances = new Map<string, number>();
+  private readonly remoteMoveMults = new Map<string, number>();
+  private readonly colliderById = new Map<string, MapCollider>();
   private latestSnapshot: MatchSnapshot | null = null;
   private localTeam: TeamId | null = null;
   private prevSpawnProtected = false;
@@ -464,6 +474,8 @@ export class GameEngine {
   // Sıfır-tahsis çalışma nesneleri
   private readonly tmpMuzzle = new THREE.Vector3();
   private readonly tmpCamPos = new THREE.Vector3();
+  private readonly tmpListenerForward = new THREE.Vector3();
+  private readonly tmpListenerUp = new THREE.Vector3();
   private readonly tmpPose: InterpolatedRemotePose = {
     x: 0,
     y: 0,
@@ -486,6 +498,9 @@ export class GameEngine {
         ? DEFAULT_MAP_ID
         : (options.initialSnapshot?.mapId ?? options.mapId ?? DEFAULT_MAP_ID);
     this.mapDef = getMapDefinition(resolvedMapId);
+    for (let i = 0; i < this.mapDef.colliders.length; i += 1) {
+      this.colliderById.set(this.mapDef.colliders[i].id, this.mapDef.colliders[i]);
+    }
     this.minimapRenderer = new MinimapRenderer(this.mapDef);
     this.mpGameMode =
       options.gameMode ?? options.initialSnapshot?.gameMode ?? DEFAULT_GAME_MODE;
@@ -621,6 +636,9 @@ export class GameEngine {
       this.handleSnapshot(options.initialSnapshot);
     }
 
+    this.audio.setAudioMode(this.settings.audioMode);
+    this.audio.setMapAmbience(this.mapDef.id);
+
     this.bindEvents();
     this.fpsWindowStartMs = performance.now();
     this.lastFrameMs = this.fpsWindowStartMs;
@@ -647,6 +665,7 @@ export class GameEngine {
     const prevQuality = this.settings.graphicsQuality;
     this.settings = { ...next };
     this.audio.setVolume(next.volume, next.muted);
+    this.audio.setAudioMode(next.audioMode);
     if (prevQuality !== next.graphicsQuality) {
       this.applyGraphicsQuality();
     }
@@ -1286,6 +1305,10 @@ export class GameEngine {
         this.scene.add(rig.root);
       }
       rig.setEquipment(p.weaponId, p.activeSlot ?? 'primary');
+      this.remoteMoveMults.set(
+        p.id,
+        getSlotMoveSpeedMultiplier(p.weaponId, p.activeSlot ?? 'primary')
+      );
     }
 
     for (const [id, rig] of this.remoteRigs.entries()) {
@@ -1293,6 +1316,8 @@ export class GameEngine {
         this.scene.remove(rig.root);
         rig.dispose();
         this.remoteRigs.delete(id);
+        this.remoteStepDistances.delete(id);
+        this.remoteMoveMults.delete(id);
       }
     }
 
@@ -1338,7 +1363,10 @@ export class GameEngine {
             g.z - this.camera.position.z
           );
           const atten = Math.max(0.1, 1 - dist / 28);
-          this.audio.playGrenadeThrow(atten * 0.75);
+          this.audio.playGrenadeThrow(atten * 0.75, {
+            position: { x: g.x, y: g.y, z: g.z },
+            maxDistance: 28,
+          });
         }
       } else {
         const bouncedY = prev.vy < -1.1 && g.vy > 0.35;
@@ -1351,7 +1379,12 @@ export class GameEngine {
             g.z - this.camera.position.z
           );
           const impactSpeed = Math.hypot(prev.vx, prev.vy, prev.vz);
-          this.audio.playGrenadeBounce(dist, impactSpeed);
+          const bouncePos: Vec3 = { x: g.x, y: g.y, z: g.z };
+          this.audio.playGrenadeBounce(dist, impactSpeed, {
+            position: bouncePos,
+            surface: resolveImpactSurface(bouncePos, this.mapDef),
+            maxDistance: 26,
+          });
           prev.bounceSoundCooldownSec = 0.14;
         }
         prev.x = g.x;
@@ -1398,7 +1431,10 @@ export class GameEngine {
         event.origin.z - this.camera.position.z
       );
       const attenuation = Math.max(0.1, 1 - dist / 46);
-      this.audio.playShot(event.weaponId, attenuation * 0.78);
+      this.audio.playShot(event.weaponId, attenuation * 0.78, {
+        position: event.origin,
+        maxDistance: 58,
+      });
 
       // v0.9.1 Taktik Mini Harita: düşman ateşli silahla ateş ettiğinde son konumunu 2.5 sn göster
       if (this.localTeam !== null) {
@@ -1429,6 +1465,7 @@ export class GameEngine {
     }
 
     let closestRemoteWallDist = Infinity;
+    let closestRemoteWallPoint: Vec3 | null = null;
 
     for (let i = 0; i < event.hits.length; i += 1) {
       const hit = event.hits[i];
@@ -1449,13 +1486,18 @@ export class GameEngine {
           );
           if (wallDist < closestRemoteWallDist) {
             closestRemoteWallDist = wallDist;
+            closestRemoteWallPoint = hit.endPoint;
           }
         }
       }
     }
 
-    if (!isSelf && closestRemoteWallDist < 28) {
-      this.audio.playWallImpact(closestRemoteWallDist);
+    if (!isSelf && closestRemoteWallPoint && closestRemoteWallDist < 28) {
+      this.audio.playWallImpact(closestRemoteWallDist, {
+        position: closestRemoteWallPoint,
+        surface: resolveImpactSurface(closestRemoteWallPoint, this.mapDef),
+        maxDistance: 30,
+      });
     }
   }
 
@@ -1475,7 +1517,10 @@ export class GameEngine {
         event.origin.z - this.camera.position.z
       );
       const attenuation = Math.max(0.08, 1 - dist / 18);
-      this.audio.playMeleeSwing(attenuation * 0.85);
+      this.audio.playMeleeSwing(attenuation * 0.85, {
+        position: event.origin,
+        maxDistance: 18,
+      });
     }
 
     if (event.hitPlayerId) {
@@ -1516,7 +1561,10 @@ export class GameEngine {
       position.y - this.camera.position.y,
       position.z - this.camera.position.z
     );
-    this.audio.playGrenadeExplode(dist);
+    this.audio.playGrenadeExplode(dist, {
+      position,
+      maxDistance: 55,
+    });
 
     if (dist <= 8 && !this.reducedMotion) {
       const amp = Math.max(0.15, Math.min(1, 1 - dist / 8)) * 0.035;
@@ -2192,7 +2240,12 @@ export class GameEngine {
           g.y - this.camera.position.y,
           g.z - this.camera.position.z
         );
-        this.audio.playGrenadeBounce(dist, Math.hypot(prevVx, prevVy, prevVz));
+        const bouncePos: Vec3 = { x: g.x, y: g.y, z: g.z };
+        this.audio.playGrenadeBounce(dist, Math.hypot(prevVx, prevVy, prevVz), {
+          position: bouncePos,
+          surface: resolveImpactSurface(bouncePos, this.mapDef),
+          maxDistance: 26,
+        });
         g.bounceSoundCooldownSec = 0.12;
       }
 
@@ -2323,7 +2376,17 @@ export class GameEngine {
       }
     }
 
-    this.audio.playWallImpact(wallHit.distance);
+    const hitCollider = wallHit.colliderId
+      ? this.colliderById.get(wallHit.colliderId)
+      : undefined;
+    const surface = hitCollider
+      ? resolveColliderSurface(hitCollider.material)
+      : resolveImpactSurface(wallHit.point, this.mapDef);
+    this.audio.playWallImpact(wallHit.distance, {
+      position: wallHit.point,
+      surface,
+      maxDistance: 30,
+    });
   }
 
   private tryFireMultiplayer(
@@ -2492,6 +2555,7 @@ export class GameEngine {
     let anyHeadshot = false;
     let lastHitZone: HitZone | undefined;
     let closestWallDist = Infinity;
+    let closestWallHit: RaycastHit | null = null;
     const damageByDummy = new Map<PoligonDummy, { dmg: number; hitPoint: Vec3 }>();
 
     for (let i = 0; i < pelletDirs.length; i += 1) {
@@ -2553,6 +2617,7 @@ export class GameEngine {
         this.effects.spawnSparks(hitPoint, 'wall');
         if (wallHit.distance < closestWallDist) {
           closestWallDist = wallHit.distance;
+          closestWallHit = wallHit;
         }
       }
     }
@@ -2587,8 +2652,18 @@ export class GameEngine {
             : `Son Vuruş: ${weapon.shortName} -${totalDamageDealt}`;
         this.poligonLastDamageIsHeadshot = false;
       }
-    } else if (closestWallDist < 28) {
-      this.audio.playWallImpact(closestWallDist);
+    } else if (closestWallHit && closestWallDist < 28) {
+      const hitCollider = closestWallHit.colliderId
+        ? this.colliderById.get(closestWallHit.colliderId)
+        : undefined;
+      const surface = hitCollider
+        ? resolveColliderSurface(hitCollider.material)
+        : resolveImpactSurface(closestWallHit.point, this.mapDef);
+      this.audio.playWallImpact(closestWallDist, {
+        position: closestWallHit.point,
+        surface,
+        maxDistance: 30,
+      });
     }
 
     this.pushHudTelemetry();
@@ -2847,6 +2922,9 @@ export class GameEngine {
 
       this.updateWalkCameraAndFootsteps(
         dt,
+        this.poligonState.x,
+        this.poligonState.y,
+        this.poligonState.z,
         horizSpeed,
         this.poligonState.vy,
         this.poligonState.isGrounded,
@@ -3015,6 +3093,9 @@ export class GameEngine {
 
         this.updateWalkCameraAndFootsteps(
           dt,
+          pos.x,
+          pos.y,
+          pos.z,
           horizSpeed,
           st.vy,
           st.isGrounded,
@@ -3087,12 +3168,53 @@ export class GameEngine {
         }
       }
 
-      // Diğer oyuncuların pürüzsüz interpolasyonu & 3P ölüm devrilmesi
+      // Diğer oyuncuların pürüzsüz interpolasyonu, 3P ölüm devrilmesi ve 3D ayak sesleri
       const offsetMs = this.callbacks.getServerClockOffsetMs?.() ?? 0;
       const renderServerTimeMs = Date.now() + offsetMs - INTERPOLATION_DELAY_MS;
       for (const [id, rig] of this.remoteRigs.entries()) {
         if (this.interpolator.sample(id, renderServerTimeMs, this.tmpPose)) {
           rig.update(dt, this.tmpPose);
+          const slotMult = this.remoteMoveMults.get(id) ?? 1.0;
+          const minRemoteStepSpeed = PLAYER_PHYSICS.slowWalkSpeed * slotMult + 0.25;
+          if (
+            this.tmpPose.isAlive &&
+            !this.tmpPose.awaitingDeploy &&
+            this.tmpPose.isGrounded &&
+            !this.tmpPose.isCrouching &&
+            this.tmpPose.speedHoriz >= minRemoteStepSpeed
+          ) {
+            const distToCam = Math.hypot(
+              this.tmpPose.x - this.camera.position.x,
+              this.tmpPose.y - this.camera.position.y,
+              this.tmpPose.z - this.camera.position.z
+            );
+            if (distToCam <= 22) {
+              const accum =
+                (this.remoteStepDistances.get(id) ?? 0) + this.tmpPose.speedHoriz * dt;
+              if (accum >= STEP_STRIDE_METERS) {
+                this.remoteStepDistances.set(id, accum % STEP_STRIDE_METERS);
+                const surface = resolveSurfaceMaterial(
+                  this.tmpPose.x,
+                  this.tmpPose.y,
+                  this.tmpPose.z,
+                  this.mapDef
+                );
+                this.audio.playFootstep('walk', {
+                  position: {
+                    x: this.tmpPose.x,
+                    y: this.tmpPose.y,
+                    z: this.tmpPose.z,
+                  },
+                  surface,
+                  maxDistance: 22,
+                });
+              } else {
+                this.remoteStepDistances.set(id, accum);
+              }
+            }
+          } else {
+            this.remoteStepDistances.set(id, 0);
+          }
         }
       }
     }
@@ -3223,6 +3345,16 @@ export class GameEngine {
       }
     }
 
+    // 3D Dinleyici konum ve yön senkronu (sıfır tahsis)
+    this.camera.updateMatrixWorld();
+    this.camera.getWorldDirection(this.tmpListenerForward);
+    this.tmpListenerUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion).normalize();
+    this.audio.updateListener(
+      this.camera.position,
+      this.tmpListenerForward,
+      this.tmpListenerUp
+    );
+
     // 3D Çizim
     this.renderer.render(this.scene, this.camera);
 
@@ -3241,6 +3373,9 @@ export class GameEngine {
 
   private updateWalkCameraAndFootsteps(
     dt: number,
+    x: number,
+    y: number,
+    z: number,
     horizSpeed: number,
     verticalVel: number,
     isGrounded: boolean,
@@ -3249,7 +3384,7 @@ export class GameEngine {
     inputCrouch: boolean,
     inputWalk: boolean
   ): void {
-    // 1. Havadan yere iniş oturması (cameraLandingDip, max -0.055 m) + iniş darbe sesi
+    // 1. Havadan yere iniş oturması (cameraLandingDip, max -0.055 m) + zemin bazlı iniş darbe sesi
     if (!isGrounded) {
       if (verticalVel < 0) {
         this.cameraPeakFallSpeed = Math.max(
@@ -3266,7 +3401,8 @@ export class GameEngine {
         if (!this.reducedMotion) {
           this.cameraLandingDip = -CAMERA_LANDING_DIP_MAX * impactStrength;
         }
-        this.audio.playLandingImpact(impactStrength);
+        const landSurface = resolveSurfaceMaterial(x, y, z, this.mapDef);
+        this.audio.playLandingImpact(impactStrength, { surface: landSurface });
         this.cameraPeakFallSpeed = 0;
       }
       if (this.reducedMotion) {
@@ -3280,7 +3416,7 @@ export class GameEngine {
     }
     this.cameraWasGrounded = isGrounded;
 
-    // 2. Adım fazı ilerlemesi & yalnızca normal ayakta yürürken sol/sağ AVM ayak sesi
+    // 2. Adım fazı ilerlemesi & yalnızca normal ayakta yürürken zemin bazlı ayak sesi
     // (120/144 Hz sub-tick sızıntısını önlemek için fizik durumuna ek olarak o karedeki
     // crouch/walk girdisi de dikkate alınır; Shift yavaş yürüme ve C/Ctrl eğilme sessizdir.)
     const stance: WalkCameraBobStance = isCrouching
@@ -3303,7 +3439,8 @@ export class GameEngine {
         nextBucket > prevBucket &&
         shouldPlayFootstep(footstepStance, isGrounded, horizSpeed)
       ) {
-        this.audio.playFootstep('walk');
+        const stepSurface = resolveSurfaceMaterial(x, y, z, this.mapDef);
+        this.audio.playFootstep('walk', { surface: stepSurface });
       }
     }
 
@@ -3690,6 +3827,7 @@ export class GameEngine {
     }
 
     this.audio.cancelReload();
+    this.audio.setMapAmbience(null);
     this.exitPointerLock();
     this.unbindEvents();
 
@@ -3699,6 +3837,8 @@ export class GameEngine {
     }
     this.remoteRigs.clear();
     this.remoteGrenades.clear();
+    this.remoteStepDistances.clear();
+    this.remoteMoveMults.clear();
 
     for (let i = 0; i < this.worldGrenadePool.length; i += 1) {
       this.scene.remove(this.worldGrenadePool[i].group);

@@ -1,0 +1,24 @@
+# Breakshooter CC0 1.0 Audio Asset Manifest
+
+All audio files in this directory (`frontend/public/audio/sfx/*.m4a`) are sourced strictly from **CC0 1.0 Universal (Public Domain Dedication)** libraries — cleared for personal and commercial use with no attribution required. Files were trimmed for 0 ms transient attack, peak/RMS-normalized, converted to mono 44.1 kHz (for accurate Web Audio 3D spatialization), and encoded to AAC (`.m4a`).
+
+## Sources & License Verification
+
+| Target Files | Source Pack / Recording | License | Source URL |
+| --- | --- | --- | --- |
+| `shot-shotgun.m4a` (`Nova/O_21P.wav`), `shot-rifle.m4a` (`AK-47/C_28P.wav`), `shot-smg.m4a` (`Carl Gustav M45/G_31P.wav`), `shot-sniper.m4a` (`Tikka/W_29P.wav`), `shot-pistol.m4a` (`1911/A_42P.wav`) | The Free Firearm Sound Library (`buddingmonkey/FreeFirearmsSFXLibrary` mirror & OpenGameArt) | CC0 1.0 Universal | https://opengameart.org/content/the-free-firearm-sound-library |
+| `dry-fire.m4a` | Gun reload, lock or click sound | CC0 1.0 Universal | https://opengameart.org/content/gun-reload-lock-or-click-sound |
+| `reload-rifle.m4a`, `reload-smg.m4a`, `reload-shotgun-rack.m4a` | Gun reload sounds | CC0 1.0 Universal | https://opengameart.org/content/gun-reload-sounds |
+| `reload-pistol.m4a` | Handgun Reload Sound Effect | CC0 1.0 Universal | https://opengameart.org/content/handgun-reload-sound-effect |
+| `reload-shotgun-shell.m4a` | Shotgun Reload Sound effects | CC0 1.0 Universal | https://opengameart.org/content/shotgun-reload-sound-effects |
+| `equip-click.m4a` | Equipment Clicks II | CC0 1.0 Universal | https://opengameart.org/content/equipment-clicks-ii |
+| `grenade-explode.m4a` | Explosion (`explosion-0`) | CC0 1.0 Universal | https://opengameart.org/content/explosion-0 |
+| `grenade-throw.m4a`, `melee-swing.m4a` | 3 Melee sounds (qubodup / remaxim) | CC0 1.0 Universal | https://opengameart.org/content/3-melee-sounds |
+| `hit-body.m4a`, `death-fall.m4a`, `land-hard.m4a` | 100 CC0 SFX (rubberduck) | CC0 1.0 Universal | https://opengameart.org/content/100-cc0-sfx |
+| `grenade-bounce.m4a`, `wall-impact-concrete.m4a`, `heal-start.m4a` | 100 CC0 SFX #2 (rubberduck) | CC0 1.0 Universal | https://opengameart.org/content/100-cc0-sfx-2 |
+| `wall-impact-metal.m4a`, `hit-headshot.m4a`, `target-break.m4a`, `land-metal.m4a` | 100 CC0 metal and wood SFX (rubberduck) | CC0 1.0 Universal | https://opengameart.org/content/100-cc0-metal-and-wood-sfx |
+| `step-tile-1..4.m4a` | Fantozzi's Footsteps (Stone) | CC0 1.0 Universal | https://opengameart.org/content/fantozzis-footsteps-grasssand-stone |
+| `step-asphalt-1..4.m4a` | Footsteps (`footsteps-0`) | CC0 1.0 Universal | https://opengameart.org/content/footsteps-0 |
+| `step-metal-1..4.m4a` | Metal footsteps on concrete | CC0 1.0 Universal | https://opengameart.org/content/metal-footsteps-on-concrete |
+| `ambience-avm.m4a` | The Shop (LEGIT Audio, seamless 7.5s loop) | CC0 1.0 Universal | https://opengameart.org/content/the-shop |
+| `ambience-port.m4a` | Mild Wind Background Noise (seamless 8.0s loop) | CC0 1.0 Universal | https://opengameart.org/content/mild-wind-background-noise |

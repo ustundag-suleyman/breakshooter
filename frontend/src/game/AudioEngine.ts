@@ -1,4 +1,13 @@
-import { WEAPONS, type CombatSourceId, type FirearmId } from '@breakshooter/shared';
+import {
+  WEAPONS,
+  type CombatSourceId,
+  type FirearmId,
+  type MapId,
+} from '@breakshooter/shared';
+import type { SurfaceMaterial } from './audioSurface.ts';
+import type { AudioMode } from './settings.ts';
+
+export type { AudioMode, SurfaceMaterial };
 
 /** Ana sayfa MP3 tema müziği sabitleri (Makai Symphony - Dragon Castle, CC BY-NC 3.0) */
 export const MENU_MUSIC_SRC = '/audio/menu-theme.mp3';
@@ -7,27 +16,187 @@ const MENU_MUSIC_FADE_IN_MS = 600;
 const MENU_MUSIC_FADE_OUT_MS = 320;
 const MENU_MUSIC_FADE_STEP_MS = 20;
 
+/** CC0 1.0 gerçekçi efekt ve ortam ses paketi sabitleri */
+export const SFX_BASE_PATH = '/audio/sfx/';
+export const MAX_WORLD_VOICES = 18;
+const AMBIENCE_GAIN_AVM = 0.065;
+const AMBIENCE_GAIN_PORT = 0.08;
+const PRELOAD_BATCH_SIZE = 6;
+
+export interface SpatialAudioOptions {
+  position?: { x: number; y: number; z: number };
+  surface?: SurfaceMaterial;
+  maxDistance?: number;
+  refDistance?: number;
+}
+
+export type SfxKey =
+  | 'shot-shotgun'
+  | 'shot-rifle'
+  | 'shot-smg'
+  | 'shot-sniper'
+  | 'shot-pistol'
+  | 'dry-fire'
+  | 'reload-rifle'
+  | 'reload-pistol'
+  | 'reload-smg'
+  | 'reload-shotgun-rack'
+  | 'reload-shotgun-shell'
+  | 'equip-click'
+  | 'grenade-explode'
+  | 'grenade-bounce'
+  | 'grenade-throw'
+  | 'melee-swing'
+  | 'wall-impact-concrete'
+  | 'wall-impact-metal'
+  | 'hit-body'
+  | 'hit-headshot'
+  | 'heal-start'
+  | 'death-fall'
+  | 'target-break'
+  | 'step-tile-1'
+  | 'step-tile-2'
+  | 'step-tile-3'
+  | 'step-tile-4'
+  | 'step-asphalt-1'
+  | 'step-asphalt-2'
+  | 'step-asphalt-3'
+  | 'step-asphalt-4'
+  | 'step-metal-1'
+  | 'step-metal-2'
+  | 'step-metal-3'
+  | 'step-metal-4'
+  | 'land-hard'
+  | 'land-metal'
+  | 'ambience-avm'
+  | 'ambience-port';
+
+/** Önce yüklenen kritik çatışma ve hareket efektleri (26 dosya) */
+export const PRIORITY_SFX_KEYS: readonly SfxKey[] = [
+  'shot-shotgun',
+  'shot-rifle',
+  'shot-smg',
+  'shot-sniper',
+  'shot-pistol',
+  'hit-body',
+  'hit-headshot',
+  'grenade-explode',
+  'grenade-bounce',
+  'grenade-throw',
+  'wall-impact-concrete',
+  'wall-impact-metal',
+  'step-tile-1',
+  'step-tile-2',
+  'step-tile-3',
+  'step-tile-4',
+  'step-asphalt-1',
+  'step-asphalt-2',
+  'step-asphalt-3',
+  'step-asphalt-4',
+  'step-metal-1',
+  'step-metal-2',
+  'step-metal-3',
+  'step-metal-4',
+  'land-hard',
+  'land-metal',
+] as const;
+
+/** İkincil mekanik, şarjör ve ortam döngüleri (13 dosya) */
+export const SECONDARY_SFX_KEYS: readonly SfxKey[] = [
+  'dry-fire',
+  'equip-click',
+  'melee-swing',
+  'heal-start',
+  'death-fall',
+  'target-break',
+  'reload-rifle',
+  'reload-pistol',
+  'reload-smg',
+  'reload-shotgun-rack',
+  'reload-shotgun-shell',
+  'ambience-avm',
+  'ambience-port',
+] as const;
+
+export const ALL_SFX_KEYS: readonly SfxKey[] = [
+  ...PRIORITY_SFX_KEYS,
+  ...SECONDARY_SFX_KEYS,
+] as const;
+
+type VoicePriority = 'local' | 'world_high' | 'world_low';
+
+interface ActiveWorldVoice {
+  src: AudioBufferSourceNode;
+  priority: 'world_high' | 'world_low';
+  endsAt: number;
+}
+
+interface PlayBufferSampleOptions {
+  key: SfxKey;
+  gain: number;
+  startOffsetSec?: number;
+  playbackRate?: number;
+  pitchJitter?: number;
+  gainJitter?: number;
+  spatial?: SpatialAudioOptions;
+  defaultRefDistance?: number;
+  defaultMaxDistance?: number;
+  defaultRolloff?: number;
+  priority?: VoicePriority;
+  trackForReload?: boolean;
+}
+
 /**
- * v0.7.1 Düşük Gecikmeli & Çok Katmanlı Prosedürel Web Audio Motoru:
- * - `AudioContext({ latencyHint: 'interactive' })` + ilk jestte 1-örneklik sessiz warm-up
- * - 3 ana silah + Tisaş M1911 (.45) için çok katmanlı atış + AVM salon yansıması
- * - Silaha ve eksik fişek sayısına (Beretta 1–6) faz-kilitli metalik şarjör sesleri (iptal destekli)
- * - Belirgin rakip isabet, kafa vuruşu metalik kask tınısı & öldürücü çift tınılı bitiriş onayı
- * - Tamamen ayrışan kuru duvar/beton isabet sesi
- * - Sol/sağ ±%6 alternatifli sıcak AVM normal yürüyüş ayak sesi (Shift yavaş yürüme ve C/Ctrl eğilmede tamamen sessiz) + iniş darbesi
- * - Taktik bıçak, el bombası pim/atış/sekme/patlama, can yenileme iğnesi ve 1P ölüm yere düşme sesi
- * - Ana sayfa müziği: HTMLAudioElement üzerinden streaming MP3 akışı (fade-in/out + autoplay güvenli)
+ * Mesafeye bağlı düşük geçiren filtre kesim frekansını hesaplar:
+ * yakında (~refDistance) 19.5 kHz parlak, uzakta (~maxDistance) 1.9 kHz boğuk.
+ */
+export function computeDistanceLowpassHz(
+  distanceMeters: number,
+  refDistance: number,
+  maxDistance: number
+): number {
+  const safeRef = Math.max(0.5, refDistance);
+  const safeMax = Math.max(safeRef + 1, maxDistance);
+  const t = Math.max(0, Math.min(1, (distanceMeters - safeRef) / (safeMax - safeRef)));
+  const nearHz = 19500;
+  const farHz = 1900;
+  const hz = nearHz * Math.pow(farHz / nearHz, t);
+  return Math.max(1600, Math.min(20000, hz));
+}
+
+/**
+ * v1.4.0 Çift Modlu (Gerçekçi CC0 + Klasik Sentez) 3D Web Audio Motoru:
+ * - `audioMode === 'realistic'`: 39 adet CC0 1.0 `.m4a` örneği, mikro perde/kazanç varyasyonu,
+ *   HRTF 3D `PannerNode`, mesafe lowpass filtresi, zemin bazlı adımlar, harita ortam döngüleri
+ *   ve 18 seslik dünya ses havuzu + master `DynamicsCompressorNode` koruması.
+ * - `audioMode === 'classic'` (veya tampon henüz yüklenmemişse/hata durumunda):
+ *   mevcut düşük gecikmeli çok katmanlı prosedürel sentez motoruna eksiksiz ve kesintisiz dönüş.
+ * - Ana sayfa müziği: HTMLAudioElement üzerinden streaming MP3 akışı (fade-in/out + autoplay güvenli).
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private silentBuffer: AudioBuffer | null = null;
   private warmedUp = false;
   private volume = 0.7;
   private muted = false;
+  private audioMode: AudioMode = 'realistic';
   private activeReloadNodes: AudioScheduledSourceNode[] = [];
   private stepAlternator: 1 | -1 = 1;
+  private stepVariantCounter = 0;
+
+  // CC0 tampon önbelleği, 3D dinleyici, dünya ses havuzu ve harita ortam döngüsü
+  private readonly sfxBuffers = new Map<SfxKey, AudioBuffer>();
+  private readonly sfxLoadingKeys = new Set<SfxKey>();
+  private preloadRunning = false;
+  private readonly activeWorldVoices: ActiveWorldVoice[] = [];
+  private readonly listenerPos = { x: 0, y: 1.62, z: 0 };
+  private mapAmbienceId: MapId | null = null;
+  private ambienceSource: AudioBufferSourceNode | null = null;
+  private ambienceGain: GainNode | null = null;
+  private ambienceMapLoaded: MapId | null = null;
 
   // Ana sayfa streaming MP3 müziği durumu
   private menuAudio: HTMLAudioElement | null = null;
@@ -47,7 +216,44 @@ export class AudioEngine {
     if (typeof document === 'undefined') return;
     this.pageHidden = document.visibilityState === 'hidden';
     this.syncMenuMusic(!this.pageHidden);
+    this.syncMapAmbience();
   };
+
+  public setAudioMode(mode: AudioMode): void {
+    const normalized: AudioMode = mode === 'classic' ? 'classic' : 'realistic';
+    if (this.audioMode === normalized) return;
+    this.audioMode = normalized;
+
+    if (normalized === 'classic') {
+      this.stopMapAmbience(true);
+      return;
+    }
+
+    if (this.ctx) {
+      this.preloadBuffers(this.ctx);
+      this.syncMapAmbience();
+    }
+  }
+
+  public getAudioMode(): AudioMode {
+    return this.audioMode;
+  }
+
+  public hasBuffer(key: SfxKey): boolean {
+    return this.sfxBuffers.has(key);
+  }
+
+  public getActiveWorldVoiceCount(): number {
+    return this.activeWorldVoices.length;
+  }
+
+  public isMapAmbiencePlaying(): boolean {
+    return this.ambienceSource !== null;
+  }
+
+  public getMapAmbienceId(): MapId | null {
+    return this.mapAmbienceId;
+  }
 
   public setVolume(volumePercent: number, muted: boolean): void {
     this.volume = Math.max(0, Math.min(1, volumePercent / 100));
@@ -57,6 +263,7 @@ export class AudioEngine {
       this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.012);
     }
     this.syncMenuMusic(false);
+    this.syncMapAmbience();
   }
 
   public setMenuMusicActive(active: boolean): void {
@@ -66,12 +273,10 @@ export class AudioEngine {
     }
     this.menuMusicActive = active;
     if (active) {
-      this.attachVisibilityListener();
       this.pageHidden =
         typeof document !== 'undefined' && document.visibilityState === 'hidden';
-    } else {
-      this.detachVisibilityListener();
     }
+    this.syncVisibilityListener();
     this.syncMenuMusic(active);
   }
 
@@ -97,9 +302,95 @@ export class AudioEngine {
   }
 
   /**
+   * Aktif harita ortam döngüsünü (`avm_food_court` | `abandoned_port` | `null`) ayarlar.
+   * Yalnızca `realistic` modda yumuşak fade ile çalar; `classic`, `null`, `pageHidden`,
+   * `muted` veya `dispose()` durumlarında temizce durur.
+   */
+  public setMapAmbience(mapId: MapId | null): void {
+    if (this.mapAmbienceId === mapId) {
+      if (mapId !== null) {
+        this.syncMapAmbience();
+      }
+      return;
+    }
+
+    this.mapAmbienceId = mapId;
+    if (mapId !== null) {
+      this.pageHidden =
+        typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    }
+    this.syncVisibilityListener();
+
+    if (mapId === null) {
+      this.stopMapAmbience(true);
+      return;
+    }
+
+    if (this.audioMode === 'realistic' && this.ctx) {
+      const key = this.getAmbienceKeyForMap(mapId);
+      if (!this.sfxBuffers.has(key)) {
+        void this.loadSingleBuffer(this.ctx, key);
+      }
+      this.syncMapAmbience();
+    }
+  }
+
+  /**
+   * 3D dinleyici (kamera) konum ve yönünü sıfır tahsisle günceller.
+   * Modern AudioParam (`positionX/forwardX/upX`) ve eski Safari (`setPosition/setOrientation`) uyumludur.
+   */
+  public updateListener(
+    pos: { x: number; y: number; z: number },
+    forward: { x: number; y: number; z: number },
+    up: { x: number; y: number; z: number } = { x: 0, y: 1, z: 0 }
+  ): void {
+    this.listenerPos.x = pos.x;
+    this.listenerPos.y = pos.y;
+    this.listenerPos.z = pos.z;
+
+    if (!this.ctx || !this.ctx.listener) return;
+    const listener = this.ctx.listener;
+    const now = this.ctx.currentTime;
+
+    if (listener.positionX && listener.positionY && listener.positionZ) {
+      this.setAudioParamValue(listener.positionX, pos.x, now);
+      this.setAudioParamValue(listener.positionY, pos.y, now);
+      this.setAudioParamValue(listener.positionZ, pos.z, now);
+    } else if (typeof listener.setPosition === 'function') {
+      listener.setPosition(pos.x, pos.y, pos.z);
+    }
+
+    if (
+      listener.forwardX &&
+      listener.forwardY &&
+      listener.forwardZ &&
+      listener.upX &&
+      listener.upY &&
+      listener.upZ
+    ) {
+      this.setAudioParamValue(listener.forwardX, forward.x, now);
+      this.setAudioParamValue(listener.forwardY, forward.y, now);
+      this.setAudioParamValue(listener.forwardZ, forward.z, now);
+      this.setAudioParamValue(listener.upX, up.x, now);
+      this.setAudioParamValue(listener.upY, up.y, now);
+      this.setAudioParamValue(listener.upZ, up.z, now);
+    } else if (typeof listener.setOrientation === 'function') {
+      listener.setOrientation(
+        forward.x,
+        forward.y,
+        forward.z,
+        up.x,
+        up.y,
+        up.z
+      );
+    }
+  }
+
+  /**
    * İlk kullanıcı jestinde çağrılır: ses bağlamını 'interactive' gecikmeyle başlatır,
-   * 1 örneklik sessiz tampon oynatarak ses hattını anında ısıtır (0 ms ilk atış)
-   * ve autoplay engeli bekleyen ana sayfa müziğini başlatır.
+   * 1 örneklik sessiz tampon oynatarak ses hattını anında ısıtır (0 ms ilk atış),
+   * realistic modda CC0 örneklerini arka planda non-blocking önbellekler ve
+   * autoplay engeli bekleyen ana sayfa müziğini / harita ortam sesini başlatır.
    */
   public unlock(): void {
     const ctx = this.ensureContext();
@@ -113,6 +404,10 @@ export class AudioEngine {
       } catch {
         // Ignore warm-up error
       }
+    }
+    if (ctx && this.audioMode === 'realistic') {
+      this.preloadBuffers(ctx);
+      this.syncMapAmbience();
     }
     this.syncMenuMusic(true);
   }
@@ -129,6 +424,9 @@ export class AudioEngine {
     this.menuMusicFadingOut = false;
     this.menuMusicPlayPending = false;
     this.menuMusicBlockedByAutoplay = false;
+
+    this.mapAmbienceId = null;
+    this.stopMapAmbience(false);
     this.detachVisibilityListener();
 
     if (this.menuAudio) {
@@ -142,6 +440,29 @@ export class AudioEngine {
     }
 
     this.cancelReload();
+
+    for (let i = 0; i < this.activeWorldVoices.length; i += 1) {
+      try {
+        this.activeWorldVoices[i].src.stop();
+      } catch {
+        // Zaten durmuş olabilir
+      }
+    }
+    this.activeWorldVoices.length = 0;
+
+    this.sfxBuffers.clear();
+    this.sfxLoadingKeys.clear();
+    this.preloadRunning = false;
+
+    if (this.compressor) {
+      try {
+        this.compressor.disconnect();
+      } catch {
+        // Yoksay
+      }
+      this.compressor = null;
+    }
+
     if (this.ctx) {
       try {
         if (typeof this.ctx.close === 'function') {
@@ -156,6 +477,382 @@ export class AudioEngine {
       this.silentBuffer = null;
       this.warmedUp = false;
     }
+  }
+
+  private setAudioParamValue(param: AudioParam, value: number, time: number): void {
+    if (typeof param.setValueAtTime === 'function') {
+      param.setValueAtTime(value, time);
+    } else {
+      param.value = value;
+    }
+  }
+
+  private getAmbienceKeyForMap(mapId: MapId): SfxKey {
+    return mapId === 'abandoned_port' ? 'ambience-port' : 'ambience-avm';
+  }
+
+  private getAmbienceTargetGainForMap(mapId: MapId): number {
+    return mapId === 'abandoned_port' ? AMBIENCE_GAIN_PORT : AMBIENCE_GAIN_AVM;
+  }
+
+  private shouldPlayMapAmbience(): boolean {
+    return (
+      this.mapAmbienceId !== null &&
+      this.audioMode === 'realistic' &&
+      !this.pageHidden &&
+      this.canPlay()
+    );
+  }
+
+  private syncMapAmbience(): void {
+    if (!this.shouldPlayMapAmbience()) {
+      this.stopMapAmbience(true);
+      return;
+    }
+
+    const mapId = this.mapAmbienceId;
+    if (!mapId || !this.ctx || !this.masterGain) return;
+
+    const key = this.getAmbienceKeyForMap(mapId);
+    const buffer = this.sfxBuffers.get(key);
+    if (!buffer) {
+      void this.loadSingleBuffer(this.ctx, key);
+      return;
+    }
+
+    const targetGain = this.getAmbienceTargetGainForMap(mapId);
+    const now = this.ctx.currentTime;
+
+    if (this.ambienceSource && this.ambienceMapLoaded === mapId && this.ambienceGain) {
+      if (typeof this.ambienceGain.gain.setTargetAtTime === 'function') {
+        this.ambienceGain.gain.setTargetAtTime(targetGain, now, 0.12);
+      } else {
+        this.ambienceGain.gain.value = targetGain;
+      }
+      return;
+    }
+
+    this.stopMapAmbience(false);
+
+    try {
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+
+      const gain = this.ctx.createGain();
+      if (typeof gain.gain.setValueAtTime === 'function') {
+        gain.gain.setValueAtTime(0.0001, now);
+      } else {
+        gain.gain.value = 0.0001;
+      }
+      if (typeof gain.gain.setTargetAtTime === 'function') {
+        gain.gain.setTargetAtTime(targetGain, now, 0.18);
+      } else {
+        gain.gain.value = targetGain;
+      }
+
+      src.connect(gain);
+      gain.connect(this.masterGain);
+      src.start(now);
+
+      this.ambienceSource = src;
+      this.ambienceGain = gain;
+      this.ambienceMapLoaded = mapId;
+    } catch {
+      this.ambienceSource = null;
+      this.ambienceGain = null;
+      this.ambienceMapLoaded = null;
+    }
+  }
+
+  private stopMapAmbience(smooth = true): void {
+    const src = this.ambienceSource;
+    const gain = this.ambienceGain;
+    this.ambienceSource = null;
+    this.ambienceGain = null;
+    this.ambienceMapLoaded = null;
+
+    if (!src) return;
+
+    try {
+      if (smooth && this.ctx && gain) {
+        const now = this.ctx.currentTime;
+        if (typeof gain.gain.setTargetAtTime === 'function') {
+          gain.gain.setTargetAtTime(0.0001, now, 0.06);
+        } else {
+          gain.gain.value = 0;
+        }
+        src.stop(now + 0.22);
+      } else {
+        src.stop();
+      }
+    } catch {
+      // Zaten durmuş olabilir
+    }
+  }
+
+  private decodeAudioBuffer(
+    ctx: AudioContext,
+    arrayBuffer: ArrayBuffer
+  ): Promise<AudioBuffer | null> {
+    return new Promise<AudioBuffer | null>((resolve) => {
+      try {
+        const maybePromise = ctx.decodeAudioData(
+          arrayBuffer,
+          (decoded) => resolve(decoded),
+          () => resolve(null)
+        );
+        if (maybePromise && typeof maybePromise.then === 'function') {
+          void maybePromise.then(
+            (decoded) => resolve(decoded),
+            () => resolve(null)
+          );
+        }
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  private async loadSingleBuffer(ctx: AudioContext, key: SfxKey): Promise<void> {
+    if (this.audioMode !== 'realistic' || this.ctx !== ctx) return;
+    if (this.sfxBuffers.has(key) || this.sfxLoadingKeys.has(key)) return;
+    if (typeof fetch !== 'function' || typeof ctx.decodeAudioData !== 'function') return;
+
+    this.sfxLoadingKeys.add(key);
+    try {
+      const response = await fetch(`${SFX_BASE_PATH}${key}.m4a`);
+      if (!response || !response.ok) return;
+      const arrayBuffer = await response.arrayBuffer();
+      if (this.ctx !== ctx) return;
+      const decoded = await this.decodeAudioBuffer(ctx, arrayBuffer);
+      if (this.ctx !== ctx || !decoded) return;
+
+      this.sfxBuffers.set(key, decoded);
+      if (
+        (key === 'ambience-avm' || key === 'ambience-port') &&
+        this.mapAmbienceId !== null
+      ) {
+        this.syncMapAmbience();
+      }
+    } catch {
+      // Tek dosya hatası diğer dosyaları veya oynatımı bloklamaz
+    } finally {
+      this.sfxLoadingKeys.delete(key);
+    }
+  }
+
+  private preloadBuffers(ctx: AudioContext): void {
+    if (this.preloadRunning || this.audioMode !== 'realistic' || this.ctx !== ctx) {
+      return;
+    }
+    if (typeof fetch !== 'function' || typeof ctx.decodeAudioData !== 'function') {
+      return;
+    }
+
+    this.preloadRunning = true;
+
+    const orderedKeys: SfxKey[] = [];
+    if (this.mapAmbienceId) {
+      orderedKeys.push(this.getAmbienceKeyForMap(this.mapAmbienceId));
+    }
+    for (let i = 0; i < PRIORITY_SFX_KEYS.length; i += 1) {
+      const k = PRIORITY_SFX_KEYS[i];
+      if (!orderedKeys.includes(k)) orderedKeys.push(k);
+    }
+    for (let i = 0; i < SECONDARY_SFX_KEYS.length; i += 1) {
+      const k = SECONDARY_SFX_KEYS[i];
+      if (!orderedKeys.includes(k)) orderedKeys.push(k);
+    }
+
+    void (async () => {
+      try {
+        for (let i = 0; i < orderedKeys.length; i += PRELOAD_BATCH_SIZE) {
+          if (this.ctx !== ctx || this.audioMode !== 'realistic') break;
+          const batch = orderedKeys.slice(i, i + PRELOAD_BATCH_SIZE);
+          await Promise.allSettled(
+            batch.map((key) => this.loadSingleBuffer(ctx, key))
+          );
+        }
+      } finally {
+        this.preloadRunning = false;
+      }
+    })();
+  }
+
+  private getRealisticBuffer(key: SfxKey): AudioBuffer | null {
+    if (this.audioMode !== 'realistic') return null;
+    return this.sfxBuffers.get(key) ?? null;
+  }
+
+  private pruneAndEnforceVoicePool(now: number): void {
+    for (let i = this.activeWorldVoices.length - 1; i >= 0; i -= 1) {
+      if (this.activeWorldVoices[i].endsAt <= now) {
+        this.activeWorldVoices.splice(i, 1);
+      }
+    }
+
+    while (this.activeWorldVoices.length >= MAX_WORLD_VOICES) {
+      let evictIndex = -1;
+      for (let i = 0; i < this.activeWorldVoices.length; i += 1) {
+        if (this.activeWorldVoices[i].priority === 'world_low') {
+          evictIndex = i;
+          break;
+        }
+      }
+      if (evictIndex === -1) {
+        evictIndex = 0;
+      }
+      const [evicted] = this.activeWorldVoices.splice(evictIndex, 1);
+      try {
+        evicted.src.stop();
+      } catch {
+        // Zaten durmuş olabilir
+      }
+    }
+  }
+
+  private playBufferSample(
+    ctx: AudioContext,
+    opts: PlayBufferSampleOptions
+  ): boolean {
+    if (!this.masterGain) return false;
+    const buffer = this.getRealisticBuffer(opts.key);
+    if (!buffer) return false;
+
+    const now = ctx.currentTime;
+    const startTime = now + (opts.startOffsetSec ?? 0);
+    const priority: VoicePriority =
+      opts.priority ?? (opts.spatial?.position ? 'world_low' : 'local');
+
+    const pitchJitter = opts.pitchJitter ?? 0;
+    const gainJitter = opts.gainJitter ?? 0.04;
+    const baseRate = opts.playbackRate ?? 1.0;
+    const rate = Math.max(
+      0.5,
+      Math.min(2.0, baseRate * (1 + (Math.random() * 2 - 1) * pitchJitter))
+    );
+    let finalGain = Math.max(
+      0.001,
+      opts.gain * (1 + (Math.random() * 2 - 1) * gainJitter)
+    );
+
+    const pos = opts.spatial?.position;
+    let dist = 0;
+    const refDistance = opts.spatial?.refDistance ?? opts.defaultRefDistance ?? 3.5;
+    const maxDistance = opts.spatial?.maxDistance ?? opts.defaultMaxDistance ?? 48;
+    const rolloff = opts.defaultRolloff ?? 1.25;
+
+    if (pos) {
+      dist = Math.hypot(
+        pos.x - this.listenerPos.x,
+        pos.y - this.listenerPos.y,
+        pos.z - this.listenerPos.z
+      );
+      if (dist > maxDistance * 1.15) {
+        return true;
+      }
+      if (dist > maxDistance * 0.75) {
+        const edgeFade = Math.max(
+          0,
+          1 - (dist - maxDistance * 0.75) / Math.max(1, maxDistance * 0.4)
+        );
+        finalGain *= edgeFade;
+      }
+      if (finalGain <= 0.002) {
+        return true;
+      }
+    }
+
+    if (priority !== 'local') {
+      this.pruneAndEnforceVoicePool(now);
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    if (src.playbackRate) {
+      src.playbackRate.value = rate;
+    }
+
+    const gainNode = ctx.createGain();
+
+    if (pos) {
+      // Mesafe tabanlı düşük geçiren filtre (yakında ~19.5 kHz, uzakta ~1.9 kHz)
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      const cutoffHz = computeDistanceLowpassHz(dist, refDistance, maxDistance);
+      this.setAudioParamValue(filter.frequency, cutoffHz, startTime);
+      filter.Q.value = 0.7;
+
+      if (typeof ctx.createPanner === 'function') {
+        const panner = ctx.createPanner();
+        try {
+          panner.panningModel = 'HRTF';
+        } catch {
+          panner.panningModel = 'equalpower';
+        }
+        panner.distanceModel = 'inverse';
+        panner.refDistance = refDistance;
+        panner.maxDistance = maxDistance;
+        panner.rolloffFactor = rolloff;
+
+        if (panner.positionX && panner.positionY && panner.positionZ) {
+          this.setAudioParamValue(panner.positionX, pos.x, startTime);
+          this.setAudioParamValue(panner.positionY, pos.y, startTime);
+          this.setAudioParamValue(panner.positionZ, pos.z, startTime);
+        } else if (typeof panner.setPosition === 'function') {
+          panner.setPosition(pos.x, pos.y, pos.z);
+        }
+
+        this.setAudioParamValue(gainNode.gain, finalGain, startTime);
+        src.connect(filter);
+        filter.connect(gainNode);
+        gainNode.connect(panner);
+        panner.connect(this.masterGain);
+      } else {
+        // createPanner desteği yoksa temiz ters mesafe kazanç yedeği
+        const fallbackAtten =
+          refDistance / (refDistance + rolloff * Math.max(0, dist - refDistance));
+        this.setAudioParamValue(
+          gainNode.gain,
+          Math.max(0.001, finalGain * fallbackAtten),
+          startTime
+        );
+        src.connect(filter);
+        filter.connect(gainNode);
+        gainNode.connect(this.masterGain);
+      }
+    } else {
+      this.setAudioParamValue(gainNode.gain, finalGain, startTime);
+      src.connect(gainNode);
+      gainNode.connect(this.masterGain);
+    }
+
+    if (priority !== 'local') {
+      const durationSec =
+        typeof buffer.duration === 'number' && Number.isFinite(buffer.duration) && buffer.duration > 0
+          ? buffer.duration
+          : 0.45;
+      const voice: ActiveWorldVoice = {
+        src,
+        priority,
+        endsAt: startTime + durationSec / rate + 0.05,
+      };
+      this.activeWorldVoices.push(voice);
+      src.onended = () => {
+        const idx = this.activeWorldVoices.indexOf(voice);
+        if (idx !== -1) {
+          this.activeWorldVoices.splice(idx, 1);
+        }
+      };
+    }
+
+    if (opts.trackForReload) {
+      this.activeReloadNodes.push(src);
+    }
+
+    src.start(startTime);
+    return true;
   }
 
   private resumeContext(ctx: AudioContext): void {
@@ -182,7 +879,21 @@ export class AudioEngine {
 
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.muted ? 0 : this.volume;
-      this.masterGain.connect(this.ctx.destination);
+
+      if (typeof this.ctx.createDynamicsCompressor === 'function') {
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -6;
+        comp.knee.value = 12;
+        comp.ratio.value = 4;
+        comp.attack.value = 0.003;
+        comp.release.value = 0.12;
+        this.masterGain.connect(comp);
+        comp.connect(this.ctx.destination);
+        this.compressor = comp;
+      } else {
+        this.masterGain.connect(this.ctx.destination);
+        this.compressor = null;
+      }
 
       // 0.60 sn paylaşımlı beyaz gürültü tamponu (patlama ve yankılar dahil, sıfır GC)
       const length = Math.floor(this.ctx.sampleRate * 0.6);
@@ -193,6 +904,11 @@ export class AudioEngine {
       }
       this.noiseBuffer = buffer;
       this.silentBuffer = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+
+      if (this.audioMode === 'realistic') {
+        this.preloadBuffers(this.ctx);
+        this.syncMapAmbience();
+      }
     }
 
     this.resumeContext(this.ctx);
@@ -230,6 +946,14 @@ export class AudioEngine {
       !this.pageHidden &&
       this.canPlay()
     );
+  }
+
+  private syncVisibilityListener(): void {
+    if (this.menuMusicActive || this.mapAmbienceId !== null) {
+      this.attachVisibilityListener();
+    } else {
+      this.detachVisibilityListener();
+    }
   }
 
   private attachVisibilityListener(): void {
@@ -526,27 +1250,85 @@ export class AudioEngine {
   }
 
   /**
-   * 3 ana silah ve Tisaş M1911 (.45) için çok katmanlı gerçekçi atış sesi + AVM salon yansıması.
+   * 4 ana silah ve Tisaş M1911 (.45) için atış sesi.
+   * Gerçekçi modda CC0 örnek + 3D Panner + mesafe filtresi; klasik modda/yedekte prosedürel sentez.
    */
-  public playShot(weaponId: FirearmId, distanceAttenuation = 1.0): void {
-    if (!this.canPlay() || distanceAttenuation <= 0.04) return;
+  public playShot(
+    weaponId: FirearmId,
+    distanceAttenuation = 1.0,
+    spatial?: SpatialAudioOptions
+  ): void {
+    if (!this.canPlay()) return;
+    if (!spatial?.position && distanceAttenuation <= 0.04) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
 
+    const shotKey: SfxKey = `shot-${weaponId}`;
+    if (this.getRealisticBuffer(shotKey)) {
+      const baseGain =
+        weaponId === 'sniper'
+          ? 0.86
+          : weaponId === 'shotgun'
+            ? 0.84
+            : weaponId === 'rifle'
+              ? 0.68
+              : weaponId === 'pistol'
+                ? 0.64
+                : 0.58;
+      const isRemote = Boolean(spatial?.position);
+      const g = isRemote
+        ? baseGain * 0.92
+        : baseGain * Math.max(0.05, Math.min(1, distanceAttenuation));
+
+      this.playBufferSample(ctx, {
+        key: shotKey,
+        gain: g,
+        pitchJitter: 0.03,
+        gainJitter: 0.04,
+        spatial,
+        defaultRefDistance: 4.5,
+        defaultMaxDistance: 58,
+        defaultRolloff: 1.15,
+        priority: isRemote ? 'world_high' : 'local',
+      });
+
+      if (weaponId === 'sniper' && this.getRealisticBuffer('reload-shotgun-rack')) {
+        const boltEligible =
+          !isRemote ||
+          Math.hypot(
+            spatial!.position!.x - this.listenerPos.x,
+            spatial!.position!.y - this.listenerPos.y,
+            spatial!.position!.z - this.listenerPos.z
+          ) <= 20;
+        if (boltEligible) {
+          this.playBufferSample(ctx, {
+            key: 'reload-shotgun-rack',
+            gain: isRemote ? 0.16 : 0.24,
+            startOffsetSec: 0.42,
+            playbackRate: 1.15,
+            pitchJitter: 0.02,
+            gainJitter: 0.04,
+            spatial,
+            defaultRefDistance: 3.0,
+            defaultMaxDistance: 20,
+            priority: isRemote ? 'world_low' : 'local',
+          });
+        }
+      }
+      return;
+    }
+
+    // Klasik Sentez (veya tampon hazır değilken otomatik yedek)
     const now = ctx.currentTime;
     const g = Math.max(0.05, Math.min(1, distanceAttenuation));
 
     if (weaponId === 'sniper') {
       // v1.3.0 Barrett M82 (.50 BMG, DESIGN_SYSTEM.md §7):
-      // 1) Ağır göğüs bası (135 -> 38 Hz, 240 ms)
       this.scheduleTone(ctx, now, 0.24, 'sine', 135, 38, 0.48 * g);
       this.scheduleTone(ctx, now, 0.22, 'triangle', 120, 36, 0.36 * g);
-      // 2) Süpersonik patlama çatlağı (highpass 950 Hz + bandpass 2400 -> 750 Hz, 180 ms)
       this.scheduleNoiseBurst(ctx, now, 0.085, 'highpass', 950, 950, 0.44 * g, 0.9);
       this.scheduleNoiseBurst(ctx, now, 0.18, 'bandpass', 2400, 750, 0.44 * g, 1.0);
-      // 3) Endüstriyel yankı kuyruğu (t = 0.04s, lowpass 1100 -> 280 Hz, 420 ms)
       this.scheduleNoiseBurst(ctx, now + 0.04, 0.42, 'lowpass', 1100, 280, 0.24 * g, 0.75);
-      // 4) t = 0.42s mekanik sürgü döngüsü (2 aşamalı metalik klik + kısa sürtünme)
       if (g >= 0.35) {
         this.scheduleTone(ctx, now + 0.42, 0.028, 'square', 1450, 920, 0.18 * g);
         this.scheduleNoiseBurst(ctx, now + 0.43, 0.065, 'bandpass', 2200, 1400, 0.14 * g, 1.8);
@@ -566,7 +1348,6 @@ export class AudioEngine {
     }
 
     if (weaponId === 'pistol') {
-      // Tisaş M1911 (.45 ACP, DESIGN_SYSTEM.md §7): tok alt-orta gövde + keskin namlu çatlağı + sürgü tıkı
       this.scheduleTone(ctx, now, 0.052, 'triangle', 260, 88, 0.42 * g);
       this.scheduleNoiseBurst(ctx, now, 0.068, 'bandpass', 3200, 1400, 0.48 * g, 1.0);
       this.scheduleTone(ctx, now + 0.028, 0.018, 'triangle', 3100, 1800, 0.18 * g);
@@ -597,6 +1378,18 @@ export class AudioEngine {
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
 
+    if (
+      this.playBufferSample(ctx, {
+        key: 'dry-fire',
+        gain: 0.42,
+        pitchJitter: 0.03,
+        gainJitter: 0.04,
+        priority: 'local',
+      })
+    ) {
+      return;
+    }
+
     const now = ctx.currentTime;
     this.scheduleTone(ctx, now, 0.014, 'square', 2400, 1850, 0.18);
     this.scheduleTone(ctx, now + 0.018, 0.010, 'triangle', 4100, 3100, 0.16);
@@ -618,8 +1411,8 @@ export class AudioEngine {
   }
 
   /**
-   * v0.7 Silaha ve eksik fişek sayısına faz-kilitli metalik şarjör doldurma zaman çizelgesi
-   * (DESIGN_SYSTEM.md §7 — Beretta DT11 1..6 fişek).
+   * Silaha ve eksik fişek sayısına faz-kilitli şarjör doldurma zaman çizelgesi.
+   * Tüm zamanlanmış düğümler `activeReloadNodes`'a kaydedilir ve `cancelReload()` ile kesilir.
    */
   public playReload(
     weaponId: FirearmId,
@@ -630,21 +1423,113 @@ export class AudioEngine {
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
 
+    if (this.audioMode === 'realistic') {
+      if (weaponId === 'rifle' && this.getRealisticBuffer('reload-rifle')) {
+        this.playBufferSample(ctx, {
+          key: 'reload-rifle',
+          gain: 0.56,
+          pitchJitter: 0.02,
+          gainJitter: 0.04,
+          priority: 'local',
+          trackForReload: true,
+        });
+        return;
+      }
+
+      if (weaponId === 'pistol' && this.getRealisticBuffer('reload-pistol')) {
+        this.playBufferSample(ctx, {
+          key: 'reload-pistol',
+          gain: 0.52,
+          pitchJitter: 0.02,
+          gainJitter: 0.04,
+          priority: 'local',
+          trackForReload: true,
+        });
+        return;
+      }
+
+      if (weaponId === 'smg' && this.getRealisticBuffer('reload-smg')) {
+        this.playBufferSample(ctx, {
+          key: 'reload-smg',
+          gain: 0.52,
+          pitchJitter: 0.02,
+          gainJitter: 0.04,
+          priority: 'local',
+          trackForReload: true,
+        });
+        return;
+      }
+
+      if (weaponId === 'sniper' && this.getRealisticBuffer('reload-rifle')) {
+        this.playBufferSample(ctx, {
+          key: 'reload-rifle',
+          gain: 0.60,
+          playbackRate: 0.78,
+          pitchJitter: 0.02,
+          gainJitter: 0.04,
+          priority: 'local',
+          trackForReload: true,
+        });
+        if (this.getRealisticBuffer('reload-shotgun-rack')) {
+          this.playBufferSample(ctx, {
+            key: 'reload-shotgun-rack',
+            gain: 0.48,
+            startOffsetSec: 1.95,
+            playbackRate: 0.92,
+            pitchJitter: 0.02,
+            gainJitter: 0.04,
+            priority: 'local',
+            trackForReload: true,
+          });
+        }
+        return;
+      }
+
+      if (weaponId === 'shotgun' && this.getRealisticBuffer('reload-shotgun-shell')) {
+        const count = Math.max(
+          1,
+          Math.min(WEAPONS.shotgun.magazineSize, Math.round(shellCount))
+        );
+        for (let i = 0; i < count; i += 1) {
+          const t = (0.20 + (i + 0.72) * (0.60 / count)) * 1.6;
+          this.playBufferSample(ctx, {
+            key: 'reload-shotgun-shell',
+            gain: 0.48,
+            startOffsetSec: t,
+            playbackRate: 0.96 + i * 0.018,
+            pitchJitter: 0.02,
+            gainJitter: 0.04,
+            priority: 'local',
+            trackForReload: true,
+          });
+        }
+        if (this.getRealisticBuffer('reload-shotgun-rack')) {
+          this.playBufferSample(ctx, {
+            key: 'reload-shotgun-rack',
+            gain: 0.54,
+            startOffsetSec: 1.40,
+            pitchJitter: 0.02,
+            gainJitter: 0.04,
+            priority: 'local',
+            trackForReload: true,
+          });
+        }
+        return;
+      }
+    }
+
+    // Klasik Sentez
     const now = ctx.currentTime;
 
     if (weaponId === 'sniper') {
-      // v1.3.0 Barrett M82 (2.60s): 0.14s mandal -> 0.40s ağır kutu şarjör çıkarma ->
-      // 1.72s ağır kilit darbesi -> 2.00s/2.26s mekanik sürgü çekiş & bırakma
       this.scheduleTone(ctx, now + 0.14, 0.026, 'square', 1240, 760, 0.18, true);
       this.scheduleNoiseBurst(ctx, now + 0.40, 0.14, 'bandpass', 1650, 820, 0.17, 2.0, true);
       this.scheduleTone(ctx, now + 0.42, 0.055, 'triangle', 420, 220, 0.18, true);
 
-      // 1.72s: Yeni 5'lik ağır .50 BMG kutu şarjörü sertçe oturur
       this.scheduleTone(ctx, now + 1.72, 0.068, 'triangle', 290, 115, 0.34, true);
       this.scheduleTone(ctx, now + 1.73, 0.032, 'square', 1020, 640, 0.22, true);
       this.scheduleNoiseBurst(ctx, now + 1.72, 0.055, 'bandpass', 1400, 760, 0.21, 1.6, true);
 
-      // 2.00s ağır sürgü çekiş -> 2.26s yaylı metalik şaklama
       this.scheduleNoiseBurst(ctx, now + 2.00, 0.09, 'bandpass', 2200, 1500, 0.18, 1.5, true);
       this.scheduleTone(ctx, now + 2.01, 0.038, 'square', 1480, 960, 0.2, true);
       this.scheduleTone(ctx, now + 2.26, 0.048, 'square', 1180, 740, 0.26, true);
@@ -654,7 +1539,6 @@ export class AudioEngine {
     }
 
     if (weaponId === 'pistol') {
-      // Tisaş M1911 (1.35s): 0.08s kilit -> 0.24s çıkarma -> 0.92s oturtma -> 1.04s/1.16s sürgü şaklaması
       this.scheduleTone(ctx, now + 0.08, 0.018, 'square', 1480, 920, 0.17, true);
       this.scheduleNoiseBurst(ctx, now + 0.24, 0.065, 'bandpass', 2100, 1100, 0.16, 2.0, true);
       this.scheduleTone(ctx, now + 0.92, 0.040, 'triangle', 420, 185, 0.26, true);
@@ -667,17 +1551,14 @@ export class AudioEngine {
     }
 
     if (weaponId === 'shotgun') {
-      // Beretta DT11 (1.6s): 0.06s kırma -> N adet (1..6) kırmızı 12 cal fişek -> 1.42s tok kapanış
       const count = Math.max(
         1,
         Math.min(WEAPONS.shotgun.magazineSize, Math.round(shellCount))
       );
-      // 0.06s: Üst mandal klik + namlu kırma metalik açılış
       this.scheduleTone(ctx, now + 0.06, 0.026, 'square', 1150, 720, 0.17, true);
       this.scheduleTone(ctx, now + 0.075, 0.065, 'triangle', 620, 280, 0.2, true);
       this.scheduleNoiseBurst(ctx, now + 0.07, 0.06, 'bandpass', 1900, 1100, 0.16, 2.0, true);
 
-      // Eksik fişek sayısı kadar (1..4) tek tek plastik/pirinç sürtünme + hazne oturma tıkı
       for (let i = 0; i < count; i += 1) {
         const t = (0.20 + (i + 0.72) * (0.60 / count)) * 1.6;
         const slideStart = Math.max(0.14, t - 0.045);
@@ -705,7 +1586,6 @@ export class AudioEngine {
         this.scheduleTone(ctx, now + t + 0.004, 0.036, 'sine', 310, 180, 0.18, true);
       }
 
-      // 1.42s: Ağır çelik namlu kapanış + kilit
       this.scheduleTone(ctx, now + 1.42, 0.058, 'triangle', 440, 140, 0.3, true);
       this.scheduleTone(ctx, now + 1.425, 0.028, 'square', 1620, 960, 0.21, true);
       this.scheduleNoiseBurst(ctx, now + 1.42, 0.048, 'bandpass', 2200, 850, 0.22, 1.5, true);
@@ -713,17 +1593,14 @@ export class AudioEngine {
     }
 
     if (weaponId === 'rifle') {
-      // Sarsılmaz MPT-76 (1.8s): 0.12s mandal -> 0.32s çıkarma -> 1.18s tok oturtma -> 1.38s/1.54s kurma kolu
       this.scheduleTone(ctx, now + 0.12, 0.022, 'square', 1420, 980, 0.16, true);
       this.scheduleNoiseBurst(ctx, now + 0.32, 0.095, 'bandpass', 1900, 950, 0.15, 2.2, true);
       this.scheduleTone(ctx, now + 0.33, 0.038, 'triangle', 540, 320, 0.15, true);
 
-      // 1.18s: Yeni 7.62 şarjör tok oturtma
       this.scheduleTone(ctx, now + 1.18, 0.044, 'triangle', 380, 165, 0.28, true);
       this.scheduleTone(ctx, now + 1.19, 0.024, 'square', 1120, 760, 0.19, true);
       this.scheduleNoiseBurst(ctx, now + 1.18, 0.036, 'bandpass', 1600, 900, 0.18, 1.6, true);
 
-      // 1.38s çekiş -> 1.54s yaylı bırakma metalik şaklaması
       this.scheduleNoiseBurst(ctx, now + 1.38, 0.055, 'highpass', 2600, 1900, 0.15, 1.4, true);
       this.scheduleTone(ctx, now + 1.39, 0.028, 'square', 1850, 1280, 0.18, true);
       this.scheduleTone(ctx, now + 1.54, 0.036, 'square', 1320, 820, 0.24, true);
@@ -731,13 +1608,11 @@ export class AudioEngine {
       return;
     }
 
-      // Kwc M11 Uzi (1.4s): 0.10s kabza kilidi -> 0.20s hızlı çıkarma -> 0.90s dikey oturtma -> 1.04s/1.16s üst sürgü
+    // Kwc M11 Uzi (1.4s)
     this.scheduleTone(ctx, now + 0.10, 0.020, 'square', 1650, 1120, 0.16, true);
     this.scheduleNoiseBurst(ctx, now + 0.20, 0.075, 'bandpass', 2400, 1300, 0.15, 2.0, true);
-    // 0.90s: Hızlı dikey oturtma
     this.scheduleTone(ctx, now + 0.90, 0.036, 'triangle', 520, 240, 0.25, true);
     this.scheduleTone(ctx, now + 0.91, 0.022, 'square', 1520, 1080, 0.2, true);
-    // 1.04s üst sürgü çekiş -> 1.16s tok metalik bolt bırakma
     this.scheduleNoiseBurst(ctx, now + 1.04, 0.042, 'highpass', 2800, 2200, 0.15, 1.5, true);
     this.scheduleTone(ctx, now + 1.05, 0.024, 'square', 2100, 1480, 0.18, true);
     this.scheduleTone(ctx, now + 1.16, 0.030, 'square', 1480, 960, 0.23, true);
@@ -749,6 +1624,18 @@ export class AudioEngine {
     if (!this.canPlay()) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
+
+    if (
+      this.playBufferSample(ctx, {
+        key: 'equip-click',
+        gain: 0.36,
+        pitchJitter: 0.04,
+        gainJitter: 0.04,
+        priority: 'local',
+      })
+    ) {
+      return;
+    }
 
     const now = ctx.currentTime;
     this.scheduleTone(ctx, now, 0.024, 'triangle', 920, 1380, 0.15);
@@ -774,11 +1661,8 @@ export class AudioEngine {
   }
 
   /**
-   * v0.5 Belirgin Rakip İsabet & Kafa Vuruşu Kask Tınısı (DESIGN_SYSTEM.md §7):
-   * Silah patlamasının arasından anında seçilen yüksek tınılı onay tiki +
-   * organik gövde tok darbesi + kafa vuruşunda parlak kask/kafa tınısı +
-   * öldürmede belirgin C6->G6 çift tınılı bitiriş.
-   * Duvar isabetinden frekans ve karakter olarak tamamen ayrışır.
+   * Rakip isabet, kafa vuruşu ve öldürme onayı.
+   * Gerçekçi modda CC0 darbe örneği + rekabetçi netlik için dengeli hitmarker/kafa/kill tını katmanı.
    */
   public playHit(
     isKill: boolean,
@@ -790,15 +1674,48 @@ export class AudioEngine {
     if (!ctx || !this.masterGain) return;
 
     const now = ctx.currentTime;
+    const hitKey: SfxKey = isHeadshot ? 'hit-headshot' : 'hit-body';
+    const hasRealisticHit = Boolean(
+      this.getRealisticBuffer(hitKey) || this.getRealisticBuffer('hit-body')
+    );
 
-    // 1. Silah patlamasını delen yüksek onay tiki (2450->1780 Hz + 3900->2600 Hz parlak tıklama)
+    if (hasRealisticHit) {
+      const resolvedKey: SfxKey = this.getRealisticBuffer(hitKey) ? hitKey : 'hit-body';
+      this.playBufferSample(ctx, {
+        key: resolvedKey,
+        gain: isHeadshot ? 0.54 : 0.46,
+        pitchJitter: 0.05,
+        gainJitter: 0.04,
+        priority: 'local',
+      });
+
+      // Rekabetçi netlik için keskin hitmarker onay tiki + kafa tınısı + öldürme çift notası
+      this.scheduleTone(ctx, now, 0.024, 'triangle', 2450, 1780, 0.36);
+      this.scheduleTone(ctx, now, 0.016, 'triangle', 3900, 2600, 0.18);
+
+      if (source === 'knife') {
+        this.scheduleTone(ctx, now, 0.05, 'sawtooth', 1450, 620, 0.18);
+      } else if (source === 'grenade') {
+        this.scheduleTone(ctx, now, 0.032, 'triangle', 2100, 1850, 0.22);
+      }
+
+      if (isHeadshot) {
+        this.scheduleTone(ctx, now, 0.022, 'triangle', 3100, 2200, 0.42);
+        this.scheduleTone(ctx, now, 0.068, 'sine', 1850, 1820, 0.30);
+      }
+
+      if (isKill) {
+        this.scheduleTone(ctx, now + 0.012, 0.095, 'sine', 1046.5, 1040, 0.34);
+        this.scheduleTone(ctx, now + 0.052, 0.135, 'sine', 1567.98, 1560, 0.36);
+      }
+      return;
+    }
+
+    // Klasik Sentez
     this.scheduleTone(ctx, now, 0.026, 'triangle', 2450, 1780, 0.56);
     this.scheduleTone(ctx, now, 0.018, 'triangle', 3900, 2600, 0.28);
-
-    // 2. Organik gövde tok darbesi (165->78 Hz)
     this.scheduleTone(ctx, now, 0.048, 'sine', 165, 78, 0.44);
 
-    // 3. Kaynak bazlı karakteristik doku (bıçak kesmesi / bomba patlama teyidi)
     if (source === 'knife') {
       this.scheduleTone(ctx, now, 0.055, 'sawtooth', 1450, 620, 0.22);
       this.scheduleNoiseBurst(ctx, now, 0.055, 'bandpass', 1450, 620, 0.28, 1.3);
@@ -806,7 +1723,6 @@ export class AudioEngine {
       this.scheduleTone(ctx, now, 0.036, 'triangle', 2100, 1850, 0.28);
     }
 
-    // 4. v0.5 Kafa vuruşu: keskin kask kliki (3100->2200 Hz) + 1850 Hz metalik kask yankısı + kask çatlağı
     if (isHeadshot) {
       this.scheduleTone(ctx, now, 0.024, 'triangle', 3100, 2200, 0.58);
       this.scheduleTone(ctx, now, 0.072, 'sine', 1850, 1820, 0.36);
@@ -814,7 +1730,6 @@ export class AudioEngine {
       this.scheduleNoiseBurst(ctx, now, 0.022, 'bandpass', 3200, 2100, 0.24, 1.8);
     }
 
-    // 5. Öldürücü vuruş: belirgin çift tınılı bitiriş onayı (C6 -> G6)
     if (isKill) {
       this.scheduleTone(ctx, now + 0.012, 0.095, 'sine', 1046.5, 1040, 0.34);
       this.scheduleTone(ctx, now + 0.052, 0.135, 'sine', 1567.98, 1560, 0.36);
@@ -822,13 +1737,44 @@ export class AudioEngine {
   }
 
   /**
-   * Duvara / AVM mimari yüzeyine isabet sesi:
-   * Kuru beton/fayans çatlağı + mat taş sekmesi (oyuncu isabetindeki bas darbe, 2450 Hz tick ve C6/G6 YOK).
+   * Duvar / metal / mimari yüzey mermi isabeti.
+   * Metal yüzeyde `wall-impact-metal.m4a`, diğerlerinde `wall-impact-concrete.m4a`.
    */
-  public playWallImpact(distanceMeters: number): void {
-    if (!this.canPlay() || distanceMeters > 28) return;
+  public playWallImpact(distanceMeters: number, spatial?: SpatialAudioOptions): void {
+    if (!this.canPlay()) return;
+    if (!spatial?.position && distanceMeters > 28) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
+
+    const preferredKey: SfxKey =
+      spatial?.surface === 'metal' ? 'wall-impact-metal' : 'wall-impact-concrete';
+    const resolvedKey: SfxKey | null = this.getRealisticBuffer(preferredKey)
+      ? preferredKey
+      : this.getRealisticBuffer('wall-impact-concrete')
+        ? 'wall-impact-concrete'
+        : null;
+
+    if (resolvedKey) {
+      const isSpatial = Boolean(spatial?.position);
+      const clampedDist = Math.max(0.5, Math.min(28, distanceMeters));
+      const attenuation = Math.max(
+        0.06,
+        1 - Math.log(1 + clampedDist * 0.55) / Math.log(1 + 28 * 0.55)
+      );
+
+      this.playBufferSample(ctx, {
+        key: resolvedKey,
+        gain: isSpatial ? 0.42 : 0.38 * attenuation,
+        pitchJitter: 0.06,
+        gainJitter: 0.04,
+        spatial,
+        defaultRefDistance: 2.5,
+        defaultMaxDistance: 30,
+        defaultRolloff: 1.35,
+        priority: 'world_low',
+      });
+      return;
+    }
 
     const clampedDist = Math.max(0.5, Math.min(28, distanceMeters));
     const attenuation = Math.max(
@@ -837,19 +1783,39 @@ export class AudioEngine {
     );
     const now = ctx.currentTime;
 
-    // Kuru beton/fayans çatlağı (2800–4600 Hz, maks gain 0.24)
     this.scheduleNoiseBurst(ctx, now, 0.022, 'highpass', 2800, 4600, 0.24 * attenuation, 0.9);
-    // Mat taş sekmesi (1450 -> 820 Hz, maks gain 0.10)
     this.scheduleTone(ctx, now + 0.004, 0.028, 'sine', 1450, 820, 0.10 * attenuation);
   }
 
   /**
-   * Taktik Bıçak savurma sesi (hızlı hava yarma swoosh + hafif çelik fısıltısı).
+   * Taktik Bıçak savurma sesi (yerel veya 3D konumlu).
    */
-  public playMeleeSwing(distanceAttenuation = 1.0): void {
-    if (!this.canPlay() || distanceAttenuation <= 0.04) return;
+  public playMeleeSwing(
+    distanceAttenuation = 1.0,
+    spatial?: SpatialAudioOptions
+  ): void {
+    if (!this.canPlay()) return;
+    if (!spatial?.position && distanceAttenuation <= 0.04) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
+
+    if (this.getRealisticBuffer('melee-swing')) {
+      const isRemote = Boolean(spatial?.position);
+      this.playBufferSample(ctx, {
+        key: 'melee-swing',
+        gain: isRemote
+          ? 0.48
+          : 0.46 * Math.max(0.05, Math.min(1, distanceAttenuation)),
+        pitchJitter: 0.05,
+        gainJitter: 0.04,
+        spatial,
+        defaultRefDistance: 2.0,
+        defaultMaxDistance: 18,
+        defaultRolloff: 1.3,
+        priority: isRemote ? 'world_low' : 'local',
+      });
+      return;
+    }
 
     const now = ctx.currentTime;
     const g = Math.max(0.05, Math.min(1, distanceAttenuation));
@@ -862,10 +1828,32 @@ export class AudioEngine {
   /**
    * El bombası pim çekme ve fırlatma sesi.
    */
-  public playGrenadeThrow(distanceAttenuation = 1.0): void {
-    if (!this.canPlay() || distanceAttenuation <= 0.04) return;
+  public playGrenadeThrow(
+    distanceAttenuation = 1.0,
+    spatial?: SpatialAudioOptions
+  ): void {
+    if (!this.canPlay()) return;
+    if (!spatial?.position && distanceAttenuation <= 0.04) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
+
+    if (this.getRealisticBuffer('grenade-throw')) {
+      const isRemote = Boolean(spatial?.position);
+      this.playBufferSample(ctx, {
+        key: 'grenade-throw',
+        gain: isRemote
+          ? 0.48
+          : 0.44 * Math.max(0.05, Math.min(1, distanceAttenuation)),
+        pitchJitter: 0.04,
+        gainJitter: 0.04,
+        spatial,
+        defaultRefDistance: 2.5,
+        defaultMaxDistance: 28,
+        defaultRolloff: 1.3,
+        priority: isRemote ? 'world_low' : 'local',
+      });
+      return;
+    }
 
     const now = ctx.currentTime;
     const g = Math.max(0.05, Math.min(1, distanceAttenuation));
@@ -875,15 +1863,39 @@ export class AudioEngine {
   }
 
   /**
-   * El bombası zemin/duvar sekme tıkı (hız ve mesafeye duyarlı).
+   * El bombası zemin/duvar sekme tıkı (hız, yüzey ve 3D mesafeye duyarlı).
    */
-  public playGrenadeBounce(distanceMeters: number, impactSpeed = 4.0): void {
-    if (!this.canPlay() || distanceMeters > 26) return;
+  public playGrenadeBounce(
+    distanceMeters: number,
+    impactSpeed = 4.0,
+    spatial?: SpatialAudioOptions
+  ): void {
+    if (!this.canPlay()) return;
+    if (!spatial?.position && distanceMeters > 26) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
 
-    const distAtten = Math.max(0.08, 1 - distanceMeters / 26);
     const speedScale = Math.max(0.25, Math.min(1, impactSpeed / 7.5));
+
+    if (this.getRealisticBuffer('grenade-bounce')) {
+      const isSpatial = Boolean(spatial?.position);
+      const distAtten = Math.max(0.08, 1 - distanceMeters / 26);
+      this.playBufferSample(ctx, {
+        key: 'grenade-bounce',
+        gain: isSpatial ? 0.46 * speedScale : 0.42 * distAtten * speedScale,
+        playbackRate: spatial?.surface === 'metal' ? 1.12 : 1.0,
+        pitchJitter: 0.06,
+        gainJitter: 0.04,
+        spatial,
+        defaultRefDistance: 2.2,
+        defaultMaxDistance: 26,
+        defaultRolloff: 1.35,
+        priority: 'world_low',
+      });
+      return;
+    }
+
+    const distAtten = Math.max(0.08, 1 - distanceMeters / 26);
     const g = distAtten * speedScale;
     const now = ctx.currentTime;
 
@@ -892,48 +1904,75 @@ export class AudioEngine {
   }
 
   /**
-   * El bombası alan patlaması: derin alt bas şok dalgası + enkaz patlaması + 70 ms AVM yankısı.
+   * El bombası alan patlaması (3D konumlandırma + mesafe boğuklaşma).
    */
-  public playGrenadeExplode(distanceMeters: number): void {
-    if (!this.canPlay() || distanceMeters > 40) return;
+  public playGrenadeExplode(
+    distanceMeters: number,
+    spatial?: SpatialAudioOptions
+  ): void {
+    if (!this.canPlay()) return;
+    if (!spatial?.position && distanceMeters > 40) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
+
+    if (this.getRealisticBuffer('grenade-explode')) {
+      const isSpatial = Boolean(spatial?.position);
+      const clamped = Math.max(0, Math.min(36, distanceMeters));
+      const g = Math.max(0.12, 1 - (clamped / 36) * 0.85);
+      this.playBufferSample(ctx, {
+        key: 'grenade-explode',
+        gain: isSpatial ? 0.95 : 0.90 * g,
+        pitchJitter: 0.04,
+        gainJitter: 0.04,
+        spatial,
+        defaultRefDistance: 6.0,
+        defaultMaxDistance: 55,
+        defaultRolloff: 1.05,
+        priority: 'world_high',
+      });
+      return;
+    }
 
     const clamped = Math.max(0, Math.min(36, distanceMeters));
     const g = Math.max(0.12, 1 - (clamped / 36) * 0.85);
     const now = ctx.currentTime;
 
-    // Alt bas şok dalgası (95->24 Hz, 420 ms)
     this.scheduleTone(ctx, now, 0.42, 'triangle', 95, 24, 0.78 * g);
     this.scheduleTone(ctx, now, 0.36, 'sine', 72, 22, 0.62 * g);
-    // Enkaz patlaması (1200->180 Hz, 460 ms)
     this.scheduleNoiseBurst(ctx, now, 0.46, 'lowpass', 1200, 180, 0.74 * g, 0.75);
     this.scheduleNoiseBurst(ctx, now, 0.09, 'bandpass', 2200, 700, 0.34 * g, 0.9);
-    // 70 ms AVM salon yankısı (640->210 Hz, 320 ms)
     this.scheduleNoiseBurst(ctx, now + 0.07, 0.32, 'lowpass', 640, 210, 0.32 * g, 0.7);
   }
 
   /**
-   * v0.7 Can Yenileme İğnesi başlangıç sesi (DESIGN_SYSTEM.md §7):
-   * Kısa mekanik kapak/kilit tıkı + pnömatik enjeksiyon fısıltısı.
+   * Can Yenileme İğnesi başlangıç sesi.
    */
   public playHealInjectStart(): void {
     if (!this.canPlay()) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
 
+    if (
+      this.playBufferSample(ctx, {
+        key: 'heal-start',
+        gain: 0.46,
+        pitchJitter: 0.03,
+        gainJitter: 0.04,
+        priority: 'local',
+      })
+    ) {
+      return;
+    }
+
     const now = ctx.currentTime;
-    // t = 0: kısa mekanik kapak/kilit tıkı (1650 -> 920 Hz)
     this.scheduleTone(ctx, now, 0.018, 'triangle', 1650, 920, 0.28);
     this.scheduleTone(ctx, now, 0.012, 'square', 1650, 960, 0.08);
-    // t = 0.06 sn: pnömatik enjeksiyon fısıltısı (1800 -> 3600 -> 1400 Hz, 190 ms)
     this.scheduleNoiseBurst(ctx, now + 0.06, 0.075, 'bandpass', 1800, 3600, 0.24, 2.4);
     this.scheduleNoiseBurst(ctx, now + 0.13, 0.12, 'bandpass', 3600, 1400, 0.22, 2.4);
   }
 
   /**
-   * v0.7 Can Yenileme İğnesi tamamlanma sesi (DESIGN_SYSTEM.md §7):
-   * Temiz, sıcak çift notalı can yenileme tınısı (C5 523.25 Hz -> G5 783.99 Hz + üst harmonik).
+   * Can Yenileme İğnesi tamamlanma sesi (temiz çift notalı onay tınısı).
    */
   public playHealComplete(): void {
     if (!this.canPlay()) return;
@@ -957,11 +1996,23 @@ export class AudioEngine {
     this.scheduleTone(ctx, now, 0.095, 'sine', 145, 52, 0.42);
   }
 
-  /** v0.4 1P ölümde yere düşme tok gövde ve zemin sürtünme sesi (t ≈ 0.42 sn) */
+  /** 1P ölümde yere düşme tok gövde ve zemin sürtünme sesi */
   public playDeathFall(): void {
     if (!this.canPlay()) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
+
+    if (
+      this.playBufferSample(ctx, {
+        key: 'death-fall',
+        gain: 0.56,
+        pitchJitter: 0.04,
+        gainJitter: 0.04,
+        priority: 'local',
+      })
+    ) {
+      return;
+    }
 
     const now = ctx.currentTime;
     this.scheduleTone(ctx, now, 0.14, 'sine', 135, 42, 0.48);
@@ -970,15 +2021,54 @@ export class AudioEngine {
   }
 
   /**
-   * Sol/sağ ±%6 alternatifli sıcak AVM normal yürüyüş ayak sesi.
+   * Normal yürüyüş ayak sesi (zemin yüzeyi ve 3D konum destekli).
    * Yalnızca 'walk' duruşunda çalınır; Shift yavaş yürüme ('slowWalk') ve
-   * C/Ctrl eğilme ('crouch') derinlikli koruma olarak tamamen sessizdir.
+   * C/Ctrl eğilme ('crouch') her iki modda da kesinlikle 0 ses üretir.
    */
-  public playFootstep(stance: 'walk' | 'slowWalk' | 'crouch' = 'walk'): void {
+  public playFootstep(
+    stance: 'walk' | 'slowWalk' | 'crouch' = 'walk',
+    spatial?: SpatialAudioOptions
+  ): void {
     if (stance !== 'walk' || !this.canPlay()) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
 
+    const surface: SurfaceMaterial = spatial?.surface ?? 'tile';
+    if (this.audioMode === 'realistic') {
+      this.stepVariantCounter = (this.stepVariantCounter % 4) + 1;
+      const stepKey = `step-${surface}-${this.stepVariantCounter}` as SfxKey;
+      const fallbackKey: SfxKey = `step-tile-${this.stepVariantCounter}` as SfxKey;
+      const resolvedKey: SfxKey | null = this.getRealisticBuffer(stepKey)
+        ? stepKey
+        : this.getRealisticBuffer(fallbackKey)
+          ? fallbackKey
+          : null;
+
+      if (resolvedKey) {
+        const isRemote = Boolean(spatial?.position);
+        const baseGain = isRemote
+          ? surface === 'metal'
+            ? 0.40
+            : 0.34
+          : surface === 'metal'
+            ? 0.30
+            : 0.26;
+        this.playBufferSample(ctx, {
+          key: resolvedKey,
+          gain: baseGain,
+          pitchJitter: 0.06,
+          gainJitter: 0.04,
+          spatial,
+          defaultRefDistance: 2.4,
+          defaultMaxDistance: 22,
+          defaultRolloff: 1.35,
+          priority: isRemote ? 'world_low' : 'local',
+        });
+        return;
+      }
+    }
+
+    // Klasik Sentez (sol/sağ ±%6 alternatifli)
     this.stepAlternator = this.stepAlternator === 1 ? -1 : 1;
     const pitchFactor = this.stepAlternator === 1 ? 1.06 : 0.94;
     const now = ctx.currentTime;
@@ -1005,14 +2095,41 @@ export class AudioEngine {
   }
 
   /**
-   * v0.5 Havadan yere inişte cameraLandingDip ile eşzamanlı tok taban darbesi.
+   * Havadan yere inişte zemin türüne uyumlu taban darbesi.
    */
-  public playLandingImpact(impactStrength01 = 0.7): void {
+  public playLandingImpact(
+    impactStrength01 = 0.7,
+    spatial?: SpatialAudioOptions
+  ): void {
     if (!this.canPlay()) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
 
     const s = Math.max(0.3, Math.min(1, impactStrength01));
+    const preferredKey: SfxKey =
+      spatial?.surface === 'metal' ? 'land-metal' : 'land-hard';
+    const resolvedKey: SfxKey | null = this.getRealisticBuffer(preferredKey)
+      ? preferredKey
+      : this.getRealisticBuffer('land-hard')
+        ? 'land-hard'
+        : null;
+
+    if (resolvedKey) {
+      const isRemote = Boolean(spatial?.position);
+      this.playBufferSample(ctx, {
+        key: resolvedKey,
+        gain: (isRemote ? 0.44 : 0.38) * s,
+        pitchJitter: 0.06,
+        gainJitter: 0.04,
+        spatial,
+        defaultRefDistance: 2.6,
+        defaultMaxDistance: 24,
+        defaultRolloff: 1.3,
+        priority: isRemote ? 'world_low' : 'local',
+      });
+      return;
+    }
+
     const now = ctx.currentTime;
     this.scheduleTone(ctx, now, 0.065, 'sine', 130, 52, 0.14 * s);
     this.scheduleNoiseBurst(ctx, now, 0.055, 'lowpass', 420, 240, 0.12 * s, 0.9);
@@ -1059,6 +2176,18 @@ export class AudioEngine {
     if (!this.canPlay()) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
+
+    if (
+      this.playBufferSample(ctx, {
+        key: 'target-break',
+        gain: 0.46,
+        pitchJitter: 0.05,
+        gainJitter: 0.04,
+        priority: 'local',
+      })
+    ) {
+      return;
+    }
 
     const now = ctx.currentTime;
     this.scheduleTone(ctx, now, 0.14, 'triangle', 420, 110, 0.3);

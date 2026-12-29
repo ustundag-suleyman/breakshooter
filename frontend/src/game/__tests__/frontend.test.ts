@@ -108,10 +108,19 @@ import {
   type RoomSummary,
 } from '@breakshooter/shared';
 import {
+  ALL_SFX_KEYS,
   AudioEngine,
+  MAX_WORLD_VOICES,
   MENU_MUSIC_SRC,
   MENU_MUSIC_TARGET_GAIN,
+  SFX_BASE_PATH,
+  computeDistanceLowpassHz,
 } from '../AudioEngine.ts';
+import {
+  resolveColliderSurface,
+  resolveImpactSurface,
+  resolveSurfaceMaterial,
+} from '../audioSurface.ts';
 import { CharacterRig } from '../CharacterRig.ts';
 import { EffectsPool } from '../EffectsPool.ts';
 import {
@@ -4972,5 +4981,442 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
     expect(homeSource).toContain("res.data.room.status === 'playing' || res.data.room.status === 'overtime'");
     expect(homeSource).toContain("'Devam eden maça katıldın!'");
     expect(homeSource).toContain("'Uygun açık lobiye katıldın!'");
+  });
+
+  it('v1.4.0 audioMode ayarı varsayılan realistic olur, classic geri dönüşünü doğrular ve EscSettingsModal içinde görünür', () => {
+    expect(DEFAULT_GAME_SETTINGS.audioMode).toBe('realistic');
+    expect(clampGameSettings({ volume: 60 }).audioMode).toBe('realistic');
+    expect(clampGameSettings({ audioMode: 'classic' }).audioMode).toBe('classic');
+    expect(clampGameSettings({ audioMode: 'realistic' }).audioMode).toBe('realistic');
+    expect(
+      clampGameSettings({ audioMode: 'invalid' as unknown as 'realistic' }).audioMode
+    ).toBe('realistic');
+
+    const homeSettingsMarkup = renderToStaticMarkup(
+      createElement(EscSettingsModal, {
+        open: true,
+        mode: 'home',
+        settings: DEFAULT_GAME_SETTINGS,
+        onUpdateSettings: () => undefined,
+        onResume: () => undefined,
+      })
+    );
+    expect(homeSettingsMarkup).toContain('Ses Sistemi');
+    expect(homeSettingsMarkup).toContain('Gerçekçi (CC0)');
+    expect(homeSettingsMarkup).toContain('Klasik Sentez');
+    expect(homeSettingsMarkup).toContain(
+      'Gerçekçi: CC0 kayıtlar, 3D yön ve zemin akustiği · Klasik: Eski kod tabanlı sentez motoru'
+    );
+
+    const classicEscMarkup = renderToStaticMarkup(
+      createElement(EscSettingsModal, {
+        open: true,
+        mode: 'multiplayer',
+        settings: { ...DEFAULT_GAME_SETTINGS, audioMode: 'classic' },
+        onUpdateSettings: () => undefined,
+        onResume: () => undefined,
+      })
+    );
+    expect(classicEscMarkup).toContain('aria-label="Ses Sistemi"');
+    expect(classicEscMarkup).toContain('Klasik Sentez');
+
+    const settingsCtxSource = readFileSync(
+      new URL('../../context/SettingsContext.tsx', import.meta.url),
+      'utf8'
+    );
+    expect(settingsCtxSource).toContain('setAudioMode(settings.audioMode)');
+  });
+
+  it('v1.4.0 resolveSurfaceMaterial ve resolveColliderSurface AVM fayans, Liman asfalt ve metal rampa/köprü/konteyner yüzeylerini doğru çözer', () => {
+    const avmMap = getMapDefinition('avm_food_court');
+    const portMap = getMapDefinition('abandoned_port');
+
+    // AVM zemin ve fayans malzemeleri
+    expect(resolveSurfaceMaterial(0, 0, -21, avmMap)).toBe('tile');
+    expect(resolveColliderSurface('mall_floor_tile')).toBe('tile');
+    expect(resolveColliderSurface('cover_counter_tile')).toBe('tile');
+    expect(resolveColliderSurface('fountain_stone')).toBe('tile');
+
+    // Liman asfalt zemin
+    expect(resolveSurfaceMaterial(0, 0, -45, portMap)).toBe('asphalt');
+    expect(resolveColliderSurface('port_asphalt_yard')).toBe('asphalt');
+    expect(resolveColliderSurface('port_concrete_wall')).toBe('asphalt');
+
+    // Liman metal rampa, üst geçit (catwalk) ve konteyner
+    expect(resolveSurfaceMaterial(0, 0.6, -29.5, portMap)).toBe('metal');
+    expect(resolveSurfaceMaterial(0, 3.3, -15, portMap)).toBe('metal');
+    expect(resolveSurfaceMaterial(-40, 5.2, -40.7, portMap)).toBe('metal');
+
+    expect(resolveColliderSurface('port_catwalk_grate')).toBe('metal');
+    expect(resolveColliderSurface('port_ramp_tread')).toBe('metal');
+    expect(resolveColliderSurface('port_container_rust')).toBe('metal');
+    expect(resolveColliderSurface('port_container_blue')).toBe('metal');
+    expect(resolveColliderSurface('port_container_olive')).toBe('metal');
+    expect(resolveColliderSurface('port_container_mustard')).toBe('metal');
+    expect(resolveColliderSurface('port_crane_yellow')).toBe('metal');
+    expect(resolveColliderSurface('port_hangar_metal')).toBe('metal');
+    expect(resolveColliderSurface('port_railing_steel')).toBe('metal');
+    expect(resolveColliderSurface('port_barrel_cluster')).toBe('metal');
+    expect(resolveColliderSurface('port_forklift_body')).toBe('metal');
+    expect(resolveColliderSurface('port_truck_trailer')).toBe('metal');
+    expect(resolveColliderSurface('port_truck_cab')).toBe('metal');
+
+    // Duvar / konteyner çarpma yüzeyi çözümlemesi
+    expect(resolveImpactSurface({ x: -40, y: 2.0, z: -40.0 }, portMap)).toBe('metal');
+    expect(resolveImpactSurface({ x: 0, y: 0.0, z: -45 }, portMap)).toBe('asphalt');
+  });
+
+  it('v1.4.0 AudioEngine realistic <-> classic geçişi, 3D PannerNode + mesafe lowpass, yedek sentez, ses havuzu ve ortam döngüsünü doğru yönetir', async () => {
+    expect(ALL_SFX_KEYS).toHaveLength(39);
+    expect(MAX_WORLD_VOICES).toBe(18);
+    expect(computeDistanceLowpassHz(2, 3.5, 58)).toBeCloseTo(19500, 0);
+    expect(computeDistanceLowpassHz(58, 3.5, 58)).toBeCloseTo(1900, 0);
+    expect(computeDistanceLowpassHz(25, 3.5, 58)).toBeLessThan(12000);
+    expect(computeDistanceLowpassHz(25, 3.5, 58)).toBeGreaterThan(2200);
+
+    type MockParam = {
+      value: number;
+      setValueAtTime: ReturnType<typeof vi.fn>;
+      exponentialRampToValueAtTime: ReturnType<typeof vi.fn>;
+      setTargetAtTime: ReturnType<typeof vi.fn>;
+    };
+    const makeParam = (initial = 0): MockParam => {
+      const p: MockParam = {
+        value: initial,
+        setValueAtTime: vi.fn((v: number) => {
+          p.value = v;
+        }),
+        exponentialRampToValueAtTime: vi.fn((v: number) => {
+          p.value = v;
+        }),
+        setTargetAtTime: vi.fn((v: number) => {
+          p.value = v;
+        }),
+      };
+      return p;
+    };
+
+    type MockBufferSource = {
+      buffer: { key?: string; duration?: number } | null;
+      loop: boolean;
+      playbackRate: { value: number };
+      onended: (() => void) | null;
+      connect: ReturnType<typeof vi.fn>;
+      start: ReturnType<typeof vi.fn>;
+      stop: ReturnType<typeof vi.fn>;
+    };
+    type MockPanner = {
+      panningModel: PanningModelType;
+      distanceModel: DistanceModelType;
+      refDistance: number;
+      maxDistance: number;
+      rolloffFactor: number;
+      positionX: MockParam;
+      positionY: MockParam;
+      positionZ: MockParam;
+      connect: ReturnType<typeof vi.fn>;
+    };
+    type MockFilter = {
+      type: BiquadFilterType;
+      frequency: MockParam;
+      Q: { value: number };
+      connect: ReturnType<typeof vi.fn>;
+    };
+
+    const bufferSources: MockBufferSource[] = [];
+    const panners: MockPanner[] = [];
+    const filters: MockFilter[] = [];
+    const oscillators: Array<{ start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }> = [];
+    const listener = {
+      positionX: makeParam(),
+      positionY: makeParam(),
+      positionZ: makeParam(),
+      forwardX: makeParam(),
+      forwardY: makeParam(),
+      forwardZ: makeParam(),
+      upX: makeParam(),
+      upY: makeParam(),
+      upZ: makeParam(),
+    };
+
+    let decodedCounter = 0;
+    const urlByArrayBuffer = new WeakMap<ArrayBuffer, string>();
+
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('target-break.m4a')) {
+        return { ok: false, status: 404 };
+      }
+      const ab = new ArrayBuffer(8);
+      urlByArrayBuffer.set(ab, url);
+      return {
+        ok: true,
+        arrayBuffer: async () => ab,
+      };
+    });
+
+    const createBufferSource = vi.fn(() => {
+      const node: MockBufferSource = {
+        buffer: null,
+        loop: false,
+        playbackRate: { value: 1 },
+        onended: null,
+        connect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+      };
+      bufferSources.push(node);
+      return node;
+    });
+    const createPanner = vi.fn(() => {
+      const node: MockPanner = {
+        panningModel: 'equalpower',
+        distanceModel: 'inverse',
+        refDistance: 1,
+        maxDistance: 10000,
+        rolloffFactor: 1,
+        positionX: makeParam(),
+        positionY: makeParam(),
+        positionZ: makeParam(),
+        connect: vi.fn(),
+      };
+      panners.push(node);
+      return node;
+    });
+    const createBiquadFilter = vi.fn(() => {
+      const node: MockFilter = {
+        type: 'lowpass',
+        frequency: makeParam(350),
+        Q: { value: 1 },
+        connect: vi.fn(),
+      };
+      filters.push(node);
+      return node;
+    });
+    const createOscillator = vi.fn(() => {
+      const node = {
+        type: 'sine' as OscillatorType,
+        frequency: makeParam(440),
+        connect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+      };
+      oscillators.push(node);
+      return node;
+    });
+    const createGain = vi.fn(() => ({
+      gain: makeParam(1),
+      connect: vi.fn(),
+    }));
+    const createDynamicsCompressor = vi.fn(() => ({
+      threshold: makeParam(-24),
+      knee: makeParam(30),
+      ratio: makeParam(12),
+      attack: makeParam(0.003),
+      release: makeParam(0.25),
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+    }));
+    const decodeAudioData = vi.fn(async (ab: ArrayBuffer) => {
+      decodedCounter += 1;
+      const url = urlByArrayBuffer.get(ab) ?? '';
+      const key = url.replace(SFX_BASE_PATH, '').replace('.m4a', '');
+      return { key, duration: 0.6, id: decodedCounter } as unknown as AudioBuffer;
+    });
+    const audioContextCtor = vi.fn(() => ({
+      state: 'running',
+      currentTime: 2.0,
+      sampleRate: 44100,
+      destination: {},
+      listener,
+      resume: vi.fn(),
+      close: vi.fn(),
+      createGain,
+      createDynamicsCompressor,
+      createPanner,
+      createBiquadFilter,
+      createOscillator,
+      createBufferSource,
+      createBuffer: vi.fn((_c: number, len: number) => ({
+        getChannelData: () => new Float32Array(len),
+      })),
+      decodeAudioData,
+    }));
+
+    const docListeners = new Map<string, Set<() => void>>();
+    let visibilityState: DocumentVisibilityState = 'visible';
+    const mockDocument = {
+      get visibilityState() {
+        return visibilityState;
+      },
+      addEventListener: vi.fn((type: string, cb: () => void) => {
+        if (!docListeners.has(type)) docListeners.set(type, new Set());
+        docListeners.get(type)!.add(cb);
+      }),
+      removeEventListener: vi.fn((type: string, cb: () => void) => {
+        docListeners.get(type)?.delete(cb);
+      }),
+    };
+
+    vi.stubGlobal('window', { AudioContext: audioContextCtor });
+    vi.stubGlobal('document', mockDocument);
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      // 1. Klasik modda unlock() hiçbir ağ isteği başlatmaz
+      const classicOnly = new AudioEngine();
+      classicOnly.setAudioMode('classic');
+      classicOnly.unlock();
+      expect(fetchMock).not.toHaveBeenCalled();
+      classicOnly.dispose();
+
+      // 2. Realistic modda tamponlar henüz hazır değilken otomatik klasik senteze düşer
+      const audio = new AudioEngine();
+      expect(audio.getAudioMode()).toBe('realistic');
+
+      // İlk çağrı sırasında fetch henüz tamamlanmadığından prosedürel sentez devreye girer
+      audio.playShot('rifle', 1.0);
+      expect(oscillators.length).toBeGreaterThan(0);
+
+      // Arka planda başlayan 39 dosyalık ön yüklemenin tamamlanmasını bekle (1 dosya 404 olsa da diğer 38 yüklenir)
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(fetchMock).toHaveBeenCalledTimes(39);
+      expect(audio.hasBuffer('shot-rifle')).toBe(true);
+      expect(audio.hasBuffer('ambience-port')).toBe(true);
+      expect(audio.hasBuffer('target-break')).toBe(false);
+
+      // 3. Dinleyici güncellemesi ve 3D PannerNode + mesafe lowpass filtresi
+      bufferSources.length = 0;
+      panners.length = 0;
+      filters.length = 0;
+      oscillators.length = 0;
+
+      audio.updateListener(
+        { x: 0, y: 1.62, z: 0 },
+        { x: 0, y: 0, z: -1 },
+        { x: 0, y: 1, z: 0 }
+      );
+      expect(listener.positionY.value).toBeCloseTo(1.62, 4);
+      expect(listener.forwardZ.value).toBe(-1);
+
+      audio.playShot('rifle', 0.8, {
+        position: { x: 24, y: 1.6, z: 0 },
+        maxDistance: 58,
+      });
+      expect(oscillators).toHaveLength(0);
+      expect(bufferSources).toHaveLength(1);
+      expect(bufferSources[0].buffer?.key).toBe('shot-rifle');
+      expect(panners).toHaveLength(1);
+      expect(panners[0].panningModel).toBe('HRTF');
+      expect(panners[0].distanceModel).toBe('inverse');
+      expect(panners[0].positionX.value).toBe(24);
+      expect(filters).toHaveLength(1);
+      expect(filters[0].type).toBe('lowpass');
+      expect(filters[0].frequency.value).toBeLessThan(12000);
+      expect(filters[0].frequency.value).toBeGreaterThan(2000);
+
+      // 4. Metal / beton duvar darbesi seçimi
+      bufferSources.length = 0;
+      audio.playWallImpact(8, {
+        position: { x: 8, y: 1.5, z: 0 },
+        surface: 'metal',
+      });
+      expect(bufferSources[0].buffer?.key).toBe('wall-impact-metal');
+
+      bufferSources.length = 0;
+      audio.playWallImpact(8, {
+        position: { x: 8, y: 1.5, z: 0 },
+        surface: 'asphalt',
+      });
+      expect(bufferSources[0].buffer?.key).toBe('wall-impact-concrete');
+
+      // 5. slowWalk ve crouch her iki modda da 0 ses üretir
+      bufferSources.length = 0;
+      oscillators.length = 0;
+      audio.playFootstep('slowWalk', { surface: 'metal' });
+      audio.playFootstep('crouch', { surface: 'asphalt' });
+      expect(bufferSources).toHaveLength(0);
+      expect(oscillators).toHaveLength(0);
+
+      // 6. Pompalı reload (3 fişek + rack = 4 kaynak) ve cancelReload() anında durdurma
+      bufferSources.length = 0;
+      audio.playReload('shotgun', 3);
+      expect(bufferSources).toHaveLength(4);
+      audio.cancelReload();
+      for (const src of bufferSources) {
+        expect(src.stop).toHaveBeenCalledTimes(1);
+      }
+
+      // 7. Dünya ses havuzu üst sınırı (MAX_WORLD_VOICES = 18); yerel atışlar havuzu etkilemez
+      bufferSources.length = 0;
+      for (let i = 0; i < 24; i += 1) {
+        audio.playFootstep('walk', {
+          position: { x: 5 + (i % 4), y: 0, z: 0 },
+          surface: 'metal',
+          maxDistance: 22,
+        });
+      }
+      expect(audio.getActiveWorldVoiceCount()).toBeLessThanOrEqual(MAX_WORLD_VOICES);
+      const evictedCount = bufferSources.filter((s) => s.stop.mock.calls.length > 0).length;
+      expect(evictedCount).toBeGreaterThanOrEqual(6);
+
+      const voicesBeforeLocal = audio.getActiveWorldVoiceCount();
+      audio.playShot('pistol', 1.0);
+      expect(audio.getActiveWorldVoiceCount()).toBe(voicesBeforeLocal);
+
+      // 8. Harita ortam sesi yaşam döngüsü (setMapAmbience, classic modda durma, tab gizleme, dispose)
+      bufferSources.length = 0;
+      audio.setMapAmbience('abandoned_port');
+      expect(audio.isMapAmbiencePlaying()).toBe(true);
+      const portAmbSrc = bufferSources[bufferSources.length - 1];
+      expect(portAmbSrc.loop).toBe(true);
+      expect(portAmbSrc.buffer?.key).toBe('ambience-port');
+
+      // Classic moda geçince ortam sesi durur ve efektler eski senteze döner
+      oscillators.length = 0;
+      audio.setAudioMode('classic');
+      expect(audio.isMapAmbiencePlaying()).toBe(false);
+      expect(portAmbSrc.stop).toHaveBeenCalledTimes(1);
+      audio.playShot('pistol', 1.0);
+      expect(oscillators.length).toBeGreaterThan(0);
+
+      // Realistic moda dönünce ortam sesi tekrar başlar
+      bufferSources.length = 0;
+      audio.setAudioMode('realistic');
+      expect(audio.isMapAmbiencePlaying()).toBe(true);
+      const resumedAmbSrc = bufferSources[bufferSources.length - 1];
+      expect(resumedAmbSrc.buffer?.key).toBe('ambience-port');
+
+      // Sekme gizlenince durur, görünür olunca devam eder
+      visibilityState = 'hidden';
+      for (const cb of docListeners.get('visibilitychange') ?? []) cb();
+      expect(audio.isMapAmbiencePlaying()).toBe(false);
+      expect(resumedAmbSrc.stop).toHaveBeenCalledTimes(1);
+
+      visibilityState = 'visible';
+      for (const cb of docListeners.get('visibilitychange') ?? []) cb();
+      expect(audio.isMapAmbiencePlaying()).toBe(true);
+
+      // null ile durdurma ve dispose temizliği
+      audio.setMapAmbience(null);
+      expect(audio.isMapAmbiencePlaying()).toBe(false);
+      audio.setMapAmbience('avm_food_court');
+      expect(audio.isMapAmbiencePlaying()).toBe(true);
+      audio.dispose();
+      expect(audio.isMapAmbiencePlaying()).toBe(false);
+      expect(audio.getActiveWorldVoiceCount()).toBe(0);
+
+      // 9. GameEngine 3D dinleyici, harita ortamı ve uzak ayak sesi entegrasyonu
+      const engineSource = readFileSync(
+        new URL('../GameEngine.ts', import.meta.url),
+        'utf8'
+      );
+      expect(engineSource).toContain('this.audio.setMapAmbience(this.mapDef.id)');
+      expect(engineSource).toContain('this.audio.setMapAmbience(null)');
+      expect(engineSource).toContain('this.audio.updateListener(');
+      expect(engineSource).toContain('resolveSurfaceMaterial(');
+      expect(engineSource).toContain('remoteStepDistances');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

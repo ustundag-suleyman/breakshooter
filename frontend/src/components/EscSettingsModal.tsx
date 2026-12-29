@@ -1,6 +1,6 @@
 import { APP_VERSION, type WeaponId } from '@breakshooter/shared';
 import type { EngineSessionMode } from '../game/GameEngine.ts';
-import type { GameSettings, GraphicsQuality } from '../game/settings.ts';
+import type { AudioMode, GameSettings, GraphicsQuality } from '../game/settings.ts';
 import { ArrowLeftIcon, PlayIcon, VolumeOffIcon, VolumeOnIcon } from './Icons.tsx';
 import { Modal } from './Modal.tsx';
 import { SegmentedControl } from './SegmentedControl.tsx';
@@ -21,6 +21,11 @@ interface EscSettingsModalProps {
   onReturnToLobby?: () => void;
   onExit?: () => void;
 }
+
+const AUDIO_MODE_OPTIONS: readonly { value: AudioMode; label: string }[] = [
+  { value: 'realistic', label: 'Gerçekçi (CC0)' },
+  { value: 'classic', label: 'Klasik Sentez' },
+];
 
 const QUALITY_OPTIONS: readonly { value: GraphicsQuality; label: string }[] = [
   { value: 'standard', label: 'Standart (Net)' },
@@ -176,6 +181,20 @@ export function EscSettingsModal({
             })
           }
         />
+      </div>
+
+      {/* Ses Sistemi */}
+      <div className="settings-row">
+        <span className="field-label">Ses Sistemi</span>
+        <SegmentedControl
+          ariaLabel="Ses Sistemi"
+          options={AUDIO_MODE_OPTIONS}
+          value={settings.audioMode}
+          onChange={(audioMode) => onUpdateSettings({ audioMode })}
+        />
+        <span className="field-hint">
+          Gerçekçi: CC0 kayıtlar, 3D yön ve zemin akustiği · Klasik: Eski kod tabanlı sentez motoru
+        </span>
       </div>
 
       {/* Ana Sayfa Müziği */}

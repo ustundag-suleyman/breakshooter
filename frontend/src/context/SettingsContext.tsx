@@ -43,12 +43,14 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   if (!audioRef.current) {
     const engine = new AudioEngine();
     engine.setVolume(settings.volume, settings.muted);
+    engine.setAudioMode(settings.audioMode);
     engine.setMenuMusicEnabled(settings.menuMusicEnabled);
     audioRef.current = engine;
   }
 
   useEffect(() => {
     audioRef.current?.setVolume(settings.volume, settings.muted);
+    audioRef.current?.setAudioMode(settings.audioMode);
     audioRef.current?.setMenuMusicEnabled(settings.menuMusicEnabled);
     saveGameSettings(settings);
   }, [settings]);
