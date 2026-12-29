@@ -23,8 +23,8 @@ interface EscSettingsModalProps {
 }
 
 const AUDIO_MODE_OPTIONS: readonly { value: AudioMode; label: string }[] = [
-  { value: 'realistic', label: 'Gerçekçi (CC0)' },
-  { value: 'classic', label: 'Klasik Sentez' },
+  { value: 'realistic', label: 'Gerçekçi' },
+  { value: 'classic', label: 'Piksel' },
 ];
 
 const QUALITY_OPTIONS: readonly { value: GraphicsQuality; label: string }[] = [
@@ -193,7 +193,7 @@ export function EscSettingsModal({
           onChange={(audioMode) => onUpdateSettings({ audioMode })}
         />
         <span className="field-hint">
-          Gerçekçi: CC0 kayıtlar, 3D yön ve zemin akustiği · Klasik: Eski kod tabanlı sentez motoru
+          Gerçekçi: CC0 kayıtlar, 3D yön ve zemin akustiği · Piksel: Retro sentez ses motoru
         </span>
       </div>
 

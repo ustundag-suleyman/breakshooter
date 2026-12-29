@@ -5035,10 +5035,12 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       })
     );
     expect(homeSettingsMarkup).toContain('Ses Sistemi');
-    expect(homeSettingsMarkup).toContain('Gerçekçi (CC0)');
-    expect(homeSettingsMarkup).toContain('Klasik Sentez');
+    expect(homeSettingsMarkup).toContain('Gerçekçi');
+    expect(homeSettingsMarkup).toContain('Piksel');
+    expect(homeSettingsMarkup).not.toContain('Gerçekçi (CC0)');
+    expect(homeSettingsMarkup).not.toContain('Klasik Sentez');
     expect(homeSettingsMarkup).toContain(
-      'Gerçekçi: CC0 kayıtlar, 3D yön ve zemin akustiği · Klasik: Eski kod tabanlı sentez motoru'
+      'Gerçekçi: CC0 kayıtlar, 3D yön ve zemin akustiği · Piksel: Retro sentez ses motoru'
     );
 
     const classicEscMarkup = renderToStaticMarkup(
@@ -5051,7 +5053,8 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       })
     );
     expect(classicEscMarkup).toContain('aria-label="Ses Sistemi"');
-    expect(classicEscMarkup).toContain('Klasik Sentez');
+    expect(classicEscMarkup).toContain('Piksel');
+    expect(classicEscMarkup).not.toContain('Klasik Sentez');
 
     const settingsCtxSource = readFileSync(
       new URL('../../context/SettingsContext.tsx', import.meta.url),
