@@ -12,9 +12,19 @@ export type { AudioMode, SurfaceMaterial };
 /** Ana sayfa MP3 tema müziği sabitleri (Makai Symphony - Dragon Castle, CC BY-NC 3.0) */
 export const MENU_MUSIC_SRC = '/audio/menu-theme.mp3';
 export const MENU_MUSIC_TARGET_GAIN = 0.05;
+export const MENU_MUSIC_INTRO_GAIN = 0.12;
 const MENU_MUSIC_FADE_IN_MS = 600;
 const MENU_MUSIC_FADE_OUT_MS = 320;
+const MENU_MUSIC_INTRO_FADE_OUT_MS = 1300;
 const MENU_MUSIC_FADE_STEP_MS = 20;
+
+const HELI_ROTOR_BASE_GAIN = 0.56;
+const HELI_ROTOR_CLASSIC_GAIN = 0.24;
+const HELI_ROTOR_REF_DIST = 14;
+const HELI_ROTOR_MAX_DIST = 120;
+const HELI_ROTOR_ROLLOFF = 0.9;
+const HELI_ROPE_SLIDE_GAIN = 0.38;
+const HELI_ROPE_SLIDE_CLASSIC_GAIN = 0.16;
 
 /** CC0 1.0 gerçekçi efekt ve ortam ses paketi sabitleri */
 export const SFX_BASE_PATH = '/audio/sfx/';
@@ -88,9 +98,12 @@ export type SfxKey =
   | 'land-hard'
   | 'land-metal'
   | 'ambience-avm'
-  | 'ambience-port';
+  | 'ambience-port'
+  | 'heli-rotor'
+  | 'heli-rope-deploy'
+  | 'heli-rope-slide';
 
-/** Önce yüklenen kritik çatışma ve hareket efektleri (26 dosya) */
+/** Önce yüklenen kritik çatışma, hareket ve helikopter iniş efektleri (29 dosya) */
 export const PRIORITY_SFX_KEYS: readonly SfxKey[] = [
   'shot-shotgun',
   'shot-rifle',
@@ -118,6 +131,9 @@ export const PRIORITY_SFX_KEYS: readonly SfxKey[] = [
   'step-metal-4',
   'land-hard',
   'land-metal',
+  'heli-rotor',
+  'heli-rope-deploy',
+  'heli-rope-slide',
 ] as const;
 
 /** İkincil mekanik, şarjör ve ortam döngüleri (13 dosya) */
@@ -218,9 +234,10 @@ export class AudioEngine {
   private ambienceGain: GainNode | null = null;
   private ambienceMapLoaded: MapId | null = null;
 
-  // Ana sayfa streaming MP3 müziği durumu
+  // Ana sayfa ve sinematik helikopter iniş streaming MP3 müziği durumu
   private menuAudio: HTMLAudioElement | null = null;
   private menuMusicActive = false;
+  private introMusicActive = false;
   private menuMusicEnabled = true;
   private menuMusicPlaying = false;
   private menuMusicFadingOut = false;
@@ -232,11 +249,33 @@ export class AudioEngine {
   private pageHidden = false;
   private visibilityListenerAttached = false;
 
+  // Helikopter 3D pervane ve halat süzülme döngüleri
+  private heliRotorActive = false;
+  private heliRotorUsingBuffer = false;
+  private heliRotorNodes: AudioScheduledSourceNode[] = [];
+  private heliRotorGain: GainNode | null = null;
+  private heliRotorFilter: BiquadFilterNode | null = null;
+  private heliRotorPanner: PannerNode | null = null;
+  private readonly heliRotorPos = { x: 0, y: 15, z: 0 };
+  private heliRotorGainScale = 1.0;
+
+  private heliRopeSlideActive = false;
+  private heliRopeSlideUsingBuffer = false;
+  private heliRopeSlideNodes: AudioScheduledSourceNode[] = [];
+  private heliRopeSlideGain: GainNode | null = null;
+
   private readonly handleVisibilityChange = (): void => {
     if (typeof document === 'undefined') return;
     this.pageHidden = document.visibilityState === 'hidden';
     this.syncMenuMusic(!this.pageHidden);
     this.syncMapAmbience();
+    if (this.pageHidden) {
+      this.tearDownHeliRotorNodes(true);
+      this.tearDownHeliRopeSlideNodes(true);
+    } else {
+      if (this.heliRotorActive) this.rebuildHeliRotorGraph();
+      if (this.heliRopeSlideActive) this.rebuildHeliRopeSlideGraph();
+    }
   };
 
   public setAudioMode(mode: AudioMode): void {
@@ -246,12 +285,24 @@ export class AudioEngine {
 
     if (normalized === 'classic') {
       this.stopMapAmbience(true);
+      if (this.heliRotorActive) {
+        this.rebuildHeliRotorGraph();
+      }
+      if (this.heliRopeSlideActive) {
+        this.rebuildHeliRopeSlideGraph();
+      }
       return;
     }
 
     if (this.ctx) {
       this.preloadBuffers(this.ctx);
       this.syncMapAmbience();
+      if (this.heliRotorActive) {
+        this.rebuildHeliRotorGraph();
+      }
+      if (this.heliRopeSlideActive) {
+        this.rebuildHeliRopeSlideGraph();
+      }
     }
   }
 
@@ -298,6 +349,52 @@ export class AudioEngine {
     }
     this.syncVisibilityListener();
     this.syncMenuMusic(active);
+  }
+
+  /**
+   * Terk Edilmiş Liman helikopter iniş sekansı boyunca tema müziğini kesintisiz
+   * ve daha dolgun (MENU_MUSIC_INTRO_GAIN = 0.12) sürdürür; false olunca ~1.3 sn
+   * yumuşak fade-out ile sönerek liman ortam rüzgarına yerini bırakır.
+   */
+  public setIntroMusicActive(active: boolean): void {
+    if (this.introMusicActive === active) {
+      if (active) this.syncMenuMusic(true);
+      return;
+    }
+    this.introMusicActive = active;
+    if (active) {
+      this.pageHidden =
+        typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    }
+    this.syncVisibilityListener();
+
+    if (!active && !this.menuMusicActive) {
+      if (this.menuMusicPlaying && !this.menuMusicFadingOut) {
+        this.fadeOutMenuMusic(MENU_MUSIC_INTRO_FADE_OUT_MS);
+      } else {
+        this.syncMenuMusic(false);
+      }
+      return;
+    }
+
+    if (this.menuMusicPlaying && !this.menuMusicFadingOut && this.menuAudio && this.shouldPlayMenuMusic()) {
+      this.fadeMenuMusicTo(this.getMenuMusicTargetVolume(), MENU_MUSIC_FADE_IN_MS, false);
+      return;
+    }
+
+    this.syncMenuMusic(active);
+  }
+
+  public isIntroMusicActive(): boolean {
+    return this.introMusicActive;
+  }
+
+  public isHeliRotorPlaying(): boolean {
+    return this.heliRotorActive && this.heliRotorNodes.length > 0;
+  }
+
+  public isHeliRopeSlidePlaying(): boolean {
+    return this.heliRopeSlideActive && this.heliRopeSlideNodes.length > 0;
   }
 
   public setMenuMusicEnabled(enabled: boolean): void {
@@ -429,6 +526,12 @@ export class AudioEngine {
       this.preloadBuffers(ctx);
       this.syncMapAmbience();
     }
+    if (ctx && this.heliRotorActive && this.heliRotorNodes.length === 0) {
+      this.rebuildHeliRotorGraph();
+    }
+    if (ctx && this.heliRopeSlideActive && this.heliRopeSlideNodes.length === 0) {
+      this.rebuildHeliRopeSlideGraph();
+    }
     this.syncMenuMusic(true);
   }
 
@@ -440,10 +543,14 @@ export class AudioEngine {
     this.clearMenuFadeTimer();
     this.menuMusicPlayAttemptId += 1;
     this.menuMusicActive = false;
+    this.introMusicActive = false;
     this.menuMusicPlaying = false;
     this.menuMusicFadingOut = false;
     this.menuMusicPlayPending = false;
     this.menuMusicBlockedByAutoplay = false;
+
+    this.stopHeliRotorLoop(false);
+    this.stopHeliRopeSlide(false);
 
     this.mapAmbienceId = null;
     this.stopMapAmbience(false);
@@ -655,6 +762,20 @@ export class AudioEngine {
         this.mapAmbienceId !== null
       ) {
         this.syncMapAmbience();
+      } else if (
+        key === 'heli-rotor' &&
+        this.heliRotorActive &&
+        !this.heliRotorUsingBuffer &&
+        this.audioMode === 'realistic'
+      ) {
+        this.rebuildHeliRotorGraph();
+      } else if (
+        key === 'heli-rope-slide' &&
+        this.heliRopeSlideActive &&
+        !this.heliRopeSlideUsingBuffer &&
+        this.audioMode === 'realistic'
+      ) {
+        this.rebuildHeliRopeSlideGraph();
       }
     } catch {
       // Tek dosya hatası diğer dosyaları veya oynatımı bloklamaz
@@ -1020,12 +1141,13 @@ export class AudioEngine {
 
   private getMenuMusicTargetVolume(): number {
     if (!this.canPlay()) return 0;
-    return Math.max(0, Math.min(1, this.volume * MENU_MUSIC_TARGET_GAIN));
+    const gain = this.introMusicActive ? MENU_MUSIC_INTRO_GAIN : MENU_MUSIC_TARGET_GAIN;
+    return Math.max(0, Math.min(1, this.volume * gain));
   }
 
   private shouldPlayMenuMusic(): boolean {
     return (
-      this.menuMusicActive &&
+      (this.menuMusicActive || this.introMusicActive) &&
       this.menuMusicEnabled &&
       !this.pageHidden &&
       this.canPlay()
@@ -1033,7 +1155,7 @@ export class AudioEngine {
   }
 
   private syncVisibilityListener(): void {
-    if (this.menuMusicActive || this.mapAmbienceId !== null) {
+    if (this.menuMusicActive || this.introMusicActive || this.mapAmbienceId !== null) {
       this.attachVisibilityListener();
     } else {
       this.detachVisibilityListener();
@@ -1228,7 +1350,7 @@ export class AudioEngine {
     }
   }
 
-  private fadeOutMenuMusic(): void {
+  private fadeOutMenuMusic(durationMs = MENU_MUSIC_FADE_OUT_MS): void {
     this.menuMusicPlayAttemptId += 1;
     this.menuMusicPlayPending = false;
     this.menuMusicBlockedByAutoplay = false;
@@ -1255,7 +1377,7 @@ export class AudioEngine {
     }
 
     this.menuMusicFadingOut = true;
-    this.fadeMenuMusicTo(0, MENU_MUSIC_FADE_OUT_MS, true);
+    this.fadeMenuMusicTo(0, durationMs, true);
   }
 
   private scheduleNoiseBurst(
@@ -2227,6 +2349,398 @@ export class AudioEngine {
     const now = ctx.currentTime;
     this.scheduleTone(ctx, now, 0.065, 'sine', 130, 52, 0.14 * s);
     this.scheduleNoiseBurst(ctx, now, 0.055, 'lowpass', 420, 240, 0.12 * s, 0.9);
+  }
+
+  /** Zemin bazlı yere iniş sesi için hız ölçekli kolaylık metodu */
+  public playLand(surface: SurfaceMaterial = 'asphalt', impactSpeed = 7.0): void {
+    const strength = Math.max(0.3, Math.min(1, impactSpeed / 10.0));
+    this.playLandingImpact(strength, { surface });
+  }
+
+  private tearDownHeliRotorNodes(smooth: boolean): void {
+    const nodes = this.heliRotorNodes;
+    const gain = this.heliRotorGain;
+    this.heliRotorNodes = [];
+    this.heliRotorGain = null;
+    this.heliRotorFilter = null;
+    this.heliRotorPanner = null;
+    this.heliRotorUsingBuffer = false;
+
+    if (nodes.length === 0) return;
+
+    const stopAt = smooth && this.ctx ? this.ctx.currentTime + 0.28 : null;
+    if (smooth && this.ctx && gain) {
+      const now = this.ctx.currentTime;
+      if (typeof gain.gain.setTargetAtTime === 'function') {
+        gain.gain.setTargetAtTime(0.0001, now, 0.07);
+      } else {
+        gain.gain.value = 0;
+      }
+    }
+
+    for (let i = 0; i < nodes.length; i += 1) {
+      try {
+        if (stopAt !== null) {
+          nodes[i].stop(stopAt);
+        } else {
+          nodes[i].stop();
+        }
+      } catch {
+        // Zaten durmuş olabilir
+      }
+    }
+  }
+
+  private computeHeliRotorTargetGain(dist: number, usingBuffer: boolean): number {
+    const base = usingBuffer ? HELI_ROTOR_BASE_GAIN : HELI_ROTOR_CLASSIC_GAIN;
+    let target = base * this.heliRotorGainScale;
+    if (!this.heliRotorPanner) {
+      const atten =
+        HELI_ROTOR_REF_DIST /
+        (HELI_ROTOR_REF_DIST +
+          HELI_ROTOR_ROLLOFF * Math.max(0, dist - HELI_ROTOR_REF_DIST));
+      target *= atten;
+    }
+    if (dist > HELI_ROTOR_MAX_DIST * 0.8) {
+      const edgeFade = Math.max(
+        0,
+        1 - (dist - HELI_ROTOR_MAX_DIST * 0.8) / Math.max(1, HELI_ROTOR_MAX_DIST * 0.25)
+      );
+      target *= edgeFade;
+    }
+    return Math.max(0.0001, target);
+  }
+
+  private rebuildHeliRotorGraph(): void {
+    this.tearDownHeliRotorNodes(false);
+    if (!this.heliRotorActive || !this.canPlay()) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    const buffer = this.getRealisticBuffer('heli-rotor');
+    const usingBuffer = buffer !== null;
+
+    if (!usingBuffer && this.audioMode === 'realistic') {
+      void this.loadSingleBuffer(ctx, 'heli-rotor');
+    }
+
+    const pos = this.heliRotorPos;
+    const dist = Math.hypot(
+      pos.x - this.listenerPos.x,
+      pos.y - this.listenerPos.y,
+      pos.z - this.listenerPos.z
+    );
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    const cutoffHz = usingBuffer
+      ? computeDistanceLowpassHz(dist, HELI_ROTOR_REF_DIST, HELI_ROTOR_MAX_DIST)
+      : Math.min(340, computeDistanceLowpassHz(dist, HELI_ROTOR_REF_DIST, HELI_ROTOR_MAX_DIST));
+    this.setAudioParamValue(filter.frequency, cutoffHz, now);
+    if (filter.Q) {
+      filter.Q.value = usingBuffer ? 0.7 : 1.1;
+    }
+
+    const gain = ctx.createGain();
+    let panner: PannerNode | null = null;
+
+    if (typeof ctx.createPanner === 'function') {
+      panner = ctx.createPanner();
+      try {
+        panner.panningModel = 'HRTF';
+      } catch {
+        panner.panningModel = 'equalpower';
+      }
+      panner.distanceModel = 'inverse';
+      panner.refDistance = HELI_ROTOR_REF_DIST;
+      panner.maxDistance = HELI_ROTOR_MAX_DIST;
+      panner.rolloffFactor = HELI_ROTOR_ROLLOFF;
+      if (panner.positionX && panner.positionY && panner.positionZ) {
+        this.setAudioParamValue(panner.positionX, pos.x, now);
+        this.setAudioParamValue(panner.positionY, pos.y, now);
+        this.setAudioParamValue(panner.positionZ, pos.z, now);
+      } else if (typeof panner.setPosition === 'function') {
+        panner.setPosition(pos.x, pos.y, pos.z);
+      }
+    }
+
+    this.heliRotorPanner = panner;
+    this.heliRotorFilter = filter;
+    this.heliRotorGain = gain;
+    this.heliRotorUsingBuffer = usingBuffer;
+
+    const targetGain = this.computeHeliRotorTargetGain(dist, usingBuffer);
+    this.setAudioParamValue(gain.gain, 0.0001, now);
+    if (typeof gain.gain.setTargetAtTime === 'function') {
+      gain.gain.setTargetAtTime(targetGain, now, 0.14);
+    } else {
+      gain.gain.value = targetGain;
+    }
+
+    filter.connect(gain);
+    if (panner) {
+      gain.connect(panner);
+      panner.connect(this.masterGain);
+    } else {
+      gain.connect(this.masterGain);
+    }
+
+    const createdNodes: AudioScheduledSourceNode[] = [];
+    if (usingBuffer && buffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      src.connect(filter);
+      src.start(now);
+      createdNodes.push(src);
+    } else if (this.noiseBuffer) {
+      // Klasik Sentez pervane darbesi yedeği: düşük geçiren gürültü + 13.5 Hz pervane darbe LFO + türbin tonu
+      const noiseSrc = ctx.createBufferSource();
+      noiseSrc.buffer = this.noiseBuffer;
+      noiseSrc.loop = true;
+
+      const pulseGain = ctx.createGain();
+      this.setAudioParamValue(pulseGain.gain, 0.65, now);
+
+      const lfo = ctx.createOscillator();
+      lfo.type = 'sine';
+      this.setAudioParamValue(lfo.frequency, 13.5, now);
+      const lfoDepth = ctx.createGain();
+      this.setAudioParamValue(lfoDepth.gain, 0.35, now);
+      lfo.connect(lfoDepth);
+      lfoDepth.connect(pulseGain.gain);
+
+      const turbineOsc = ctx.createOscillator();
+      turbineOsc.type = 'triangle';
+      this.setAudioParamValue(turbineOsc.frequency, 88, now);
+      const turbineGain = ctx.createGain();
+      this.setAudioParamValue(turbineGain.gain, 0.28, now);
+
+      noiseSrc.connect(pulseGain);
+      pulseGain.connect(filter);
+      turbineOsc.connect(turbineGain);
+      turbineGain.connect(filter);
+
+      noiseSrc.start(now);
+      lfo.start(now);
+      turbineOsc.start(now);
+      createdNodes.push(noiseSrc, lfo, turbineOsc);
+    }
+
+    this.heliRotorNodes = createdNodes;
+  }
+
+  /**
+   * 3D konumsal UH-60 helikopter pervane + türbin döngüsünü başlatır
+   * (realistic: `heli-rotor.m4a`, classic/yedek: prosedürel pervane darbesi).
+   */
+  public startHeliRotorLoop(pos: { x: number; y: number; z: number }): void {
+    this.heliRotorPos.x = pos.x;
+    this.heliRotorPos.y = pos.y;
+    this.heliRotorPos.z = pos.z;
+    this.heliRotorGainScale = 1.0;
+    this.heliRotorActive = true;
+
+    if (!this.canPlay()) return;
+    this.rebuildHeliRotorGraph();
+  }
+
+  /**
+   * Aktif helikopter pervane döngüsünün 3D konumunu, mesafe lowpass kesimini ve
+   * kazanç ölçeğini her karede sıfır-tahsis ile günceller.
+   */
+  public updateHeliRotorLoop(
+    pos: { x: number; y: number; z: number },
+    gainScale = 1.0
+  ): void {
+    this.heliRotorPos.x = pos.x;
+    this.heliRotorPos.y = pos.y;
+    this.heliRotorPos.z = pos.z;
+    this.heliRotorGainScale = Math.max(0, Math.min(1.5, gainScale));
+
+    if (!this.heliRotorActive) return;
+    if (!this.canPlay()) {
+      this.tearDownHeliRotorNodes(false);
+      return;
+    }
+
+    if (this.heliRotorNodes.length === 0) {
+      this.rebuildHeliRotorGraph();
+      return;
+    }
+
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dist = Math.hypot(
+      pos.x - this.listenerPos.x,
+      pos.y - this.listenerPos.y,
+      pos.z - this.listenerPos.z
+    );
+
+    if (this.heliRotorPanner) {
+      if (
+        this.heliRotorPanner.positionX &&
+        this.heliRotorPanner.positionY &&
+        this.heliRotorPanner.positionZ
+      ) {
+        this.setAudioParamValue(this.heliRotorPanner.positionX, pos.x, now);
+        this.setAudioParamValue(this.heliRotorPanner.positionY, pos.y, now);
+        this.setAudioParamValue(this.heliRotorPanner.positionZ, pos.z, now);
+      } else if (typeof this.heliRotorPanner.setPosition === 'function') {
+        this.heliRotorPanner.setPosition(pos.x, pos.y, pos.z);
+      }
+    }
+
+    if (this.heliRotorFilter) {
+      const cutoffHz = this.heliRotorUsingBuffer
+        ? computeDistanceLowpassHz(dist, HELI_ROTOR_REF_DIST, HELI_ROTOR_MAX_DIST)
+        : Math.min(
+            340,
+            computeDistanceLowpassHz(dist, HELI_ROTOR_REF_DIST, HELI_ROTOR_MAX_DIST)
+          );
+      this.setAudioParamValue(this.heliRotorFilter.frequency, cutoffHz, now);
+    }
+
+    if (this.heliRotorGain) {
+      const targetGain = this.computeHeliRotorTargetGain(dist, this.heliRotorUsingBuffer);
+      if (typeof this.heliRotorGain.gain.setTargetAtTime === 'function') {
+        this.heliRotorGain.gain.setTargetAtTime(targetGain, now, 0.06);
+      } else {
+        this.heliRotorGain.gain.value = targetGain;
+      }
+    }
+  }
+
+  /** Helikopter pervane döngüsünü yumuşakça veya anında durdurur */
+  public stopHeliRotorLoop(smooth = true): void {
+    this.heliRotorActive = false;
+    this.tearDownHeliRotorNodes(smooth);
+  }
+
+  /** Halat bırakma / mekanik kilit açılış sesi (`heli-rope-deploy.m4a` + classic sentez) */
+  public playHeliRopeDeploy(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    if (
+      this.playBufferSample(ctx, {
+        key: 'heli-rope-deploy',
+        gain: 0.56,
+        pitchJitter: 0.03,
+        gainJitter: 0.04,
+        priority: 'local',
+      })
+    ) {
+      return;
+    }
+
+    const now = ctx.currentTime;
+    this.scheduleTone(ctx, now, 0.025, 'square', 1420, 860, 0.16);
+    this.scheduleNoiseBurst(ctx, now + 0.02, 0.34, 'bandpass', 2400, 880, 0.24, 1.5);
+    this.scheduleTone(ctx, now + 0.24, 0.055, 'triangle', 320, 140, 0.14);
+  }
+
+  private tearDownHeliRopeSlideNodes(smooth: boolean): void {
+    const nodes = this.heliRopeSlideNodes;
+    const gain = this.heliRopeSlideGain;
+    this.heliRopeSlideNodes = [];
+    this.heliRopeSlideGain = null;
+    this.heliRopeSlideUsingBuffer = false;
+
+    if (nodes.length === 0) return;
+
+    const stopAt = smooth && this.ctx ? this.ctx.currentTime + 0.2 : null;
+    if (smooth && this.ctx && gain) {
+      const now = this.ctx.currentTime;
+      if (typeof gain.gain.setTargetAtTime === 'function') {
+        gain.gain.setTargetAtTime(0.0001, now, 0.045);
+      } else {
+        gain.gain.value = 0;
+      }
+    }
+
+    for (let i = 0; i < nodes.length; i += 1) {
+      try {
+        if (stopAt !== null) {
+          nodes[i].stop(stopAt);
+        } else {
+          nodes[i].stop();
+        }
+      } catch {
+        // Zaten durmuş olabilir
+      }
+    }
+  }
+
+  private rebuildHeliRopeSlideGraph(): void {
+    this.tearDownHeliRopeSlideNodes(false);
+    if (!this.heliRopeSlideActive || !this.canPlay()) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    const buffer = this.getRealisticBuffer('heli-rope-slide');
+    const usingBuffer = buffer !== null;
+
+    if (!usingBuffer && this.audioMode === 'realistic') {
+      void this.loadSingleBuffer(ctx, 'heli-rope-slide');
+    }
+
+    const gain = ctx.createGain();
+    const targetGain = usingBuffer
+      ? HELI_ROPE_SLIDE_GAIN
+      : HELI_ROPE_SLIDE_CLASSIC_GAIN;
+    this.setAudioParamValue(gain.gain, 0.0001, now);
+    if (typeof gain.gain.setTargetAtTime === 'function') {
+      gain.gain.setTargetAtTime(targetGain, now, 0.08);
+    } else {
+      gain.gain.value = targetGain;
+    }
+
+    const createdNodes: AudioScheduledSourceNode[] = [];
+    if (usingBuffer && buffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      src.connect(gain);
+      gain.connect(this.masterGain);
+      src.start(now);
+      createdNodes.push(src);
+    } else if (this.noiseBuffer) {
+      const noiseSrc = ctx.createBufferSource();
+      noiseSrc.buffer = this.noiseBuffer;
+      noiseSrc.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      this.setAudioParamValue(filter.frequency, 960, now);
+      if (filter.Q) {
+        filter.Q.value = 1.8;
+      }
+      noiseSrc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      noiseSrc.start(now);
+      createdNodes.push(noiseSrc);
+    }
+
+    this.heliRopeSlideNodes = createdNodes;
+    this.heliRopeSlideGain = gain;
+    this.heliRopeSlideUsingBuffer = usingBuffer;
+  }
+
+  /** Eldivenle halattan süzülme sürtünme döngüsünü yumuşak fade-in ile başlatır */
+  public startHeliRopeSlide(): void {
+    this.heliRopeSlideActive = true;
+    if (!this.canPlay()) return;
+    this.rebuildHeliRopeSlideGraph();
+  }
+
+  /** Halattan süzülme sürtünme döngüsünü yumuşak fade-out ile durdurur */
+  public stopHeliRopeSlide(smooth = true): void {
+    this.heliRopeSlideActive = false;
+    this.tearDownHeliRopeSlideNodes(smooth);
   }
 
   /** Doğuş koruması sönme sesi */

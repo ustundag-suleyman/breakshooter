@@ -8,6 +8,7 @@ import {
   HEAL_INJECTOR_CONFIG,
   PISTOL_CONFIG,
   PLAYER_PHYSICS,
+  PORT_HELI_INTRO_CONFIG,
   WEAPONS,
   getFirearmAdsZoomFactor,
   type EquipmentSlot,
@@ -51,6 +52,7 @@ interface GameViewProps {
 const MAX_FLOATING_DAMAGES = 6;
 const FLOATING_DAMAGE_TTL_MS = 680;
 const HEAL_TOAST_TTL_MS = 760;
+const COMBAT_START_BANNER_TTL_MS = 1100;
 
 export function resolveGameEscapeAction(state: {
   isMatchEnded: boolean;
@@ -67,11 +69,23 @@ export function resolveGameEscapeAction(state: {
 function createInitialHud(
   mode: EngineSessionMode,
   weaponId: WeaponId,
-  gameMode: GameMode = DEFAULT_GAME_MODE
+  gameMode: GameMode = DEFAULT_GAME_MODE,
+  initialSnapshot: MatchSnapshot | null = null
 ): HudTelemetry {
   const effectiveWeaponId: WeaponId =
     mode === 'multiplayer' && gameMode === 'shotgun_only' ? 'shotgun' : weaponId;
   const cfg = WEAPONS[effectiveWeaponId];
+  const initialIntroRemainingMs =
+    mode === 'multiplayer' &&
+    initialSnapshot?.mapId === 'abandoned_port' &&
+    typeof initialSnapshot.introRemainingMs === 'number' &&
+    initialSnapshot.introRemainingMs > 0
+      ? initialSnapshot.introRemainingMs
+      : 0;
+  const initialIntroActive = initialIntroRemainingMs > 0;
+  const initialIntroTotalMs = initialIntroActive
+    ? (initialSnapshot?.introTotalMs ?? PORT_HELI_INTRO_CONFIG.durationMs)
+    : 0;
   return {
     mode,
     gameMode: mode === 'multiplayer' ? gameMode : 'standard',
@@ -128,6 +142,10 @@ function createInitialHud(
     elapsedSeconds: 0,
     isOvertime: false,
     targetKills: null,
+    introActive: initialIntroActive,
+    introRemainingMs: initialIntroRemainingMs,
+    introTotalMs: initialIntroTotalMs,
+    introPhase: initialIntroActive ? 'approach' : 'done',
   };
 }
 
@@ -174,13 +192,20 @@ export function GameView({
 
   const activeTimersRef = useRef<Set<number>>(new Set());
   const lastHealToastSeqRef = useRef(0);
+  const prevIntroActiveRef = useRef(false);
 
   const initialGameMode: GameMode =
     mode === 'multiplayer' ? (room?.gameMode ?? DEFAULT_GAME_MODE) : 'standard';
 
   const [hud, setHud] = useState<HudTelemetry>(() =>
-    createInitialHud(mode, initialWeaponId, initialGameMode)
+    createInitialHud(
+      mode,
+      initialWeaponId,
+      initialGameMode,
+      mode === 'multiplayer' ? latestSnapshotRef.current : null
+    )
   );
+  const [combatStartBanner, setCombatStartBanner] = useState(false);
   const [healToast, setHealToast] = useState<{ id: number; amount: number } | null>(null);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [escOpen, setEscOpen] = useState(false);
@@ -309,6 +334,7 @@ export function GameView({
     mode === 'multiplayer' && !isMatchEnded && (tabHeld || (isTablet && tabletScoreboardOpen));
 
   const showMinimap =
+    !hud.introActive &&
     !escOpen &&
     !isMatchEnded &&
     !scoreboardVisible &&
@@ -343,6 +369,13 @@ export function GameView({
       callbacks: {
         onHudUpdate: (nextHud) => {
           setHud(nextHud);
+          if (prevIntroActiveRef.current && !nextHud.introActive) {
+            setCombatStartBanner(true);
+            scheduleTimeout(() => {
+              setCombatStartBanner(false);
+            }, COMBAT_START_BANNER_TTL_MS);
+          }
+          prevIntroActiveRef.current = nextHud.introActive;
           if (
             nextHud.healToastSeq > lastHealToastSeqRef.current &&
             nextHud.healToastAmount > 0
@@ -689,6 +722,7 @@ export function GameView({
         healToast={healToast}
         localPlayerId={localPlayerId}
         overtimeBannerVisible={overtimeBanner}
+        combatStartBannerVisible={combatStartBanner && !isMatchEnded}
         isFullscreen={isFullscreen}
         isTablet={isTablet}
         isPhone={isPhone}
@@ -709,6 +743,7 @@ export function GameView({
       {isTablet && (
         <TabletTouchControls
           visible={showTabletTouchControls}
+          introLookOnly={hud.introActive}
           mode={mode}
           gameMode={effectiveGameMode}
           isCrouching={tabletCrouching}
@@ -753,11 +788,17 @@ export function GameView({
           }}
         >
           <div className="pointer-lock-card">
-            <div className="pointer-lock-title">Nişan almak için ekrana tıkla</div>
+            <div className="pointer-lock-title">
+              {hud.introActive
+                ? 'Etrafına bakmak için ekrana tıkla'
+                : 'Nişan almak için ekrana tıkla'}
+            </div>
             <div className="pointer-lock-sub">
-              {mode === 'poligon'
-                ? 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · Q can iğnesi (+50 HP) · Sağ tık yakınlaştır / dürbün · Scroll ekipman · 1-4 silah · 5 M1911 · 6 bıçak · 7 bomba · ESC menü'
-                : 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · Q can iğnesi (+50 HP) · Sağ tık yakınlaştır / dürbün · Scroll ekipman · R şarjör · Tab skor · ESC menü'}
+              {hud.introActive
+                ? 'Helikopterle iple iniş sırasında fareyle etrafına bakabilirsin · Çatışma iniş bitiminde başlayacak'
+                : mode === 'poligon'
+                  ? 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · Q can iğnesi (+50 HP) · Sağ tık yakınlaştır / dürbün · Scroll ekipman · 1-4 silah · 5 M1911 · 6 bıçak · 7 bomba · ESC menü'
+                  : 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · Q can iğnesi (+50 HP) · Sağ tık yakınlaştır / dürbün · Scroll ekipman · R şarjör · Tab skor · ESC menü'}
             </div>
           </div>
         </div>

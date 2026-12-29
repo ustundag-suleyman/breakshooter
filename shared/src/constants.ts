@@ -690,6 +690,21 @@ export const MAP_BOUNDS = {
   maxZ: 26.0,
 } as const;
 
+export const PORT_HELI_INTRO_CONFIG = {
+  durationMs: 10_000,
+  durationSec: 10.0,
+  approachEndSec: 2.8,
+  ropeDeployEndSec: 3.3,
+  descentEndSec: 8.2,
+  ropeRetractEndSec: 8.8,
+  exfilStartSec: 8.6,
+  exfilEndSec: 15.5,
+  hoverAltitudeY: 15.0,
+  playerAttachOffsetY: -1.6,
+  redHelipadCenter: { x: 0.0, y: 0.0, z: -54.25 },
+  blueHelipadCenter: { x: 0.0, y: 0.0, z: 54.25 },
+} as const;
+
 export const VALIDATION = {
   nicknameMinLength: 2,
   nicknameMaxLength: 16,

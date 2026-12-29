@@ -10,6 +10,7 @@ import {
   PLAYER_PHYSICS,
   POLIGON_SPAWN,
   POLIGON_TARGETS,
+  PORT_HELI_INTRO_CONFIG,
   RADAR_CONFIG,
   SERVER_TICK_DT,
   WEAPONS,
@@ -18,6 +19,7 @@ import {
   clampPitch,
   classifyPlayerHitZone,
   createThrownGrenadeState,
+  evaluateHeliIntroPose,
   generatePelletDirections,
   getAimDirection,
   getFirearmAdsZoomFactor,
@@ -36,6 +38,7 @@ import {
   type GameMode,
   type GrenadeNetState,
   type GrenadePhysicsState,
+  type HeliIntroPhase,
   type HitZone,
   type MapCollider,
   type MapDefinition,
@@ -90,6 +93,7 @@ import {
   type WalkCameraBobStance,
 } from './equipment.ts';
 import { buildMapScene, type BuiltMapScene } from './MapBuilder.ts';
+import { HeliIntroScene } from './HeliIntroScene.ts';
 import {
   MinimapRenderer,
   type MinimapAllyBlip,
@@ -183,6 +187,11 @@ export interface HudTelemetry {
   elapsedSeconds: number;
   isOvertime: boolean;
   targetKills: number | null;
+  // Terk Edilmiş Liman helikopterle iple iniş sekansı telemetrisi
+  introActive: boolean;
+  introRemainingMs: number;
+  introTotalMs: number;
+  introPhase: HeliIntroPhase;
 }
 
 export interface GameEngineCallbacks {
@@ -333,6 +342,24 @@ export class GameEngine {
   private prevLocalAliveFlag = false;
   private lastReloadTotalMs = 1800;
   private localReloadAudioAtMs = 0;
+
+  // Terk Edilmiş Liman 10 sn helikopterle iple iniş (+ 5.5 sn uzaklaşma) durumu
+  private heliIntroScene: HeliIntroScene | null = null;
+  private heliIntroStarted = false;
+  private heliIntroActive = false;
+  private heliIntroExfilRunning = false;
+  private heliIntroTotalMs = 0;
+  private heliIntroElapsedSec = 0;
+  private heliIntroRemainingMs = 0;
+  private heliIntroPhase: HeliIntroPhase = 'done';
+  private heliIntroSlotIndex = 0;
+  private heliRopeDeployPlayed = false;
+  private heliRopeSlideStarted = false;
+  private heliTouchdownHandled = false;
+  private heliEquipClickPlayed = false;
+  private heliIntroInputAccumSec = 0;
+  private readonly heliActiveSlotsRed: number[] = [];
+  private readonly heliActiveSlotsBlue: number[] = [];
 
   // Poligon durumu (sonlu şarjör + Tisaş M1911 7/21 + patlama sonrası yenilenen tek bomba)
   private readonly dummies: PoligonDummy[] = [];
@@ -701,6 +728,10 @@ export class GameEngine {
   }
 
   public setTouchAds(held: boolean): void {
+    if (this.heliIntroActive) {
+      this.touchAdsHeld = false;
+      return;
+    }
     this.touchAdsHeld = held;
     if (held) {
       this.audio.unlock();
@@ -708,6 +739,10 @@ export class GameEngine {
   }
 
   public setTouchFiring(firing: boolean): void {
+    if (this.heliIntroActive) {
+      this.touchFiring = false;
+      return;
+    }
     this.touchFiring = firing;
     if (!firing) {
       this.semiAutoShotConsumed = false;
@@ -842,7 +877,7 @@ export class GameEngine {
    * Şarjör doldurma iptal edilir; 180 ms silah çekiş animasyonu oynar; bıçak/bombada ADS kapanır.
    */
   public switchSlot(slot: EquipmentSlot): void {
-    if (this.inputBlocked || this.deathFallActive) return;
+    if (this.inputBlocked || this.deathFallActive || this.heliIntroActive) return;
     if (this.grenadeThrowAnimRemSec > 0 || this.isLocalHealing()) return;
 
     if (this.mode === 'poligon') {
@@ -947,7 +982,7 @@ export class GameEngine {
    * Çok oyunculuda yalnızca healCharges > 0 && hp < 100 && !isHealing iken tetiklenir.
    */
   public triggerHeal(): void {
-    if (this.inputBlocked || this.deathFallActive) return;
+    if (this.inputBlocked || this.deathFallActive || this.heliIntroActive) return;
     if (this.grenadeThrowAnimRemSec > 0) return;
 
     if (this.mode === 'poligon') {
@@ -1113,6 +1148,8 @@ export class GameEngine {
     this.syncRemoteGrenadesFromSnapshot(snapshot.grenades ?? []);
 
     const localNet = snapshot.players.find((p) => p.id === this.localPlayerId) ?? null;
+    const prevIntroActive = this.heliIntroActive;
+    this.syncHeliIntroFromSnapshot(snapshot, localNet);
 
     if (!localNet) {
       this.localTeam = null;
@@ -1194,6 +1231,7 @@ export class GameEngine {
           this.viewmodel.setVisible(false);
         }
       } else {
+        const justExitedIntro = prevIntroActive && !this.heliIntroActive;
         if (!wasInitialized || !prevAlive) {
           this.resetLocalDeathFall();
           this.crouchToggled = false;
@@ -1201,8 +1239,10 @@ export class GameEngine {
           this.mpLocalHealElapsedSec = 0;
           this.mpHealGraceUntilMs = 0;
           this.viewmodel.setHealState(false, 0);
-          this.yaw = localNet.yaw;
-          this.pitch = 0;
+          if (!this.heliIntroActive || !wasInitialized) {
+            this.yaw = localNet.yaw;
+            this.pitch = 0;
+          }
           this.smoothEyeHeight = getPlayerEyeHeight(localNet.isCrouching);
           this.smoothBaseY = localNet.y;
           this.prevStepCameraGrounded = localNet.isGrounded;
@@ -1217,8 +1257,8 @@ export class GameEngine {
             vx: localNet.vx,
             vy: localNet.vy,
             vz: localNet.vz,
-            yaw: localNet.yaw,
-            pitch: 0,
+            yaw: this.yaw,
+            pitch: this.pitch,
             isCrouching: localNet.isCrouching,
             isGrounded: localNet.isGrounded,
             moveSpeedMultiplier: getSlotMoveSpeedMultiplier(
@@ -1229,7 +1269,33 @@ export class GameEngine {
             sprintExhausted: Boolean(localNet.sprintExhausted),
             staminaRegenDelayRemaining: 0,
           });
-        } else {
+        } else if (justExitedIntro) {
+          // Çatışma anı: oyuncuyu zemin slotuna oturt ama kamera açısını (this.yaw / this.pitch) KORU
+          this.smoothEyeHeight = getPlayerEyeHeight(localNet.isCrouching);
+          this.smoothBaseY = localNet.y;
+          this.prevStepCameraGrounded = true;
+          this.mpLocalActiveSlot = localNet.activeSlot ?? 'primary';
+          this.mpSlotGraceUntilMs = 0;
+          this.prediction.reset({
+            x: localNet.x,
+            y: localNet.y,
+            z: localNet.z,
+            vx: 0,
+            vy: 0,
+            vz: 0,
+            yaw: this.yaw,
+            pitch: this.pitch,
+            isCrouching: false,
+            isGrounded: true,
+            moveSpeedMultiplier: getSlotMoveSpeedMultiplier(
+              localNet.weaponId,
+              this.mpLocalActiveSlot
+            ),
+            stamina: localNet.stamina ?? PLAYER_PHYSICS.maxStamina,
+            sprintExhausted: false,
+            staminaRegenDelayRemaining: 0,
+          });
+        } else if (!this.heliIntroActive) {
           if (performance.now() >= this.mpSlotGraceUntilMs) {
             this.mpLocalActiveSlot = localNet.activeSlot ?? 'primary';
           }
@@ -1337,6 +1403,136 @@ export class GameEngine {
     }
 
     this.pushHudTelemetry();
+  }
+
+  private syncHeliIntroFromSnapshot(
+    snapshot: MatchSnapshot,
+    localNet: PlayerNetState | null
+  ): void {
+    if (this.mapDef.id !== 'abandoned_port') return;
+
+    const remainingMs =
+      typeof snapshot.introRemainingMs === 'number' ? snapshot.introRemainingMs : 0;
+    const totalMs =
+      typeof snapshot.introTotalMs === 'number' && snapshot.introTotalMs > 0
+        ? snapshot.introTotalMs
+        : PORT_HELI_INTRO_CONFIG.durationMs;
+
+    if (remainingMs > 0) {
+      const serverElapsedSec = Math.max(0, (totalMs - remainingMs) / 1000);
+      this.heliActiveSlotsRed.length = 0;
+      this.heliActiveSlotsBlue.length = 0;
+      for (let i = 0; i < snapshot.players.length; i += 1) {
+        const p = snapshot.players[i];
+        if (!p.isAlive || p.awaitingDeploy) continue;
+        if (typeof p.introSlotIndex === 'number') {
+          if (p.team === 'red') this.heliActiveSlotsRed.push(p.introSlotIndex);
+          else this.heliActiveSlotsBlue.push(p.introSlotIndex);
+        }
+      }
+
+      if (localNet && typeof localNet.introSlotIndex === 'number') {
+        this.heliIntroSlotIndex = localNet.introSlotIndex;
+      }
+
+      if (!this.heliIntroStarted) {
+        this.heliIntroStarted = true;
+        this.heliIntroActive = true;
+        this.heliIntroExfilRunning = true;
+        this.heliIntroTotalMs = totalMs;
+        this.heliIntroElapsedSec = serverElapsedSec;
+        this.heliIntroRemainingMs = remainingMs;
+
+        if (!this.heliIntroScene) {
+          this.heliIntroScene = new HeliIntroScene();
+          this.scene.add(this.heliIntroScene.group);
+        }
+
+        // Girdi kilidi (bakış serbest, hareket/ateş/ADS sıfır)
+        this.firingHeld = false;
+        this.touchFiring = false;
+        this.adsHeld = false;
+        this.touchAdsHeld = false;
+        this.crouchToggled = false;
+        if (serverElapsedSec < PORT_HELI_INTRO_CONFIG.descentEndSec) {
+          this.viewmodel.setIntroRaiseProgress(0);
+        }
+
+        // Ses & müzik başlangıcı (geç katılımda geçmiş tetikleyicileri atla)
+        if (serverElapsedSec < PORT_HELI_INTRO_CONFIG.descentEndSec) {
+          this.audio.setIntroMusicActive(true);
+        }
+        if (serverElapsedSec >= PORT_HELI_INTRO_CONFIG.approachEndSec) {
+          this.heliRopeDeployPlayed = true;
+        }
+        if (
+          serverElapsedSec >= PORT_HELI_INTRO_CONFIG.ropeDeployEndSec &&
+          serverElapsedSec < PORT_HELI_INTRO_CONFIG.descentEndSec
+        ) {
+          this.heliRopeSlideStarted = true;
+          this.audio.startHeliRopeSlide();
+        }
+        if (serverElapsedSec >= PORT_HELI_INTRO_CONFIG.descentEndSec) {
+          this.heliRopeSlideStarted = true;
+          this.heliTouchdownHandled = true;
+        }
+        if (serverElapsedSec >= 8.55) {
+          this.heliEquipClickPlayed = true;
+        }
+
+        const myTeam: TeamId = localNet?.team ?? this.localTeam ?? 'red';
+        const heliPos = this.heliIntroScene.getHelicopterPosition(
+          myTeam,
+          serverElapsedSec
+        );
+        this.audio.startHeliRotorLoop(heliPos);
+      } else {
+        this.heliIntroTotalMs = totalMs;
+        const drift = serverElapsedSec - this.heliIntroElapsedSec;
+        if (Math.abs(drift) > 0.25) {
+          this.heliIntroElapsedSec = serverElapsedSec;
+        } else if (Math.abs(drift) > 0.03) {
+          this.heliIntroElapsedSec += drift * 0.25;
+        }
+        this.heliIntroRemainingMs = Math.max(
+          0,
+          totalMs - this.heliIntroElapsedSec * 1000
+        );
+      }
+
+      const myTeam: TeamId = localNet?.team ?? this.localTeam ?? 'red';
+      this.heliIntroPhase = evaluateHeliIntroPose(
+        myTeam,
+        this.heliIntroSlotIndex,
+        this.heliIntroElapsedSec
+      ).phase;
+      return;
+    }
+
+    if (this.heliIntroActive) {
+      this.heliIntroActive = false;
+      this.heliIntroRemainingMs = 0;
+      this.heliIntroPhase = 'done';
+      this.heliIntroElapsedSec = Math.max(
+        this.heliIntroElapsedSec,
+        PORT_HELI_INTRO_CONFIG.durationSec
+      );
+      this.audio.stopHeliRopeSlide();
+      this.audio.setIntroMusicActive(false);
+      this.viewmodel.setIntroRaiseProgress(null);
+      this.viewmodel.setVisible(true);
+    }
+  }
+
+  private disposeHeliIntroScene(): void {
+    if (this.heliIntroScene) {
+      this.scene.remove(this.heliIntroScene.group);
+      this.heliIntroScene.dispose();
+      this.heliIntroScene = null;
+    }
+    this.heliIntroExfilRunning = false;
+    this.audio.stopHeliRotorLoop(false);
+    this.audio.stopHeliRopeSlide(false);
   }
 
   private syncRemoteGrenadesFromSnapshot(grenades: readonly GrenadeNetState[]): void {
@@ -1716,7 +1912,12 @@ export class GameEngine {
   };
 
   private readonly onWheel = (e: WheelEvent): void => {
-    if (this.inputBlocked || this.deathFallActive || !this.isControlActive()) {
+    if (
+      this.inputBlocked ||
+      this.deathFallActive ||
+      this.heliIntroActive ||
+      !this.isControlActive()
+    ) {
       return;
     }
     if (Math.abs(e.deltaY) < WHEEL_MIN_DELTA_Y) return;
@@ -1803,7 +2004,7 @@ export class GameEngine {
     this.keys.add(e.code);
 
     // v0.7 #2: C tuşu aç/kapa (toggle) eğilme; Ctrl basılı tutma yedeği readMoveInput içinde korunur
-    if (e.code === 'KeyC' && !e.repeat && !this.deathFallActive) {
+    if (e.code === 'KeyC' && !e.repeat && !this.deathFallActive && !this.heliIntroActive) {
       if (this.mode === 'poligon') {
         this.crouchToggled = !this.crouchToggled;
         return;
@@ -1816,12 +2017,17 @@ export class GameEngine {
     }
 
     // v1.1.0: Q tuşu Can Yenileme İğnesi (+50 HP, her doğuşta 1 kez); E tuşu tamamen boştur
-    if (e.code === 'KeyQ' && !e.repeat && !this.deathFallActive) {
+    if (e.code === 'KeyQ' && !e.repeat && !this.deathFallActive && !this.heliIntroActive) {
       this.triggerHeal();
       return;
     }
 
-    if (this.mode === 'multiplayer' && !this.deathFallActive && !e.repeat) {
+    if (
+      this.mode === 'multiplayer' &&
+      !this.deathFallActive &&
+      !this.heliIntroActive &&
+      !e.repeat
+    ) {
       const localNet = this.getLocalNetPlayer();
       if (localNet && localNet.isAlive && !localNet.awaitingDeploy) {
         if (e.code === 'Digit1' || e.key === '1') {
@@ -1847,7 +2053,7 @@ export class GameEngine {
       }
     }
 
-    if (e.code === 'KeyR' && !e.repeat) {
+    if (e.code === 'KeyR' && !e.repeat && !this.heliIntroActive) {
       this.triggerReload();
     }
   };
@@ -1881,7 +2087,9 @@ export class GameEngine {
   };
 
   private readonly onMouseDown = (e: MouseEvent): void => {
-    if (this.inputBlocked || this.touchMode || this.deathFallActive) return;
+    if (this.inputBlocked || this.touchMode || this.deathFallActive || this.heliIntroActive) {
+      return;
+    }
     if (!this.pointerLocked) return;
 
     if (e.button === 0) {
@@ -1903,7 +2111,14 @@ export class GameEngine {
   };
 
   public triggerReload(): void {
-    if (this.grenadeThrowAnimRemSec > 0 || this.deathFallActive || this.isLocalHealing()) return;
+    if (
+      this.grenadeThrowAnimRemSec > 0 ||
+      this.deathFallActive ||
+      this.heliIntroActive ||
+      this.isLocalHealing()
+    ) {
+      return;
+    }
 
     if (this.mode === 'poligon') {
       if (this.poligonActiveSlot !== 'primary' && this.poligonActiveSlot !== 'pistol') return;
@@ -1960,7 +2175,14 @@ export class GameEngine {
 
   /** Aktif ekipman slotuna göre ateş (ana silah / yarı otomatik M1911) / bıçak / bomba */
   private tryPrimaryAction(nowPerfMs: number, isHoldRepeat = false): void {
-    if (this.grenadeThrowAnimRemSec > 0 || this.deathFallActive || this.isLocalHealing()) return;
+    if (
+      this.grenadeThrowAnimRemSec > 0 ||
+      this.deathFallActive ||
+      this.heliIntroActive ||
+      this.isLocalHealing()
+    ) {
+      return;
+    }
 
     if (this.mode === 'poligon') {
       if (this.poligonActiveSlot === 'knife') {
@@ -2683,7 +2905,12 @@ export class GameEngine {
     crouch: boolean;
     jump: boolean;
   } {
-    if (!this.isControlActive() || this.inputBlocked || this.deathFallActive) {
+    if (
+      !this.isControlActive() ||
+      this.inputBlocked ||
+      this.deathFallActive ||
+      this.heliIntroActive
+    ) {
       return { forward: 0, strafe: 0, walk: false, sprint: false, crouch: false, jump: false };
     }
 
@@ -2819,7 +3046,13 @@ export class GameEngine {
 
     // Basılı tutarak sürekli ateş / bıçak (M1911 yarı otomatik olduğundan semiAutoShotConsumed korur)
     const wantFire = this.touchMode ? this.touchFiring : this.firingHeld;
-    if (wantFire && this.isControlActive() && !this.inputBlocked && !this.deathFallActive) {
+    if (
+      wantFire &&
+      this.isControlActive() &&
+      !this.inputBlocked &&
+      !this.deathFallActive &&
+      !this.heliIntroActive
+    ) {
       this.tryPrimaryAction(nowMs, true);
     }
 
@@ -2979,7 +3212,130 @@ export class GameEngine {
     } else {
       const localNet = this.getLocalNetPlayer();
 
-      if (this.deathFallActive) {
+      // Terk Edilmiş Liman helikopter inişi ve 10..15.5 sn uzaklaşma saati
+      if (this.heliIntroActive || this.heliIntroExfilRunning) {
+        this.heliIntroElapsedSec += dt;
+        if (this.heliIntroActive) {
+          const maxIntroSec =
+            (this.heliIntroTotalMs || PORT_HELI_INTRO_CONFIG.durationMs) / 1000;
+          if (this.heliIntroElapsedSec > maxIntroSec) {
+            this.heliIntroElapsedSec = maxIntroSec;
+          }
+          this.heliIntroRemainingMs = Math.max(
+            0,
+            (this.heliIntroTotalMs || PORT_HELI_INTRO_CONFIG.durationMs) -
+              this.heliIntroElapsedSec * 1000
+          );
+        }
+      }
+
+      if (this.heliIntroActive) {
+        this.physicsAccumSec = 0;
+        this.isCurrentlySlowWalking = false;
+        adsEligible = false;
+        activeZoomFactor = 1.0;
+
+        const t = this.heliIntroElapsedSec;
+        const myTeam: TeamId = localNet?.team ?? this.localTeam ?? 'red';
+        const introPose = evaluateHeliIntroPose(myTeam, this.heliIntroSlotIndex, t);
+        this.heliIntroPhase = introPose.phase;
+
+        // Ses & olay zamanlaması (tek seferlik tetikleyiciler)
+        if (!this.heliRopeDeployPlayed && t >= PORT_HELI_INTRO_CONFIG.approachEndSec) {
+          this.heliRopeDeployPlayed = true;
+          this.audio.playHeliRopeDeploy();
+        }
+        if (!this.heliRopeSlideStarted && t >= PORT_HELI_INTRO_CONFIG.ropeDeployEndSec) {
+          this.heliRopeSlideStarted = true;
+          this.audio.startHeliRopeSlide();
+        }
+        if (!this.heliTouchdownHandled && t >= PORT_HELI_INTRO_CONFIG.descentEndSec) {
+          this.heliTouchdownHandled = true;
+          this.audio.stopHeliRopeSlide();
+          this.audio.playLand('asphalt', 7.0);
+          this.audio.setIntroMusicActive(false);
+          if (!this.reducedMotion) {
+            this.cameraLandingDip = -CAMERA_LANDING_DIP_MAX * 1.15;
+          }
+        }
+        if (!this.heliEquipClickPlayed && t >= 8.55) {
+          this.heliEquipClickPlayed = true;
+          this.audio.playEquipClick();
+        }
+
+        // Yere iniş diz çökmesi sönümleme
+        if (this.reducedMotion) {
+          this.cameraLandingDip = 0;
+        } else if (this.cameraLandingDip !== 0) {
+          this.cameraLandingDip *= Math.exp(-CAMERA_BOB_DAMP_RATE * dt);
+          if (Math.abs(this.cameraLandingDip) < 0.0001) {
+            this.cameraLandingDip = 0;
+          }
+        }
+
+        // Helikopter kabin titreşimi (0..3.3 sn) ve iple süzülme salınımı (3.3..8.2 sn)
+        let vibY = 0;
+        let vibPitch = 0;
+        let vibRoll = 0;
+        let swayX = 0;
+        if (!this.reducedMotion) {
+          if (t < PORT_HELI_INTRO_CONFIG.ropeDeployEndSec) {
+            vibY = Math.sin(t * 26) * 0.011 + Math.cos(t * 17) * 0.007;
+            vibPitch = Math.cos(t * 23) * 0.003;
+            vibRoll = Math.sin(t * 19) * 0.004;
+          } else if (t < PORT_HELI_INTRO_CONFIG.descentEndSec) {
+            const descentEnv = Math.sin(
+              Math.max(0, Math.min(1, introPose.player.descentProgress01)) * Math.PI
+            );
+            swayX = Math.sin(t * 2.8) * 0.025 * descentEnv;
+            vibRoll = Math.sin(t * 2.8) * 0.013 * descentEnv;
+            vibPitch = Math.cos(t * 4.2) * 0.005 * descentEnv;
+          }
+        }
+
+        this.camera.position.set(
+          introPose.player.x + swayX,
+          introPose.player.y + PLAYER_PHYSICS.standingEyeHeight + vibY + this.cameraLandingDip,
+          introPose.player.z
+        );
+        this.camera.rotation.set(
+          clampPitch(this.pitch + vibPitch),
+          this.yaw,
+          vibRoll
+        );
+
+        // Silah Viewmodel: 0..8.2 sn gizli (eller halatta), 8.2..9.3 sn yukarı çekiş, >= 9.3 sn hazır
+        if (t < PORT_HELI_INTRO_CONFIG.descentEndSec) {
+          this.viewmodel.setIntroRaiseProgress(0);
+        } else {
+          const raiseProgress = Math.max(
+            0,
+            Math.min(1, (t - PORT_HELI_INTRO_CONFIG.descentEndSec) / 1.1)
+          );
+          this.viewmodel.setIntroRaiseProgress(raiseProgress);
+          this.viewmodel.setVisible(true);
+        }
+        this.viewmodel.update(dt, 0, true, false, false, 0, 0);
+
+        // İniş sırasında etrafa bakış açısını periyodik olarak sunucuya ilet (~20 Hz)
+        this.heliIntroInputAccumSec += dt;
+        if (this.heliIntroInputAccumSec >= 0.05) {
+          this.heliIntroInputAccumSec = 0;
+          this.callbacks.onSendInput?.({
+            seq: this.prediction.nextSequence(),
+            dt: SERVER_TICK_DT,
+            forward: 0,
+            strafe: 0,
+            sprint: false,
+            walk: false,
+            crouch: false,
+            jump: false,
+            ads: false,
+            yaw: this.yaw,
+            pitch: this.pitch,
+          });
+        }
+      } else if (this.deathFallActive) {
         this.physicsAccumSec = 0;
         this.isCurrentlySlowWalking = false;
         adsEligible = false;
@@ -3174,15 +3530,74 @@ export class GameEngine {
         }
       }
 
+      // Helikopter 3D sahnesi ve 3D pervane sesi (0..15.5 sn, çatışma başladıktan sonra da uzaklaşma devam eder)
+      if (this.heliIntroScene && this.heliIntroExfilRunning) {
+        this.heliIntroScene.update(this.heliIntroElapsedSec, dt, {
+          red: this.heliActiveSlotsRed,
+          blue: this.heliActiveSlotsBlue,
+        });
+
+        const myTeam: TeamId = localNet?.team ?? this.localTeam ?? 'red';
+        const heliPose = evaluateHeliIntroPose(myTeam, 0, this.heliIntroElapsedSec).helicopter;
+        let rotorGainScale = 1.0;
+        if (this.heliIntroElapsedSec > PORT_HELI_INTRO_CONFIG.exfilStartSec) {
+          const exfilT = Math.max(
+            0,
+            Math.min(
+              1,
+              (this.heliIntroElapsedSec - PORT_HELI_INTRO_CONFIG.exfilStartSec) /
+                (PORT_HELI_INTRO_CONFIG.exfilEndSec - PORT_HELI_INTRO_CONFIG.exfilStartSec)
+            )
+          );
+          rotorGainScale = Math.max(0, 1 - exfilT);
+        }
+        this.audio.updateHeliRotorLoop(
+          { x: heliPose.x, y: heliPose.y, z: heliPose.z },
+          rotorGainScale
+        );
+
+        if (this.heliIntroScene.isFinished(this.heliIntroElapsedSec)) {
+          this.audio.stopHeliRotorLoop(true);
+          this.scene.remove(this.heliIntroScene.group);
+          this.heliIntroScene.dispose();
+          this.heliIntroScene = null;
+          this.heliIntroExfilRunning = false;
+        }
+      }
+
       // Diğer oyuncuların pürüzsüz interpolasyonu, 3P ölüm devrilmesi ve 3D ayak sesleri
       const offsetMs = this.callbacks.getServerClockOffsetMs?.() ?? 0;
       const renderServerTimeMs = Date.now() + offsetMs - INTERPOLATION_DELAY_MS;
+      const snapPlayers = this.latestSnapshot?.players;
       for (const [id, rig] of this.remoteRigs.entries()) {
         if (this.interpolator.sample(id, renderServerTimeMs, this.tmpPose)) {
+          if (this.heliIntroActive && snapPlayers) {
+            let remoteNet: PlayerNetState | null = null;
+            for (let si = 0; si < snapPlayers.length; si += 1) {
+              if (snapPlayers[si].id === id) {
+                remoteNet = snapPlayers[si];
+                break;
+              }
+            }
+            if (remoteNet && remoteNet.isAlive && typeof remoteNet.introSlotIndex === 'number') {
+              const rPose = evaluateHeliIntroPose(
+                remoteNet.team,
+                remoteNet.introSlotIndex,
+                this.heliIntroElapsedSec
+              );
+              this.tmpPose.x = rPose.player.x;
+              this.tmpPose.y = rPose.player.y;
+              this.tmpPose.z = rPose.player.z;
+              this.tmpPose.speedHoriz = 0;
+              this.tmpPose.isGrounded = rPose.player.y <= 0.05;
+              this.tmpPose.isCrouching = false;
+            }
+          }
           rig.update(dt, this.tmpPose);
           const slotMult = this.remoteMoveMults.get(id) ?? 1.0;
           const minRemoteStepSpeed = PLAYER_PHYSICS.slowWalkSpeed * slotMult + 0.25;
           if (
+            !this.heliIntroActive &&
             this.tmpPose.isAlive &&
             !this.tmpPose.awaitingDeploy &&
             this.tmpPose.isGrounded &&
@@ -3612,6 +4027,10 @@ export class GameEngine {
         elapsedSeconds: 0,
         isOvertime: false,
         targetKills: null,
+        introActive: false,
+        introRemainingMs: 0,
+        introTotalMs: 0,
+        introPhase: 'done',
       });
       return;
     }
@@ -3711,6 +4130,10 @@ export class GameEngine {
       elapsedSeconds: snap?.elapsedSeconds ?? 0,
       isOvertime: snap?.isOvertime ?? false,
       targetKills: snap?.targetKills ?? null,
+      introActive: this.heliIntroActive,
+      introRemainingMs: this.heliIntroActive ? Math.round(this.heliIntroRemainingMs) : 0,
+      introTotalMs: this.heliIntroActive ? this.heliIntroTotalMs : 0,
+      introPhase: this.heliIntroActive ? this.heliIntroPhase : 'done',
     });
   }
 
@@ -3833,7 +4256,9 @@ export class GameEngine {
     }
 
     this.audio.cancelReload();
+    this.audio.setIntroMusicActive(false);
     this.audio.setMapAmbience(null);
+    this.disposeHeliIntroScene();
     this.exitPointerLock();
     this.unbindEvents();
 

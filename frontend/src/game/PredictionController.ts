@@ -56,6 +56,10 @@ export class LocalPredictionController {
     return this.pendingInputs.length;
   }
 
+  public nextSequence(): number {
+    return this.nextSeq++;
+  }
+
   /**
    * 60 Hz yerel fizik adımı uygular ve sunucuya gönderilecek paketi döndürür.
    */

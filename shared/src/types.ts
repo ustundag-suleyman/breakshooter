@@ -307,6 +307,42 @@ export interface SpawnPoint {
   yaw: number;
 }
 
+export type HeliIntroPhase =
+  | 'approach'
+  | 'rope_deploy'
+  | 'descending'
+  | 'touchdown'
+  | 'done';
+
+export interface HeliIntroHelicopterPose {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  roll: number;
+  visible: boolean;
+  ropeProgress01: number;
+  ropeLengthMeters: number;
+  rotorSpeed: number;
+  downwashIntensity: number;
+}
+
+export interface HeliIntroPlayerPose {
+  x: number;
+  y: number;
+  z: number;
+  phase: HeliIntroPhase;
+  descentProgress01: number;
+}
+
+export interface HeliIntroPose {
+  phase: HeliIntroPhase;
+  elapsedSec: number;
+  helicopter: HeliIntroHelicopterPose;
+  player: HeliIntroPlayerPose;
+}
+
 export interface PoligonSpawn {
   x: number;
   y: number;
@@ -532,6 +568,7 @@ export interface PlayerNetState {
   ping: number;
   lastProcessedSeq: number;
   lastDeath: PlayerDeathInfo | null;
+  introSlotIndex?: number;
 }
 
 export interface MatchSnapshot {
@@ -546,6 +583,8 @@ export interface MatchSnapshot {
   targetKills: number | null;
   endCondition: MatchEndCondition;
   gameMode: GameMode;
+  introTotalMs?: number;
+  introRemainingMs?: number;
   players: PlayerNetState[];
   grenades: GrenadeNetState[];
 }

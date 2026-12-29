@@ -1272,6 +1272,73 @@ function appendPortDecorMeshes(
       pushColoredFlatY(acc, ex0, ex1, yMark, 44.45, 45.0, 0x3562b8);
     }
 
+    // Açık Hava Helikopter Pistleri (Kırmızı Üs: 0, -54.25 · Mavi Üs: 0, +54.25 — sıfır ek draw call)
+    const helipads: readonly { zCenter: number; teamHex: number }[] = [
+      { zCenter: -54.25, teamHex: 0xc94444 },
+      { zCenter: 54.25, teamHex: 0x3b74d6 },
+    ];
+    const yPadBase = 0.016;
+    const yPadBorder = 0.021;
+    const yPadGlyph = 0.023;
+    for (const pad of helipads) {
+      const zMin = pad.zCenter - 2.75; // ±51.5 .. ±57.0
+      const zMax = pad.zCenter + 2.75;
+      const xMin = -7.6;
+      const xMax = 7.6;
+
+      // Koyu asfalt pist tabanı
+      pushColoredFlatY(acc, xMin, xMax, yPadBase, zMin, zMax, 0x262d36);
+      pushColoredFlatY(acc, xMin + 0.45, xMax - 0.45, yPadBase + 0.002, zMin + 0.42, zMax - 0.42, 0x2d3540);
+
+      // Sarı-amber (#D4A438) kesikli çevre çerçevesi (X kenarları 9 simetrik tire, Z kenarları 3 tire)
+      const dashW = 1.1;
+      const dashStepX = 1.62;
+      for (let dx = -6.78; dx <= 6.2; dx += dashStepX) {
+        pushColoredFlatY(acc, dx, Math.min(dx + dashW, 6.78), yPadBorder, zMin + 0.08, zMin + 0.34, 0xd4a438);
+        pushColoredFlatY(acc, dx, Math.min(dx + dashW, 6.78), yPadBorder, zMax - 0.34, zMax - 0.08, 0xd4a438);
+      }
+      const dashZOffsets: readonly [number, number][] = [
+        [-1.85, -0.92],
+        [-0.46, 0.46],
+        [0.92, 1.85],
+      ];
+      for (const [dz0, dz1] of dashZOffsets) {
+        pushColoredFlatY(acc, xMin + 0.08, xMin + 0.34, yPadBorder, pad.zCenter + dz0, pad.zCenter + dz1, 0xd4a438);
+        pushColoredFlatY(acc, xMax - 0.34, xMax - 0.08, yPadBorder, pad.zCenter + dz0, pad.zCenter + dz1, 0xd4a438);
+      }
+
+      // Ortada belirgin blok piksel "H" harfi (#DCE3EA) ve çevresinde ince kılavuz çerçevesi
+      pushColoredFlatY(acc, -2.55, 2.55, yPadBorder, pad.zCenter - 2.12, pad.zCenter - 1.94, 0x8f9ba8);
+      pushColoredFlatY(acc, -2.55, 2.55, yPadBorder, pad.zCenter + 1.94, pad.zCenter + 2.12, 0x8f9ba8);
+      pushColoredFlatY(acc, -2.55, -2.37, yPadBorder, pad.zCenter - 1.94, pad.zCenter + 1.94, 0x8f9ba8);
+      pushColoredFlatY(acc, 2.37, 2.55, yPadBorder, pad.zCenter - 1.94, pad.zCenter + 1.94, 0x8f9ba8);
+
+      pushColoredFlatY(acc, -1.65, -0.95, yPadGlyph, pad.zCenter - 1.66, pad.zCenter + 1.66, 0xdce3ea);
+      pushColoredFlatY(acc, 0.95, 1.65, yPadGlyph, pad.zCenter - 1.66, pad.zCenter + 1.66, 0xdce3ea);
+      pushColoredFlatY(acc, -0.95, 0.95, yPadGlyph, pad.zCenter - 0.34, pad.zCenter + 0.34, 0xdce3ea);
+
+      // 4 köşede takım tonlu yaklaşım işaretleri (#C94444 / #3B74D6)
+      const corners: readonly [number, number][] = [
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
+      ];
+      for (const [sx, sz] of corners) {
+        const cx0 = sx < 0 ? xMin : xMax - 1.42;
+        const cx1 = sx < 0 ? xMin + 1.42 : xMax;
+        const czBand0 = sz < 0 ? zMin : zMax - 0.38;
+        const czBand1 = sz < 0 ? zMin + 0.38 : zMax;
+        pushColoredFlatY(acc, cx0, cx1, yPadGlyph, czBand0, czBand1, pad.teamHex);
+
+        const cxBand0 = sx < 0 ? xMin : xMax - 0.38;
+        const cxBand1 = sx < 0 ? xMin + 0.38 : xMax;
+        const cz0 = sz < 0 ? zMin : zMax - 1.05;
+        const cz1 = sz < 0 ? zMin + 1.05 : zMax;
+        pushColoredFlatY(acc, cxBand0, cxBand1, yPadGlyph, cz0, cz1, pad.teamHex);
+      }
+    }
+
     const markMat = new THREE.MeshLambertMaterial({
       vertexColors: true,
       polygonOffset: true,

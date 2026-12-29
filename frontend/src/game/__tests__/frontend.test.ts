@@ -77,6 +77,8 @@ import {
   PLAYER_HIT_ZONES,
   PLAYER_PHYSICS,
   POLIGON_SPAWN,
+  PORT_HELI_DROP_SLOTS,
+  PORT_HELI_INTRO_CONFIG,
   PORT_MAP_BOUNDS,
   PORT_MAP_COLLIDERS,
   PORT_MAP_MATERIAL_IDS,
@@ -88,6 +90,7 @@ import {
   calculateWeaponDamage,
   classifyPlayerHitZone,
   createThrownGrenadeState,
+  evaluateHeliIntroPose,
   generatePelletDirections,
   getCombatSourceMeta,
   getDefaultEndConditionForFormat,
@@ -111,11 +114,13 @@ import {
   ALL_SFX_KEYS,
   AudioEngine,
   MAX_WORLD_VOICES,
+  MENU_MUSIC_INTRO_GAIN,
   MENU_MUSIC_SRC,
   MENU_MUSIC_TARGET_GAIN,
   SFX_BASE_PATH,
   computeDistanceLowpassHz,
 } from '../AudioEngine.ts';
+import { HeliIntroScene } from '../HeliIntroScene.ts';
 import {
   resolveColliderSurface,
   resolveImpactSurface,
@@ -159,7 +164,7 @@ import {
   shouldPlayFootstep,
   sortMatchStatsAndPickMvp,
 } from '../equipment.ts';
-import { MatchHud } from '../../components/MatchHud.tsx';
+import { MatchHud, getHeliIntroPhaseSubtitle } from '../../components/MatchHud.tsx';
 import type { HudTelemetry } from '../GameEngine.ts';
 import { buildAvmMapScene, buildMapScene } from '../MapBuilder.ts';
 import {
@@ -1892,6 +1897,7 @@ function makeTestHud(overrides: Partial<HudTelemetry> = {}): HudTelemetry {
     poligonKills: 0, poligonLastDamageText: null, poligonLastDamageIsHeadshot: false,
     scoreRed: 0, scoreBlue: 0, remainingSeconds: null, elapsedSeconds: 0,
     isOvertime: false, targetKills: null,
+    introActive: false, introRemainingMs: 0, introTotalMs: 0, introPhase: 'done',
     ...overrides,
   };
 }
@@ -4593,14 +4599,14 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
     }
   });
 
-  it('buildMapScene("abandoned_port") 299 AABB + 10 dekor katmanını <= 32 statik draw call, alfa tel örgü ve castShadow=false ile üretir', () => {
+  it('buildMapScene("abandoned_port") 297 AABB + 10 dekor katmanını <= 32 statik draw call, alfa tel örgü ve castShadow=false ile üretir', () => {
     const atlas = makeMockAtlas();
     const avmBuilt = buildMapScene('avm_food_court', atlas);
     expect(avmBuilt.meshCount).toBe(14);
     avmBuilt.dispose();
 
     const portBuilt = buildMapScene('abandoned_port', atlas);
-    expect(PORT_MAP_COLLIDERS).toHaveLength(299);
+    expect(PORT_MAP_COLLIDERS).toHaveLength(297);
     expect(portBuilt.meshCount).toBeLessThanOrEqual(32);
     expect(portBuilt.meshCount).toBe(32);
     expect(portBuilt.group.children).toHaveLength(portBuilt.meshCount);
@@ -5067,7 +5073,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 AudioEngine realistic <-> classic geçişi, 3D PannerNode + mesafe lowpass, yedek sentez, ses havuzu ve ortam döngüsünü doğru yönetir', async () => {
-    expect(ALL_SFX_KEYS).toHaveLength(39);
+    expect(ALL_SFX_KEYS).toHaveLength(42);
     expect(MAX_WORLD_VOICES).toBe(18);
     expect(computeDistanceLowpassHz(2, 3.5, 58)).toBeCloseTo(19500, 0);
     expect(computeDistanceLowpassHz(58, 3.5, 58)).toBeCloseTo(1900, 0);
@@ -5277,9 +5283,9 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       audio.playShot('rifle', 1.0);
       expect(oscillators.length).toBeGreaterThan(0);
 
-      // Arka planda başlayan 39 dosyalık ön yüklemenin tamamlanmasını bekle (1 dosya 404 olsa da diğer 38 yüklenir)
+      // Arka planda başlayan 42 dosyalık ön yüklemenin tamamlanmasını bekle (1 dosya 404 olsa da diğer 41 yüklenir)
       await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(fetchMock).toHaveBeenCalledTimes(39);
+      expect(fetchMock).toHaveBeenCalledTimes(42);
       expect(audio.hasBuffer('shot-rifle')).toBe(true);
       expect(audio.hasBuffer('ambience-port')).toBe(true);
       expect(audio.hasBuffer('target-break')).toBe(false);
@@ -5846,5 +5852,482 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       randomSpy.mockRestore();
       vi.unstubAllGlobals();
     }
+  });
+
+  it('v1.4.0 Terk Edilmiş Liman helikopterle iple iniş sekansı: 3D sahne, pistler, kesintisiz intro müziği, 3D pervane/ip sesleri ve sinematik HUD', async () => {
+    expect(APP_VERSION).toBe('v1.4.0');
+    expect(MENU_MUSIC_INTRO_GAIN).toBe(0.12);
+    expect(ALL_SFX_KEYS).toContain('heli-rotor');
+    expect(ALL_SFX_KEYS).toContain('heli-rope-deploy');
+    expect(ALL_SFX_KEYS).toContain('heli-rope-slide');
+
+    // 1. evaluateHeliIntroPose & PORT_HELI_DROP_SLOTS tüm fazlarda tutarlıdır
+    expect(PORT_HELI_DROP_SLOTS.red).toHaveLength(8);
+    expect(PORT_HELI_DROP_SLOTS.blue).toHaveLength(8);
+    const pApproach = evaluateHeliIntroPose('red', 0, 1.0);
+    expect(pApproach.phase).toBe('approach');
+    expect(pApproach.helicopter.visible).toBe(true);
+    expect(pApproach.helicopter.ropeLengthMeters).toBe(0);
+
+    const pRope = evaluateHeliIntroPose('red', 0, 3.05);
+    expect(pRope.phase).toBe('rope_deploy');
+    expect(pRope.helicopter.ropeProgress01).toBeGreaterThan(0);
+
+    const pDesc = evaluateHeliIntroPose('blue', 3, 5.5);
+    expect(pDesc.phase).toBe('descending');
+    expect(pDesc.player.descentProgress01).toBeGreaterThan(0);
+    expect(pDesc.player.descentProgress01).toBeLessThan(1);
+
+    const pTouch = evaluateHeliIntroPose('red', 0, 8.5);
+    expect(pTouch.phase).toBe('touchdown');
+    expect(pTouch.player.y).toBe(0);
+
+    const pDone = evaluateHeliIntroPose('red', 0, PORT_HELI_INTRO_CONFIG.exfilEndSec);
+    expect(pDone.phase).toBe('done');
+    expect(pDone.helicopter.visible).toBe(false);
+
+    // 2. HeliIntroScene: aktif slot halat görünürlüğü, uzaklaşmada gizlenme ve temiz dispose()
+    const heliScene = new HeliIntroScene();
+    heliScene.update(1.0, 0.016, { red: [0, 1], blue: [0] });
+    expect(heliScene.group.visible).toBe(true);
+    const ropeRed0 = heliScene.group.getObjectByName('heli_rope_red_0');
+    const ropeRed5 = heliScene.group.getObjectByName('heli_rope_red_5');
+    expect(ropeRed0?.visible).toBe(false); // yaklaşma fazında halat henüz bırakılmadı
+    expect(ropeRed5?.visible).toBe(false);
+
+    heliScene.update(5.0, 0.016, { red: [0, 1], blue: [0] });
+    expect(ropeRed0?.visible).toBe(true); // aktif slot 0 halatı görünür
+    expect(ropeRed5?.visible).toBe(false); // boş slot 5 halatı gizli
+
+    heliScene.update(PORT_HELI_INTRO_CONFIG.exfilEndSec, 0.016, { red: [0, 1], blue: [0] });
+    expect(heliScene.isFinished(PORT_HELI_INTRO_CONFIG.exfilEndSec)).toBe(true);
+    expect(heliScene.group.visible).toBe(false);
+    heliScene.dispose();
+
+    // 3. ViewmodelController inişte silah gizleme ve 8.2..9.3 sn yukarı çekişi
+    const vm = new ViewmodelController();
+    vm.setWeapon('rifle');
+    vm.setIntroRaiseProgress(0);
+    const rifleGroup = vm.root.getObjectByName('weapon_rifle');
+    expect(rifleGroup?.visible).toBe(false);
+    vm.setIntroRaiseProgress(0.5);
+    expect(rifleGroup?.visible).toBe(true);
+    vm.setIntroRaiseProgress(null);
+    expect(rifleGroup?.visible).toBe(true);
+    vm.dispose();
+
+    // 4. Sinematik HUD (introActive = true): crosshair/minimap/can/silah gizli, letterbox + operasyon şeridi açık
+    expect(getHeliIntroPhaseSubtitle('approach')).toBe('Helikopter bölgeye yaklaşıyor...');
+    expect(getHeliIntroPhaseSubtitle('rope_deploy')).toBe('Halatlar bırakılıyor — hazırlan!');
+    expect(getHeliIntroPhaseSubtitle('descending')).toBe(
+      'İple iniş yapılıyor · Fareyle etrafına bakabilirsin'
+    );
+    expect(getHeliIntroPhaseSubtitle('touchdown')).toBe(
+      'Yere inildi · Çatışma başlamak üzere!'
+    );
+
+    const introHudMarkup = renderToStaticMarkup(
+      createElement(MatchHud, {
+        hud: makeTestHud({
+          mode: 'multiplayer',
+          introActive: true,
+          introRemainingMs: 6200,
+          introTotalMs: 10000,
+          introPhase: 'descending',
+          spawnProtected: true,
+          spawnProtectionRemainingMs: 3000,
+        }),
+        pingMs: 24,
+        showPerformanceHud: true,
+        killFeed: [],
+        floatingDamages: [],
+        healToast: null,
+        localPlayerId: 'local',
+        overtimeBannerVisible: false,
+        combatStartBannerVisible: false,
+        isFullscreen: false,
+        isTablet: false,
+        isPhone: false,
+        scoreboardOpen: false,
+        minimapVisible: true,
+        mapId: 'abandoned_port',
+        onToggleFullscreen: () => undefined,
+        onOpenMenu: () => undefined,
+        onToggleScoreboard: () => undefined,
+      })
+    );
+    expect(introHudMarkup).toContain('hud-layer is-intro');
+    expect(introHudMarkup).toContain('hud-intro-letterbox is-top');
+    expect(introHudMarkup).toContain('hud-intro-letterbox is-bottom');
+    expect(introHudMarkup).toContain('TERK EDİLMİŞ LİMAN · HAVA İNDİRME');
+    expect(introHudMarkup).toContain('İple iniş yapılıyor · Fareyle etrafına bakabilirsin');
+    expect(introHudMarkup).toContain('>7</span>');
+    expect(introHudMarkup).toContain('hud-intro-progress-fill');
+    expect(introHudMarkup).not.toContain('data-crosshair-weapon');
+    expect(introHudMarkup).not.toContain('hud-pixel-weapon');
+    expect(introHudMarkup).not.toContain('hud-vitals-cluster');
+    expect(introHudMarkup).not.toContain('hud-minimap-frame');
+    expect(introHudMarkup).not.toContain('hud-score-capsule');
+
+    // Son 1 sn'de letterbox opaklığı yumuşakça düşer; iniş sonrası ÇATIŞMA BAŞLADI bildirimi görünür
+    const fadeHudMarkup = renderToStaticMarkup(
+      createElement(MatchHud, {
+        hud: makeTestHud({
+          mode: 'multiplayer',
+          introActive: true,
+          introRemainingMs: 400,
+          introTotalMs: 10000,
+          introPhase: 'touchdown',
+        }),
+        pingMs: 24,
+        showPerformanceHud: false,
+        killFeed: [],
+        floatingDamages: [],
+        healToast: null,
+        localPlayerId: 'local',
+        overtimeBannerVisible: false,
+        isFullscreen: false,
+        isTablet: false,
+        isPhone: false,
+        scoreboardOpen: false,
+        onToggleFullscreen: () => undefined,
+        onOpenMenu: () => undefined,
+        onToggleScoreboard: () => undefined,
+      })
+    );
+    expect(fadeHudMarkup).toContain('opacity:0.4');
+
+    const combatStartMarkup = renderToStaticMarkup(
+      createElement(MatchHud, {
+        hud: makeTestHud({
+          mode: 'multiplayer',
+          introActive: false,
+          introRemainingMs: 0,
+          introTotalMs: 0,
+          introPhase: 'done',
+        }),
+        pingMs: 24,
+        showPerformanceHud: false,
+        killFeed: [],
+        floatingDamages: [],
+        healToast: null,
+        localPlayerId: 'local',
+        overtimeBannerVisible: false,
+        combatStartBannerVisible: true,
+        isFullscreen: false,
+        isTablet: false,
+        isPhone: false,
+        scoreboardOpen: false,
+        onToggleFullscreen: () => undefined,
+        onOpenMenu: () => undefined,
+        onToggleScoreboard: () => undefined,
+      })
+    );
+    expect(combatStartMarkup).toContain('hud-combat-start-banner');
+    expect(combatStartMarkup).toContain('ÇATIŞMA BAŞLADI');
+    expect(combatStartMarkup).toContain('data-crosshair-weapon="rifle"');
+
+    // 5. TabletTouchControls introLookOnly = true iken ateş/hareket tuşlarını gizler, bakışı tam ekran tutar
+    const tabletIntroMarkup = renderToStaticMarkup(
+      createElement(TabletTouchControls, {
+        visible: true,
+        introLookOnly: true,
+        mode: 'multiplayer',
+        isCrouching: false,
+        activeSlot: 'primary',
+        grenades: 1,
+        hp: 100,
+        maxHp: 100,
+        healCharges: 1,
+        isHealing: false,
+        canReload: false,
+        isReloading: false,
+        onMoveChange: () => undefined,
+        onLookDelta: () => undefined,
+        onFireChange: () => undefined,
+        onAdsChange: () => undefined,
+        onJumpChange: () => undefined,
+        onToggleCrouch: () => undefined,
+        onReload: () => undefined,
+        onHeal: () => undefined,
+        onSelectSlot: () => undefined,
+      })
+    );
+    expect(tabletIntroMarkup).toContain('touch-look-zone is-intro-full');
+    expect(tabletIntroMarkup).not.toContain('touch-joystick');
+    expect(tabletIntroMarkup).not.toContain('touch-action-cluster');
+    expect(tabletIntroMarkup).not.toContain('touch-slot-strip');
+
+    // 6. AudioEngine intro müziği sürekliliği (0.05 -> 0.12 kesintisiz geçiş + ~1.3 sn yumuşak fade-out) ve helikopter/ip sesleri
+    vi.useFakeTimers();
+    const createdAudios: Array<{
+      src: string;
+      loop: boolean;
+      preload: string;
+      volume: number;
+      paused: boolean;
+      play: ReturnType<typeof vi.fn>;
+      pause: ReturnType<typeof vi.fn>;
+    }> = [];
+    const AudioCtor = vi.fn((src?: string) => {
+      const inst = {
+        src: src ?? '',
+        loop: false,
+        preload: 'none',
+        volume: 0,
+        paused: true,
+        play: vi.fn(() => {
+          inst.paused = false;
+          return Promise.resolve();
+        }),
+        pause: vi.fn(() => {
+          inst.paused = true;
+        }),
+      };
+      createdAudios.push(inst);
+      return inst;
+    });
+
+    const makeParam = (initial = 0) => {
+      const p = {
+        value: initial,
+        setValueAtTime: vi.fn((v: number) => {
+          p.value = v;
+        }),
+        linearRampToValueAtTime: vi.fn((v: number) => {
+          p.value = v;
+        }),
+        exponentialRampToValueAtTime: vi.fn((v: number) => {
+          p.value = v;
+        }),
+        setTargetAtTime: vi.fn((v: number) => {
+          p.value = v;
+        }),
+      };
+      return p;
+    };
+    const heliBufSources: Array<{
+      buffer: { key?: string } | null;
+      loop: boolean;
+      playbackRate: { value: number };
+      onended: (() => void) | null;
+      connect: ReturnType<typeof vi.fn>;
+      start: ReturnType<typeof vi.fn>;
+      stop: ReturnType<typeof vi.fn>;
+    }> = [];
+    const heliPanners: Array<{
+      refDistance: number;
+      maxDistance: number;
+      rolloffFactor: number;
+      positionX: ReturnType<typeof makeParam>;
+      positionY: ReturnType<typeof makeParam>;
+      positionZ: ReturnType<typeof makeParam>;
+      connect: ReturnType<typeof vi.fn>;
+    }> = [];
+    const urlByAb = new WeakMap<ArrayBuffer, string>();
+    const fetchMock = vi.fn(async (url: string) => {
+      const ab = new ArrayBuffer(8);
+      urlByAb.set(ab, url);
+      return { ok: true, arrayBuffer: async () => ab };
+    });
+    const audioCtxCtor = vi.fn(() => ({
+      state: 'running',
+      currentTime: 1.0,
+      sampleRate: 44100,
+      destination: {},
+      listener: {
+        positionX: makeParam(),
+        positionY: makeParam(),
+        positionZ: makeParam(),
+        forwardX: makeParam(),
+        forwardY: makeParam(),
+        forwardZ: makeParam(),
+        upX: makeParam(),
+        upY: makeParam(),
+        upZ: makeParam(),
+      },
+      resume: vi.fn(),
+      close: vi.fn(),
+      createGain: vi.fn(() => ({ gain: makeParam(1), connect: vi.fn() })),
+      createDynamicsCompressor: vi.fn(() => ({
+        threshold: makeParam(-24),
+        knee: makeParam(30),
+        ratio: makeParam(12),
+        attack: makeParam(0.003),
+        release: makeParam(0.25),
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      })),
+      createPanner: vi.fn(() => {
+        const node = {
+          panningModel: 'equalpower' as PanningModelType,
+          distanceModel: 'inverse' as DistanceModelType,
+          refDistance: 1,
+          maxDistance: 10000,
+          rolloffFactor: 1,
+          positionX: makeParam(),
+          positionY: makeParam(),
+          positionZ: makeParam(),
+          connect: vi.fn(),
+        };
+        heliPanners.push(node);
+        return node;
+      }),
+      createBiquadFilter: vi.fn(() => ({
+        type: 'lowpass' as BiquadFilterType,
+        frequency: makeParam(350),
+        Q: { value: 1 },
+        connect: vi.fn(),
+      })),
+      createOscillator: vi.fn(() => ({
+        type: 'sine' as OscillatorType,
+        frequency: makeParam(440),
+        connect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+      })),
+      createBufferSource: vi.fn(() => {
+        const node = {
+          buffer: null as { key?: string } | null,
+          loop: false,
+          playbackRate: { value: 1 },
+          onended: null as (() => void) | null,
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+        };
+        heliBufSources.push(node);
+        return node;
+      }),
+      createBuffer: vi.fn((_c: number, len: number) => ({
+        getChannelData: () => new Float32Array(len),
+      })),
+      decodeAudioData: vi.fn(async (ab: ArrayBuffer) => {
+        const url = urlByAb.get(ab) ?? '';
+        const key = url.replace(SFX_BASE_PATH, '').replace('.m4a', '');
+        return { key, duration: 2.2 } as unknown as AudioBuffer;
+      }),
+    }));
+
+    vi.stubGlobal('Audio', AudioCtor);
+    vi.stubGlobal('window', { AudioContext: audioCtxCtor });
+    vi.stubGlobal('document', {
+      visibilityState: 'visible',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      const audio = new AudioEngine();
+      audio.setVolume(100, false);
+      audio.setMenuMusicActive(true);
+      await Promise.resolve();
+      vi.advanceTimersByTime(620);
+
+      const htmlAudio = createdAudios[0];
+      expect(htmlAudio.volume).toBeCloseTo(MENU_MUSIC_TARGET_GAIN, 4);
+
+      // Lobi -> Liman maçı geçişi: introMusicActive açılıp menuMusicActive kapanınca müzik kesilmez ve 0.12'ye güçlenir
+      const pauseCountBeforeIntro = htmlAudio.pause.mock.calls.length;
+      audio.setIntroMusicActive(true);
+      audio.setMenuMusicActive(false);
+      expect(audio.isIntroMusicActive()).toBe(true);
+      expect(audio.isMenuMusicPlaying()).toBe(true);
+      vi.advanceTimersByTime(620);
+      expect(htmlAudio.pause).toHaveBeenCalledTimes(pauseCountBeforeIntro);
+      expect(htmlAudio.volume).toBeCloseTo(MENU_MUSIC_INTRO_GAIN, 4);
+
+      // Touchdown'da intro müziği kapatılınca ~1.3 sn yumuşak fade-out ile durur
+      audio.setIntroMusicActive(false);
+      vi.advanceTimersByTime(600);
+      expect(htmlAudio.pause).toHaveBeenCalledTimes(pauseCountBeforeIntro);
+      expect(htmlAudio.volume).toBeGreaterThan(0);
+      expect(htmlAudio.volume).toBeLessThan(MENU_MUSIC_INTRO_GAIN);
+      vi.advanceTimersByTime(800);
+      expect(htmlAudio.pause).toHaveBeenCalledTimes(pauseCountBeforeIntro + 1);
+      expect(htmlAudio.volume).toBe(0);
+
+      // Müzik ayarı kapalıysa intro müziği hiç açılmaz
+      audio.setMenuMusicEnabled(false);
+      audio.setIntroMusicActive(true);
+      await Promise.resolve();
+      expect(audio.isMenuMusicPlaying()).toBe(false);
+      audio.setIntroMusicActive(false);
+
+      // Gerçekçi CC0 helikopter pervane 3D döngüsü + halat bırakma + halat süzülme + iniş darbesi
+      vi.useRealTimers();
+      audio.unlock();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(audio.hasBuffer('heli-rotor')).toBe(true);
+      expect(audio.hasBuffer('heli-rope-deploy')).toBe(true);
+      expect(audio.hasBuffer('heli-rope-slide')).toBe(true);
+      heliBufSources.length = 0;
+      heliPanners.length = 0;
+
+      audio.startHeliRotorLoop({ x: -30, y: 18, z: -54.25 });
+      expect(audio.isHeliRotorPlaying()).toBe(true);
+      expect(heliBufSources[0].buffer?.key).toBe('heli-rotor');
+      expect(heliBufSources[0].loop).toBe(true);
+      expect(heliPanners[0].refDistance).toBe(14);
+      expect(heliPanners[0].maxDistance).toBe(120);
+      expect(heliPanners[0].rolloffFactor).toBe(0.9);
+
+      audio.updateHeliRotorLoop({ x: 0, y: 15, z: -54.25 }, 0.8);
+      expect(heliPanners[0].positionX.value).toBe(0);
+      expect(heliPanners[0].positionY.value).toBe(15);
+
+      audio.playHeliRopeDeploy();
+      expect(heliBufSources.some((s) => s.buffer?.key === 'heli-rope-deploy')).toBe(true);
+
+      audio.startHeliRopeSlide();
+      expect(audio.isHeliRopeSlidePlaying()).toBe(true);
+      expect(
+        heliBufSources.some((s) => s.buffer?.key === 'heli-rope-slide' && s.loop === true)
+      ).toBe(true);
+
+      audio.stopHeliRopeSlide();
+      expect(audio.isHeliRopeSlidePlaying()).toBe(false);
+      audio.playLand('asphalt', 7.0);
+      expect(heliBufSources.some((s) => s.buffer?.key === 'land-hard')).toBe(true);
+
+      // Klasik Sentez modunda da pervane ve ip döngüleri hatasız çalışır
+      audio.setAudioMode('classic');
+      expect(audio.isHeliRotorPlaying()).toBe(true);
+      audio.playHeliRopeDeploy();
+      audio.startHeliRopeSlide();
+      expect(audio.isHeliRopeSlidePlaying()).toBe(true);
+      audio.dispose();
+      expect(audio.isHeliRotorPlaying()).toBe(false);
+      expect(audio.isHeliRopeSlidePlaying()).toBe(false);
+      expect(audio.isIntroMusicActive()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+
+    // 7. MapBuilder pist boyaları ve GameEngine yaw/pitch koruma statik doğrulaması
+    const mapBuilderSource = readFileSync(
+      new URL('../MapBuilder.ts', import.meta.url),
+      'utf8'
+    );
+    expect(mapBuilderSource).toContain('zCenter: -54.25');
+    expect(mapBuilderSource).toContain('zCenter: 54.25');
+    expect(mapBuilderSource).toContain('0xd4a438');
+    expect(mapBuilderSource).toContain('0xdce3ea');
+    expect(mapBuilderSource).toContain('0xc94444');
+    expect(mapBuilderSource).toContain('0x3b74d6');
+
+    const engineSource = readFileSync(
+      new URL('../GameEngine.ts', import.meta.url),
+      'utf8'
+    );
+    expect(engineSource).toContain('new HeliIntroScene()');
+    expect(engineSource).toContain('this.audio.setIntroMusicActive(true)');
+    expect(engineSource).toContain('this.audio.startHeliRotorLoop(');
+    expect(engineSource).toContain('this.audio.playHeliRopeDeploy()');
+    expect(engineSource).toContain('this.audio.startHeliRopeSlide()');
+    expect(engineSource).toContain("this.audio.playLand('asphalt', 7.0)");
+    expect(engineSource).toContain('justExitedIntro');
   });
 });

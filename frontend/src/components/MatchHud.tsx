@@ -8,6 +8,7 @@ import {
   getCombatSourceMeta,
   type CombatSourceId,
   type EquipmentSlot,
+  type HeliIntroPhase,
   type MapId,
   type MatchKillFeedEvent,
   type WeaponId,
@@ -46,6 +47,7 @@ interface MatchHudProps {
   healToast: { id: number; amount: number } | null;
   localPlayerId: string;
   overtimeBannerVisible: boolean;
+  combatStartBannerVisible?: boolean;
   isFullscreen: boolean;
   isTablet: boolean;
   isPhone: boolean;
@@ -62,6 +64,20 @@ interface MatchHudProps {
 
 const RELOAD_RING_RADIUS = 18;
 const RELOAD_RING_CIRCUMFERENCE = 2 * Math.PI * RELOAD_RING_RADIUS;
+
+export function getHeliIntroPhaseSubtitle(phase: HeliIntroPhase): string {
+  switch (phase) {
+    case 'approach':
+      return 'Helikopter bölgeye yaklaşıyor...';
+    case 'rope_deploy':
+      return 'Halatlar bırakılıyor — hazırlan!';
+    case 'descending':
+      return 'İple iniş yapılıyor · Fareyle etrafına bakabilirsin';
+    case 'touchdown':
+    case 'done':
+      return 'Yere inildi · Çatışma başlamak üzere!';
+  }
+}
 
 function DynamicCrosshair({
   activeSlot,
@@ -434,6 +450,7 @@ export function MatchHud({
   healToast,
   localPlayerId,
   overtimeBannerVisible,
+  combatStartBannerVisible = false,
   isFullscreen,
   isTablet,
   isPhone,
@@ -447,21 +464,42 @@ export function MatchHud({
   onSelectPoligonWeapon,
   onSelectSlot,
 }: MatchHudProps) {
+  const introActive = Boolean(hud.introActive);
+
   const showCombatPanels =
+    !introActive &&
     !hud.deathFallActive &&
     (hud.mode === 'poligon' || (hud.isAlive && !hud.awaitingDeploy));
 
   const effectiveMinimapVisible =
-    minimapVisible ??
-    (!scoreboardOpen &&
-      !hud.deathFallActive &&
-      (hud.mode === 'poligon' || (hud.isAlive && !hud.awaitingDeploy)));
+    !introActive &&
+    (minimapVisible ??
+      (!scoreboardOpen &&
+        !hud.deathFallActive &&
+        (hud.mode === 'poligon' || (hud.isAlive && !hud.awaitingDeploy))));
 
   const showSpawnShield =
+    !introActive &&
     hud.mode === 'multiplayer' &&
     hud.spawnProtected &&
     hud.isAlive &&
     !hud.deathFallActive;
+
+  const introCountdownSec = introActive
+    ? Math.max(1, Math.ceil(hud.introRemainingMs / 1000))
+    : 0;
+  const introProgressPct =
+    introActive && hud.introTotalMs > 0
+      ? Math.max(
+          0,
+          Math.min(100, ((hud.introTotalMs - hud.introRemainingMs) / hud.introTotalMs) * 100)
+        )
+      : 0;
+  const introLetterboxOpacity = introActive
+    ? hud.introRemainingMs <= 1000
+      ? Math.max(0, Math.min(1, hud.introRemainingMs / 1000))
+      : 1
+    : 0;
 
   const isPistolActive = hud.activeSlot === 'pistol';
   const shownAmmo = isPistolActive ? hud.pistolAmmo : hud.ammo;
@@ -550,8 +588,24 @@ export function MatchHud({
     <div
       className={`hud-layer${isTablet ? ' is-tablet' : ''}${isPhone ? ' is-phone' : ''}${
         hud.mode === 'poligon' ? ' is-poligon' : ''
-      }`}
+      }${introActive ? ' is-intro' : ''}`}
     >
+      {/* Terk Edilmiş Liman 10 sn Helikopterle İple İniş Sinematik Letterbox Şeritleri */}
+      {introActive && introLetterboxOpacity > 0.005 && (
+        <>
+          <div
+            className="hud-intro-letterbox is-top"
+            style={{ opacity: introLetterboxOpacity }}
+            aria-hidden="true"
+          />
+          <div
+            className="hud-intro-letterbox is-bottom"
+            style={{ opacity: introLetterboxOpacity }}
+            aria-hidden="true"
+          />
+        </>
+      )}
+
       {/* v0.7: Belirginleştirilmiş 4 Köşe Kırmızı Hasar Vinyeti (merkez nişangah %100 şeffaf) */}
       {hud.damageCornerOpacity > 0.005 && (
         <div
@@ -631,9 +685,39 @@ export function MatchHud({
         </div>
       )}
 
-      {/* Üst Orta: Keskin Pixel-Art Skor Tabelası veya Poligon Antrenman Barı */}
+      {/* Üst Orta: Helikopter İniş Operasyon Şeridi veya Keskin Pixel-Art Skor Tabelası / Poligon Barı */}
       <div className="hud-top-center">
-        {hud.mode === 'poligon' ? (
+        {introActive ? (
+          <div
+            className="hud-intro-banner"
+            role="status"
+            aria-live="polite"
+            data-intro-phase={hud.introPhase}
+          >
+            <div className="hud-intro-banner-head">
+              <div className="hud-intro-banner-copy">
+                <span className="hud-intro-banner-tag">
+                  TERK EDİLMİŞ LİMAN · HAVA İNDİRME
+                </span>
+                <span className="hud-intro-banner-sub">
+                  {getHeliIntroPhaseSubtitle(hud.introPhase)}
+                </span>
+              </div>
+              <span
+                className="hud-intro-countdown tabular-nums"
+                aria-label={`Çatışmaya ${introCountdownSec} saniye`}
+              >
+                {introCountdownSec}
+              </span>
+            </div>
+            <div className="hud-intro-progress-track" aria-hidden="true">
+              <div
+                className="hud-intro-progress-fill"
+                style={{ width: `${introProgressPct.toFixed(1)}%` }}
+              />
+            </div>
+          </div>
+        ) : hud.mode === 'poligon' ? (
           <div className="hud-poligon-capsule">
             <div className="hud-poligon-row">
               <span className="hud-poligon-title">POLİGON ANTRENMAN</span>
@@ -776,9 +860,15 @@ export function MatchHud({
           </div>
         )}
 
-        {overtimeBannerVisible && (
+        {overtimeBannerVisible && !introActive && (
           <div className="hud-overtime-banner" role="alert">
             SON VURUŞ — İLK ÖLDÜRMEYİ ALAN TAKIM KAZANIR!
+          </div>
+        )}
+
+        {combatStartBannerVisible && !introActive && (
+          <div className="hud-combat-start-banner" role="status" aria-live="assertive">
+            ÇATIŞMA BAŞLADI
           </div>
         )}
       </div>

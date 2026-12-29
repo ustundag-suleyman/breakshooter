@@ -11,6 +11,8 @@ import {
   MAP_MATERIAL_IDS,
   MAP_REGISTRY,
   PLAYER_PHYSICS,
+  PORT_HELI_DROP_SLOTS,
+  PORT_HELI_INTRO_CONFIG,
   PORT_MAP_BOUNDS,
   PORT_MAP_COLLIDERS,
   PORT_MAP_MATERIAL_IDS,
@@ -18,6 +20,7 @@ import {
   PORT_SPAWN_POINTS,
   SERVER_TICK_DT,
   aabbIntersects,
+  evaluateHeliIntroPose,
   getMapDefinition,
   getPlayerAABB,
   getPlayerEyeHeight,
@@ -179,9 +182,11 @@ describe('v1.4.0 Çoklu Harita Kayıt Defteri, Tipler ve Doğrulama', () => {
   });
 });
 
-describe('v1.4.0 TERK EDİLMİŞ LİMAN Geometrisi (299 AABB, 16 Spawn, 55 Devriye)', () => {
-  it('299 AABB kutusu benzersiz, 0 örtüşmeli, %100 Z-simetrik ve 22 liman materyalinin tamamını kullanır', () => {
-    expect(PORT_MAP_COLLIDERS).toHaveLength(299);
+describe('v1.4.0 TERK EDİLMİŞ LİMAN Geometrisi (297 AABB, 16 Spawn, 55 Devriye)', () => {
+  it('297 AABB kutusu benzersiz, 0 örtüşmeli, %100 Z-simetrik, spawn tavanları kaldırılmış ve 22 liman materyalinin tamamını kullanır', () => {
+    expect(PORT_MAP_COLLIDERS).toHaveLength(297);
+    expect(PORT_MAP_COLLIDERS.some((c) => c.id === 'spawn_canopy_n')).toBe(false);
+    expect(PORT_MAP_COLLIDERS.some((c) => c.id === 'spawn_canopy_s')).toBe(false);
 
     const ids = new Set<string>();
     const usedMaterials = new Set<string>();
@@ -206,7 +211,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN Geometrisi (299 AABB, 16 Spawn, 55 Devri
       expect(usedMaterials.has(mat), `Unused port material: ${mat}`).toBe(true);
     }
 
-    // 44,551 çiftin tamamında sıfır hacim örtüşmesi
+    // 44,000+ çiftin tamamında sıfır hacim örtüşmesi
     for (let i = 0; i < PORT_MAP_COLLIDERS.length; i += 1) {
       for (let j = i + 1; j < PORT_MAP_COLLIDERS.length; j += 1) {
         expect(
@@ -801,20 +806,42 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Ni
     expect(botNames).toHaveLength(15);
     expect(new Set(botNames).size).toBe(15);
 
-    // 16 oyuncunun tamamı benzersiz spawn koordinatında doğar
+    // 16 oyuncunun tamamı başlangıç helikopter intro pozunda benzersiz koordinat ve slot indeksine sahiptir
+    expect(snapshot.introTotalMs).toBe(PORT_HELI_INTRO_CONFIG.durationMs);
+    expect(snapshot.introRemainingMs).toBe(PORT_HELI_INTRO_CONFIG.durationMs);
     const spawnCoords = new Set(snapshot.players.map((p) => `${p.x},${p.z}`));
     expect(spawnCoords.size).toBe(16);
+    const teamSlotKeys = new Set(
+      snapshot.players.map((p) => `${p.team}:${p.introSlotIndex}`)
+    );
+    expect(teamSlotKeys.size).toBe(16);
 
     const engine = rm.getMatchEngine(room.code)!;
     expect(engine.getMapId()).toBe('abandoned_port');
+    expect(engine.isIntroActive()).toBe(true);
     expect(engine.getBotController().getVisionRangeMeters()).toBeCloseTo(
       BOT_DIFFICULTY_CONFIG.medium.visionRangeMeters * 1.45,
       3
     );
 
-    // 300 tick (5 sn @ 60 Hz) 16 oyunculu 8v8 simülasyonu makul CPU bütçesinde biter
-    const t0 = performance.now();
+    // 10 sn helikopter inişini (600 tick @ 60 Hz) tamamla -> tüm 16 oyuncu zemine oturur
     let now = 50_000;
+    for (let i = 0; i < 600; i += 1) {
+      now += Math.round(SERVER_TICK_DT * 1000);
+      engine.step(SERVER_TICK_DT, now);
+    }
+    expect(engine.isIntroActive()).toBe(false);
+    const postIntroSnap = engine.getSnapshot(now);
+    expect(postIntroSnap.introRemainingMs).toBe(0);
+    expect(postIntroSnap.elapsedSeconds).toBe(0);
+    for (const p of postIntroSnap.players) {
+      expect(p.y).toBe(0);
+      expect(p.isGrounded).toBe(true);
+      expect(p.spawnProtected).toBe(true);
+    }
+
+    // 300 tick (5 sn @ 60 Hz) 16 oyunculu 8v8 aktif çatışma simülasyonu makul CPU bütçesinde biter
+    const t0 = performance.now();
     for (let i = 0; i < 300; i += 1) {
       now += Math.round(SERVER_TICK_DT * 1000);
       engine.step(SERVER_TICK_DT, now);
@@ -834,6 +861,7 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Ni
       endCondition: 'kills_50',
       botDifficulty: 'hard',
       spawnPoints: verticalSpawns,
+      skipIntro: true,
       rng: () => 0.99,
       nowMs: 80_000,
       players: [
@@ -846,6 +874,7 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Ni
         },
       },
     });
+    expect(verticalEngine.isIntroActive()).toBe(false);
 
     const bc: BotController = verticalEngine.getBotController();
     const highView = verticalEngine.getPlayerState('bot_high')!;
@@ -906,6 +935,12 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Ni
     expect(botMatchRes.data.room.players).toHaveLength(12);
     expect(botMatchRes.data.snapshot.mapId).toBe('abandoned_port');
     expect(botMatchRes.data.snapshot.players).toHaveLength(12);
+    expect(botMatchRes.data.snapshot.introTotalMs).toBe(
+      PORT_HELI_INTRO_CONFIG.durationMs
+    );
+    expect(botMatchRes.data.snapshot.introRemainingMs).toBe(
+      PORT_HELI_INTRO_CONFIG.durationMs
+    );
 
     const roomsRes = await fetch(`${baseUrl}/api/rooms`);
     const roomsJson = (await roomsRes.json()) as { rooms: RoomSummary[] };
@@ -913,5 +948,365 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Ni
     expect(roomsJson.rooms[0].mapId).toBe('abandoned_port');
     expect(roomsJson.rooms[0].format).toBe('6v6');
     expect(roomsJson.rooms[0].maxPlayers).toBe(12);
+  });
+});
+
+describe('v1.4.0 TERK EDİLMİŞ LİMAN 10 sn Senkron Helikopterle İple İniş Sekansı', () => {
+  it('PORT_HELI_DROP_SLOTS çarpışmasız, Z-simetrik ve üstleri tamamen açık gökyüzüne açılır', () => {
+    expect(PORT_HELI_DROP_SLOTS.red).toHaveLength(8);
+    expect(PORT_HELI_DROP_SLOTS.blue).toHaveLength(8);
+
+    const allSlots = [...PORT_HELI_DROP_SLOTS.red, ...PORT_HELI_DROP_SLOTS.blue];
+    const ids = new Set<string>();
+    for (const slot of allSlots) {
+      expect(ids.has(slot.id)).toBe(false);
+      ids.add(slot.id);
+      expect(slot.y).toBe(0);
+
+      // Zemin oyuncu kutusu hiçbir harita kutusuyla kesişmez
+      const standBox = getPlayerAABB(slot.x, 0.001, slot.z, false);
+      for (const collider of PORT_MAP_COLLIDERS) {
+        expect(
+          aabbIntersects(standBox, collider),
+          `Heli drop slot ${slot.id} intersects ${collider.id}`
+        ).toBe(false);
+      }
+
+      // İple iniş koridoru (Y: 0.05..16.0) üstten tamamen açıktır (spawn tavanı yok)
+      const hw = PLAYER_PHYSICS.halfWidth;
+      const dropShaft: AABB = {
+        minX: slot.x - hw,
+        maxX: slot.x + hw,
+        minY: 0.05,
+        maxY: 16.0,
+        minZ: slot.z - hw,
+        maxZ: slot.z + hw,
+      };
+      for (const collider of PORT_MAP_COLLIDERS) {
+        expect(
+          aabbIntersects(dropShaft, collider),
+          `Heli drop shaft ${slot.id} blocked by ${collider.id}`
+        ).toBe(false);
+      }
+    }
+
+    // Kırmızı <-> Mavi Z-ayna simetrisi ve yön doğrulaması
+    for (let i = 0; i < 8; i += 1) {
+      const red = PORT_HELI_DROP_SLOTS.red[i];
+      const blue = PORT_HELI_DROP_SLOTS.blue[i];
+      expect(red.x).toBe(blue.x);
+      expect(red.z).toBe(-blue.z);
+      expect(red.yaw).toBe(Math.PI);
+      expect(blue.yaw).toBe(0);
+    }
+  });
+
+  it('evaluateHeliIntroPose tüm 5 faz geçişini deterministik ve Red/Blue simetrik hesaplar', () => {
+    // 1. t=0 (approach)
+    const r0 = evaluateHeliIntroPose('red', 0, 0);
+    const b0 = evaluateHeliIntroPose('blue', 0, 0);
+    expect(r0.phase).toBe('approach');
+    expect(r0.player.phase).toBe('approach');
+    expect(r0.helicopter.x).toBeCloseTo(-62, 5);
+    expect(b0.helicopter.x).toBeCloseTo(62, 5);
+    expect(r0.helicopter.y).toBeCloseTo(23.5, 5);
+    expect(b0.helicopter.y).toBeCloseTo(23.5, 5);
+    expect(r0.helicopter.z).toBeCloseTo(-b0.helicopter.z, 5);
+    expect(r0.helicopter.yaw).toBeCloseTo(-Math.PI / 2, 5);
+    expect(b0.helicopter.yaw).toBeCloseTo(Math.PI / 2, 5);
+    expect(r0.helicopter.ropeProgress01).toBe(0);
+    expect(r0.helicopter.ropeLengthMeters).toBe(0);
+    expect(r0.helicopter.visible).toBe(true);
+    expect(r0.player.descentProgress01).toBe(0);
+
+    // 2. t=3.0 (rope_deploy)
+    const rRope = evaluateHeliIntroPose('red', 2, 3.0);
+    expect(rRope.phase).toBe('rope_deploy');
+    expect(rRope.player.phase).toBe('rope_deploy');
+    expect(rRope.helicopter.x).toBe(PORT_HELI_INTRO_CONFIG.redHelipadCenter.x);
+    expect(rRope.helicopter.z).toBe(PORT_HELI_INTRO_CONFIG.redHelipadCenter.z);
+    expect(rRope.helicopter.ropeProgress01).toBeGreaterThan(0);
+    expect(rRope.helicopter.ropeProgress01).toBeLessThan(1);
+    expect(rRope.helicopter.ropeLengthMeters).toBeCloseTo(
+      rRope.helicopter.y * rRope.helicopter.ropeProgress01,
+      5
+    );
+    expect(rRope.player.x).toBe(PORT_HELI_DROP_SLOTS.red[2].x);
+    expect(rRope.player.z).toBe(PORT_HELI_DROP_SLOTS.red[2].z);
+
+    // 3. t=5.75 (descending)
+    const rDesc = evaluateHeliIntroPose('red', 3, 5.75);
+    expect(rDesc.phase).toBe('descending');
+    expect(rDesc.player.phase).toBe('descending');
+    expect(rDesc.helicopter.ropeProgress01).toBe(1);
+    expect(rDesc.player.y).toBeGreaterThan(0);
+    expect(rDesc.player.y).toBeLessThan(13.4);
+    expect(rDesc.player.descentProgress01).toBeGreaterThan(0.4);
+    expect(rDesc.player.descentProgress01).toBeLessThan(0.6);
+
+    // 4. t=8.5 (touchdown)
+    const rTouch = evaluateHeliIntroPose('red', 3, 8.5);
+    expect(rTouch.phase).toBe('touchdown');
+    expect(rTouch.player.phase).toBe('touchdown');
+    expect(rTouch.player.x).toBe(PORT_HELI_DROP_SLOTS.red[3].x);
+    expect(rTouch.player.y).toBe(0);
+    expect(rTouch.player.z).toBe(PORT_HELI_DROP_SLOTS.red[3].z);
+    expect(rTouch.player.descentProgress01).toBe(1);
+    expect(rTouch.helicopter.ropeProgress01).toBeGreaterThan(0);
+    expect(rTouch.helicopter.ropeProgress01).toBeLessThan(1);
+    expect(rTouch.helicopter.visible).toBe(true);
+
+    // 5. t=10.0 (done — helikopter uzaklaşmaya devam eder)
+    const rDone = evaluateHeliIntroPose('red', 3, 10.0);
+    expect(rDone.phase).toBe('done');
+    expect(rDone.player.phase).toBe('done');
+    expect(rDone.player.y).toBe(0);
+    expect(rDone.helicopter.ropeProgress01).toBe(0);
+    expect(rDone.helicopter.ropeLengthMeters).toBe(0);
+    expect(rDone.helicopter.visible).toBe(true);
+    expect(rDone.helicopter.x).toBeGreaterThan(0);
+
+    // 6. t=16.0 (exfilEndSec sonrası helikopter görünmez)
+    const rGone = evaluateHeliIntroPose('red', 0, 16.0);
+    const bGone = evaluateHeliIntroPose('blue', 0, 16.0);
+    expect(rGone.phase).toBe('done');
+    expect(rGone.helicopter.visible).toBe(false);
+    expect(bGone.helicopter.visible).toBe(false);
+    expect(rGone.helicopter.x).toBeCloseTo(78, 5);
+    expect(bGone.helicopter.x).toBeCloseTo(-78, 5);
+    expect(rGone.helicopter.downwashIntensity).toBe(0);
+  });
+
+  it('MatchEngine intro sırasında süre, bot ve aksiyonları kilitler, yaw/pitch bakışına izin verir ve 10.0 sn sonunda herkesi aynı tickte çatışmaya başlatır', () => {
+    let shotCount = 0;
+    const engine = new MatchEngine({
+      mapId: 'abandoned_port',
+      format: '4v4',
+      endCondition: 'time_600',
+      nowMs: 100_000,
+      players: [
+        { id: 'h_red', nickname: 'Kaptan', team: 'red', weaponId: 'rifle' },
+        { id: 'b_red', nickname: 'Kaya', team: 'red', weaponId: 'smg', isBot: true },
+        { id: 'h_blue', nickname: 'Kartal', team: 'blue', weaponId: 'rifle' },
+        { id: 'b_blue', nickname: 'Mert', team: 'blue', weaponId: 'shotgun', isBot: true },
+      ],
+      hooks: {
+        onShot: () => {
+          shotCount += 1;
+        },
+      },
+    });
+
+    expect(engine.isIntroActive()).toBe(true);
+    const initialSnap = engine.getSnapshot(100_000);
+    expect(initialSnap.introTotalMs).toBe(10_000);
+    expect(initialSnap.introRemainingMs).toBe(10_000);
+    expect(initialSnap.remainingSeconds).toBe(600);
+    expect(initialSnap.elapsedSeconds).toBe(0);
+
+    // Aksiyon kilitleri
+    expect(
+      engine.handleShoot(
+        'h_red',
+        { seq: 1, clientTimeMs: 100_000, yaw: 0, pitch: 0 },
+        100_000
+      )
+    ).toBe(false);
+    expect(
+      engine.handleMelee(
+        'h_red',
+        { seq: 1, clientTimeMs: 100_000, yaw: 0, pitch: 0 },
+        100_000
+      )
+    ).toBe(false);
+    expect(
+      engine.handleThrowGrenade(
+        'h_red',
+        { seq: 1, clientTimeMs: 100_000, yaw: 0, pitch: 0 },
+        100_000
+      )
+    ).toBe(false);
+
+    const healRes = engine.handleHeal('h_red', 100_000);
+    expect(healRes.ok).toBe(false);
+    if (!healRes.ok) {
+      expect(healRes.error.code).toBe('INVALID_STATE');
+      expect(healRes.error.message).toBe(
+        'Helikopter inişi tamamlanmadan aksiyon alınamaz.'
+      );
+    }
+
+    const reloadRes = engine.handleReload('h_red', 100_000);
+    expect(reloadRes.ok).toBe(false);
+    if (!reloadRes.ok) {
+      expect(reloadRes.error.code).toBe('INVALID_STATE');
+      expect(reloadRes.error.message).toBe(
+        'Helikopter inişi tamamlanmadan aksiyon alınamaz.'
+      );
+    }
+
+    const slotRes = engine.switchSlot('h_red', 'knife', 100_000);
+    expect(slotRes.ok).toBe(false);
+    if (!slotRes.ok) {
+      expect(slotRes.error.code).toBe('INVALID_STATE');
+      expect(slotRes.error.message).toBe(
+        'Helikopter inişi tamamlanmadan aksiyon alınamaz.'
+      );
+    }
+
+    // İniş sırasında hareket yoksayılır ama yaw/pitch ve lastProcessedSeq güncellenir
+    expect(
+      engine.enqueueInput('h_red', {
+        seq: 7,
+        dt: SERVER_TICK_DT,
+        forward: 1,
+        strafe: 1,
+        sprint: false,
+        crouch: true,
+        jump: true,
+        ads: true,
+        yaw: 1.23,
+        pitch: -0.45,
+      })
+    ).toBe(true);
+
+    // 5.0 sn ilerlet (300 tick)
+    let now = 100_000;
+    for (let i = 0; i < 300; i += 1) {
+      now += Math.round(SERVER_TICK_DT * 1000);
+      engine.step(SERVER_TICK_DT, now);
+    }
+
+    expect(engine.isIntroActive()).toBe(true);
+    expect(shotCount).toBe(0);
+    const midSnap = engine.getSnapshot(now);
+    expect(midSnap.introRemainingMs).toBe(5_000);
+    expect(midSnap.remainingSeconds).toBe(600);
+    expect(midSnap.elapsedSeconds).toBe(0);
+
+    const midRed = midSnap.players.find((p) => p.id === 'h_red')!;
+    const expectedMidPose = evaluateHeliIntroPose('red', 0, 5.0);
+    expect(midRed.yaw).toBeCloseTo(1.23, 2);
+    expect(midRed.pitch).toBeCloseTo(-0.45, 2);
+    expect(midRed.lastProcessedSeq).toBe(7);
+    expect(midRed.x).toBeCloseTo(expectedMidPose.player.x, 2);
+    expect(midRed.y).toBeCloseTo(expectedMidPose.player.y, 2);
+    expect(midRed.z).toBeCloseTo(expectedMidPose.player.z, 2);
+    expect(midRed.isCrouching).toBe(false);
+    expect(midRed.isAds).toBe(false);
+    expect(midRed.isGrounded).toBe(false);
+    expect(midRed.spawnProtected).toBe(true);
+    expect(midRed.spawnProtectionRemainingMs).toBe(
+      PLAYER_PHYSICS.spawnProtectionSeconds * 1000
+    );
+
+    // İniş ortasında addPlayer ve replacePlayer benzersiz introSlotIndex ile mevcut irtifadan katılır
+    expect(
+      engine.addPlayer({
+        id: 'late_intro_red',
+        nickname: 'Destek',
+        team: 'red',
+        weaponId: 'smg',
+      })
+    ).toBe(true);
+    const lateIntroState = engine.getPlayerState('late_intro_red')!;
+    expect(lateIntroState.introSlotIndex).toBe(2);
+    expect(lateIntroState.y).toBeCloseTo(expectedMidPose.player.y, 2);
+
+    expect(
+      engine.replacePlayer('b_blue', {
+        id: 'human_rep_blue',
+        nickname: 'YedekMavi',
+        team: 'blue',
+        weaponId: 'rifle',
+      })
+    ).toBe(true);
+    const repState = engine.getPlayerState('human_rep_blue')!;
+    expect(repState.introSlotIndex).toBe(1);
+    expect(repState.y).toBeCloseTo(expectedMidPose.player.y, 2);
+
+    // Kalan 5.0 sn (300 tick) -> tam 10.0 sn sonunda herkes aynı tickte zemine oturur
+    for (let i = 0; i < 300; i += 1) {
+      now += Math.round(SERVER_TICK_DT * 1000);
+      engine.step(SERVER_TICK_DT, now);
+    }
+
+    expect(engine.isIntroActive()).toBe(false);
+    const endIntroSnap = engine.getSnapshot(now);
+    expect(endIntroSnap.introRemainingMs).toBe(0);
+    expect(endIntroSnap.elapsedSeconds).toBe(0);
+    expect(endIntroSnap.remainingSeconds).toBe(600);
+
+    for (const p of endIntroSnap.players) {
+      const slot = PORT_HELI_DROP_SLOTS[p.team][p.introSlotIndex!];
+      expect(p.x).toBeCloseTo(slot.x, 3);
+      expect(p.y).toBe(0);
+      expect(p.z).toBeCloseTo(slot.z, 3);
+      expect(p.vx).toBe(0);
+      expect(p.vy).toBe(0);
+      expect(p.vz).toBe(0);
+      expect(p.isGrounded).toBe(true);
+      expect(p.spawnProtected).toBe(true);
+      expect(p.spawnProtectionRemainingMs).toBe(
+        PLAYER_PHYSICS.spawnProtectionSeconds * 1000
+      );
+    }
+
+    // İniş sonrası ilk tickte maç süresi akar, aksiyonlar açılır ve sonradan gelen oyuncu normal zemin spawn'a doğar
+    now += Math.round(SERVER_TICK_DT * 1000);
+    engine.step(SERVER_TICK_DT, now);
+    const liveSnap = engine.getSnapshot(now);
+    expect(liveSnap.elapsedSeconds).toBeGreaterThan(0);
+    expect(liveSnap.remainingSeconds!).toBeLessThan(600);
+    expect(engine.switchSlot('h_red', 'knife', now).ok).toBe(true);
+    expect(engine.switchSlot('h_red', 'primary', now).ok).toBe(true);
+    expect(
+      engine.handleShoot(
+        'h_red',
+        { seq: 2, clientTimeMs: now, yaw: Math.PI, pitch: 0 },
+        now
+      )
+    ).toBe(true);
+    expect(shotCount).toBeGreaterThanOrEqual(1);
+
+    expect(
+      engine.addPlayer({
+        id: 'post_intro_blue',
+        nickname: 'SonraGelen',
+        team: 'blue',
+        weaponId: 'rifle',
+      })
+    ).toBe(true);
+    const postIntroPlayer = engine.getPlayerState('post_intro_blue')!;
+    expect(postIntroPlayer.introSlotIndex).toBeUndefined();
+    expect(postIntroPlayer.y).toBe(0);
+    expect(postIntroPlayer.isGrounded).toBe(true);
+    expect(
+      PORT_SPAWN_POINTS.some(
+        (sp) =>
+          sp.team === 'blue' &&
+          Math.abs(sp.x - postIntroPlayer.x) < 1e-3 &&
+          Math.abs(sp.z - postIntroPlayer.z) < 1e-3
+      )
+    ).toBe(true);
+
+    // AVM sıfır regresyon: intro hiç aktif olmaz
+    const avmEngine = new MatchEngine({
+      mapId: 'avm_food_court',
+      format: '1v1',
+      endCondition: 'kills_25',
+      nowMs: 200_000,
+      players: [
+        { id: 'avm_r', nickname: 'AvmRed', team: 'red', weaponId: 'rifle' },
+        { id: 'avm_b', nickname: 'AvmBlue', team: 'blue', weaponId: 'rifle' },
+      ],
+    });
+    expect(avmEngine.isIntroActive()).toBe(false);
+    const avmSnap = avmEngine.getSnapshot(200_000);
+    expect(avmSnap.introTotalMs).toBe(0);
+    expect(avmSnap.introRemainingMs).toBe(0);
+    for (const p of avmSnap.players) {
+      expect(p.introSlotIndex).toBeUndefined();
+    }
   });
 });

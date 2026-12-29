@@ -11,12 +11,15 @@ import {
   MAX_LAG_COMPENSATION_MS,
   PISTOL_CONFIG,
   PLAYER_PHYSICS,
+  PORT_HELI_DROP_SLOTS,
+  PORT_HELI_INTRO_CONFIG,
   POSITION_HISTORY_MS,
   WEAPONS,
   calculateGrenadeDamage,
   calculateWeaponDamage,
   classifyPlayerHitZone,
   createThrownGrenadeState,
+  evaluateHeliIntroPose,
   generatePelletDirections,
   getAimDirection,
   getFirearmConfig,
@@ -110,6 +113,7 @@ export interface MatchEngineOptions {
   nowMs?: number;
   colliders?: readonly MapCollider[];
   spawnPoints?: readonly SpawnPoint[];
+  skipIntro?: boolean;
   rng?: () => number;
 }
 
@@ -162,6 +166,7 @@ interface InternalPlayer {
   ping: number;
   lastProcessedSeq: number;
   lastDeath: PlayerDeathInfo | null;
+  introSlotIndex?: number;
   inputQueue: PlayerInputPacket[];
   inputTimeBudgetSec: number;
 }
@@ -213,6 +218,7 @@ export class MatchEngine {
   private readonly endCondition: MatchEndCondition;
   private readonly gameMode: GameMode;
   private readonly targetKills: number | null;
+  private readonly introTotalMs: number;
   private readonly colliders: readonly MapCollider[];
   private readonly spawnPoints: readonly SpawnPoint[];
   private readonly hooks: MatchEngineHooks;
@@ -230,6 +236,7 @@ export class MatchEngine {
   private scoreBlue = 0;
   private remainingSeconds: number | null;
   private elapsedSeconds = 0;
+  private introRemainingMs: number;
   private isOvertime = false;
   private currentTimeMs: number;
   private killFeedSeq = 0;
@@ -245,6 +252,12 @@ export class MatchEngine {
     const endCfg = MATCH_END_CONFIG[options.endCondition];
     this.targetKills = endCfg.targetKills;
     this.remainingSeconds = endCfg.durationSeconds;
+    const enablePortHeliIntro =
+      this.mapId === 'abandoned_port' && !options.skipIntro;
+    this.introTotalMs = enablePortHeliIntro
+      ? PORT_HELI_INTRO_CONFIG.durationMs
+      : 0;
+    this.introRemainingMs = this.introTotalMs;
     this.colliders = options.colliders ?? this.mapDef.colliders;
     this.spawnPoints = options.spawnPoints ?? this.mapDef.spawnPoints;
     this.hooks = options.hooks ?? {};
@@ -282,6 +295,34 @@ export class MatchEngine {
     const teamIndex: Record<TeamId, number> = { red: 0, blue: 0 };
 
     for (const init of options.players) {
+      if (enablePortHeliIntro) {
+        const slots = PORT_HELI_DROP_SLOTS[init.team];
+        const slotIndex = teamIndex[init.team] % slots.length;
+        teamIndex[init.team] += 1;
+        const slot = slots[slotIndex];
+        const initialPose = evaluateHeliIntroPose(init.team, slotIndex, 0);
+
+        const internal = this.createInternalPlayer(init, {
+          x: initialPose.player.x,
+          y: initialPose.player.y,
+          z: initialPose.player.z,
+          yaw: slot.yaw,
+        });
+        internal.isGrounded = false;
+        internal.introSlotIndex = slotIndex;
+        this.players.set(init.id, internal);
+        if (internal.isBot) {
+          this.botCount += 1;
+          this.botController.registerBot(
+            internal.id,
+            slot.yaw,
+            slot.x,
+            slot.z
+          );
+        }
+        continue;
+      }
+
       const teamSpawns = this.spawnPoints.filter((sp) => sp.team === init.team);
       const previewSpawn =
         teamSpawns.length > 0
@@ -303,6 +344,10 @@ export class MatchEngine {
     }
 
     this.recordHistoryFrame(this.currentTimeMs);
+  }
+
+  public isIntroActive(): boolean {
+    return this.introRemainingMs > 0;
   }
 
   public getMapId(): MapId {
@@ -386,6 +431,36 @@ export class MatchEngine {
     if (this.status === 'finished') return false;
     if (this.players.has(init.id)) return false;
 
+    if (this.isIntroActive()) {
+      const slotIndex = this.pickFreeIntroSlotIndex(init.team);
+      const slot = PORT_HELI_DROP_SLOTS[init.team][slotIndex];
+      const introElapsedSec =
+        (this.introTotalMs - this.introRemainingMs) / 1000;
+      const pose = evaluateHeliIntroPose(init.team, slotIndex, introElapsedSec);
+      const internal = this.createInternalPlayer(init, {
+        x: pose.player.x,
+        y: pose.player.y,
+        z: pose.player.z,
+        yaw: slot.yaw,
+      });
+      internal.introSlotIndex = slotIndex;
+      internal.isGrounded =
+        pose.player.phase === 'touchdown' || pose.player.phase === 'done';
+      this.players.set(init.id, internal);
+      if (internal.isBot) {
+        this.botCount += 1;
+        this.botController.registerBot(
+          internal.id,
+          slot.yaw,
+          slot.x,
+          slot.z
+        );
+      }
+
+      this.recordHistoryFrame(this.currentTimeMs);
+      return true;
+    }
+
     const previewSpawn = this.pickSpawnPoint(init.team, init.id);
     const internal = this.createInternalPlayer(init, previewSpawn);
     this.players.set(init.id, internal);
@@ -427,6 +502,44 @@ export class MatchEngine {
       if (this.grenades[i].ownerId === removePlayerId) {
         this.grenades.splice(i, 1);
       }
+    }
+
+    if (this.isIntroActive()) {
+      const slotIndex =
+        existing.team === replacement.team &&
+        existing.introSlotIndex !== undefined
+          ? existing.introSlotIndex
+          : this.pickFreeIntroSlotIndex(replacement.team);
+      const slot = PORT_HELI_DROP_SLOTS[replacement.team][slotIndex];
+      const introElapsedSec =
+        (this.introTotalMs - this.introRemainingMs) / 1000;
+      const pose = evaluateHeliIntroPose(
+        replacement.team,
+        slotIndex,
+        introElapsedSec
+      );
+      const internal = this.createInternalPlayer(replacement, {
+        x: pose.player.x,
+        y: pose.player.y,
+        z: pose.player.z,
+        yaw: slot.yaw,
+      });
+      internal.introSlotIndex = slotIndex;
+      internal.isGrounded =
+        pose.player.phase === 'touchdown' || pose.player.phase === 'done';
+      this.players.set(replacement.id, internal);
+      if (internal.isBot) {
+        this.botCount += 1;
+        this.botController.registerBot(
+          internal.id,
+          slot.yaw,
+          slot.x,
+          slot.z
+        );
+      }
+
+      this.recordHistoryFrame(this.currentTimeMs);
+      return true;
     }
 
     const previewSpawn = this.pickSpawnPoint(replacement.team, replacement.id);
@@ -637,6 +750,16 @@ export class MatchEngine {
       };
     }
 
+    if (this.isIntroActive()) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_STATE',
+          message: 'Helikopter inişi tamamlanmadan aksiyon alınamaz.',
+        },
+      };
+    }
+
     if (!player.isAlive) {
       return {
         ok: false,
@@ -714,6 +837,16 @@ export class MatchEngine {
       };
     }
 
+    if (this.isIntroActive()) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_STATE',
+          message: 'Helikopter inişi tamamlanmadan aksiyon alınamaz.',
+        },
+      };
+    }
+
     if (!player.isAlive) {
       return {
         ok: false,
@@ -774,6 +907,10 @@ export class MatchEngine {
     nowMs = this.currentTimeMs
   ): boolean {
     if (this.status !== 'playing' && this.status !== 'overtime') {
+      return false;
+    }
+
+    if (this.isIntroActive()) {
       return false;
     }
 
@@ -1028,6 +1165,10 @@ export class MatchEngine {
       return false;
     }
 
+    if (this.isIntroActive()) {
+      return false;
+    }
+
     const packet = sanitizeShootPacket(rawPacket);
     if (!packet) return false;
 
@@ -1161,6 +1302,10 @@ export class MatchEngine {
       return false;
     }
 
+    if (this.isIntroActive()) {
+      return false;
+    }
+
     if (this.gameMode === 'shotgun_only') {
       return false;
     }
@@ -1251,6 +1396,16 @@ export class MatchEngine {
       };
     }
 
+    if (this.isIntroActive()) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_STATE',
+          message: 'Helikopter inişi tamamlanmadan aksiyon alınamaz.',
+        },
+      };
+    }
+
     if (!player.isAlive || player.awaitingDeploy) {
       return {
         ok: false,
@@ -1308,8 +1463,79 @@ export class MatchEngine {
     if (this.status === 'finished') return;
 
     this.currentTimeMs = nowMs;
-    this.elapsedSeconds += dt;
     const dtMs = dt * 1000;
+
+    if (this.isIntroActive()) {
+      this.introRemainingMs = Math.max(0, this.introRemainingMs - dtMs);
+      if (this.introRemainingMs < 1e-4) {
+        this.introRemainingMs = 0;
+      }
+
+      if (this.introRemainingMs <= 0) {
+        for (const player of this.players.values()) {
+          while (player.inputQueue.length > 0) {
+            const nextInput = player.inputQueue.shift()!;
+            player.yaw = nextInput.yaw;
+            player.pitch = nextInput.pitch;
+            player.lastProcessedSeq = nextInput.seq;
+          }
+          const slots = PORT_HELI_DROP_SLOTS[player.team];
+          const rawSlotIndex = player.introSlotIndex ?? 0;
+          const slotIndex =
+            ((rawSlotIndex % slots.length) + slots.length) % slots.length;
+          const slot = slots[slotIndex];
+          player.x = slot.x;
+          player.y = 0;
+          player.z = slot.z;
+          player.vx = 0;
+          player.vy = 0;
+          player.vz = 0;
+          player.isCrouching = false;
+          player.isAds = false;
+          player.isGrounded = true;
+          player.spawnProtected = true;
+          player.spawnProtectionRemainingMs =
+            PLAYER_PHYSICS.spawnProtectionSeconds * 1000;
+          player.inputQueue.length = 0;
+          player.inputTimeBudgetSec = 0.05;
+        }
+        this.recordHistoryFrame(nowMs);
+        return;
+      }
+
+      const introElapsedSec =
+        (this.introTotalMs - this.introRemainingMs) / 1000;
+
+      for (const player of this.players.values()) {
+        while (player.inputQueue.length > 0) {
+          const nextInput = player.inputQueue.shift()!;
+          player.yaw = nextInput.yaw;
+          player.pitch = nextInput.pitch;
+          player.lastProcessedSeq = nextInput.seq;
+        }
+        const slotIndex = player.introSlotIndex ?? 0;
+        const pose = evaluateHeliIntroPose(
+          player.team,
+          slotIndex,
+          introElapsedSec
+        );
+        player.x = pose.player.x;
+        player.y = pose.player.y;
+        player.z = pose.player.z;
+        player.vx = 0;
+        player.vy = 0;
+        player.vz = 0;
+        player.isCrouching = false;
+        player.isAds = false;
+        player.isGrounded =
+          pose.player.phase === 'touchdown' || pose.player.phase === 'done';
+      }
+
+      this.recordHistoryFrame(nowMs);
+      return;
+    }
+
+    this.elapsedSeconds += dt;
 
     if (this.botCount > 0) {
       this.playerViewsBuffer.length = 0;
@@ -1633,6 +1859,8 @@ export class MatchEngine {
       targetKills: this.targetKills,
       endCondition: this.endCondition,
       gameMode: this.gameMode,
+      introTotalMs: this.introTotalMs,
+      introRemainingMs: Math.round(this.introRemainingMs),
       players,
       grenades,
     };
@@ -2099,6 +2327,22 @@ export class MatchEngine {
     }
   }
 
+  private pickFreeIntroSlotIndex(team: TeamId): number {
+    const used = new Set<number>();
+    for (const p of this.players.values()) {
+      if (p.team === team && p.introSlotIndex !== undefined) {
+        used.add(p.introSlotIndex);
+      }
+    }
+    const slotCount = PORT_HELI_DROP_SLOTS[team].length;
+    for (let i = 0; i < slotCount; i += 1) {
+      if (!used.has(i)) {
+        return i;
+      }
+    }
+    return 0;
+  }
+
   private pickSpawnPoint(team: TeamId, excludePlayerId: string): SpawnPoint {
     const candidates = this.spawnPoints.filter((sp) => sp.team === team);
     if (candidates.length === 0) {
@@ -2280,6 +2524,9 @@ export class MatchEngine {
       ping: p.ping,
       lastProcessedSeq: p.lastProcessedSeq,
       lastDeath: p.lastDeath ? { ...p.lastDeath } : null,
+      ...(this.introTotalMs > 0 && p.introSlotIndex !== undefined
+        ? { introSlotIndex: p.introSlotIndex }
+        : {}),
     };
   }
 }

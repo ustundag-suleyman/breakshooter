@@ -715,6 +715,8 @@ export class ViewmodelController {
   private readonly healInjector: HealInjectorBuildResult;
 
   private scopeHidden = false;
+  private introHidden = false;
+  private introRaiseProgress = 1;
   private sniperBoltCycleElapsed = 99;
 
   private readonly magBaseY: Record<FirearmId, number>;
@@ -845,6 +847,22 @@ export class ViewmodelController {
     this.syncSlotVisibility();
   }
 
+  /**
+   * Terk Edilmiş Liman helikopterle iple iniş silah kontrolü:
+   * - `null` veya `>= 1`: normal görünüm
+   * - `<= 0`: silah gizli (eller halatta)
+   * - `0..1`: aşağıdan yukarı yumuşak çekiş animasyonu (8.2..9.3 sn)
+   */
+  public setIntroRaiseProgress(progress01: number | null): void {
+    const nextProgress = progress01 === null ? 1 : clamp01(progress01);
+    const nextHidden = progress01 !== null && nextProgress <= 0.001;
+    this.introRaiseProgress = nextProgress;
+    if (this.introHidden !== nextHidden) {
+      this.introHidden = nextHidden;
+      this.syncSlotVisibility();
+    }
+  }
+
   public setReducedMotion(reduced: boolean): void {
     this.reducedMotion = reduced;
   }
@@ -872,7 +890,7 @@ export class ViewmodelController {
   private syncSlotVisibility(): void {
     const displaySlot: EquipmentSlot =
       this.grenadeThrowAnimRemSec > 0 ? 'grenade' : this.activeSlot;
-    const canShow = this.deathDropVisible && !this.scopeHidden;
+    const canShow = this.deathDropVisible && !this.scopeHidden && !this.introHidden;
 
     for (const id of ALL_FIREARM_IDS) {
       const show =
@@ -1165,6 +1183,19 @@ export class ViewmodelController {
     };
   }
 
+  private getIntroRaiseOffsets(): { y: number; pitch: number } {
+    if (this.introRaiseProgress >= 0.999) {
+      return { y: 0, pitch: 0 };
+    }
+    const easeOut = 1 - Math.pow(1 - this.introRaiseProgress, 3);
+    const rem = 1 - easeOut;
+    const amp = this.reducedMotion ? 0.5 : 1.0;
+    return {
+      y: -0.34 * VIEWMODEL_SCALE * amp * rem,
+      pitch: -0.68 * amp * rem,
+    };
+  }
+
   private getHealWeaponOffsets(): { y: number; pitch: number } {
     if (!this.healAnimActive) {
       return { y: 0, pitch: 0 };
@@ -1275,9 +1306,10 @@ export class ViewmodelController {
     const speedFactor = groundFactor * Math.min(1, moveSpeed / 5.5);
     const baseDraw = this.getDrawOffsets();
     const healDrop = this.getHealWeaponOffsets();
+    const introRaise = this.getIntroRaiseOffsets();
     const draw = {
-      y: baseDraw.y + healDrop.y,
-      pitch: baseDraw.pitch + healDrop.pitch,
+      y: baseDraw.y + healDrop.y + introRaise.y,
+      pitch: baseDraw.pitch + healDrop.pitch + introRaise.pitch,
     };
 
     this.applyHealInjectorTransform();

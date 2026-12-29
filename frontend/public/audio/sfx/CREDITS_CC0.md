@@ -24,3 +24,6 @@ All audio files in this directory (`frontend/public/audio/sfx/*.m4a`) are source
 | `step-metal-1..4.m4a` | footsteps_steel.wav (Ottomaani138) | CC0 1.0 Universal | https://freesound.org/people/Ottomaani138/sounds/232692/ |
 | `ambience-avm.m4a` | The Shop (LEGIT Audio, seamless 7.5s loop) | CC0 1.0 Universal | https://opengameart.org/content/the-shop |
 | `ambience-port.m4a` | Mild Wind Background Noise (seamless 8.0s loop) | CC0 1.0 Universal | https://opengameart.org/content/mild-wind-background-noise |
+| `heli-rotor.m4a` | UH-60 Black Hawk Helicopter Hover Loop 1 (qubodup, seamless 2.3s loop) | CC0 1.0 Universal | https://freesound.org/people/qubodup/sounds/854493/ |
+| `heli-rope-deploy.m4a` | ROPEMvmt_Rope Zip Slow_MP_8.wav (MPierluissi) | CC0 1.0 Universal | https://freesound.org/people/MPierluissi/sounds/527422/ |
+| `heli-rope-slide.m4a` | Rope - leash - slide - tie - swoosh - movement - handle.wav (ValentinPetiteau, seamless 2.25s loop) | CC0 1.0 Universal | https://freesound.org/people/ValentinPetiteau/sounds/624488/ |

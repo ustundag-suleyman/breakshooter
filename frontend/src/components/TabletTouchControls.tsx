@@ -5,6 +5,7 @@ import { PixelSyringeGlyph } from './Icons.tsx';
 
 interface TabletTouchControlsProps {
   visible: boolean;
+  introLookOnly?: boolean;
   mode: EngineSessionMode;
   gameMode?: GameMode;
   isCrouching: boolean;
@@ -56,6 +57,7 @@ function safeReleasePointerCapture(el: Element, pointerId: number): void {
  */
 export function TabletTouchControls({
   visible,
+  introLookOnly = false,
   mode,
   gameMode = 'standard',
   isCrouching,
@@ -102,9 +104,11 @@ export function TabletTouchControls({
   const canAds = isFirearmSlot && !isReloading;
 
   useEffect(() => {
-    if (!visible) {
+    if (!visible || introLookOnly) {
       joyPointerIdRef.current = null;
-      lookPointerIdRef.current = null;
+      if (!visible) {
+        lookPointerIdRef.current = null;
+      }
       firePointerIdRef.current = null;
       adsPointerIdRef.current = null;
       jumpPointerIdRef.current = null;
@@ -119,7 +123,7 @@ export function TabletTouchControls({
       onAdsChange(false);
       onJumpChange(false);
     }
-  }, [visible, onMoveChange, onFireChange, onAdsChange, onJumpChange]);
+  }, [visible, introLookOnly, onMoveChange, onFireChange, onAdsChange, onJumpChange]);
 
   useEffect(() => {
     if (!canAds && adsActive) {
@@ -315,9 +319,9 @@ export function TabletTouchControls({
 
   return (
     <div className="touch-controls-layer" aria-label="Tablet dokunmatik oyun kontrolleri">
-      {/* Sağ yarım: Dokunmatik bakış/nişan yüzeyi */}
+      {/* Sağ yarım (inişte tam ekran): Dokunmatik bakış/nişan yüzeyi */}
       <div
-        className="touch-look-zone"
+        className={`touch-look-zone${introLookOnly ? ' is-intro-full' : ''}`}
         onPointerDown={handleLookDown}
         onPointerMove={handleLookMove}
         onPointerUp={handleLookEnd}
@@ -325,6 +329,8 @@ export function TabletTouchControls({
         aria-label="Bakış ve nişan alanı"
       />
 
+      {!introLookOnly && (
+        <>
       {/* Sol alt-orta: Sanal Joystick (tam itiş = normal hız, hafif itiş = analog yavaş hız) */}
       <div
         ref={joyBaseRef}
@@ -491,6 +497,8 @@ export function TabletTouchControls({
           </button>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }
