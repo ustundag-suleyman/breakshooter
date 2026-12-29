@@ -25,16 +25,20 @@ import {
 
 export function shouldPlayMenuMusicForRoute(
   route: AppRoute,
-  currentRoom: Pick<RoomState, 'code' | 'status'> | null
+  currentRoom: Pick<RoomState, 'code' | 'status'> | null,
+  matchEnded = false
 ): boolean {
   if (route.page === 'home') {
     return true;
   }
   if (route.page === 'room') {
+    if (matchEnded) {
+      return true;
+    }
     const isInActiveMatch =
       currentRoom !== null &&
       currentRoom.code === route.code &&
-      currentRoom.status !== 'waiting';
+      (currentRoom.status === 'playing' || currentRoom.status === 'overtime');
     return !isInActiveMatch;
   }
   return false;
@@ -43,7 +47,7 @@ export function shouldPlayMenuMusicForRoute(
 function BreakshooterAppContent() {
   const { route, navigate } = useAppRouter();
   const { audioEngine } = useSettings();
-  const { currentRoom, leaveRoom } = useSocket();
+  const { currentRoom, matchEnded, leaveRoom } = useSocket();
   const [nickname, setNicknameState] = useState<string>(() => loadStoredNickname());
   const [preferredWeapon, setPreferredWeaponState] = useState<WeaponId>(() =>
     loadStoredWeapon()
@@ -72,7 +76,11 @@ function BreakshooterAppContent() {
     saveStoredOperator(next);
   }, []);
 
-  const menuMusicActive = shouldPlayMenuMusicForRoute(route, currentRoom);
+  const menuMusicActive = shouldPlayMenuMusicForRoute(
+    route,
+    currentRoom,
+    matchEnded !== null
+  );
 
   useEffect(() => {
     audioEngine.setMenuMusicActive(menuMusicActive);

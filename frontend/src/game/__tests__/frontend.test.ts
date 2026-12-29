@@ -4416,8 +4416,17 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve MP3 Tema Müziği', () => {
       'utf8'
     );
     expect(appSource).toContain('shouldPlayMenuMusicForRoute');
+    expect(appSource).toContain('matchEnded !== null');
     expect(appSource).toContain('audioEngine.setMenuMusicActive(menuMusicActive)');
     expect(appSource).toContain('audioEngine.setMenuMusicActive(false)');
+
+    const gameViewSource = readFileSync(
+      new URL('../../components/GameView.tsx', import.meta.url),
+      'utf8'
+    );
+    expect(gameViewSource).toMatch(
+      /if\s*\(\s*isMatchEnded\s*\)\s*\{\s*audioEngine\.setMapAmbience\(null\);/
+    );
 
     const settingsSource = readFileSync(
       new URL('../../context/SettingsContext.tsx', import.meta.url),
@@ -4428,7 +4437,7 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve MP3 Tema Müziği', () => {
     }
     expect(settingsSource).toContain('capture: true');
 
-    // Merkezi rota kuralı: anasayfa + bekleme lobisi/oda katılımında aktif, aktif maç ve poligonda kapalı
+    // Merkezi rota kuralı: anasayfa + bekleme lobisi/oda katılımı + maç sonu skorbordunda aktif; aktif maç (playing/overtime) ve poligonda kapalı
     expect(shouldPlayMenuMusicForRoute({ page: 'home' }, null)).toBe(true);
     expect(shouldPlayMenuMusicForRoute({ page: 'room', code: 'A7K9P2' }, null)).toBe(true);
     expect(
@@ -4446,9 +4455,22 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve MP3 Tema Müziği', () => {
     expect(
       shouldPlayMenuMusicForRoute(
         { page: 'room', code: 'A7K9P2' },
-        { code: 'A7K9P2', status: 'finished' }
+        { code: 'A7K9P2', status: 'overtime' }
       )
     ).toBe(false);
+    expect(
+      shouldPlayMenuMusicForRoute(
+        { page: 'room', code: 'A7K9P2' },
+        { code: 'A7K9P2', status: 'finished' }
+      )
+    ).toBe(true);
+    expect(
+      shouldPlayMenuMusicForRoute(
+        { page: 'room', code: 'A7K9P2' },
+        { code: 'A7K9P2', status: 'playing' },
+        true
+      )
+    ).toBe(true);
     expect(
       shouldPlayMenuMusicForRoute(
         { page: 'room', code: 'A7K9P2' },
@@ -4456,6 +4478,7 @@ describe('Ana Sayfa Hızlı Maç Butonu Efekti ve MP3 Tema Müziği', () => {
       )
     ).toBe(true);
     expect(shouldPlayMenuMusicForRoute({ page: 'poligon' }, null)).toBe(false);
+    expect(shouldPlayMenuMusicForRoute({ page: 'poligon' }, null, true)).toBe(false);
 
     const lobbySource = readFileSync(
       new URL('../../components/WaitingLobbyView.tsx', import.meta.url),

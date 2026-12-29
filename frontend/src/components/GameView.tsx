@@ -468,6 +468,12 @@ export function GameView({
   }, [isOverlayBlockingInput, showDeathOverlay, isMatchEnded]);
 
   useEffect(() => {
+    if (isMatchEnded) {
+      audioEngine.setMapAmbience(null);
+    }
+  }, [audioEngine, isMatchEnded]);
+
+  useEffect(() => {
     if (mode !== 'multiplayer') return;
 
     const unsubscribe = subscribeMatchEvents({
