@@ -11,6 +11,7 @@ import {
   PORT_HELI_INTRO_CONFIG,
   WEAPONS,
   getFirearmAdsZoomFactor,
+  hasHeliIntro,
   type EquipmentSlot,
   type GameMode,
   type MapId,
@@ -77,7 +78,8 @@ function createInitialHud(
   const cfg = WEAPONS[effectiveWeaponId];
   const initialIntroRemainingMs =
     mode === 'multiplayer' &&
-    initialSnapshot?.mapId === 'abandoned_port' &&
+    initialSnapshot?.mapId &&
+    hasHeliIntro(initialSnapshot.mapId) &&
     typeof initialSnapshot.introRemainingMs === 'number' &&
     initialSnapshot.introRemainingMs > 0
       ? initialSnapshot.introRemainingMs

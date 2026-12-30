@@ -1,9 +1,10 @@
-import { PORT_HELI_INTRO_CONFIG } from '../constants.js';
+import { getHeliIntroPads, PORT_HELI_INTRO_CONFIG } from '../constants.js';
 import type {
   HeliIntroPhase,
   HeliIntroPose,
   MapBounds,
   MapCollider,
+  MapId,
   MapPatrolWaypoint,
   SpawnPoint,
   TeamId,
@@ -438,6 +439,66 @@ export const PORT_HELI_DROP_SLOTS: Readonly<Record<TeamId, readonly SpawnPoint[]
   ],
 } as const;
 
+/**
+ * TARİHİ KASABA (desert) — Maç başı senkron helikopterle iple iniş hedefleri (8 Kırmızı Kuzey + 8 Mavi Güney, Z-simetrik).
+ */
+export const DESERT_HELI_DROP_SLOTS: Readonly<Record<TeamId, readonly SpawnPoint[]>> = {
+  red: [
+    { id: 'red_heli_1', team: 'red', x: -5.4, y: 0.0, z: -46.85, yaw: Math.PI },
+    { id: 'red_heli_2', team: 'red', x: -1.8, y: 0.0, z: -46.85, yaw: Math.PI },
+    { id: 'red_heli_3', team: 'red', x: 1.8, y: 0.0, z: -46.85, yaw: Math.PI },
+    { id: 'red_heli_4', team: 'red', x: 5.4, y: 0.0, z: -46.85, yaw: Math.PI },
+    { id: 'red_heli_5', team: 'red', x: -5.4, y: 0.0, z: -49.35, yaw: Math.PI },
+    { id: 'red_heli_6', team: 'red', x: -1.8, y: 0.0, z: -49.35, yaw: Math.PI },
+    { id: 'red_heli_7', team: 'red', x: 1.8, y: 0.0, z: -49.35, yaw: Math.PI },
+    { id: 'red_heli_8', team: 'red', x: 5.4, y: 0.0, z: -49.35, yaw: Math.PI },
+  ],
+  blue: [
+    { id: 'blue_heli_1', team: 'blue', x: -5.4, y: 0.0, z: 46.85, yaw: 0.0 },
+    { id: 'blue_heli_2', team: 'blue', x: -1.8, y: 0.0, z: 46.85, yaw: 0.0 },
+    { id: 'blue_heli_3', team: 'blue', x: 1.8, y: 0.0, z: 46.85, yaw: 0.0 },
+    { id: 'blue_heli_4', team: 'blue', x: 5.4, y: 0.0, z: 46.85, yaw: 0.0 },
+    { id: 'blue_heli_5', team: 'blue', x: -5.4, y: 0.0, z: 49.35, yaw: 0.0 },
+    { id: 'blue_heli_6', team: 'blue', x: -1.8, y: 0.0, z: 49.35, yaw: 0.0 },
+    { id: 'blue_heli_7', team: 'blue', x: 1.8, y: 0.0, z: 49.35, yaw: 0.0 },
+    { id: 'blue_heli_8', team: 'blue', x: 5.4, y: 0.0, z: 49.35, yaw: 0.0 },
+  ],
+} as const;
+
+/**
+ * KARLI ASKERİ ÜS (snow_base) — Maç başı senkron helikopterle iple iniş hedefleri (8 Kırmızı Kuzey + 8 Mavi Güney, Z-simetrik).
+ */
+export const SNOW_BASE_HELI_DROP_SLOTS: Readonly<Record<TeamId, readonly SpawnPoint[]>> = {
+  red: [
+    { id: 'red_heli_1', team: 'red', x: -5.4, y: 0.0, z: -48.55, yaw: Math.PI },
+    { id: 'red_heli_2', team: 'red', x: -1.8, y: 0.0, z: -48.55, yaw: Math.PI },
+    { id: 'red_heli_3', team: 'red', x: 1.8, y: 0.0, z: -48.55, yaw: Math.PI },
+    { id: 'red_heli_4', team: 'red', x: 5.4, y: 0.0, z: -48.55, yaw: Math.PI },
+    { id: 'red_heli_5', team: 'red', x: -5.4, y: 0.0, z: -51.05, yaw: Math.PI },
+    { id: 'red_heli_6', team: 'red', x: -1.8, y: 0.0, z: -51.05, yaw: Math.PI },
+    { id: 'red_heli_7', team: 'red', x: 1.8, y: 0.0, z: -51.05, yaw: Math.PI },
+    { id: 'red_heli_8', team: 'red', x: 5.4, y: 0.0, z: -51.05, yaw: Math.PI },
+  ],
+  blue: [
+    { id: 'blue_heli_1', team: 'blue', x: -5.4, y: 0.0, z: 48.55, yaw: 0.0 },
+    { id: 'blue_heli_2', team: 'blue', x: -1.8, y: 0.0, z: 48.55, yaw: 0.0 },
+    { id: 'blue_heli_3', team: 'blue', x: 1.8, y: 0.0, z: 48.55, yaw: 0.0 },
+    { id: 'blue_heli_4', team: 'blue', x: 5.4, y: 0.0, z: 48.55, yaw: 0.0 },
+    { id: 'blue_heli_5', team: 'blue', x: -5.4, y: 0.0, z: 51.05, yaw: 0.0 },
+    { id: 'blue_heli_6', team: 'blue', x: -1.8, y: 0.0, z: 51.05, yaw: 0.0 },
+    { id: 'blue_heli_7', team: 'blue', x: 1.8, y: 0.0, z: 51.05, yaw: 0.0 },
+    { id: 'blue_heli_8', team: 'blue', x: 5.4, y: 0.0, z: 51.05, yaw: 0.0 },
+  ],
+} as const;
+
+export function getHeliDropSlots(
+  mapId: MapId
+): Readonly<Record<TeamId, readonly SpawnPoint[]>> {
+  if (mapId === 'desert') return DESERT_HELI_DROP_SLOTS;
+  if (mapId === 'snow_base') return SNOW_BASE_HELI_DROP_SLOTS;
+  return PORT_HELI_DROP_SLOTS;
+}
+
 function clamp01(value: number): number {
   if (value <= 0) return 0;
   if (value >= 1) return 1;
@@ -445,21 +506,20 @@ function clamp01(value: number): number {
 }
 
 /**
- * TERK EDİLMİŞ LİMAN 10 sn senkron helikopterle iple iniş sekansı (+ 5.5 sn uzaklaşma)
+ * 10 sn senkron helikopterle iple iniş sekansı (+ 5.5 sn uzaklaşma)
  * için saf ve deterministik helikopter + oyuncu pozu hesaplayıcı.
  */
 export function evaluateHeliIntroPose(
   team: TeamId,
   slotIndex: number,
-  elapsedSec: number
+  elapsedSec: number,
+  mapId: MapId = 'abandoned_port'
 ): HeliIntroPose {
   const dir = team === 'red' ? 1 : -1;
-  const pad =
-    team === 'red'
-      ? PORT_HELI_INTRO_CONFIG.redHelipadCenter
-      : PORT_HELI_INTRO_CONFIG.blueHelipadCenter;
+  const pads = getHeliIntroPads(mapId);
+  const pad = team === 'red' ? pads.redHelipadCenter : pads.blueHelipadCenter;
   const safeSlotIndex = ((Math.trunc(slotIndex) % 8) + 8) % 8;
-  const slot = PORT_HELI_DROP_SLOTS[team][safeSlotIndex];
+  const slot = getHeliDropSlots(mapId)[team][safeSlotIndex];
   const ox = slot.x - pad.x;
   const oz = slot.z - pad.z;
   const t = Number.isFinite(elapsedSec) ? Math.max(0, elapsedSec) : 0;

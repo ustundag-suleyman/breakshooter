@@ -101,7 +101,7 @@ function makeStandingState(
 
 describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
   it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.9.1 sabitleri içerir', () => {
-    expect(APP_VERSION).toBe('v1.6.0');
+    expect(APP_VERSION).toBe('v1.6.1');
     expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '4v4', '6v6']);
     expect(AVM_MATCH_FORMATS).toEqual(['1v1', '2v2']);
     expect(FORMAT_TEAM_CAPACITY).toEqual({

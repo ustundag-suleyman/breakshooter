@@ -8,6 +8,8 @@ import {
   BOT_NAME_POOL,
   DEFAULT_MAP_ID,
   DESERT_MAP_MATERIAL_IDS,
+  HELI_INTRO_MAP_IDS,
+  MAP_HELI_INTRO_PADS,
   MAP_IDS,
   MAP_MATERIAL_IDS,
   MAP_REGISTRY,
@@ -23,10 +25,13 @@ import {
   SNOW_BASE_MAP_MATERIAL_IDS,
   aabbIntersects,
   evaluateHeliIntroPose,
+  getHeliDropSlots,
+  getHeliIntroPads,
   getMapDefinition,
   getPlayerAABB,
   getPlayerEyeHeight,
   getSupportedFormatsForMap,
+  hasHeliIntro,
   hasLineOfSight,
   isMapSupportedMatchFormat,
   isValidMapId,
@@ -94,7 +99,20 @@ function connectClient(url: string): Promise<TestSocket> {
 
 describe('v1.4.0 Çoklu Harita Kayıt Defteri, Tipler ve Doğrulama', () => {
   it('MAP_REGISTRY, sürüm, materyaller, bot havuzu ve harita-format yardımcıları şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.6.0');
+    expect(APP_VERSION).toBe('v1.6.1');
+    expect(HELI_INTRO_MAP_IDS).toEqual([
+      'abandoned_port',
+      'desert',
+      'snow_base',
+    ]);
+    expect(hasHeliIntro('abandoned_port')).toBe(true);
+    expect(hasHeliIntro('desert')).toBe(true);
+    expect(hasHeliIntro('snow_base')).toBe(true);
+    expect(hasHeliIntro('avm_food_court')).toBe(false);
+    expect(getHeliIntroPads('abandoned_port')).toEqual(
+      MAP_HELI_INTRO_PADS.abandoned_port
+    );
+    expect(getHeliDropSlots('abandoned_port')).toBe(PORT_HELI_DROP_SLOTS);
     expect(MAP_IDS).toEqual([
       'avm_food_court',
       'abandoned_port',

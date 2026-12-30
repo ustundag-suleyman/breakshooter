@@ -74,6 +74,7 @@ import {
   GAME_MODE_LABELS,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
+  HELI_INTRO_MAP_IDS,
   KNIFE_CONFIG,
   LARGE_FORMAT_END_CONDITIONS,
   LARGE_MAP_MATCH_FORMATS,
@@ -106,9 +107,12 @@ import {
   getCombatSourceMeta,
   getDefaultEndConditionForFormat,
   getFirearmAdsZoomFactor,
+  getHeliDropSlots,
+  getHeliIntroPads,
   getMapDefinition,
   getSupportedEndConditionsForFormat,
   getSupportedFormatsForMap,
+  hasHeliIntro,
   isAvmSupportedMatchFormat,
   isFormatSupportedEndCondition,
   isMapSupportedMatchFormat,
@@ -134,8 +138,9 @@ import {
   SFX_BASE_PATH,
   computeDistanceLowpassHz,
 } from '../AudioEngine.ts';
-import { HeliIntroScene } from '../HeliIntroScene.ts';
+import { HeliIntroScene, getHeliDownwashColor } from '../HeliIntroScene.ts';
 import {
+  getDefaultMapSurface,
   resolveColliderSurface,
   resolveImpactSurface,
   resolveSurfaceMaterial,
@@ -976,8 +981,9 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
             if (mat.roughness <= 0.2 && mat.metalness >= 0.4) {
               glossyLensCount += 1;
             }
+            const hex = mat.color.getHex();
             if (
-              (mat.color.getHex() === 0xfbbf24 || mat.color.getHex() === 0xf5b82e) &&
+              (hex === 0xfbbf24 || hex === 0xf5b82e || hex === 0xf8c33a) &&
               mat.metalness >= 0.7
             ) {
               goldBadgeCount += 1;
@@ -1694,13 +1700,13 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v1.6.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Liman/Kasaba/Karlı Üs 4v4/6v6, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi & Silah dengesi)', () => {
-  it('v1.6.0 sürümünü, çoklu harita/format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
+describe('v1.6.1 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Liman/Kasaba/Karlı Üs 4v4/6v6, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi & Silah dengesi)', () => {
+  it('v1.6.1 sürümünü, çoklu harita/format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
     const frontendPkg = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
-    expect(APP_VERSION).toBe('v1.6.0');
-    expect(frontendPkg.version).toBe('1.6.0');
+    expect(APP_VERSION).toBe('v1.6.1');
+    expect(frontendPkg.version).toBe('1.6.1');
     expect(MAP_IDS).toEqual([
       'avm_food_court',
       'abandoned_port',
@@ -2513,7 +2519,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v1.6.0');
+    expect(escPoligonMarkup).toContain('v1.6.1');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/150');
     expect(escPoligonMarkup).toContain('Q iğne');
     expect(escPoligonMarkup).not.toContain('/sn');
@@ -3486,7 +3492,7 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
 
     const markup = renderToStaticMarkup(homeEl);
     expect(markup).toContain('AYARLAR');
-    expect(markup).toContain('v1.6.0');
+    expect(markup).toContain('v1.6.1');
     expect(markup).toContain('Fare / Dokunmatik Hassasiyeti');
     expect(markup).toContain('Ses Düzeyi');
     expect(markup).toContain('Ana Sayfa Müziği');
@@ -3544,7 +3550,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(roomBg).toContain('src="/avm-hero-bg.webp"');
   });
 
-  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.6.0 rozeti çizer', () => {
+  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.6.1 rozeti çizer', () => {
     const markup = renderToStaticMarkup(
       createElement(BrandMark, { variant: 'tactical' })
     );
@@ -3553,7 +3559,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('brand-crosshair-plus');
     expect(markup).toContain('width="18"');
     expect(markup).toContain('height="18"');
-    expect(markup).toContain('v1.6.0');
+    expect(markup).toContain('v1.6.1');
   });
 
   it('PixelOperatorAvatar 44×44 crispEdges ve RankChevronGlyph çelik rütbe şeridini çizer', () => {
@@ -3619,7 +3625,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       '| Piksel-Art Temalı Online FPS Oyunu | Tarayıcı Tabanlı, İndirme Yok |'
     );
     expect(markup).toContain('home-subnav');
-    expect(markup).toContain('v1.6.0');
+    expect(markup).toContain('v1.6.1');
     expect(markup).toContain('NASIL OYNANIR');
 
     const subnavHtml = markup.match(/<nav[^>]*class="home-subnav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
@@ -6009,7 +6015,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 Terk Edilmiş Liman helikopterle iple iniş sekansı: 3D sahne, pistler, kesintisiz intro müziği, 3D pervane/ip sesleri ve sinematik HUD', async () => {
-    expect(APP_VERSION).toBe('v1.6.0');
+    expect(APP_VERSION).toBe('v1.6.1');
     expect(MENU_MUSIC_INTRO_GAIN).toBe(0.12);
     expect(ALL_SFX_KEYS).toContain('heli-rotor');
     expect(ALL_SFX_KEYS).toContain('heli-rope-deploy');
@@ -6476,17 +6482,19 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       new URL('../GameEngine.ts', import.meta.url),
       'utf8'
     );
-    expect(engineSource).toContain('new HeliIntroScene()');
+    expect(engineSource).toContain('new HeliIntroScene(this.mapDef.id)');
     expect(engineSource).toContain('this.audio.setIntroMusicActive(true)');
     expect(engineSource).toContain('this.audio.startHeliRotorLoop(');
     expect(engineSource).toContain('this.audio.playHeliRopeDeploy()');
     expect(engineSource).toContain('this.audio.startHeliRopeSlide()');
-    expect(engineSource).toContain("this.audio.playLand('asphalt', 7.0)");
+    expect(engineSource).toContain(
+      'this.audio.playLand(getDefaultMapSurface(this.mapDef.id), 7.0)'
+    );
     expect(engineSource).toContain('justExitedIntro');
   });
 
   it('v1.4.0 yeni ölüm sesi önceliği/tetikleme gecikmeleri (0.04 / 0.0), 0.66 kazancı ve gerçekçi mod %20 kısılmış ayak sesi seviyeleri (0.208 / 0.24 / 0.272 / 0.32)', async () => {
-    expect(APP_VERSION).toBe('v1.6.0');
+    expect(APP_VERSION).toBe('v1.6.1');
     expect(PRIORITY_SFX_KEYS).toContain('death-fall');
     expect(SECONDARY_SFX_KEYS).not.toContain('death-fall');
     expect(PRIORITY_SFX_KEYS).toHaveLength(30);
@@ -7457,5 +7465,139 @@ describe('v1.6.0 KARLI ASKERİ ÜS (snow_base), Stilize Karakter Kalibrasyonu & 
     const audioSource = readFileSync(new URL('../AudioEngine.ts', import.meta.url), 'utf8');
     expect(audioSource).toContain("mapId === 'desert' || mapId === 'snow_base'");
     expect(audioSource).toContain('AMBIENCE_GAIN_SNOW_BASE');
+  });
+});
+
+describe('v1.6.1 Çoklu Harita Helikopterle İple İniş (abandoned_port, desert, snow_base)', () => {
+  it('HELI_INTRO_MAP_IDS, hasHeliIntro, getHeliIntroPads ve getHeliDropSlots sözleşmesini doğrular', () => {
+    expect(APP_VERSION).toBe('v1.6.1');
+    expect(HELI_INTRO_MAP_IDS).toEqual(['abandoned_port', 'desert', 'snow_base']);
+    expect(hasHeliIntro('abandoned_port')).toBe(true);
+    expect(hasHeliIntro('desert')).toBe(true);
+    expect(hasHeliIntro('snow_base')).toBe(true);
+    expect(hasHeliIntro('avm_food_court')).toBe(false);
+
+    const portPads = getHeliIntroPads('abandoned_port');
+    expect(portPads.redHelipadCenter.z).toBeCloseTo(-54.25, 2);
+    expect(portPads.blueHelipadCenter.z).toBeCloseTo(54.25, 2);
+
+    const desertPads = getHeliIntroPads('desert');
+    expect(desertPads.redHelipadCenter.z).toBeCloseTo(-48.1, 2);
+    expect(desertPads.blueHelipadCenter.z).toBeCloseTo(48.1, 2);
+
+    const snowPads = getHeliIntroPads('snow_base');
+    expect(snowPads.redHelipadCenter.z).toBeCloseTo(-49.8, 2);
+    expect(snowPads.blueHelipadCenter.z).toBeCloseTo(49.8, 2);
+
+    for (const mapId of ['abandoned_port', 'desert', 'snow_base'] as const) {
+      const slots = getHeliDropSlots(mapId);
+      expect(slots.red).toHaveLength(8);
+      expect(slots.blue).toHaveLength(8);
+      const poseRed = evaluateHeliIntroPose('red', 0, 5.0, mapId);
+      const poseBlue = evaluateHeliIntroPose('blue', 0, 5.0, mapId);
+      const pads = getHeliIntroPads(mapId);
+      expect(poseRed.phase).toBe('descending');
+      expect(poseRed.helicopter.z).toBeCloseTo(pads.redHelipadCenter.z, 2);
+      expect(poseBlue.helicopter.z).toBeCloseTo(pads.blueHelipadCenter.z, 2);
+    }
+  });
+
+  it('HeliIntroScene haritaya göre pist pozisyonu ve downwash toz/kar rengini (0xc8beac / 0xdcb886 / 0xdce8f4) uygular', () => {
+    expect(getHeliDownwashColor('abandoned_port')).toBe(0xc8beac);
+    expect(getHeliDownwashColor('desert')).toBe(0xdcb886);
+    expect(getHeliDownwashColor('snow_base')).toBe(0xdce8f4);
+
+    const cases = [
+      { mapId: 'abandoned_port' as const, redZ: -54.25, blueZ: 54.25, dustHex: 0xc8beac },
+      { mapId: 'desert' as const, redZ: -48.1, blueZ: 48.1, dustHex: 0xdcb886 },
+      { mapId: 'snow_base' as const, redZ: -49.8, blueZ: 49.8, dustHex: 0xdce8f4 },
+    ];
+
+    for (const tc of cases) {
+      const scene = new HeliIntroScene(tc.mapId);
+      const redPos = scene.getHelicopterPosition('red', 5.0);
+      const bluePos = scene.getHelicopterPosition('blue', 5.0);
+      expect(redPos.z).toBeCloseTo(tc.redZ, 2);
+      expect(bluePos.z).toBeCloseTo(tc.blueZ, 2);
+
+      scene.update(5.0, 0.016, { red: [0, 3], blue: [1] });
+      const redUnit = scene.group.getObjectByName('heli_unit_red');
+      const blueUnit = scene.group.getObjectByName('heli_unit_blue');
+      expect(redUnit?.position.z).toBeCloseTo(tc.redZ, 2);
+      expect(blueUnit?.position.z).toBeCloseTo(tc.blueZ, 2);
+
+      const ropeRed0 = scene.group.getObjectByName('heli_rope_red_0');
+      const ropeRed4 = scene.group.getObjectByName('heli_rope_red_4');
+      expect(ropeRed0?.visible).toBe(true);
+      expect(ropeRed4?.visible).toBe(false);
+
+      const dustRed0 = scene.group.getObjectByName('heli_dust_red_0') as THREE.Mesh | undefined;
+      const dustBlue0 = scene.group.getObjectByName('heli_dust_blue_0') as THREE.Mesh | undefined;
+      expect(dustRed0).toBeDefined();
+      expect(dustBlue0).toBeDefined();
+      expect((dustRed0!.material as THREE.MeshBasicMaterial).color.getHex()).toBe(tc.dustHex);
+      expect((dustBlue0!.material as THREE.MeshBasicMaterial).color.getHex()).toBe(tc.dustHex);
+
+      scene.dispose();
+    }
+  });
+
+  it('MatchHud intro operasyon başlığını haritaya göre dinamik çizer ve GameEngine/GameView hasHeliIntro kullanır', () => {
+    const renderIntroBanner = (mapId?: 'abandoned_port' | 'desert' | 'snow_base') =>
+      renderToStaticMarkup(
+        createElement(MatchHud, {
+          hud: makeTestHud({
+            mode: 'multiplayer',
+            introActive: true,
+            introRemainingMs: 5400,
+            introTotalMs: 10000,
+            introPhase: 'descending',
+          }),
+          pingMs: 22,
+          showPerformanceHud: false,
+          killFeed: [],
+          floatingDamages: [],
+          healToast: null,
+          localPlayerId: 'local',
+          overtimeBannerVisible: false,
+          combatStartBannerVisible: false,
+          isFullscreen: false,
+          isTablet: false,
+          isPhone: false,
+          scoreboardOpen: false,
+          minimapVisible: true,
+          mapId,
+          onToggleFullscreen: () => undefined,
+          onOpenMenu: () => undefined,
+          onToggleScoreboard: () => undefined,
+        })
+      );
+
+    expect(renderIntroBanner('abandoned_port')).toContain('TERK EDİLMİŞ LİMAN · HAVA İNDİRME');
+    expect(renderIntroBanner('desert')).toContain('TARİHİ KASABA · HAVA İNDİRME');
+    expect(renderIntroBanner('snow_base')).toContain('KARLI ASKERİ ÜS · HAVA İNDİRME');
+    expect(renderIntroBanner(undefined)).toContain('TERK EDİLMİŞ LİMAN · HAVA İNDİRME');
+
+    expect(getDefaultMapSurface('avm_food_court')).toBe('tile');
+    expect(getDefaultMapSurface('abandoned_port')).toBe('asphalt');
+    expect(getDefaultMapSurface('desert')).toBe('asphalt');
+    expect(getDefaultMapSurface('snow_base')).toBe('asphalt');
+
+    const gameViewSource = readFileSync(
+      new URL('../../components/GameView.tsx', import.meta.url),
+      'utf8'
+    );
+    expect(gameViewSource).toContain('hasHeliIntro(initialSnapshot.mapId)');
+    expect(gameViewSource).not.toContain("initialSnapshot?.mapId === 'abandoned_port'");
+
+    const engineSource = readFileSync(
+      new URL('../GameEngine.ts', import.meta.url),
+      'utf8'
+    );
+    expect(engineSource).toContain('if (!hasHeliIntro(this.mapDef.id)) return;');
+    expect(engineSource).toContain('new HeliIntroScene(this.mapDef.id)');
+    expect(engineSource).toContain(
+      'this.audio.playLand(getDefaultMapSurface(this.mapDef.id), 7.0)'
+    );
   });
 });

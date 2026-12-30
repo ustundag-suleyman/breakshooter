@@ -6,6 +6,7 @@ import {
   WEAPONS,
   WEAPON_LIST,
   getCombatSourceMeta,
+  getMapDefinition,
   type CombatSourceId,
   type EquipmentSlot,
   type HeliIntroPhase,
@@ -697,7 +698,7 @@ export function MatchHud({
             <div className="hud-intro-banner-head">
               <div className="hud-intro-banner-copy">
                 <span className="hud-intro-banner-tag">
-                  TERK EDİLMİŞ LİMAN · HAVA İNDİRME
+                  {getMapDefinition(mapId ?? 'abandoned_port').name} · HAVA İNDİRME
                 </span>
                 <span className="hud-intro-banner-sub">
                   {getHeliIntroPhaseSubtitle(hud.introPhase)}

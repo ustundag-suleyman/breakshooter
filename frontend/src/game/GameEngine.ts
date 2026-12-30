@@ -26,6 +26,7 @@ import {
   getFirearmConfig,
   getMapDefinition,
   getPlayerEyeHeight,
+  hasHeliIntro,
   normalizeYaw,
   raycastAABB,
   raycastMap,
@@ -62,6 +63,7 @@ import {
 } from '@breakshooter/shared';
 import type { AudioEngine } from './AudioEngine.ts';
 import {
+  getDefaultMapSurface,
   resolveColliderSurface,
   resolveImpactSurface,
   resolveSurfaceMaterial,
@@ -1419,7 +1421,7 @@ export class GameEngine {
     snapshot: MatchSnapshot,
     localNet: PlayerNetState | null
   ): void {
-    if (this.mapDef.id !== 'abandoned_port') return;
+    if (!hasHeliIntro(this.mapDef.id)) return;
 
     const remainingMs =
       typeof snapshot.introRemainingMs === 'number' ? snapshot.introRemainingMs : 0;
@@ -1454,7 +1456,7 @@ export class GameEngine {
         this.heliIntroRemainingMs = remainingMs;
 
         if (!this.heliIntroScene) {
-          this.heliIntroScene = new HeliIntroScene();
+          this.heliIntroScene = new HeliIntroScene(this.mapDef.id);
           this.scene.add(this.heliIntroScene.group);
         }
 
@@ -1514,7 +1516,8 @@ export class GameEngine {
       this.heliIntroPhase = evaluateHeliIntroPose(
         myTeam,
         this.heliIntroSlotIndex,
-        this.heliIntroElapsedSec
+        this.heliIntroElapsedSec,
+        this.mapDef.id
       ).phase;
       return;
     }
@@ -3447,7 +3450,12 @@ export class GameEngine {
 
         const t = this.heliIntroElapsedSec;
         const myTeam: TeamId = localNet?.team ?? this.localTeam ?? 'red';
-        const introPose = evaluateHeliIntroPose(myTeam, this.heliIntroSlotIndex, t);
+        const introPose = evaluateHeliIntroPose(
+          myTeam,
+          this.heliIntroSlotIndex,
+          t,
+          this.mapDef.id
+        );
         this.heliIntroPhase = introPose.phase;
 
         // Ses & olay zamanlaması (tek seferlik tetikleyiciler)
@@ -3462,7 +3470,7 @@ export class GameEngine {
         if (!this.heliTouchdownHandled && t >= PORT_HELI_INTRO_CONFIG.descentEndSec) {
           this.heliTouchdownHandled = true;
           this.audio.stopHeliRopeSlide();
-          this.audio.playLand('asphalt', 7.0);
+          this.audio.playLand(getDefaultMapSurface(this.mapDef.id), 7.0);
           this.audio.setIntroMusicActive(false);
           if (!this.reducedMotion) {
             this.cameraLandingDip = -CAMERA_LANDING_DIP_MAX * 1.15;
@@ -3754,7 +3762,12 @@ export class GameEngine {
         });
 
         const myTeam: TeamId = localNet?.team ?? this.localTeam ?? 'red';
-        const heliPose = evaluateHeliIntroPose(myTeam, 0, this.heliIntroElapsedSec).helicopter;
+        const heliPose = evaluateHeliIntroPose(
+          myTeam,
+          0,
+          this.heliIntroElapsedSec,
+          this.mapDef.id
+        ).helicopter;
         let rotorGainScale = 1.0;
         if (this.heliIntroElapsedSec > PORT_HELI_INTRO_CONFIG.exfilStartSec) {
           const exfilT = Math.max(
@@ -3799,7 +3812,8 @@ export class GameEngine {
               const rPose = evaluateHeliIntroPose(
                 remoteNet.team,
                 remoteNet.introSlotIndex,
-                this.heliIntroElapsedSec
+                this.heliIntroElapsedSec,
+                this.mapDef.id
               );
               this.tmpPose.x = rPose.player.x;
               this.tmpPose.y = rPose.player.y;

@@ -9,6 +9,8 @@ import {
   DESERT_MAP_MATERIAL_IDS,
   DESERT_PATROL_WAYPOINTS,
   DESERT_SPAWN_POINTS,
+  HELI_INTRO_MAP_IDS,
+  MAP_HELI_INTRO_PADS,
   MAP_IDS,
   MAP_MATERIAL_IDS,
   MAP_REGISTRY,
@@ -18,16 +20,21 @@ import {
   SERVER_TICK_DT,
   SNOW_BASE_MAP_MATERIAL_IDS,
   aabbIntersects,
+  evaluateHeliIntroPose,
+  getHeliDropSlots,
+  getHeliIntroPads,
   getMapDefinition,
   getPlayerAABB,
   getPlayerEyeHeight,
   getSupportedFormatsForMap,
+  hasHeliIntro,
   hasLineOfSight,
   isMapSupportedMatchFormat,
   isValidMapId,
   stepPlayerPhysics,
   validateFormatForMap,
   validateMapId,
+  type AABB,
   type PlayerPhysicsState,
 } from '@breakshooter/shared';
 import { getNavGridForMap } from '../bot/NavGrid.js';
@@ -61,8 +68,8 @@ function makeStandingState(
 }
 
 describe('v1.5.0 TARİHİ KASABA (desert) Kayıt Defteri, Sürüm, Materyaller ve Doğrulama', () => {
-  it('APP_VERSION v1.6.0, MAP_IDS, 63 materyal, MAP_REGISTRY.desert ve gelecek hedef rezervasyonları şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.6.0');
+  it('APP_VERSION v1.6.1, MAP_IDS, 63 materyal, MAP_REGISTRY.desert ve gelecek hedef rezervasyonları şartnameyle birebirdir', () => {
+    expect(APP_VERSION).toBe('v1.6.1');
     expect(MAP_IDS).toEqual([
       'avm_food_court',
       'abandoned_port',
@@ -544,8 +551,82 @@ describe('v1.5.0 ÇÖL KARAKOLU — A Bölgesi Merdivenleri & 2.5D Çok Katlı N
   });
 });
 
-describe('v1.5.0 ÇÖL KARAKOLU — RoomManager & MatchEngine (Helikopter İntrosuz Başlangıç)', () => {
-  it('RoomManager desert oda oluşturma, bot maçı varsayılanı (4v4), quickMatch filtresi ve AVM<->Çöl atomik format geçişini uygular', () => {
+describe('v1.6.1 TARİHİ KASABA — RoomManager & MatchEngine (10 sn Senkron Helikopter İniş Sekansı)', () => {
+  it('desert 16 helikopter iniş slotu Z-simetrik, 0 zemin kesişimli ve Y: 0..25 m boyunca 0 tavan engellidir', () => {
+    expect(HELI_INTRO_MAP_IDS).toContain('desert');
+    expect(hasHeliIntro('desert')).toBe(true);
+    expect(hasHeliIntro('avm_food_court')).toBe(false);
+
+    const pads = getHeliIntroPads('desert');
+    expect(pads).toEqual(MAP_HELI_INTRO_PADS.desert);
+    expect(pads.redHelipadCenter).toEqual({ x: 0, y: 0, z: -48.1 });
+    expect(pads.blueHelipadCenter).toEqual({ x: 0, y: 0, z: 48.1 });
+
+    const slots = getHeliDropSlots('desert');
+    expect(slots.red).toHaveLength(8);
+    expect(slots.blue).toHaveLength(8);
+
+    const allSlots = [...slots.red, ...slots.blue];
+    const ids = new Set<string>();
+    const hw = PLAYER_PHYSICS.halfWidth;
+
+    for (const slot of allSlots) {
+      expect(ids.has(slot.id)).toBe(false);
+      ids.add(slot.id);
+      expect(slot.y).toBe(0);
+
+      // Zemin oyuncu kutusu hiçbir collider ile kesişmez
+      const standBox = getPlayerAABB(slot.x, 0.001, slot.z, false);
+      for (const collider of DESERT_MAP_COLLIDERS) {
+        expect(
+          aabbIntersects(standBox, collider),
+          `Desert heli drop slot ${slot.id} intersects ${collider.id}`
+        ).toBe(false);
+      }
+
+      // Y: 0.05..25.0 m dikey iniş koridorunda tavan/engel kesişimi sıfırdır
+      const dropShaft: AABB = {
+        minX: slot.x - hw,
+        maxX: slot.x + hw,
+        minY: 0.05,
+        maxY: 25.0,
+        minZ: slot.z - hw,
+        maxZ: slot.z + hw,
+      };
+      for (const collider of DESERT_MAP_COLLIDERS) {
+        expect(
+          aabbIntersects(dropShaft, collider),
+          `Desert heli drop shaft ${slot.id} blocked by ${collider.id}`
+        ).toBe(false);
+      }
+    }
+
+    // Z <-> -Z simetrisi ve yön doğrulaması
+    for (let i = 0; i < 8; i += 1) {
+      const red = slots.red[i];
+      const blue = slots.blue[i];
+      expect(red.x).toBe(blue.x);
+      expect(red.z).toBe(-blue.z);
+      expect(red.yaw).toBeCloseTo(Math.PI, 6);
+      expect(blue.yaw).toBe(0);
+    }
+
+    // evaluateHeliIntroPose desert pad & slot koordinatlarını kullanır
+    const midHoverRed = evaluateHeliIntroPose('red', 0, 3.0, 'desert');
+    expect(midHoverRed.phase).toBe('rope_deploy');
+    expect(midHoverRed.helicopter.x).toBe(0);
+    expect(midHoverRed.helicopter.z).toBe(-48.1);
+    expect(midHoverRed.player.x).toBe(slots.red[0].x);
+    expect(midHoverRed.player.z).toBe(slots.red[0].z);
+
+    const touchdownBlue = evaluateHeliIntroPose('blue', 7, 8.5, 'desert');
+    expect(touchdownBlue.phase).toBe('touchdown');
+    expect(touchdownBlue.player.x).toBe(slots.blue[7].x);
+    expect(touchdownBlue.player.y).toBe(0);
+    expect(touchdownBlue.player.z).toBe(slots.blue[7].z);
+  });
+
+  it('RoomManager desert oda oluşturma, bot maçı varsayılanı (4v4 + helikopter introsu), quickMatch filtresi ve AVM<->Çöl atomik format geçişini uygular', () => {
     const rm = new RoomManager({ enableGameLoop: false });
 
     // 1. desert 1v1/2v2 ve kaldırılan 8v8 formatını reddeder
@@ -613,7 +694,7 @@ describe('v1.5.0 ÇÖL KARAKOLU — RoomManager & MatchEngine (Helikopter İntro
       expect(qmDesert.data.room.mapId).toBe('desert');
     }
 
-    // 4. Bot maçı: format verilmezse desert varsayılan 4v4 (8 oyuncu) ve kills_50 ile başlar, helikopter introsu yoktur
+    // 4. Bot maçı: format verilmezse desert varsayılan 4v4 (8 oyuncu), kills_50 ve 10 sn helikopter introsu ile başlar
     const botMatch = rm.createBotMatch('bot_host_desert', {
       nickname: 'Komutan',
       mapId: 'desert',
@@ -627,15 +708,19 @@ describe('v1.5.0 ÇÖL KARAKOLU — RoomManager & MatchEngine (Helikopter İntro
       expect(room.endCondition).toBe('kills_50');
       expect(room.players).toHaveLength(8);
       expect(snapshot.mapId).toBe('desert');
-      expect(snapshot.introTotalMs).toBe(0);
-      expect(snapshot.introRemainingMs).toBe(0);
+      expect(snapshot.introTotalMs).toBe(PORT_HELI_INTRO_CONFIG.durationMs);
+      expect(snapshot.introRemainingMs).toBe(PORT_HELI_INTRO_CONFIG.durationMs);
+      const slotKeys = new Set(
+        snapshot.players.map((p) => `${p.team}:${p.introSlotIndex}`)
+      );
+      expect(slotKeys.size).toBe(8);
       for (const p of snapshot.players) {
-        expect(p.y).toBe(0);
-        expect(p.isGrounded).toBe(true);
-        expect(p.introSlotIndex).toBeUndefined();
+        expect(p.introSlotIndex).toBeDefined();
+        expect(p.y).toBeGreaterThan(0);
+        expect(p.isGrounded).toBe(false);
       }
       const engine = rm.getMatchEngine(room.code)!;
-      expect(engine.isIntroActive()).toBe(false);
+      expect(engine.isIntroActive()).toBe(true);
       expect(engine.getBotController().getVisionRangeMeters()).toBeCloseTo(
         BOT_DIFFICULTY_CONFIG.medium.visionRangeMeters * 1.3,
         3
@@ -645,52 +730,101 @@ describe('v1.5.0 ÇÖL KARAKOLU — RoomManager & MatchEngine (Helikopter İntro
     rm.dispose();
   });
 
-  it('MatchEngine desert maçı helikopter introsu olmadan anında başlar; abandoned_port helikopter introsu korunur', () => {
-    const now = 10_000;
+  it('MatchEngine desert maçı 10 sn helikopter introsuyla başlar, 600 tick sonunda zemine oturur, skipIntro ile atlanabilir; avm_food_court introsuz kalır', () => {
+    const nowStart = 10_000;
     const desertEngine = new MatchEngine({
       mapId: 'desert',
       format: '4v4',
       endCondition: 'kills_50',
       players: [
         { id: 'r1', nickname: 'Kirmizi1', team: 'red', weaponId: 'sniper' },
+        { id: 'r2', nickname: 'Kirmizi2', team: 'red', weaponId: 'rifle' },
         { id: 'b1', nickname: 'Mavi1', team: 'blue', weaponId: 'rifle' },
+        { id: 'b2', nickname: 'Mavi2', team: 'blue', weaponId: 'smg' },
       ],
-      nowMs: now,
+      nowMs: nowStart,
     });
 
     expect(desertEngine.getMapId()).toBe('desert');
+    expect(desertEngine.isIntroActive()).toBe(true);
+    const initSnap = desertEngine.getSnapshot(nowStart);
+    expect(initSnap.mapId).toBe('desert');
+    expect(initSnap.introTotalMs).toBe(PORT_HELI_INTRO_CONFIG.durationMs);
+    expect(initSnap.introRemainingMs).toBe(PORT_HELI_INTRO_CONFIG.durationMs);
+    const teamSlotKeys = new Set(
+      initSnap.players.map((p) => `${p.team}:${p.introSlotIndex}`)
+    );
+    expect(teamSlotKeys.size).toBe(4);
+    for (const p of initSnap.players) {
+      expect(p.introSlotIndex).toBeDefined();
+      expect(p.y).toBeGreaterThan(0);
+      expect(p.isGrounded).toBe(false);
+    }
+
+    // 600 tick (10.0 sn @ 60 Hz) sonunda tüm oyuncular desert helikopter slotlarında zemine oturur
+    const desertSlots = getHeliDropSlots('desert');
+    let now = nowStart;
+    for (let i = 0; i < 600; i += 1) {
+      now += Math.round(SERVER_TICK_DT * 1000);
+      desertEngine.step(SERVER_TICK_DT, now);
+    }
     expect(desertEngine.isIntroActive()).toBe(false);
-    const desertSnap = desertEngine.getSnapshot(now);
-    expect(desertSnap.mapId).toBe('desert');
-    expect(desertSnap.introTotalMs).toBe(0);
-    expect(desertSnap.introRemainingMs).toBe(0);
-    for (const p of desertSnap.players) {
+    const landedSnap = desertEngine.getSnapshot(now);
+    expect(landedSnap.introRemainingMs).toBe(0);
+    expect(landedSnap.elapsedSeconds).toBe(0);
+    for (const p of landedSnap.players) {
+      const slot = desertSlots[p.team][p.introSlotIndex!];
+      expect(p.x).toBeCloseTo(slot.x, 3);
+      expect(p.y).toBe(0);
+      expect(p.z).toBeCloseTo(slot.z, 3);
+      expect(p.isGrounded).toBe(true);
+      expect(p.spawnProtected).toBe(true);
+    }
+
+    // İniş sonrası ilk tick'te maç süresi ilerler ve aksiyonlar açılır
+    now += Math.round(SERVER_TICK_DT * 1000);
+    desertEngine.step(SERVER_TICK_DT, now);
+    expect(desertEngine.getSnapshot(now).elapsedSeconds).toBeGreaterThan(0);
+    expect(desertEngine.switchSlot('r1', 'pistol', now).ok).toBe(true);
+
+    // skipIntro: true ile intro atlanabilir
+    const skippedEngine = new MatchEngine({
+      mapId: 'desert',
+      format: '4v4',
+      endCondition: 'kills_50',
+      skipIntro: true,
+      players: [
+        { id: 'sr1', nickname: 'SkipRed', team: 'red', weaponId: 'sniper' },
+        { id: 'sb1', nickname: 'SkipBlue', team: 'blue', weaponId: 'rifle' },
+      ],
+      nowMs: nowStart,
+    });
+    expect(skippedEngine.isIntroActive()).toBe(false);
+    const skippedSnap = skippedEngine.getSnapshot(nowStart);
+    expect(skippedSnap.introTotalMs).toBe(0);
+    expect(skippedSnap.introRemainingMs).toBe(0);
+    for (const p of skippedSnap.players) {
       expect(p.y).toBe(0);
       expect(p.isGrounded).toBe(true);
       expect(p.introSlotIndex).toBeUndefined();
     }
+    skippedEngine.step(SERVER_TICK_DT, nowStart + 17);
+    expect(skippedEngine.getSnapshot(nowStart + 17).elapsedSeconds).toBeGreaterThan(0);
 
-    // İntro olmadığı için ilk tick'te maç saati ilerler ve oyuncu aksiyon alabilir
-    desertEngine.deploy('r1');
-    desertEngine.deploy('b1');
-    desertEngine.step(SERVER_TICK_DT, now + 17);
-    expect(desertEngine.getSnapshot(now + 17).elapsedSeconds).toBeGreaterThan(0);
-    expect(desertEngine.switchSlot('r1', 'pistol', now + 17).ok).toBe(true);
-
-    // Regresyon koruması: abandoned_port helikopter iniş introsu aynen aktif kalır
-    const portEngine = new MatchEngine({
-      mapId: 'abandoned_port',
-      format: '6v6',
-      endCondition: 'kills_50',
+    // AVM sıfır regresyon: avm_food_court hâlâ helikopter introsuz başlar
+    const avmEngine = new MatchEngine({
+      mapId: 'avm_food_court',
+      format: '2v2',
+      endCondition: 'kills_25',
       players: [
-        { id: 'pr1', nickname: 'LimanR', team: 'red', weaponId: 'rifle' },
-        { id: 'pb1', nickname: 'LimanB', team: 'blue', weaponId: 'rifle' },
+        { id: 'ar1', nickname: 'AvmR', team: 'red', weaponId: 'rifle' },
+        { id: 'ab1', nickname: 'AvmB', team: 'blue', weaponId: 'rifle' },
       ],
-      nowMs: now,
+      nowMs: nowStart,
     });
-    expect(portEngine.isIntroActive()).toBe(true);
-    expect(portEngine.getSnapshot(now).introTotalMs).toBe(
-      PORT_HELI_INTRO_CONFIG.durationMs
-    );
+    expect(avmEngine.isIntroActive()).toBe(false);
+    const avmSnap = avmEngine.getSnapshot(nowStart);
+    expect(avmSnap.introTotalMs).toBe(0);
+    expect(avmSnap.introRemainingMs).toBe(0);
   });
 });

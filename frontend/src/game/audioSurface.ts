@@ -1,4 +1,4 @@
-import type { MapDefinition, MapMaterialId, Vec3 } from '@breakshooter/shared';
+import type { MapDefinition, MapId, MapMaterialId, Vec3 } from '@breakshooter/shared';
 
 export type SurfaceMaterial = 'tile' | 'asphalt' | 'metal';
 
@@ -57,10 +57,13 @@ export function resolveColliderSurface(material: MapMaterialId): SurfaceMaterial
   return 'tile';
 }
 
-function getDefaultMapSurface(mapDef: MapDefinition): SurfaceMaterial {
-  return mapDef.id === 'abandoned_port' ||
-    mapDef.id === 'desert' ||
-    mapDef.id === 'snow_base'
+export function getDefaultMapSurface(
+  mapOrId: MapDefinition | MapId
+): SurfaceMaterial {
+  const mapId = typeof mapOrId === 'string' ? mapOrId : mapOrId.id;
+  return mapId === 'abandoned_port' ||
+    mapId === 'desert' ||
+    mapId === 'snow_base'
     ? 'asphalt'
     : 'tile';
 }

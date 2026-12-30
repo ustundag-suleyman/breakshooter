@@ -11,7 +11,6 @@ import {
   MAX_LAG_COMPENSATION_MS,
   PISTOL_CONFIG,
   PLAYER_PHYSICS,
-  PORT_HELI_DROP_SLOTS,
   PORT_HELI_INTRO_CONFIG,
   POSITION_HISTORY_MS,
   WEAPONS,
@@ -23,9 +22,11 @@ import {
   generatePelletDirections,
   getAimDirection,
   getFirearmConfig,
+  getHeliDropSlots,
   getMapDefinition,
   getPlayerEyeHeight,
   getPlayerHeight,
+  hasHeliIntro,
   isValidEquipmentSlot,
   isValidWeaponId,
   raycastAABB,
@@ -252,9 +253,9 @@ export class MatchEngine {
     const endCfg = MATCH_END_CONFIG[options.endCondition];
     this.targetKills = endCfg.targetKills;
     this.remainingSeconds = endCfg.durationSeconds;
-    const enablePortHeliIntro =
-      this.mapId === 'abandoned_port' && !options.skipIntro;
-    this.introTotalMs = enablePortHeliIntro
+    const enableHeliIntro =
+      hasHeliIntro(this.mapId) && !options.skipIntro;
+    this.introTotalMs = enableHeliIntro
       ? PORT_HELI_INTRO_CONFIG.durationMs
       : 0;
     this.introRemainingMs = this.introTotalMs;
@@ -295,12 +296,17 @@ export class MatchEngine {
     const teamIndex: Record<TeamId, number> = { red: 0, blue: 0 };
 
     for (const init of options.players) {
-      if (enablePortHeliIntro) {
-        const slots = PORT_HELI_DROP_SLOTS[init.team];
+      if (enableHeliIntro) {
+        const slots = getHeliDropSlots(this.mapId)[init.team];
         const slotIndex = teamIndex[init.team] % slots.length;
         teamIndex[init.team] += 1;
         const slot = slots[slotIndex];
-        const initialPose = evaluateHeliIntroPose(init.team, slotIndex, 0);
+        const initialPose = evaluateHeliIntroPose(
+          init.team,
+          slotIndex,
+          0,
+          this.mapId
+        );
 
         const internal = this.createInternalPlayer(init, {
           x: initialPose.player.x,
@@ -433,10 +439,15 @@ export class MatchEngine {
 
     if (this.isIntroActive()) {
       const slotIndex = this.pickFreeIntroSlotIndex(init.team);
-      const slot = PORT_HELI_DROP_SLOTS[init.team][slotIndex];
+      const slot = getHeliDropSlots(this.mapId)[init.team][slotIndex];
       const introElapsedSec =
         (this.introTotalMs - this.introRemainingMs) / 1000;
-      const pose = evaluateHeliIntroPose(init.team, slotIndex, introElapsedSec);
+      const pose = evaluateHeliIntroPose(
+        init.team,
+        slotIndex,
+        introElapsedSec,
+        this.mapId
+      );
       const internal = this.createInternalPlayer(init, {
         x: pose.player.x,
         y: pose.player.y,
@@ -510,13 +521,14 @@ export class MatchEngine {
         existing.introSlotIndex !== undefined
           ? existing.introSlotIndex
           : this.pickFreeIntroSlotIndex(replacement.team);
-      const slot = PORT_HELI_DROP_SLOTS[replacement.team][slotIndex];
+      const slot = getHeliDropSlots(this.mapId)[replacement.team][slotIndex];
       const introElapsedSec =
         (this.introTotalMs - this.introRemainingMs) / 1000;
       const pose = evaluateHeliIntroPose(
         replacement.team,
         slotIndex,
-        introElapsedSec
+        introElapsedSec,
+        this.mapId
       );
       const internal = this.createInternalPlayer(replacement, {
         x: pose.player.x,
@@ -1479,7 +1491,7 @@ export class MatchEngine {
             player.pitch = nextInput.pitch;
             player.lastProcessedSeq = nextInput.seq;
           }
-          const slots = PORT_HELI_DROP_SLOTS[player.team];
+          const slots = getHeliDropSlots(this.mapId)[player.team];
           const rawSlotIndex = player.introSlotIndex ?? 0;
           const slotIndex =
             ((rawSlotIndex % slots.length) + slots.length) % slots.length;
@@ -1517,7 +1529,8 @@ export class MatchEngine {
         const pose = evaluateHeliIntroPose(
           player.team,
           slotIndex,
-          introElapsedSec
+          introElapsedSec,
+          this.mapId
         );
         player.x = pose.player.x;
         player.y = pose.player.y;
@@ -2334,7 +2347,7 @@ export class MatchEngine {
         used.add(p.introSlotIndex);
       }
     }
-    const slotCount = PORT_HELI_DROP_SLOTS[team].length;
+    const slotCount = getHeliDropSlots(this.mapId)[team].length;
     for (let i = 0; i < slotCount; i += 1) {
       if (!used.has(i)) {
         return i;

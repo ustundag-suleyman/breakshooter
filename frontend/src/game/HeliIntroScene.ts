@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import {
-  PORT_HELI_DROP_SLOTS,
   PORT_HELI_INTRO_CONFIG,
   evaluateHeliIntroPose,
+  getHeliDropSlots,
+  getHeliIntroPads,
+  type MapId,
   type TeamId,
 } from '@breakshooter/shared';
 
@@ -150,27 +152,39 @@ interface HelicopterUnit {
 const HELI_ROPE_ANCHOR_OFFSET_Y = 0.96;
 const DUST_PUFF_COUNT = 8;
 
+export function getHeliDownwashColor(mapId: MapId): number {
+  if (mapId === 'desert') return 0xdcb886;
+  if (mapId === 'snow_base') return 0xdce8f4;
+  return 0xc8beac;
+}
+
 /**
- * Terk Edilmiş Liman 10 sn senkron helikopterle iple iniş (+ 5.5 sn uzaklaşma) 3D sahnesi.
+ * 10 sn senkron helikopterle iple iniş (+ 5.5 sn uzaklaşma) 3D sahnesi
+ * (`abandoned_port`, `desert`, `snow_base`).
  *
  * Gövde koordinat sözleşmesi (`evaluateHeliIntroPose` ile birebir uyumlu):
  * - Burun / Kokpit: `-Z` (`z: -6.5..-9.8`)
  * - Geniş Açık Kargo Kabini: `z: -6.2..+6.2`, `x: -1.65..+1.65` (8 oyuncu slotu: `ox ∈ ±5.4, ±1.8`, `oz ∈ ±1.25`)
- *   - Yan kapılar (`±X`) göz hizasında (`y: -1.58..+0.92`) tamamen açıktır; oyuncu tüm Liman panoramasını görür.
+ *   - Yan kapılar (`±X`) göz hizasında (`y: -1.58..+0.92`) tamamen açıktır; oyuncu tüm harita panoramasını görür.
  * - Kuyruk Bomu & Kuyruk Pervanesi: `+Z` (`z: +6.5..+15.9`)
  * - `root.rotation.order = 'YXZ'` ile `rotation.set(pitch, yaw, roll)` doğrudan uygulanır.
  */
 export class HeliIntroScene {
   public readonly group = new THREE.Group();
 
+  private readonly mapId: MapId;
   private readonly units: Record<TeamId, HelicopterUnit>;
   private readonly ownedGeometries: THREE.BufferGeometry[] = [];
   private readonly ownedMaterials: THREE.Material[] = [];
   private animClockSec = 0;
   private disposed = false;
 
-  constructor() {
-    this.group.name = 'port_heli_intro_scene';
+  constructor(mapId: MapId = 'abandoned_port') {
+    this.mapId = mapId;
+    this.group.name =
+      mapId === 'abandoned_port'
+        ? 'port_heli_intro_scene'
+        : `${mapId}_heli_intro_scene`;
 
     const sharedRopeGeo = new THREE.CylinderGeometry(0.055, 0.06, 1.0, 6, 1);
     const sharedRopeMat = new THREE.MeshLambertMaterial({ color: 0x9e8c68 });
@@ -413,21 +427,23 @@ export class HeliIntroScene {
       ropes.push(rope);
     }
 
-    // 6. Pervane Rüzgar Tozu Halkası (Downwash — 8 yarı saydam toz parçacığı, y = 0.08)
+    // 6. Pervane Rüzgar Tozu / Kar Halkası (Downwash — 8 yarı saydam parçacık, y = 0.08)
+    const pads = getHeliIntroPads(this.mapId);
     const padCenter =
       team === 'red'
         ? {
-            x: PORT_HELI_INTRO_CONFIG.redHelipadCenter.x,
-            z: PORT_HELI_INTRO_CONFIG.redHelipadCenter.z,
+            x: pads.redHelipadCenter.x,
+            z: pads.redHelipadCenter.z,
           }
         : {
-            x: PORT_HELI_INTRO_CONFIG.blueHelipadCenter.x,
-            z: PORT_HELI_INTRO_CONFIG.blueHelipadCenter.z,
+            x: pads.blueHelipadCenter.x,
+            z: pads.blueHelipadCenter.z,
           };
+    const downwashColor = getHeliDownwashColor(this.mapId);
     const dustPuffs: DustPuffState[] = [];
     for (let i = 0; i < DUST_PUFF_COUNT; i += 1) {
       const dustMat = new THREE.MeshBasicMaterial({
-        color: 0xc8beac,
+        color: downwashColor,
         transparent: true,
         opacity: 0,
         depthWrite: false,
@@ -468,7 +484,7 @@ export class HeliIntroScene {
     team: TeamId,
     elapsedSec: number
   ): { x: number; y: number; z: number } {
-    const pose = evaluateHeliIntroPose(team, 0, elapsedSec);
+    const pose = evaluateHeliIntroPose(team, 0, elapsedSec, this.mapId);
     return {
       x: pose.helicopter.x,
       y: pose.helicopter.y,
@@ -501,7 +517,7 @@ export class HeliIntroScene {
     dt: number,
     activeSlotIndices: readonly number[]
   ): void {
-    const pose = evaluateHeliIntroPose(unit.team, 0, elapsedSec);
+    const pose = evaluateHeliIntroPose(unit.team, 0, elapsedSec, this.mapId);
     const heli = pose.helicopter;
 
     unit.root.visible = heli.visible;
@@ -522,7 +538,7 @@ export class HeliIntroScene {
     }
 
     // Halatlar: yalnızca aktif slotta ve ropeLengthMeters > 0.08 iken çizilir
-    const slots = PORT_HELI_DROP_SLOTS[unit.team];
+    const slots = getHeliDropSlots(this.mapId)[unit.team];
     const ropeLen = heli.visible ? Math.max(0, heli.ropeLengthMeters) : 0;
 
     for (let s = 0; s < unit.ropes.length; s += 1) {

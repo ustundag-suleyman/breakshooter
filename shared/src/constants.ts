@@ -21,11 +21,12 @@ import type {
   PistolConfig,
   RadarConfig,
   TeamId,
+  Vec3,
   WeaponConfig,
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v1.6.0' as const;
+export const APP_VERSION = 'v1.6.1' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -741,6 +742,44 @@ export const PORT_HELI_INTRO_CONFIG = {
   redHelipadCenter: { x: 0.0, y: 0.0, z: -54.25 },
   blueHelipadCenter: { x: 0.0, y: 0.0, z: 54.25 },
 } as const;
+
+export const HELI_INTRO_MAP_IDS: readonly MapId[] = [
+  'abandoned_port',
+  'desert',
+  'snow_base',
+] as const;
+
+export function hasHeliIntro(mapId: MapId): boolean {
+  return HELI_INTRO_MAP_IDS.includes(mapId);
+}
+
+export interface HeliIntroPads {
+  readonly redHelipadCenter: Readonly<Vec3>;
+  readonly blueHelipadCenter: Readonly<Vec3>;
+}
+
+export const MAP_HELI_INTRO_PADS: Readonly<
+  Record<'abandoned_port' | 'desert' | 'snow_base', HeliIntroPads>
+> = {
+  abandoned_port: {
+    redHelipadCenter: PORT_HELI_INTRO_CONFIG.redHelipadCenter,
+    blueHelipadCenter: PORT_HELI_INTRO_CONFIG.blueHelipadCenter,
+  },
+  desert: {
+    redHelipadCenter: { x: 0.0, y: 0.0, z: -48.1 },
+    blueHelipadCenter: { x: 0.0, y: 0.0, z: 48.1 },
+  },
+  snow_base: {
+    redHelipadCenter: { x: 0.0, y: 0.0, z: -49.8 },
+    blueHelipadCenter: { x: 0.0, y: 0.0, z: 49.8 },
+  },
+} as const;
+
+export function getHeliIntroPads(mapId: MapId): HeliIntroPads {
+  if (mapId === 'desert') return MAP_HELI_INTRO_PADS.desert;
+  if (mapId === 'snow_base') return MAP_HELI_INTRO_PADS.snow_base;
+  return MAP_HELI_INTRO_PADS.abandoned_port;
+}
 
 export const VALIDATION = {
   nicknameMinLength: 2,
