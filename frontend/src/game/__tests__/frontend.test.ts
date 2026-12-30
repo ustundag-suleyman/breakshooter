@@ -95,6 +95,7 @@ import {
   RADAR_CONFIG,
   SERVER_TICK_DT,
   SMALL_FORMAT_END_CONDITIONS,
+  SNOW_BASE_MAP_MATERIAL_IDS,
   WEAPONS,
   calculateGrenadeDamage,
   calculateWeaponDamage,
@@ -183,6 +184,7 @@ import { MatchHud, getHeliIntroPhaseSubtitle } from '../../components/MatchHud.t
 import type { HudTelemetry } from '../GameEngine.ts';
 import {
   DESERT_HERO_SHOT_PRESET,
+  SNOW_BASE_HERO_SHOT_PRESET,
   buildAvmMapScene,
   buildMapScene,
 } from '../MapBuilder.ts';
@@ -1692,32 +1694,43 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v1.5.1 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Liman & Çöl 4v4/6v6, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi & Silah dengesi)', () => {
-  it('v1.5.1 sürümünü, çoklu harita/format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
+describe('v1.6.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Liman/Kasaba/Karlı Üs 4v4/6v6, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi & Silah dengesi)', () => {
+  it('v1.6.0 sürümünü, çoklu harita/format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
     const frontendPkg = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
-    expect(APP_VERSION).toBe('v1.5.1');
-    expect(frontendPkg.version).toBe('1.5.1');
-    expect(MAP_IDS).toEqual(['avm_food_court', 'abandoned_port', 'desert']);
+    expect(APP_VERSION).toBe('v1.6.0');
+    expect(frontendPkg.version).toBe('1.6.0');
+    expect(MAP_IDS).toEqual([
+      'avm_food_court',
+      'abandoned_port',
+      'desert',
+      'snow_base',
+    ]);
     expect(AVM_MAP_MATERIAL_IDS.length).toBe(14);
     expect(PORT_MAP_MATERIAL_IDS.length).toBe(22);
     expect(DESERT_MAP_MATERIAL_IDS.length).toBe(13);
-    expect(MAP_MATERIAL_IDS.length).toBe(49);
+    expect(SNOW_BASE_MAP_MATERIAL_IDS.length).toBe(14);
+    expect(MAP_MATERIAL_IDS.length).toBe(63);
     expect(PLAYER_PHYSICS.maxStepHeight).toBe(0.36);
     expect(isValidMapId('avm_food_court')).toBe(true);
     expect(isValidMapId('abandoned_port')).toBe(true);
     expect(isValidMapId('desert')).toBe(true);
+    expect(isValidMapId('snow_base')).toBe(true);
     expect(isValidMapId('invalid_map')).toBe(false);
     expect(getSupportedFormatsForMap('avm_food_court')).toEqual(['1v1', '2v2']);
     expect(getSupportedFormatsForMap('abandoned_port')).toEqual(['4v4', '6v6']);
     expect(getSupportedFormatsForMap('desert')).toEqual(['4v4', '6v6']);
+    expect(getSupportedFormatsForMap('snow_base')).toEqual(['4v4', '6v6']);
     expect(isMapSupportedMatchFormat('abandoned_port', '4v4')).toBe(true);
     expect(isMapSupportedMatchFormat('abandoned_port', '6v6')).toBe(true);
     expect(isMapSupportedMatchFormat('abandoned_port', '2v2')).toBe(false);
     expect(isMapSupportedMatchFormat('desert', '4v4')).toBe(true);
     expect(isMapSupportedMatchFormat('desert', '6v6')).toBe(true);
     expect(isMapSupportedMatchFormat('desert', '2v2')).toBe(false);
+    expect(isMapSupportedMatchFormat('snow_base', '4v4')).toBe(true);
+    expect(isMapSupportedMatchFormat('snow_base', '6v6')).toBe(true);
+    expect(isMapSupportedMatchFormat('snow_base', '2v2')).toBe(false);
     expect(isValidMatchFormat('4v4')).toBe(true);
     expect(isValidMatchFormat('6v6')).toBe(true);
     expect(isValidMatchFormat('8v8')).toBe(false);
@@ -2500,7 +2513,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v1.5.1');
+    expect(escPoligonMarkup).toContain('v1.6.0');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/150');
     expect(escPoligonMarkup).toContain('Q iğne');
     expect(escPoligonMarkup).not.toContain('/sn');
@@ -3266,9 +3279,10 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     expect(markup).not.toContain('AVM Kapışma');
     expect(markup).toContain('AVM FOOD COURT');
     expect(markup).toContain('TERK EDİLMİŞ LİMAN');
-    expect(markup).toContain('ÇÖL KARAKOLU');
+    expect(markup).toContain('TARİHİ KASABA');
+    expect(markup).toContain('KARLI ASKERİ ÜS');
     expect(markup).toContain('SEÇİLİ');
-    expect((markup.match(/class="create-lobby-map-card\b/g) ?? []).length).toBe(3);
+    expect((markup.match(/class="create-lobby-map-card\b/g) ?? []).length).toBe(4);
     expect((markup.match(/is-map-locked/g) ?? []).length).toBe(0);
     expect(markup).toContain('AVM FOOD COURT · 1v1 ve 2v2 için uygun (2–4 oyuncu)');
     expect(markup).toContain('>1v1<');
@@ -3280,7 +3294,7 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     // 2 kilitli format (4v4/6v6) + 6 kilitli bitiş koşulu (50/75/100 Öldürme, 15/20/30 Dakika)
     expect((markup.match(/is-option-locked/g) ?? []).length).toBe(8);
     expect(markup).toContain(
-      '4v4 ve 6v6 Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerlidir.'
+      '4v4 ve 6v6 Terk Edilmiş Liman, Tarihi Kasaba ve Karlı Askeri Üs haritalarında geçerlidir.'
     );
     expect(markup).toContain('Standart');
     expect(markup).toContain('Yıkıcı Mod');
@@ -3472,7 +3486,7 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
 
     const markup = renderToStaticMarkup(homeEl);
     expect(markup).toContain('AYARLAR');
-    expect(markup).toContain('v1.5.1');
+    expect(markup).toContain('v1.6.0');
     expect(markup).toContain('Fare / Dokunmatik Hassasiyeti');
     expect(markup).toContain('Ses Düzeyi');
     expect(markup).toContain('Ana Sayfa Müziği');
@@ -3530,7 +3544,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(roomBg).toContain('src="/avm-hero-bg.webp"');
   });
 
-  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.5.1 rozeti çizer', () => {
+  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.6.0 rozeti çizer', () => {
     const markup = renderToStaticMarkup(
       createElement(BrandMark, { variant: 'tactical' })
     );
@@ -3539,7 +3553,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('brand-crosshair-plus');
     expect(markup).toContain('width="18"');
     expect(markup).toContain('height="18"');
-    expect(markup).toContain('v1.5.1');
+    expect(markup).toContain('v1.6.0');
   });
 
   it('PixelOperatorAvatar 44×44 crispEdges ve RankChevronGlyph çelik rütbe şeridini çizer', () => {
@@ -3605,7 +3619,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       '| Piksel-Art Temalı Online FPS Oyunu | Tarayıcı Tabanlı, İndirme Yok |'
     );
     expect(markup).toContain('home-subnav');
-    expect(markup).toContain('v1.5.1');
+    expect(markup).toContain('v1.6.0');
     expect(markup).toContain('NASIL OYNANIR');
 
     const subnavHtml = markup.match(/<nav[^>]*class="home-subnav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
@@ -3706,16 +3720,18 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('aria-label="Harita Seçimi"');
     expect(markup).toContain('AVM FOOD COURT');
     expect(markup).toContain('TERK EDİLMİŞ LİMAN');
-    expect(markup).toContain('ÇÖL KARAKOLU');
+    expect(markup).toContain('TARİHİ KASABA');
+    expect(markup).toContain('KARLI ASKERİ ÜS');
     expect(markup).toContain('SEÇİLİ');
-    expect((markup.match(/class="create-lobby-map-card\b/g) ?? []).length).toBe(3);
+    expect((markup.match(/class="create-lobby-map-card\b/g) ?? []).length).toBe(4);
     expect((markup.match(/is-map-locked/g) ?? []).length).toBe(0);
     expect(markup).toContain('AVM FOOD COURT · 1v1 ve 2v2 için uygun (2–4 oyuncu)');
-    expect(MAP_CATALOG).toHaveLength(3);
-    expect(MAP_CHOICES).toHaveLength(3);
+    expect(MAP_CATALOG).toHaveLength(4);
+    expect(MAP_CHOICES).toHaveLength(4);
     expect(MAP_CHOICES.some((m) => m.id === DEFAULT_MAP_ID && m.available)).toBe(true);
     expect(MAP_CHOICES.some((m) => m.id === 'abandoned_port' && m.available)).toBe(true);
     expect(MAP_CHOICES.some((m) => m.id === 'desert' && m.available)).toBe(true);
+    expect(MAP_CHOICES.some((m) => m.id === 'snow_base' && m.available)).toBe(true);
     expect(MAP_CHOICES.find((m) => m.id === DEFAULT_MAP_ID)?.formats).toEqual(
       MAP_CATALOG[0].formats
     );
@@ -3739,7 +3755,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).not.toContain('3v3');
     expect((markup.match(/is-option-locked/g) ?? []).length).toBe(8);
     expect(markup).toContain(
-      '4v4 ve 6v6 Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerlidir.'
+      '4v4 ve 6v6 Terk Edilmiş Liman, Tarihi Kasaba ve Karlı Askeri Üs haritalarında geçerlidir.'
     );
     expect(markup).toContain('>Maç Varyantı<');
     expect(markup).toContain('Standart');
@@ -3824,15 +3840,18 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(modesMarkup).not.toContain('>8v8<');
     expect(modesMarkup).not.toContain('is-format-upcoming');
     expect(modesMarkup).toContain(
-      'AVM Food Court: 1v1 ve 2v2 · Terk Edilmiş Liman ve Çöl Karakolu: 4v4 ve 6v6'
+      'AVM Food Court: 1v1 ve 2v2 · Terk Edilmiş Liman, Tarihi Kasaba ve Karlı Askeri Üs: 4v4 ve 6v6'
     );
     expect(modesMarkup).toContain('Kırmızı vs Mavi · Hedefe ilk ulaşan takım kazanır');
     expect(modesMarkup).toContain(
       '1v1/2v2: 10/25 Öldürme, 5/10 dk · 4v4/6v6: 50/75/100 Öldürme, 10/15/20/30 dk'
     );
     expect(modesMarkup).toContain('Standart Mod ve Yıkıcı Mod (Sadece Pompalı)');
-    expect(modesMarkup).toContain('Hemen Oyna');
     expect(modesMarkup).toContain('Lobi Oluştur');
+    expect(modesMarkup).toContain('Bot Maçı Başlat');
+    expect(modesMarkup).not.toContain('Hemen Oyna');
+    expect(modesMarkup).not.toContain('Poligonda Dene');
+    expect(modesMarkup).not.toContain('Bot Maçı Kur');
     expect((modesMarkup.match(/home-map-card--soon/g) ?? []).length).toBe(2);
     expect(modesMarkup).toContain('Çok yakında');
     expect(modesMarkup).toContain('Bayrak Taşıma');
@@ -3851,19 +3870,22 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(mapsMarkup).toContain('HARİTALAR');
     expect(mapsMarkup).toContain('AVM FOOD COURT');
     expect(mapsMarkup).toContain('TERK EDİLMİŞ LİMAN');
-    expect(mapsMarkup).toContain('ÇÖL KARAKOLU');
+    expect(mapsMarkup).toContain('TARİHİ KASABA');
+    expect(mapsMarkup).toContain('KARLI ASKERİ ÜS');
+    expect(mapsMarkup).not.toContain('ÇÖL KARAKOLU');
     expect(mapsMarkup).toContain('AKTİF HARİTA');
     expect(mapsMarkup).toContain('/avm-hero-bg.webp');
     expect(mapsMarkup).toContain('/port-hero-bg.webp');
     expect(mapsMarkup).toContain('/desert-hero-bg.webp');
+    expect(mapsMarkup).toContain('/snow-base-hero-bg.webp');
     expect(mapsMarkup).toContain('1v1 ve 2v2 için uygun (2–4 oyuncu)');
     expect(mapsMarkup).toContain('4v4 ve 6v6 için uygun (8–12 oyuncu)');
     expect(mapsMarkup).not.toContain('>8v8<');
-    expect(mapsMarkup).toContain('Hemen Oyna');
-    expect(mapsMarkup).toContain('Poligonda Dene');
-    expect(mapsMarkup).toContain('Lobi Oluştur');
-    expect(mapsMarkup).toContain('Bot Maçı Kur');
-    expect((mapsMarkup.match(/Poligonda Dene/g) ?? []).length).toBe(1);
+    expect(mapsMarkup).not.toContain('Hemen Oyna');
+    expect(mapsMarkup).not.toContain('Poligonda Dene');
+    expect(mapsMarkup).not.toContain('Bot Maçı Kur');
+    expect((mapsMarkup.match(/<span>Lobi Oluştur<\/span>/g) ?? []).length).toBe(4);
+    expect((mapsMarkup.match(/<span>Bot Maçı Başlat<\/span>/g) ?? []).length).toBe(4);
     expect((mapsMarkup.match(/home-map-card--soon/g) ?? []).length).toBe(0);
 
     const leaderboardMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'leaderboard' });
@@ -4001,7 +4023,8 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(lobbyMarkup).toContain('aria-label="Oyun Haritaları"');
     expect(lobbyMarkup).toContain('AVM FOOD COURT');
     expect(lobbyMarkup).toContain('TERK EDİLMİŞ LİMAN');
-    expect(lobbyMarkup).toContain('ÇÖL KARAKOLU');
+    expect(lobbyMarkup).toContain('TARİHİ KASABA');
+    expect(lobbyMarkup).toContain('KARLI ASKERİ ÜS');
     expect(lobbyMarkup).toContain('lobby-map-selected-badge">SEÇİLİ</span>');
     expect(lobbyMarkup).toContain('lobby-map-format-chip">1v1</span>');
     expect(lobbyMarkup).toContain('lobby-map-format-chip">2v2</span>');
@@ -5986,7 +6009,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 Terk Edilmiş Liman helikopterle iple iniş sekansı: 3D sahne, pistler, kesintisiz intro müziği, 3D pervane/ip sesleri ve sinematik HUD', async () => {
-    expect(APP_VERSION).toBe('v1.5.1');
+    expect(APP_VERSION).toBe('v1.6.0');
     expect(MENU_MUSIC_INTRO_GAIN).toBe(0.12);
     expect(ALL_SFX_KEYS).toContain('heli-rotor');
     expect(ALL_SFX_KEYS).toContain('heli-rope-deploy');
@@ -6463,7 +6486,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 yeni ölüm sesi önceliği/tetikleme gecikmeleri (0.04 / 0.0), 0.66 kazancı ve gerçekçi mod %20 kısılmış ayak sesi seviyeleri (0.208 / 0.24 / 0.272 / 0.32)', async () => {
-    expect(APP_VERSION).toBe('v1.5.1');
+    expect(APP_VERSION).toBe('v1.6.0');
     expect(PRIORITY_SFX_KEYS).toContain('death-fall');
     expect(SECONDARY_SFX_KEYS).not.toContain('death-fall');
     expect(PRIORITY_SFX_KEYS).toHaveLength(30);
@@ -6934,8 +6957,12 @@ describe('v1.5.0 ÇÖL KARAKOLU (desert), Stilize Görsel Motor (ACES/Gölge/Ver
             // Spawn shield mesh
             expect(obj.castShadow).toBe(false);
             expect(obj.receiveShadow).toBe(false);
-          } else if (obj.castShadow) {
-            shadowMeshCount += 1;
+          } else {
+            // v1.6.0 §5.2: stilize karakter gölgede kararmamak için receiveShadow=false, zemine castShadow=true
+            expect(obj.receiveShadow).toBe(false);
+            if (obj.castShadow) {
+              shadowMeshCount += 1;
+            }
           }
         }
       });
@@ -7057,19 +7084,19 @@ describe('v1.5.0 ÇÖL KARAKOLU (desert), Stilize Görsel Motor (ACES/Gölge/Ver
     expect(recordedFills).toContain('rgba(196, 164, 112, 0.10)');
 
     // 3. Katalog, format ipuçları, CarbonSceneBg, CreateLobbyModal, WaitingLobbyView & CSS
-    expect(MAP_CATALOG).toHaveLength(3);
-    expect(MAP_CHOICES).toHaveLength(3);
+    expect(MAP_CATALOG).toHaveLength(4);
+    expect(MAP_CHOICES).toHaveLength(4);
     expect(getMapFormatHint('avm_food_court')).toBe(
-      '4v4 ve 6v6 Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerlidir.'
+      '4v4 ve 6v6 Terk Edilmiş Liman, Tarihi Kasaba ve Karlı Askeri Üs haritalarında geçerlidir.'
     );
     expect(getMapFormatHint('desert')).toBe(
       '1v1 ve 2v2 AVM Food Court haritasında geçerlidir.'
     );
     expect(getMapLobbyFormatHint('avm_food_court')).toBe(
-      '4v4 ve 6v6 yalnızca Liman ve Çöl Karakolu için'
+      '4v4 ve 6v6 yalnızca Liman, Tarihi Kasaba ve Karlı Askeri Üs için'
     );
     expect(getUnsupportedFormatTitle('avm_food_court')).toBe(
-      'Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerli'
+      'Terk Edilmiş Liman, Tarihi Kasaba ve Karlı Askeri Üs haritalarında geçerli'
     );
 
     const desertBg = renderToStaticMarkup(
@@ -7086,7 +7113,7 @@ describe('v1.5.0 ÇÖL KARAKOLU (desert), Stilize Görsel Motor (ACES/Gölge/Ver
         onSubmit: async () => ({ ok: true }),
       })
     );
-    expect(desertCreateMarkup).toContain('value="Kaptan - ÇÖL KARAKOLU"');
+    expect(desertCreateMarkup).toContain('value="Kaptan - TARİHİ KASABA"');
     expect(desertCreateMarkup).toContain('4v4 · Toplam 8 oyuncu (Kırmızı vs Mavi)');
 
     const desertLobbyMarkup = renderToStaticMarkup(
@@ -7102,7 +7129,7 @@ describe('v1.5.0 ÇÖL KARAKOLU (desert), Stilize Görsel Motor (ACES/Gölge/Ver
             createElement(WaitingLobbyView, {
               room: {
                 code: 'DS4400',
-                name: 'Çöl 4v4',
+                name: 'Kasaba 4v4',
                 mapId: 'desert',
                 format: '4v4',
                 endCondition: 'kills_50',
@@ -7141,22 +7168,294 @@ describe('v1.5.0 ÇÖL KARAKOLU (desert), Stilize Görsel Motor (ACES/Gölge/Ver
     );
     expect(desertLobbyMarkup).toContain('src="/desert-hero-bg.webp"');
     expect(desertLobbyMarkup).toContain('open-room-map-badge is-desert');
-    expect(desertLobbyMarkup).toContain('>ÇÖL KARAKOLU<');
+    expect(desertLobbyMarkup).toContain('>TARİHİ KASABA<');
 
     const globalCss = readFileSync(new URL('../../styles/global.css', import.meta.url), 'utf8');
     expect(globalCss).toContain('.open-room-map-badge.is-desert');
+    expect(globalCss).toContain('.open-room-map-badge.is-snow');
     expect(globalCss).toContain('#FDE68A');
 
-    // 4. GameEngine ACESFilmic / NoToneMapping / PCFSoftShadowMap / desert_sun / canlı hot-swap doğrulaması
+    // 4. GameEngine ACESFilmic / NoToneMapping / PCFSoftShadowMap / desert_sun / snow_overcast / canlı hot-swap doğrulaması
     const engineSource = readFileSync(new URL('../GameEngine.ts', import.meta.url), 'utf8');
     expect(engineSource).toContain('THREE.ACESFilmicToneMapping');
     expect(engineSource).toContain('THREE.NoToneMapping');
     expect(engineSource).toContain('THREE.PCFSoftShadowMap');
     expect(engineSource).toContain("atm === 'desert_sun'");
+    expect(engineSource).toContain("atm === 'snow_overcast'");
     expect(engineSource).toContain('this.hemiLight.groundColor.setHex(0xb08b60);');
     expect(engineSource).toContain('this.hemiLight.intensity = 1.02;');
     expect(engineSource).toContain('this.dirFillLight.intensity = 0.46;');
     expect(engineSource).toContain('applyVisualConfig(visualStyleChanged)');
     expect(engineSource).toContain('rig.setVisualStyle(style, this.atlas, shadowsEnabled)');
+  });
+});
+
+describe('v1.6.0 KARLI ASKERİ ÜS (snow_base), Stilize Karakter Kalibrasyonu & UI Sözleşmesi', () => {
+  const makeMockSnowAtlas = (): TextureAtlas => {
+    const atlas = new TextureAtlas();
+    const dummyTex = () => {
+      const t = new THREE.CanvasTexture({ width: 64, height: 64 } as HTMLCanvasElement);
+      return t;
+    };
+    vi.spyOn(atlas, 'getMapTexture').mockImplementation(() => dummyTex());
+    vi.spyOn(atlas, 'getTeamSkin').mockImplementation(() => ({
+      torso: dummyTex(),
+      headFront: dummyTex(),
+      headSide: dummyTex(),
+      limb: dummyTex(),
+      pants: dummyTex(),
+    }));
+    return atlas;
+  };
+
+  it('TextureAtlas 14 snow_* dokusunu stylized (128/64) ve classic (32) olarak üretir ve stilize operatör paletini kalibre eder', () => {
+    const createdCanvases: Array<{ width: number; height: number; fills: string[] }> = [];
+    vi.stubGlobal('document', {
+      createElement: (tag: string) => {
+        if (tag !== 'canvas') return {};
+        const fills: string[] = [];
+        const record = { width: 0, height: 0, fills };
+        createdCanvases.push(record);
+        const ctx = {
+          imageSmoothingEnabled: false,
+          _fillStyle: '',
+          get fillStyle() {
+            return this._fillStyle;
+          },
+          set fillStyle(v: string) {
+            this._fillStyle = v;
+            fills.push(v);
+          },
+          fillRect: () => undefined,
+          clearRect: () => undefined,
+        };
+        return {
+          get width() {
+            return record.width;
+          },
+          set width(v: number) {
+            record.width = v;
+          },
+          get height() {
+            return record.height;
+          },
+          set height(v: number) {
+            record.height = v;
+          },
+          getContext: () => ctx,
+        };
+      },
+    });
+
+    const atlas = new TextureAtlas();
+    try {
+      const heroSnow = new Set<MapMaterialId>([
+        'snow_ground',
+        'snow_asphalt_road',
+        'snow_concrete_wall',
+        'snow_bunker_wall',
+      ]);
+      for (const matId of SNOW_BASE_MAP_MATERIAL_IDS) {
+        const idxBefore = createdCanvases.length;
+        const styTex = atlas.getMapTexture(matId, 'stylized');
+        const expectedSize = heroSnow.has(matId) ? 128 : 64;
+        expect(createdCanvases[idxBefore].width).toBe(expectedSize);
+        expect(createdCanvases[idxBefore].height).toBe(expectedSize);
+        expect(styTex.magFilter).toBe(THREE.NearestFilter);
+        expect(styTex.minFilter).toBe(THREE.LinearMipmapLinearFilter);
+        expect(styTex.generateMipmaps).toBe(true);
+
+        const idxClassic = createdCanvases.length;
+        const clsTex = atlas.getMapTexture(matId, 'classic');
+        expect(createdCanvases[idxClassic].width).toBe(32);
+        expect(createdCanvases[idxClassic].height).toBe(32);
+        expect(clsTex.magFilter).toBe(THREE.NearestFilter);
+        expect(clsTex.minFilter).toBe(THREE.NearestFilter);
+        expect(clsTex.generateMipmaps).toBe(false);
+      }
+
+      // §5.1 Stilize karakter paleti: aydınlık orta-ton üniforma ve ekipman, klasik mod değişmez
+      const idxRedSty = createdCanvases.length;
+      atlas.getTeamSkin('red', 'kaplan', 'stylized');
+      const redStyFills = createdCanvases.slice(idxRedSty).flatMap((c) => c.fills);
+      expect(redStyFills).toContain('#58464B');
+      expect(redStyFills).toContain('#F04438');
+      expect(redStyFills).toContain('#3E4652');
+
+      const idxBlueSty = createdCanvases.length;
+      atlas.getTeamSkin('blue', 'tilki', 'stylized');
+      const blueStyFills = createdCanvases.slice(idxBlueSty).flatMap((c) => c.fills);
+      expect(blueStyFills).toContain('#435F7D');
+      expect(blueStyFills).toContain('#3B82F6');
+      expect(blueStyFills).toContain('#525D6D');
+    } finally {
+      atlas.dispose();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('buildMapScene("snow_base") <= 26 statik draw call, 10 dekor katmanı, Vertex AO, PBR roughness/metalness ve SNOW_BASE_HERO_SHOT_PRESET ile kurulur', () => {
+    const atlas = makeMockSnowAtlas();
+    const stylized = buildMapScene('snow_base', atlas, 'stylized');
+    expect(stylized.group.name).toBe('snow_base_map_static');
+    expect(stylized.meshCount).toBeLessThanOrEqual(26);
+    expect(stylized.meshCount).toBe(24);
+
+    const meshByName = new Map<string, THREE.Mesh>();
+    for (const child of stylized.group.children) {
+      meshByName.set(child.name, child as THREE.Mesh);
+    }
+
+    for (const decorName of [
+      'snow_decor_sky_dome',
+      'snow_decor_outer_terrain',
+      'snow_decor_radar_tower',
+      'snow_decor_bridge_truss',
+      'snow_decor_bunker_buttresses',
+      'snow_decor_barbed_wire',
+      'snow_decor_roads_ground',
+      'snow_decor_helipad',
+      'snow_decor_emissive_lights',
+      'snow_decor_light_halos',
+    ]) {
+      expect(meshByName.has(decorName)).toBe(true);
+    }
+
+    const skyDome = meshByName.get('snow_decor_sky_dome')!;
+    expect(skyDome.castShadow).toBe(false);
+    expect(skyDome.receiveShadow).toBe(false);
+    expect(skyDome.renderOrder).toBe(-1000);
+    const skyMat = skyDome.material as THREE.MeshBasicMaterial;
+    expect(skyMat.depthTest).toBe(false);
+    expect(skyMat.depthWrite).toBe(false);
+    expect(skyMat.side).toBe(THREE.BackSide);
+
+    // Zemin materyalleri gölge atmaz, çelik/duvar materyalleri gölge atar ve PBR roughness/metalness taşır
+    expect(meshByName.get('map_batch_snow_ground')!.castShadow).toBe(false);
+    expect(meshByName.get('map_batch_snow_asphalt_road')!.castShadow).toBe(false);
+    expect(meshByName.get('map_batch_snow_bunker_floor')!.castShadow).toBe(false);
+    const trussMesh = meshByName.get('map_batch_snow_steel_truss')!;
+    expect(trussMesh.castShadow).toBe(true);
+    expect(trussMesh.receiveShadow).toBe(true);
+    const trussMat = trussMesh.material as THREE.MeshStandardMaterial;
+    expect(trussMat).toBeInstanceOf(THREE.MeshStandardMaterial);
+    expect(trussMat.roughness).toBe(0.56);
+    expect(trussMat.metalness).toBe(0.42);
+    expect(trussMesh.geometry.getAttribute('color')).toBeDefined();
+    stylized.dispose();
+
+    const classic = buildMapScene('snow_base', atlas, 'classic');
+    expect(classic.meshCount).toBe(24);
+    for (const child of classic.group.children) {
+      const m = child as THREE.Mesh;
+      expect(m.castShadow).toBe(false);
+      expect(m.receiveShadow).toBe(false);
+    }
+    classic.dispose();
+
+    expect(SNOW_BASE_HERO_SHOT_PRESET.width).toBe(1280);
+    expect(SNOW_BASE_HERO_SHOT_PRESET.height).toBe(720);
+    expect(SNOW_BASE_HERO_SHOT_PRESET.fovDeg).toBe(40);
+    expect(SNOW_BASE_HERO_SHOT_PRESET.cameraPosition).toEqual([-54, 42, 52]);
+    expect(SNOW_BASE_HERO_SHOT_PRESET.cameraLookAt).toEqual([-2, 2.5, -2]);
+    expect(SNOW_BASE_HERO_SHOT_PRESET.operators).toHaveLength(4);
+    atlas.dispose();
+  });
+
+  it('KARLI ASKERİ ÜS ses yüzeyleri, minimap, CarbonSceneBg, CreateLobbyModal ve WaitingLobbyView ile tam uyumludur', () => {
+    expect(resolveColliderSurface('snow_steel_truss')).toBe('metal');
+    expect(resolveColliderSurface('snow_catwalk_grate')).toBe('metal');
+    expect(resolveColliderSurface('snow_ramp_tread')).toBe('metal');
+    expect(resolveColliderSurface('snow_container_navy')).toBe('metal');
+    expect(resolveColliderSurface('snow_container_red')).toBe('metal');
+    expect(resolveColliderSurface('snow_ground')).toBe('asphalt');
+    expect(resolveColliderSurface('snow_asphalt_road')).toBe('asphalt');
+    expect(resolveColliderSurface('snow_concrete_wall')).toBe('asphalt');
+    expect(resolveColliderSurface('snow_bunker_floor')).toBe('asphalt');
+    expect(resolveColliderSurface('snow_bunker_wall')).toBe('asphalt');
+    expect(resolveColliderSurface('snow_wood_crate')).toBe('asphalt');
+    expect(resolveColliderSurface('snow_sandbag')).toBe('asphalt');
+    expect(resolveColliderSurface('snow_spawn_red')).toBe('asphalt');
+    expect(resolveColliderSurface('snow_spawn_blue')).toBe('asphalt');
+
+    const snowDef = getMapDefinition('snow_base');
+    const minimap = new MinimapRenderer(snowDef);
+    expect(minimap.getMapId()).toBe('snow_base');
+    expect(minimap.getRangeMeters()).toBe(32);
+
+    const snowBg = renderToStaticMarkup(
+      createElement(CarbonSceneBg, { variant: 'lobby', mapId: 'snow_base' })
+    );
+    expect(snowBg).toContain('src="/snow-base-hero-bg.webp"');
+
+    const snowCreateMarkup = renderToStaticMarkup(
+      createElement(CreateLobbyModal, {
+        open: true,
+        nickname: 'Kaptan',
+        initialMapId: 'snow_base',
+        onClose: () => undefined,
+        onSubmit: async () => ({ ok: true }),
+      })
+    );
+    expect(snowCreateMarkup).toContain('value="Kaptan - KARLI ASKERİ ÜS"');
+    expect(snowCreateMarkup).toContain('4v4 · Toplam 8 oyuncu (Kırmızı vs Mavi)');
+
+    const snowLobbyMarkup = renderToStaticMarkup(
+      createElement(
+        ToastProvider,
+        null,
+        createElement(
+          SettingsProvider,
+          null,
+          createElement(
+            SocketProvider,
+            null,
+            createElement(WaitingLobbyView, {
+              room: {
+                code: 'SN4400',
+                name: 'Karlı Üs 4v4',
+                mapId: 'snow_base',
+                format: '4v4',
+                endCondition: 'kills_50',
+                gameMode: 'standard',
+                botDifficulty: 'medium',
+                status: 'waiting',
+                hasPassword: false,
+                hostId: 'p1',
+                maxTeamSize: 4,
+                players: [
+                  {
+                    id: 'p1',
+                    nickname: 'Kaptan',
+                    role: 'red',
+                    weaponId: 'rifle',
+                    operatorId: 'kaplan',
+                    isHost: true,
+                    isBot: false,
+                    ping: 20,
+                    joinedAt: 1000,
+                  },
+                ],
+                chat: [],
+                createdAt: 1000,
+              },
+              playerId: 'p1',
+              preferredWeapon: 'rifle',
+              preferredOperator: 'kaplan',
+              onWeaponChange: () => undefined,
+              onOperatorChange: () => undefined,
+              onLeave: () => undefined,
+            })
+          )
+        )
+      )
+    );
+    expect(snowLobbyMarkup).toContain('src="/snow-base-hero-bg.webp"');
+    expect(snowLobbyMarkup).toContain('open-room-map-badge is-snow');
+    expect(snowLobbyMarkup).toContain('>KARLI ASKERİ ÜS<');
+
+    const audioSource = readFileSync(new URL('../AudioEngine.ts', import.meta.url), 'utf8');
+    expect(audioSource).toContain("mapId === 'desert' || mapId === 'snow_base'");
+    expect(audioSource).toContain('AMBIENCE_GAIN_SNOW_BASE');
   });
 });

@@ -25,7 +25,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v1.5.1' as const;
+export const APP_VERSION = 'v1.6.0' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -33,6 +33,7 @@ export const MAP_IDS: readonly MapId[] = [
   'avm_food_court',
   'abandoned_port',
   'desert',
+  'snow_base',
 ] as const;
 export const DEFAULT_MAP_ID: MapId = 'avm_food_court';
 
@@ -693,10 +694,28 @@ export const DESERT_MAP_MATERIAL_IDS: readonly MapMaterialId[] = [
   'desert_spawn_blue',
 ] as const;
 
+export const SNOW_BASE_MAP_MATERIAL_IDS: readonly MapMaterialId[] = [
+  'snow_ground',
+  'snow_asphalt_road',
+  'snow_concrete_wall',
+  'snow_bunker_floor',
+  'snow_bunker_wall',
+  'snow_steel_truss',
+  'snow_catwalk_grate',
+  'snow_ramp_tread',
+  'snow_container_navy',
+  'snow_container_red',
+  'snow_wood_crate',
+  'snow_sandbag',
+  'snow_spawn_red',
+  'snow_spawn_blue',
+] as const;
+
 export const MAP_MATERIAL_IDS: readonly MapMaterialId[] = [
   ...AVM_MAP_MATERIAL_IDS,
   ...PORT_MAP_MATERIAL_IDS,
   ...DESERT_MAP_MATERIAL_IDS,
+  ...SNOW_BASE_MAP_MATERIAL_IDS,
 ] as const;
 
 export const MAP_BOUNDS = {

@@ -19,6 +19,12 @@ import {
   PORT_PATROL_WAYPOINTS,
   PORT_SPAWN_POINTS,
 } from './maps/portMap.js';
+import {
+  SNOW_BASE_MAP_BOUNDS,
+  SNOW_BASE_MAP_COLLIDERS,
+  SNOW_BASE_PATROL_WAYPOINTS,
+  SNOW_BASE_SPAWN_POINTS,
+} from './maps/snowBaseMap.js';
 import type {
   MapCollider,
   MapDefinition,
@@ -201,7 +207,7 @@ export const AVM_PATROL_WAYPOINTS: readonly MapPatrolWaypoint[] = [
 ] as const;
 
 /**
- * Çoklu Harita Kayıt Defteri (MapRegistry) — v1.5.0.
+ * Çoklu Harita Kayıt Defteri (MapRegistry) — v1.6.0.
  */
 export const MAP_REGISTRY: Readonly<Record<MapId, MapDefinition>> = {
   avm_food_court: {
@@ -238,7 +244,7 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDefinition>> = {
   },
   desert: {
     id: 'desert',
-    name: 'ÇÖL KARAKOLU',
+    name: 'TARİHİ KASABA',
     atmosphere: 'desert_sun',
     supportedFormats: LARGE_MAP_MATCH_FORMATS,
     defaultFormat: '4v4',
@@ -252,6 +258,22 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDefinition>> = {
     spawnPoints: DESERT_SPAWN_POINTS,
     patrolWaypoints: DESERT_PATROL_WAYPOINTS,
     futureObjectives: DESERT_FUTURE_OBJECTIVES,
+  },
+  snow_base: {
+    id: 'snow_base',
+    name: 'KARLI ASKERİ ÜS',
+    atmosphere: 'snow_overcast',
+    supportedFormats: LARGE_MAP_MATCH_FORMATS,
+    defaultFormat: '4v4',
+    defaultEndCondition: 'kills_50',
+    bounds: SNOW_BASE_MAP_BOUNDS,
+    spawnLines: { redMaxZ: -36.0, blueMinZ: 36.0 },
+    radarRangeMeters: 32,
+    cameraFarMeters: 280,
+    botVisionMultiplier: 1.4,
+    colliders: SNOW_BASE_MAP_COLLIDERS,
+    spawnPoints: SNOW_BASE_SPAWN_POINTS,
+    patrolWaypoints: SNOW_BASE_PATROL_WAYPOINTS,
   },
 } as const;
 

@@ -11,11 +11,13 @@ export function CarbonSceneBg({ variant = 'lobby', mapId }: CarbonSceneBgProps) 
   const src =
     variant === 'home'
       ? '/assets/home-hero-bg.jpg'
-      : mapId === 'desert'
-        ? '/desert-hero-bg.webp'
-        : mapId === 'abandoned_port'
-          ? '/port-hero-bg.webp'
-          : '/avm-hero-bg.webp';
+      : mapId === 'snow_base'
+        ? '/snow-base-hero-bg.webp'
+        : mapId === 'desert'
+          ? '/desert-hero-bg.webp'
+          : mapId === 'abandoned_port'
+            ? '/port-hero-bg.webp'
+            : '/avm-hero-bg.webp';
 
   return (
     <div className="carbon-scene-bg" aria-hidden="true">

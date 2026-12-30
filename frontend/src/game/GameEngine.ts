@@ -1867,7 +1867,7 @@ export class GameEngine {
       ? THREE.ACESFilmicToneMapping
       : THREE.NoToneMapping;
     this.renderer.toneMappingExposure = isStylized
-      ? this.mapDef.id === 'desert'
+      ? this.mapDef.id === 'snow_base' || this.mapDef.id === 'desert'
         ? 1.04
         : this.mapDef.id === 'abandoned_port'
           ? 1.02
@@ -1877,9 +1877,43 @@ export class GameEngine {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.needsUpdate = true;
 
-    // 2. Harita atmosferi (desert_sun | port_afternoon | indoor_mall) ışık & sis profili
+    // 2. Harita atmosferi (snow_overcast | desert_sun | port_afternoon | indoor_mall) ışık & sis profili
     const atm = this.mapDef.atmosphere;
-    if (atm === 'desert_sun') {
+    if (atm === 'snow_overcast') {
+      if (isStylized) {
+        this.scene.background = new THREE.Color(0x9ab0c8);
+        this.scene.fog = new THREE.Fog(0xb4c5d8, 62, 235);
+        this.hemiLight.color.setHex(0xcfe0f2);
+        this.hemiLight.groundColor.setHex(0x6e7d90);
+        this.hemiLight.intensity = 1.06;
+        this.dirKeyLight.color.setHex(0xf2f6ff);
+        this.dirKeyLight.intensity = 1.28;
+        this.dirKeyLight.position.set(-42, 58, 36);
+        this.dirKeyLight.shadow.bias = -0.00055;
+        this.dirKeyLight.shadow.normalBias = 0.048;
+        this.dirKeyLight.shadow.camera.left = -62;
+        this.dirKeyLight.shadow.camera.right = 62;
+        this.dirKeyLight.shadow.camera.top = 68;
+        this.dirKeyLight.shadow.camera.bottom = -68;
+        this.dirKeyLight.shadow.camera.near = 10;
+        this.dirKeyLight.shadow.camera.far = 200;
+        this.dirFillLight.color.setHex(0x9ec2e8);
+        this.dirFillLight.intensity = 0.46;
+        this.dirFillLight.position.set(38, 28, -32);
+      } else {
+        this.scene.background = new THREE.Color(0xa3b7cc);
+        this.scene.fog = new THREE.Fog(0xb4c5d8, 70, 245);
+        this.hemiLight.color.setHex(0xd5e4f2);
+        this.hemiLight.groundColor.setHex(0x6c7a8c);
+        this.hemiLight.intensity = 1.05;
+        this.dirKeyLight.color.setHex(0xf2f6ff);
+        this.dirKeyLight.intensity = 1.05;
+        this.dirKeyLight.position.set(-42, 58, 36);
+        this.dirFillLight.color.setHex(0x9ec2e8);
+        this.dirFillLight.intensity = 0.34;
+        this.dirFillLight.position.set(38, 28, -32);
+      }
+    } else if (atm === 'desert_sun') {
       if (isStylized) {
         this.scene.background = new THREE.Color(0x7cc2f2);
         this.scene.fog = new THREE.Fog(0xe6d3b3, 56, 185);
@@ -3697,6 +3731,9 @@ export class GameEngine {
           const eyeY = getPlayerEyeHeight(false);
           this.camera.position.set(localNet.x, localNet.y + eyeY, localNet.z);
           this.camera.rotation.set(0, localNet.yaw, 0);
+        } else if (this.mapDef.id === 'snow_base') {
+          this.camera.position.set(-28.0, 7.5, 22.0);
+          this.camera.lookAt(0.0, 2.2, 0.0);
         } else if (this.mapDef.id === 'desert') {
           this.camera.position.set(-18.5, 4.4, -21.5);
           this.camera.lookAt(-29.5, 2.5, 2.5);

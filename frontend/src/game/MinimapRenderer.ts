@@ -334,13 +334,18 @@ export class MinimapRenderer {
     const floorW = bounds.maxX - bounds.minX;
     const floorD = bounds.maxZ - bounds.minZ;
 
-    // 2a. Harita Dışı Çevre İpucu (Liman doğu deniz şeridi / Çöl Karakolu 10 m sıcak kum çerçevesi)
+    // 2a. Harita Dışı Çevre İpucu (Liman doğu deniz şeridi / Tarihi Kasaba kum çerçevesi / Karlı Üs kar & bazalt uçurum çerçevesi)
     if (this.mapDef.id === 'abandoned_port') {
       ctx.fillStyle = 'rgba(30, 64, 94, 0.38)';
       ctx.fillRect(bounds.maxX, bounds.minZ - 16, 12, floorD + 32);
     } else if (this.mapDef.id === 'desert') {
       ctx.fillStyle = 'rgba(196, 164, 112, 0.10)';
       ctx.fillRect(bounds.minX - 10, bounds.minZ - 10, floorW + 20, floorD + 20);
+    } else if (this.mapDef.id === 'snow_base') {
+      ctx.fillStyle = 'rgba(196, 214, 232, 0.14)';
+      ctx.fillRect(bounds.minX - 12, bounds.minZ - 12, floorW + 24, floorD + 24);
+      ctx.fillStyle = 'rgba(45, 56, 70, 0.42)';
+      ctx.fillRect(bounds.maxX, bounds.minZ - 12, 12, floorD + 24);
     }
 
     // 2b. Yürünebilir zemin & Kırmızı / Mavi spawn bölgeleri

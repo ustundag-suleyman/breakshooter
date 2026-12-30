@@ -1086,16 +1086,16 @@ export class CharacterRig {
     const accentHex =
       visualStyle === 'stylized'
         ? isRed
-          ? 0xd93832
-          : 0x2563eb
+          ? 0xf04438
+          : 0x3b82f6
         : isRed
           ? 0xda463e
           : 0x3b82f6;
     const rimEmissiveHex =
       visualStyle === 'stylized'
         ? isRed
-          ? 0x2a1010
-          : 0x0e1d33
+          ? 0x662220
+          : 0x1d4378
         : isRed
           ? 0x351414
           : 0x12223c;
@@ -1203,15 +1203,15 @@ export class CharacterRig {
 
     const accentHex = isStylized
       ? isRed
-        ? 0xd93832
-        : 0x2563eb
+        ? 0xf04438
+        : 0x3b82f6
       : isRed
         ? 0xda463e
         : 0x3b82f6;
     const rimEmissiveHex = isStylized
       ? isRed
-        ? 0x2a1010
-        : 0x0e1d33
+        ? 0x662220
+        : 0x1d4378
       : isRed
         ? 0x351414
         : 0x12223c;
@@ -1251,9 +1251,9 @@ export class CharacterRig {
       }
     };
 
-    const clothRoughness = isStylized ? 0.88 : 0.82;
+    const clothRoughness = 0.82;
     const clothMetalness = isStylized ? 0.02 : 0.06;
-    const clothEmissiveInt = isStylized ? 0.05 : 0.09;
+    const clothEmissiveInt = isStylized ? 0.22 : 0.09;
 
     applyMat('pants', {
       map: skin.pants,
@@ -1280,34 +1280,34 @@ export class CharacterRig {
       roughness: clothRoughness,
       metalness: clothMetalness,
       emissiveHex: rimEmissiveHex,
-      emissiveIntensity: isStylized ? 0.05 : 0.08,
+      emissiveIntensity: isStylized ? 0.2 : 0.08,
     });
     applyMat('headSide', {
       map: skin.headSide,
-      roughness: isStylized ? 0.84 : 0.82,
+      roughness: isStylized ? 0.8 : 0.82,
       metalness: isStylized ? 0.01 : 0.06,
-      emissiveHex: isStylized ? 0x1f1612 : 0x1a1412,
-      emissiveIntensity: isStylized ? 0.06 : 0.08,
+      emissiveHex: isStylized ? 0x3d2a20 : 0x1a1412,
+      emissiveIntensity: isStylized ? 0.16 : 0.08,
     });
     applyMat('headFront', {
       map: skin.headFront,
-      roughness: isStylized ? 0.84 : 0.82,
+      roughness: isStylized ? 0.8 : 0.82,
       metalness: isStylized ? 0.01 : 0.06,
-      emissiveHex: isStylized ? 0x1f1612 : 0x1f1713,
-      emissiveIntensity: isStylized ? 0.06 : 0.1,
+      emissiveHex: isStylized ? 0x3d2a20 : 0x1f1713,
+      emissiveIntensity: isStylized ? 0.16 : 0.1,
     });
     applyMat('gear', {
-      roughness: isStylized ? 0.62 : 0.58,
-      metalness: isStylized ? 0.14 : 0.18,
+      roughness: 0.58,
+      metalness: isStylized ? 0.12 : 0.18,
       emissiveHex: rimEmissiveHex,
-      emissiveIntensity: isStylized ? 0.04 : 0.08,
+      emissiveIntensity: isStylized ? 0.16 : 0.08,
     });
     applyMat('accent', {
       colorHex: accentHex,
-      roughness: isStylized ? 0.52 : 0.48,
-      metalness: isStylized ? 0.06 : 0.12,
+      roughness: isStylized ? 0.44 : 0.48,
+      metalness: isStylized ? 0.04 : 0.12,
       emissiveHex: accentHex,
-      emissiveIntensity: isStylized ? 0.22 : 0.24,
+      emissiveIntensity: isStylized ? 0.34 : 0.24,
     });
     applyMat('goggleLens', {
       roughness: isStylized ? 0.16 : 0.18,
@@ -1322,14 +1322,15 @@ export class CharacterRig {
       emissiveIntensity: isStylized ? 0.08 : 0.1,
     });
     applyMat('badge', {
-      colorHex: isStylized ? 0xf5b82e : 0xfbbf24,
+      colorHex: isStylized ? 0xf8c33a : 0xfbbf24,
       roughness: isStylized ? 0.26 : 0.24,
       metalness: 0.78,
-      emissiveHex: isStylized ? 0xf5b82e : 0xfbbf24,
-      emissiveIntensity: isStylized ? 0.16 : 0.18,
+      emissiveHex: isStylized ? 0xf8c33a : 0xfbbf24,
+      emissiveIntensity: isStylized ? 0.24 : 0.18,
     });
 
-    // Gölge bayrakları: vücut pivotları + 3P silah yuvası; kalkan ve nameplate daima false/false
+    // Gölge bayrakları: stylized modda karakter zemine net gölge atar (castShadow),
+    // gölgede kararmamak için receiveShadow = false; kalkan ve nameplate daima false/false
     const muzzleFlashSet = new Set<THREE.Object3D>();
     for (const id of ALL_FIREARM_IDS) {
       muzzleFlashSet.add(this.weaponMeshes[id].muzzleFlash);
@@ -1349,7 +1350,7 @@ export class CharacterRig {
         if (!(obj instanceof THREE.Mesh)) return;
         const allowShadow = effectiveShadows && !isInsideMuzzleFlash(obj);
         obj.castShadow = allowShadow;
-        obj.receiveShadow = allowShadow;
+        obj.receiveShadow = false;
       });
     }
 

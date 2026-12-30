@@ -178,8 +178,12 @@ export interface MatchEndConfig {
   shortLabel: string;
 }
 
-export type MapId = 'avm_food_court' | 'abandoned_port' | 'desert';
-export type MapAtmosphere = 'indoor_mall' | 'port_afternoon' | 'desert_sun';
+export type MapId = 'avm_food_court' | 'abandoned_port' | 'desert' | 'snow_base';
+export type MapAtmosphere =
+  | 'indoor_mall'
+  | 'port_afternoon'
+  | 'desert_sun'
+  | 'snow_overcast';
 
 export type MapZone =
   | 'shell'
@@ -195,7 +199,12 @@ export type MapZone =
   | 'quay'
   | 'site_a'
   | 'mid'
-  | 'site_b';
+  | 'site_b'
+  | 'radar'
+  | 'helipad'
+  | 'watchtower'
+  | 'bunker'
+  | 'bridge';
 
 export type ColliderCategory =
   | 'floor'
@@ -256,7 +265,21 @@ export type MapMaterialId =
   | 'desert_wood_crate'
   | 'desert_sandbag'
   | 'desert_spawn_red'
-  | 'desert_spawn_blue';
+  | 'desert_spawn_blue'
+  | 'snow_ground'
+  | 'snow_asphalt_road'
+  | 'snow_concrete_wall'
+  | 'snow_bunker_floor'
+  | 'snow_bunker_wall'
+  | 'snow_steel_truss'
+  | 'snow_catwalk_grate'
+  | 'snow_ramp_tread'
+  | 'snow_container_navy'
+  | 'snow_container_red'
+  | 'snow_wood_crate'
+  | 'snow_sandbag'
+  | 'snow_spawn_red'
+  | 'snow_spawn_blue';
 
 export interface MapObjectivePoint {
   id: string;

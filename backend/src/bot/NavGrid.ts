@@ -31,7 +31,13 @@ export type NavLane =
   | 'base'
   | 'site_a'
   | 'terrace'
-  | 'site_b';
+  | 'site_b'
+  | 'north_road'
+  | 'south_road'
+  | 'west_flank'
+  | 'center_bridge'
+  | 'catwalk_high'
+  | 'east_bunker';
 
 export interface PatrolWaypoint {
   id: string;
@@ -74,8 +80,9 @@ function roundSurfaceY(y: number): number {
 }
 
 /**
- * Harita AABB çarpışma kutularından tek seferde üretilen 2D (AVM) veya 2.5D çok katlı (Terk Edilmiş Liman, Çöl Karakolu)
- * yürünebilir ızgara ve sıfır-tahsisli (generation-indexed) 8-yönlü A* yol bulucu.
+ * Harita AABB çarpışma kutularından tek seferde üretilen 2D (AVM) veya 2.5D çok katlı
+ * (Terk Edilmiş Liman, Tarihi Kasaba, Karlı Askeri Üs) yürünebilir ızgara ve sıfır-tahsisli
+ * (generation-indexed) 8-yönlü A* yol bulucu.
  */
 export class NavGrid {
   public readonly cellSize: number;
@@ -413,6 +420,14 @@ export class NavGrid {
 
           for (let k = list.length - 1; k >= 0; k -= 1) {
             const sy = list[k];
+            // Yürünebilir basamak/rampa üst yüzeyi agent'in tırmanabileceği maxStepUp içindeyse
+            // (örn. 0.8–0.9 m derinlikli merdiven basamakları) kafa boşluğu engeli sayılmaz.
+            if (
+              (box.category === 'ramp' || box.category === 'catwalk') &&
+              box.maxY <= sy + this.maxStepUp + STEP_EPS
+            ) {
+              continue;
+            }
             const headMinY = sy + HEADROOM_MIN_CLEARANCE;
             const headMaxY = sy + HEADROOM_MAX_CLEARANCE;
             if (headMaxY > box.minY && headMinY < box.maxY) {

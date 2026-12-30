@@ -98,11 +98,11 @@ export const MAP_CATALOG: readonly MapCatalogItem[] = [
   },
   {
     id: 'desert',
-    name: 'ÇÖL KARAKOLU',
-    shortBadge: 'ÇÖL',
-    badgeTitle: 'ÇÖL KARAKOLU · 84×104 m',
+    name: 'TARİHİ KASABA',
+    shortBadge: 'KASABA',
+    badgeTitle: 'TARİHİ KASABA · 84×104 m',
     coverImage: '/desert-hero-bg.webp',
-    coverAlt: 'Çöl Karakolu arenası',
+    coverAlt: 'Tarihi Kasaba arenası',
     statusLabel: 'AKTİF HARİTA',
     formats: MAP_REGISTRY.desert.supportedFormats,
     defaultFormat: MAP_REGISTRY.desert.defaultFormat,
@@ -113,7 +113,7 @@ export const MAP_CATALOG: readonly MapCatalogItem[] = [
       {
         label: 'YAPI',
         value:
-          '84×104 m çöl karakolu · A pazar & 2. kat kemerli teras, Mid sütun meydanı, B kapalı kervansaray',
+          '84×104 m tarihi kasaba · A pazar & 2. kat kemerli teras, Mid sütun meydanı, B kapalı kervansaray',
       },
       {
         label: 'ROTASYON',
@@ -122,6 +122,35 @@ export const MAP_CATALOG: readonly MapCatalogItem[] = [
       {
         label: 'TEMPO',
         value: 'Açık uzun menzil (A) + keskin yakın çatışma (B)',
+      },
+    ],
+  },
+  {
+    id: 'snow_base',
+    name: 'KARLI ASKERİ ÜS',
+    shortBadge: 'KARLI ÜS',
+    badgeTitle: 'KARLI ASKERİ ÜS · 95×115 m',
+    coverImage: '/snow-base-hero-bg.webp',
+    coverAlt: 'Karlı Askeri Üs arenası',
+    statusLabel: 'AKTİF HARİTA',
+    formats: MAP_REGISTRY.snow_base.supportedFormats,
+    defaultFormat: MAP_REGISTRY.snow_base.defaultFormat,
+    defaultEndCondition: MAP_REGISTRY.snow_base.defaultEndCondition,
+    playerSummary: '4v4 ve 6v6 için uygun (8–12 oyuncu)',
+    shortTagline: '95×115 m karlı üs · Çelik köprü · Gözetleme kulesi · Doğu sığınağı',
+    specs: [
+      {
+        label: 'YAPI',
+        value:
+          '95×115 m arktik üs · Radar kulesi, helipad, orta çelik köprü ve 7 odalı Doğu sığınağı',
+      },
+      {
+        label: 'DİKEYLİK',
+        value: 'Y=3.20 m gözetleme kulesi, yüksek köprü, 2. kat karakol ve çift merdiven',
+      },
+      {
+        label: 'TEMPO',
+        value: 'Orta-uzun arktik açık hat (Batı/Köprü) + dar sığınak içi CQB (Doğu)',
       },
     ],
   },
@@ -145,18 +174,18 @@ export function getMapCatalogItem(mapId?: MapId | string | null): MapCatalogItem
 
 export function getMapFormatHint(mapId: MapId): string {
   return mapId === 'avm_food_court'
-    ? '4v4 ve 6v6 Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerlidir.'
+    ? '4v4 ve 6v6 Terk Edilmiş Liman, Tarihi Kasaba ve Karlı Askeri Üs haritalarında geçerlidir.'
     : '1v1 ve 2v2 AVM Food Court haritasında geçerlidir.';
 }
 
 export function getMapLobbyFormatHint(mapId: MapId): string {
   return mapId === 'avm_food_court'
-    ? '4v4 ve 6v6 yalnızca Liman ve Çöl Karakolu için'
+    ? '4v4 ve 6v6 yalnızca Liman, Tarihi Kasaba ve Karlı Askeri Üs için'
     : '1v1, 2v2 yalnızca AVM Food Court için';
 }
 
 export function getUnsupportedFormatTitle(mapId: MapId): string {
   return mapId === 'avm_food_court'
-    ? 'Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerli'
+    ? 'Terk Edilmiş Liman, Tarihi Kasaba ve Karlı Askeri Üs haritalarında geçerli'
     : 'AVM Food Court haritasında geçerli';
 }

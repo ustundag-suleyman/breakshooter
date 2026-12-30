@@ -595,11 +595,13 @@ export function WaitingLobbyView({
           <div className="lobby-room-badges">
             <span
               className={`open-room-map-badge${
-                activeMap.id === 'desert'
-                  ? ' is-desert'
-                  : activeMap.id === 'abandoned_port'
-                    ? ' is-port'
-                    : ' is-avm'
+                activeMap.id === 'snow_base'
+                  ? ' is-snow'
+                  : activeMap.id === 'desert'
+                    ? ' is-desert'
+                    : activeMap.id === 'abandoned_port'
+                      ? ' is-port'
+                      : ' is-avm'
               }`}
               title={activeMap.badgeTitle}
             >

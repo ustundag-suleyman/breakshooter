@@ -32,6 +32,7 @@ export const MAX_WORLD_VOICES = 18;
 const AMBIENCE_GAIN_AVM = 0.065;
 const AMBIENCE_GAIN_PORT = 0.08;
 const AMBIENCE_GAIN_DESERT = 0.055;
+const AMBIENCE_GAIN_SNOW_BASE = 0.06;
 const PRELOAD_BATCH_SIZE = 6;
 
 /** Gerçekçi mod Ton A ateşli silah isabet kazançları (silahın kendi atış tamponu) */
@@ -620,11 +621,12 @@ export class AudioEngine {
   }
 
   private getAmbienceKeyForMap(mapId: MapId): SfxKey | null {
-    if (mapId === 'desert') return null;
+    if (mapId === 'desert' || mapId === 'snow_base') return null;
     return mapId === 'abandoned_port' ? 'ambience-port' : 'ambience-avm';
   }
 
   private getAmbienceTargetGainForMap(mapId: MapId): number {
+    if (mapId === 'snow_base') return AMBIENCE_GAIN_SNOW_BASE;
     if (mapId === 'desert') return AMBIENCE_GAIN_DESERT;
     return mapId === 'abandoned_port' ? AMBIENCE_GAIN_PORT : AMBIENCE_GAIN_AVM;
   }
@@ -689,9 +691,10 @@ export class AudioEngine {
       return;
     }
 
-    // ÇÖL KARAKOLU prosedürel sıcak çöl rüzgârı (pembe gürültü + 240–520 Hz LFO bant-geçiren filtre)
-    if (mapId === 'desert') {
+    // TARİHİ KASABA (çöl rüzgârı) ve KARLI ASKERİ ÜS (soğuk arktik rüzgâr) prosedürel ortam sesi
+    if (mapId === 'desert' || mapId === 'snow_base') {
       this.stopMapAmbience(false);
+      const isSnow = mapId === 'snow_base';
       try {
         const src = this.ctx.createBufferSource();
         src.buffer = this.getOrCreateDesertWindBuffer(this.ctx);
@@ -713,17 +716,17 @@ export class AudioEngine {
         if (typeof this.ctx.createBiquadFilter === 'function') {
           const bp = this.ctx.createBiquadFilter();
           bp.type = 'bandpass';
-          this.setAudioParamValue(bp.frequency, 380, now);
+          this.setAudioParamValue(bp.frequency, isSnow ? 520 : 380, now);
           if (bp.Q) {
-            bp.Q.value = 1.4;
+            bp.Q.value = isSnow ? 2.0 : 1.4;
           }
 
           if (typeof this.ctx.createOscillator === 'function') {
             const lfo = this.ctx.createOscillator();
             const lfoDepth = this.ctx.createGain();
             lfo.type = 'sine';
-            this.setAudioParamValue(lfo.frequency, 0.18, now);
-            this.setAudioParamValue(lfoDepth.gain, 140, now);
+            this.setAudioParamValue(lfo.frequency, isSnow ? 0.13 : 0.18, now);
+            this.setAudioParamValue(lfoDepth.gain, isSnow ? 210 : 140, now);
             lfo.connect(lfoDepth);
             lfoDepth.connect(bp.frequency);
             lfo.start(now);
@@ -741,7 +744,7 @@ export class AudioEngine {
 
         this.ambienceSource = src;
         this.ambienceGain = gain;
-        this.ambienceMapLoaded = 'desert';
+        this.ambienceMapLoaded = mapId;
         this.ambienceExtraNodes = extraNodes;
       } catch {
         this.ambienceSource = null;

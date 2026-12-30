@@ -16,6 +16,11 @@ const METAL_MATERIALS: ReadonlySet<MapMaterialId> = new Set<MapMaterialId>([
   'port_forklift_body',
   'port_truck_trailer',
   'port_truck_cab',
+  'snow_steel_truss',
+  'snow_catwalk_grate',
+  'snow_ramp_tread',
+  'snow_container_navy',
+  'snow_container_red',
 ]);
 
 const TILE_MATERIALS: ReadonlySet<MapMaterialId> = new Set<MapMaterialId>([
@@ -42,14 +47,22 @@ export function resolveColliderSurface(material: MapMaterialId): SurfaceMaterial
   if (TILE_MATERIALS.has(material)) {
     return 'tile';
   }
-  if (material.startsWith('port_') || material.startsWith('desert_')) {
+  if (
+    material.startsWith('port_') ||
+    material.startsWith('desert_') ||
+    material.startsWith('snow_')
+  ) {
     return 'asphalt';
   }
   return 'tile';
 }
 
 function getDefaultMapSurface(mapDef: MapDefinition): SurfaceMaterial {
-  return mapDef.id === 'abandoned_port' || mapDef.id === 'desert' ? 'asphalt' : 'tile';
+  return mapDef.id === 'abandoned_port' ||
+    mapDef.id === 'desert' ||
+    mapDef.id === 'snow_base'
+    ? 'asphalt'
+    : 'tile';
 }
 
 /**

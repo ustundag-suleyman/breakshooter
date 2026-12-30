@@ -16,6 +16,7 @@ import {
   PORT_HELI_INTRO_CONFIG,
   PORT_MAP_MATERIAL_IDS,
   SERVER_TICK_DT,
+  SNOW_BASE_MAP_MATERIAL_IDS,
   aabbIntersects,
   getMapDefinition,
   getPlayerAABB,
@@ -59,10 +60,15 @@ function makeStandingState(
   };
 }
 
-describe('v1.5.0 ÇÖL KARAKOLU (desert) Kayıt Defteri, Sürüm, Materyaller ve Doğrulama', () => {
-  it('APP_VERSION v1.5.1, MAP_IDS, 49 materyal, MAP_REGISTRY.desert ve gelecek hedef rezervasyonları şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.5.1');
-    expect(MAP_IDS).toEqual(['avm_food_court', 'abandoned_port', 'desert']);
+describe('v1.5.0 TARİHİ KASABA (desert) Kayıt Defteri, Sürüm, Materyaller ve Doğrulama', () => {
+  it('APP_VERSION v1.6.0, MAP_IDS, 63 materyal, MAP_REGISTRY.desert ve gelecek hedef rezervasyonları şartnameyle birebirdir', () => {
+    expect(APP_VERSION).toBe('v1.6.0');
+    expect(MAP_IDS).toEqual([
+      'avm_food_court',
+      'abandoned_port',
+      'desert',
+      'snow_base',
+    ]);
 
     expect(isValidMapId('desert')).toBe(true);
     expect(validateMapId('desert')).toEqual({
@@ -70,12 +76,13 @@ describe('v1.5.0 ÇÖL KARAKOLU (desert) Kayıt Defteri, Sürüm, Materyaller ve
       value: 'desert',
     });
 
-    // 14 AVM + 22 Liman + 13 Çöl = 49 benzersiz materyal
+    // 14 AVM + 22 Liman + 13 Tarihi Kasaba + 14 Karlı Askeri Üs = 63 benzersiz materyal
     expect(AVM_MAP_MATERIAL_IDS).toHaveLength(14);
     expect(PORT_MAP_MATERIAL_IDS).toHaveLength(22);
     expect(DESERT_MAP_MATERIAL_IDS).toHaveLength(13);
-    expect(MAP_MATERIAL_IDS).toHaveLength(49);
-    expect(new Set(MAP_MATERIAL_IDS).size).toBe(49);
+    expect(SNOW_BASE_MAP_MATERIAL_IDS).toHaveLength(14);
+    expect(MAP_MATERIAL_IDS).toHaveLength(63);
+    expect(new Set(MAP_MATERIAL_IDS).size).toBe(63);
     for (const mat of DESERT_MAP_MATERIAL_IDS) {
       expect(mat.startsWith('desert_')).toBe(true);
       expect(MAP_MATERIAL_IDS).toContain(mat);
@@ -84,7 +91,7 @@ describe('v1.5.0 ÇÖL KARAKOLU (desert) Kayıt Defteri, Sürüm, Materyaller ve
     const desert = getMapDefinition('desert');
     expect(MAP_REGISTRY.desert).toBe(desert);
     expect(desert.id).toBe('desert');
-    expect(desert.name).toBe('ÇÖL KARAKOLU');
+    expect(desert.name).toBe('TARİHİ KASABA');
     expect(desert.atmosphere).toBe('desert_sun');
     expect(desert.supportedFormats).toEqual(['4v4', '6v6']);
     expect(desert.defaultFormat).toBe('4v4');

@@ -7856,6 +7856,12 @@ kbd {
   color: #FDE68A;
 }
 
+.open-room-map-badge.is-snow {
+  background: rgba(186, 230, 253, 0.16);
+  border: 1px solid rgba(186, 230, 253, 0.48);
+  color: #E0F2FE;
+}
+
 .open-room-map-badge.is-avm {
   background: rgba(226, 232, 240, 0.08);
   border: 1px solid rgba(226, 232, 240, 0.22);
@@ -8237,7 +8243,7 @@ kbd {
   height: 36px;
 }
 
-/* HARİTALAR Sekmesi — 2 Sütunlu Sol Panel İçinde Yan Yana 3 Kompakt Harita Kartı */
+/* HARİTALAR Sekmesi — 4 Aktif Harita Kartı için Dengeli 2×2 Izgara (Oyun Modları 3 Sütun Korunur) */
 .home-maps-panel {
   display: flex;
   flex-direction: column;
@@ -8249,6 +8255,10 @@ kbd {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   align-items: stretch;
+}
+
+.home-maps-panel:not(.home-modes-panel) .home-maps-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .home-map-card {
@@ -8682,8 +8692,8 @@ kbd {
 
 .create-lobby-map-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   align-items: stretch;
 }
 
@@ -8734,7 +8744,7 @@ kbd {
 
 .create-lobby-map-thumb {
   position: relative;
-  height: 94px;
+  height: 78px;
   width: 100%;
   background: #0B0E14;
   overflow: hidden;
@@ -9076,6 +9086,7 @@ kbd {
   }
 
   .home-maps-grid,
+  .home-maps-panel:not(.home-modes-panel) .home-maps-grid,
   .create-lobby-row-2,
   .create-lobby-mode-grid,
   .create-lobby-map-grid {
@@ -9893,16 +9904,16 @@ kbd {
   gap: 5px;
 }
 
-/* Lobi Sağ Sütun: Kompakt Harita Seçici */
+/* Lobi Sağ Sütun: Kompakt Harita Seçici (4 Aktif Harita) */
 .lobby-map-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .lobby-map-card {
   width: 100%;
-  padding: 5px 7px;
+  padding: 4px 6px;
   border-radius: var(--carbon-radius-sm);
   border: 1px solid var(--carbon-border-default);
   background: rgba(9, 11, 15, 0.78);
@@ -9933,8 +9944,8 @@ kbd {
 
 .lobby-map-thumb {
   position: relative;
-  width: 58px;
-  height: 38px;
+  width: 52px;
+  height: 34px;
   border-radius: var(--carbon-radius-xs);
   overflow: hidden;
   border: 1px solid var(--carbon-border-subtle);

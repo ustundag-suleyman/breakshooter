@@ -7,7 +7,7 @@ import {
   type MapMaterialId,
 } from '@breakshooter/shared';
 import type { VisualStyle } from './settings.ts';
-import type { TextureAtlas } from './TextureAtlas.ts';
+import { getSnowMaterialSurfaceProps, type TextureAtlas } from './TextureAtlas.ts';
 
 const TILE_METERS = 2.0;
 const FLOOR_AO_SUBDIV_METERS = 2.0;
@@ -34,10 +34,17 @@ const FULL_HEIGHT_V_MATERIALS = new Set<MapMaterialId>([
   'desert_sandbag',
   'desert_spawn_red',
   'desert_spawn_blue',
+  'snow_ramp_tread',
+  'snow_wood_crate',
+  'snow_sandbag',
+  'snow_spawn_red',
+  'snow_spawn_blue',
+  'snow_container_navy',
+  'snow_container_red',
 ]);
 
 /**
- * Gölge atmaması ZORUNLU çarpışma materyalleri (VISUAL_STYLE_V1_5_0.md §2.3 & §4):
+ * Gölge atmaması ZORUNLU çarpışma materyalleri (VISUAL_STYLE_V1_5_0.md §2.3 & §4, SNOW_BASE_SPEC_V1_6_0.md §2):
  * - mall_ceiling_grid: AVM kapalı tavanı zemini asla karartmamalı
  * - port_fence_chainlink: Tel örgü gölge gürültüsü üretmemeli
  * - Zemin döşemeleri: Alt boşluğa gölge atmasına gerek yok (yalnızca receiveShadow=true)
@@ -48,6 +55,9 @@ const NO_CAST_SHADOW_MATERIALS = new Set<MapMaterialId>([
   'mall_floor_tile',
   'port_asphalt_yard',
   'desert_sand_cobble',
+  'snow_ground',
+  'snow_asphalt_road',
+  'snow_bunker_floor',
 ]);
 
 interface GeometryAccumulator {
@@ -79,6 +89,10 @@ interface ColliderSpatialGrid {
 
 function getVertexAoProfile(mapId: MapId): VertexAoProfile {
   const c = new THREE.Color();
+  if (mapId === 'snow_base') {
+    c.setHex(0x3a4a5e);
+    return { tintR: c.r, tintG: c.g, tintB: c.b, factors: [1.0, 0.82, 0.68, 0.58] };
+  }
   if (mapId === 'desert') {
     c.setHex(0x4a3825);
     return { tintR: c.r, tintG: c.g, tintB: c.b, factors: [1.0, 0.8, 0.66, 0.56] };
@@ -2380,6 +2394,955 @@ function appendDesertDecorMeshes(
   }
 }
 
+function pushColoredBeam(
+  acc: ColorGeometryAccumulator,
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+  halfThickness: number,
+  hex: number,
+  capHex: number = hex
+): void {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const dz = b[2] - a[2];
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 1e-4) return;
+  const ux = dx / len;
+  const uy = dy / len;
+  const uz = dz / len;
+
+  // Kirişe dik iki birim eksen (v ve w)
+  let refX = 0;
+  let refY = 1;
+  let refZ = 0;
+  if (Math.abs(uy) > 0.92) {
+    refX = 1;
+    refY = 0;
+    refZ = 0;
+  }
+  // v = normalize(u x ref)
+  let vx = uy * refZ - uz * refY;
+  let vy = uz * refX - ux * refZ;
+  let vz = ux * refY - uy * refX;
+  const vLen = Math.hypot(vx, vy, vz) || 1;
+  vx /= vLen;
+  vy /= vLen;
+  vz /= vLen;
+  // w = u x v
+  const wx = uy * vz - uz * vy;
+  const wy = uz * vx - ux * vz;
+  const wz = ux * vy - uy * vx;
+
+  const h = halfThickness;
+  const pt = (
+    base: readonly [number, number, number],
+    sv: number,
+    sw: number
+  ): [number, number, number] => [
+    base[0] + (vx * sv + wx * sw) * h,
+    base[1] + (vy * sv + wy * sw) * h,
+    base[2] + (vz * sv + wz * sw) * h,
+  ];
+
+  const a00 = pt(a, -1, -1);
+  const a10 = pt(a, 1, -1);
+  const a11 = pt(a, 1, 1);
+  const a01 = pt(a, -1, 1);
+  const b00 = pt(b, -1, -1);
+  const b10 = pt(b, 1, -1);
+  const b11 = pt(b, 1, 1);
+  const b01 = pt(b, -1, 1);
+
+  pushColoredQuad(acc, a00, a10, b10, b00, [-wx, -wy, -wz], hex);
+  pushColoredQuad(acc, a10, a11, b11, b10, [vx, vy, vz], hex);
+  pushColoredQuad(acc, a11, a01, b01, b11, [wx, wy, wz], hex);
+  pushColoredQuad(acc, a01, a00, b00, b01, [-vx, -vy, -vz], hex);
+  pushColoredQuad(acc, a01, a11, a10, a00, [-ux, -uy, -uz], capHex);
+  pushColoredQuad(acc, b00, b10, b11, b01, [ux, uy, uz], capHex);
+}
+
+function pushColoredOctaBeacon(
+  acc: ColorGeometryAccumulator,
+  cx: number,
+  cy: number,
+  cz: number,
+  r: number,
+  hex: number
+): void {
+  const top: [number, number, number] = [cx, cy + r, cz];
+  const bot: [number, number, number] = [cx, cy - r, cz];
+  const pxp: [number, number, number] = [cx + r, cy, cz];
+  const pxn: [number, number, number] = [cx - r, cy, cz];
+  const pzp: [number, number, number] = [cx, cy, cz + r];
+  const pzn: [number, number, number] = [cx, cy, cz - r];
+
+  const inv = 1 / Math.sqrt(3);
+  pushColoredTri(acc, pzp, pxp, top, [inv, inv, inv], hex);
+  pushColoredTri(acc, pxp, pzn, top, [inv, inv, -inv], hex);
+  pushColoredTri(acc, pzn, pxn, top, [-inv, inv, -inv], hex);
+  pushColoredTri(acc, pxn, pzp, top, [-inv, inv, inv], hex);
+
+  pushColoredTri(acc, pxp, pzp, bot, [inv, -inv, inv], hex);
+  pushColoredTri(acc, pzn, pxp, bot, [inv, -inv, -inv], hex);
+  pushColoredTri(acc, pxn, pzn, bot, [-inv, -inv, -inv], hex);
+  pushColoredTri(acc, pzp, pxn, bot, [-inv, -inv, inv], hex);
+}
+
+function pushColoredSlopedStripY(
+  acc: ColorGeometryAccumulator,
+  x0: number,
+  z0: number,
+  x1: number,
+  z1: number,
+  halfW: number,
+  y: number,
+  hex: number
+): void {
+  const dx = x1 - x0;
+  const dz = z1 - z0;
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-4) return;
+  const nx = (-dz / len) * halfW;
+  const nz = (dx / len) * halfW;
+  pushColoredQuad(
+    acc,
+    [x0 - nx, y, z0 - nz],
+    [x0 + nx, y, z0 + nz],
+    [x1 + nx, y, z1 + nz],
+    [x1 - nx, y, z1 - nz],
+    [0, 1, 0],
+    hex
+  );
+}
+
+function pushColoredRidgePeak(
+  acc: ColorGeometryAccumulator,
+  cx: number,
+  cz: number,
+  rx: number,
+  rz: number,
+  height: number,
+  baseY: number,
+  sidesHex: readonly [number, number, number, number],
+  capHex?: number
+): void {
+  const p0: [number, number, number] = [cx - rx, baseY, cz + rz];
+  const p1: [number, number, number] = [cx + rx, baseY, cz + rz];
+  const p2: [number, number, number] = [cx + rx, baseY, cz - rz];
+  const p3: [number, number, number] = [cx - rx, baseY, cz - rz];
+  const apex: [number, number, number] = [cx, baseY + height, cz];
+
+  const computeTriNormal = (
+    a: [number, number, number],
+    b: [number, number, number],
+    c: [number, number, number]
+  ): [number, number, number] => {
+    const abx = b[0] - a[0];
+    const aby = b[1] - a[1];
+    const abz = b[2] - a[2];
+    const acx = c[0] - a[0];
+    const acy = c[1] - a[1];
+    const acz = c[2] - a[2];
+    const nx = aby * acz - abz * acy;
+    const ny = abz * acx - abx * acz;
+    const nz = abx * acy - aby * acx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    return [nx / l, ny / l, nz / l];
+  };
+
+  pushColoredTri(acc, p0, p1, apex, computeTriNormal(p0, p1, apex), sidesHex[0]);
+  pushColoredTri(acc, p1, p2, apex, computeTriNormal(p1, p2, apex), sidesHex[1]);
+  pushColoredTri(acc, p2, p3, apex, computeTriNormal(p2, p3, apex), sidesHex[2]);
+  pushColoredTri(acc, p3, p0, apex, computeTriNormal(p3, p0, apex), sidesHex[3]);
+
+  if (capHex !== undefined) {
+    const capR = Math.min(rx, rz) * 0.34;
+    const capY = baseY + height * 0.72;
+    pushColoredBox(
+      acc,
+      cx - capR,
+      cx + capR,
+      capY,
+      baseY + height + 0.15,
+      cz - capR,
+      cz + capR,
+      capHex,
+      capHex
+    );
+  }
+}
+
+/**
+ * SNOW_BASE_SPEC_V1_6_0.md §4.1 — KARLI ASKERİ ÜS (`snow_base`) 3D Dekor Katmanı (10 statik mesh → toplam 24 <= 26 draw call):
+ * 1. snow_decor_sky_dome           (r=115 SphereGeometry, BackSide, depthTest/depthWrite=false, renderOrder=-1000)
+ * 2. snow_decor_outer_terrain      (harita dışı arktik kar tepeleri + Doğu/KD dik bazalt kaya uçurumu & kar çıkıntıları)
+ * 3. snow_decor_radar_tower        (KB Radar Kulesi: 3 kat X-kafes + Y=10.5 gözlem balkonu + dev kavisli parabolik çanak + anten)
+ * 4. snow_decor_bridge_truss       (Orta Warren Truss köprü kafesleri + üst çapraz + gözetleme kulesi piramidal çatı + merdiven korkulukları)
+ * 5. snow_decor_bunker_buttresses  (Sığınak dış duvar payandaları, kapı söveleri, çatı havalandırmaları, duvar üstü kar şeritleri)
+ * 6. snow_decor_barbed_wire        (Üs ve helipad duvar üstü eğimli direkler + 3 yatay dikenli tel hattı)
+ * 7. snow_decor_roads_ground       (Kardan temizlenmiş asfalt yol ağı, Kırmızı/Mavi üs taktik çizgileri, hendek drenaj tabanı)
+ * 8. snow_decor_helipad            (GB Helipad 11.2×11.2 asfalt ped, r=4.6 beyaz-gri dış çember, keskin H harfi, 4 köşe fener tabanı)
+ * 9. snow_decor_emissive_lights    (Radar/kule kırmızı ikaz ışıkları, üs/sığınak/helipad sıcak amber duvar lambaları — 0 PointLight)
+ * 10. snow_decor_light_halos       (Yarı-şeffaf AdditiveBlending sıcak amber / kırmızı / mavi ışık haleleri)
+ */
+function buildSnowBaseDecor(
+  group: THREE.Group,
+  geometries: THREE.BufferGeometry[],
+  materials: THREE.Material[],
+  visualStyle: VisualStyle
+): void {
+  const isStylized = visualStyle === 'stylized';
+  const pushMesh = (
+    name: string,
+    geom: THREE.BufferGeometry,
+    mat: THREE.Material,
+    castShadow: boolean,
+    receiveShadow: boolean
+  ): THREE.Mesh => {
+    const mesh = finalizeStaticMesh(
+      name,
+      geom,
+      mat,
+      isStylized && castShadow,
+      isStylized && receiveShadow
+    );
+    group.add(mesh);
+    geometries.push(geom);
+    materials.push(mat);
+    return mesh;
+  };
+
+  // === 1. Arktik Gökyüzü Kubbesi (snow_decor_sky_dome, r = 115) ===
+  {
+    const skyGeom = new THREE.SphereGeometry(115, 24, 14);
+    const posAttr = skyGeom.attributes.position as THREE.BufferAttribute;
+    const count = posAttr.count;
+    const colors = new Float32Array(count * 3);
+    const cZenith = new THREE.Color(0x6e85a1);
+    const cMid = new THREE.Color(0x94a9c2);
+    const cHorizon = new THREE.Color(0xbccbde);
+    const tmp = new THREE.Color();
+
+    for (let i = 0; i < count; i += 1) {
+      const ny = Math.max(0, Math.min(1, posAttr.getY(i) / 115));
+      if (ny < 0.42) {
+        tmp.lerpColors(cHorizon, cMid, ny / 0.42);
+      } else {
+        tmp.lerpColors(cMid, cZenith, (ny - 0.42) / 0.58);
+      }
+      colors[i * 3] = tmp.r;
+      colors[i * 3 + 1] = tmp.g;
+      colors[i * 3 + 2] = tmp.b;
+    }
+    skyGeom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+    const skyMat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      side: THREE.BackSide,
+      depthWrite: false,
+      depthTest: false,
+      fog: false,
+    });
+    const skyMesh = pushMesh('snow_decor_sky_dome', skyGeom, skyMat, false, false);
+    skyMesh.renderOrder = -1000;
+  }
+
+  // === 2. Harita Dışı Arktik Kar Tepeleri + Doğu/KD Dik Bazalt Kaya Uçurumu (snow_decor_outer_terrain) ===
+  {
+    const acc = createColorAcc();
+
+    // Geniş dış arktik kar eteği (harita sınırlarının dışında)
+    const skirtY = -0.14;
+    pushColoredFlatY(acc, -120, 120, skirtY, -120, -58.5, 0xd4e0ee);
+    pushColoredFlatY(acc, -120, 120, skirtY, 58.5, 120, 0xd4e0ee);
+    pushColoredFlatY(acc, -120, -48.5, skirtY, -58.5, 58.5, 0xd4e0ee);
+    pushColoredFlatY(acc, 48.5, 120, skirtY, -58.5, 58.5, 0xd4e0ee);
+
+    // Kuzey, Batı ve Güney düşük-poligon arktik kar tepeleri (Y: 0..14 m)
+    const snowRidges: readonly [number, number, number, number, number][] = [
+      // Kuzey hattı
+      [-58, -78, 22, 18, 12.0],
+      [-26, -82, 24, 20, 13.5],
+      [6, -84, 26, 20, 14.0],
+      [38, -80, 22, 18, 12.5],
+      [-42, -66, 12, 8, 5.2],
+      [28, -67, 13, 8, 5.6],
+      // Batı hattı
+      [-74, -46, 20, 22, 11.5],
+      [-78, -14, 22, 24, 13.0],
+      [-76, 20, 21, 22, 12.0],
+      [-72, 52, 20, 22, 11.0],
+      [-58, -22, 10, 12, 4.6],
+      [-57, 10, 9, 13, 4.2],
+      [-56, 38, 10, 12, 5.0],
+      // Güney hattı
+      [-44, 80, 24, 20, 12.5],
+      [-12, 84, 26, 20, 13.8],
+      [22, 82, 24, 20, 13.0],
+      [54, 78, 22, 18, 11.5],
+      [-28, 66, 12, 8, 4.8],
+      [24, 67, 13, 8, 5.2],
+    ];
+    for (const [cx, cz, rx, rz, h] of snowRidges) {
+      pushColoredRidgePeak(acc, cx, cz, rx, rz, h, -0.2, [
+        0xe2ebf5,
+        0xcfdceb,
+        0xb9c9dc,
+        0xd6e2f0,
+      ]);
+    }
+
+    // Batı/Kuzeybatı ve Güney kar dışı kaya çıkıntıları (ref-snow-base.png kenar kayaları)
+    const accentRocks: readonly [number, number, number, number, number][] = [
+      [-54.5, -34.0, 3.6, 2.8, 3.0],
+      [-55.5, 42.0, 4.2, 3.4, 3.2],
+      [-35.0, 62.5, 4.4, 3.0, 2.8],
+      [34.0, 62.0, 4.8, 3.2, 3.1],
+    ];
+    for (const [rx, rz, sx, sz, h] of accentRocks) {
+      pushColoredRidgePeak(
+        acc,
+        rx,
+        rz,
+        sx,
+        sz,
+        h,
+        -0.15,
+        [0x465363, 0x323d4b, 0x26303c, 0x3b4858]
+      );
+    }
+
+    // Doğu / Kuzeydoğu koyu bazalt kaya uçurumu ve arka karlı dağ sırtı (ref-snow-base.png sağ üst)
+    const cliffBasaltCrags: readonly [number, number, number, number, number][] = [
+      [53.5, -52, 6.5, 8.5, 6.8],
+      [54.5, -37, 7.2, 10.0, 8.4],
+      [53.8, -20, 6.8, 10.5, 9.2],
+      [54.8, -3, 7.5, 11.0, 9.8],
+      [54.0, 15, 7.0, 10.5, 8.8],
+      [53.5, 33, 6.8, 10.0, 7.6],
+      [53.0, 49, 6.2, 8.5, 6.4],
+    ];
+    for (const [cx, cz, rx, rz, h] of cliffBasaltCrags) {
+      pushColoredRidgePeak(
+        acc,
+        cx,
+        cz,
+        rx,
+        rz,
+        h,
+        -0.2,
+        [0x465364, 0x323d4a, 0x252e3a, 0x3c4959]
+      );
+    }
+    // Arka Doğu kar kaplı yüksek dağ sırtları (koyu bazalt uçurumun gerisinde karlı tepeler)
+    const eastSnowBackRidges: readonly [number, number, number, number, number][] = [
+      [72, -52, 20, 22, 13.5],
+      [76, -24, 24, 25, 16.0],
+      [78, 6, 25, 26, 15.2],
+      [74, 36, 22, 24, 13.8],
+      [68, 62, 18, 20, 11.5],
+    ];
+    for (const [cx, cz, rx, rz, h] of eastSnowBackRidges) {
+      pushColoredRidgePeak(acc, cx, cz, rx, rz, h, -0.2, [
+        0xdfe9f4,
+        0xcad8e8,
+        0xb4c5d8,
+        0xd3e0ee,
+      ]);
+    }
+
+    const terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    pushMesh('snow_decor_outer_terrain', buildColoredGeometry(acc), terrainMat, false, false);
+  }
+
+  // === 3. Kuzeybatı Radar Kulesi (X = -29.0, Z = -22.0) (snow_decor_radar_tower) ===
+  {
+    const acc = createColorAcc();
+    const rcx = -29.0;
+    const rcz = -22.0;
+    const xL = -32.4;
+    const xR = -25.6;
+    const zN = -25.4;
+    const zS = -18.6;
+    const steelDark = 0x343f4d;
+    const steelMid = 0x435060;
+    const steelLite = 0x566578;
+
+    // 3 katmanlı diyagonal X-çapraz kafes kirişleri (Y: 0.5 -> 10.5 m)
+    const tiers: readonly [number, number][] = [
+      [0.5, 3.8],
+      [3.8, 7.1],
+      [7.1, 10.4],
+    ];
+    for (const [y0, y1] of tiers) {
+      // Yatay çevre kirişleri
+      pushColoredBeam(acc, [xL, y1, zN], [xR, y1, zN], 0.14, steelDark);
+      pushColoredBeam(acc, [xL, y1, zS], [xR, y1, zS], 0.14, steelDark);
+      pushColoredBeam(acc, [xL, y1, zN], [xL, y1, zS], 0.14, steelDark);
+      pushColoredBeam(acc, [xR, y1, zN], [xR, y1, zS], 0.14, steelDark);
+      // 4 yüzde X-çapraz diyagonal kafes
+      pushColoredBeam(acc, [xL, y0, zN], [xR, y1, zN], 0.11, steelDark);
+      pushColoredBeam(acc, [xR, y0, zN], [xL, y1, zN], 0.11, steelDark);
+      pushColoredBeam(acc, [xL, y0, zS], [xR, y1, zS], 0.11, steelDark);
+      pushColoredBeam(acc, [xR, y0, zS], [xL, y1, zS], 0.11, steelDark);
+      pushColoredBeam(acc, [xL, y0, zN], [xL, y1, zS], 0.11, steelDark);
+      pushColoredBeam(acc, [xL, y0, zS], [xL, y1, zN], 0.11, steelDark);
+      pushColoredBeam(acc, [xR, y0, zN], [xR, y1, zS], 0.11, steelDark);
+      pushColoredBeam(acc, [xR, y0, zS], [xR, y1, zN], 0.11, steelDark);
+    }
+
+    // Y = 10.5 m gözlem balkonu (8.4 × 8.4 m) + çevre korkulukları
+    const bHalf = 4.2;
+    pushColoredBox(
+      acc,
+      rcx - bHalf,
+      rcx + bHalf,
+      10.45,
+      10.75,
+      rcz - bHalf,
+      rcz + bHalf,
+      steelMid,
+      steelDark
+    );
+    // Balkon korkuluk üst/orta çubukları ve köşe direkleri (Y: 10.75..11.65)
+    for (const ry of [11.2, 11.62]) {
+      pushColoredBeam(acc, [rcx - bHalf, ry, rcz - bHalf], [rcx + bHalf, ry, rcz - bHalf], 0.06, steelLite);
+      pushColoredBeam(acc, [rcx - bHalf, ry, rcz + bHalf], [rcx + bHalf, ry, rcz + bHalf], 0.06, steelLite);
+      pushColoredBeam(acc, [rcx - bHalf, ry, rcz - bHalf], [rcx - bHalf, ry, rcz + bHalf], 0.06, steelLite);
+      pushColoredBeam(acc, [rcx + bHalf, ry, rcz - bHalf], [rcx + bHalf, ry, rcz + bHalf], 0.06, steelLite);
+    }
+    for (const sx of [-bHalf, 0, bHalf]) {
+      for (const sz of [-bHalf, 0, bHalf]) {
+        if (sx === 0 && sz === 0) continue;
+        pushColoredBox(
+          acc,
+          rcx + sx - 0.08,
+          rcx + sx + 0.08,
+          10.75,
+          11.68,
+          rcz + sz - 0.08,
+          rcz + sz + 0.08,
+          steelLite,
+          steelDark
+        );
+      }
+    }
+
+    // Döner kaide & çatal montaj kolu (Y: 10.75..13.8 m)
+    pushColoredBox(acc, rcx - 1.5, rcx + 1.5, 10.75, 12.1, rcz - 1.5, rcz + 1.5, steelMid, steelDark);
+    pushColoredBox(acc, rcx - 1.0, rcx + 1.0, 12.1, 13.6, rcz - 1.0, rcz + 1.0, steelLite, 0x303a46);
+
+    // Dev kavisli parabolik radar çanağı (~9.5 m genişlik, ~5.2 m yükseklik, Güneydoğuya (+X,+Z) dönük)
+    const yaw = Math.PI * 0.25; // +0.707 X, +0.707 Z yönüne bakar
+    const fwdX = Math.sin(yaw);
+    const fwdZ = Math.cos(yaw);
+    const rightX = Math.cos(yaw);
+    const rightZ = -Math.sin(yaw);
+    const dishCenterY = 15.6;
+    const dishW = 9.5;
+    const dishH = 5.2;
+    const cols = 10;
+    const rows = 5;
+
+    const dishPoint = (u: number, v: number, backOffset = 0): [number, number, number] => {
+      // u ∈ [-1, 1] yatay, v ∈ [-1, 1] dikey
+      const localRight = u * (dishW * 0.5);
+      const localUp = v * (dishH * 0.5);
+      // Parabolik içbükey kavis (+fwd yönünde kenarlar öne kıvrılır)
+      const curveFwd = (u * u * 1.45 + v * v * 0.55) - 0.55 - backOffset;
+      return [
+        rcx + rightX * localRight + fwdX * curveFwd,
+        dishCenterY + localUp,
+        rcz + rightZ * localRight + fwdZ * curveFwd,
+      ];
+    };
+
+    for (let r = 0; r < rows; r += 1) {
+      const v0 = -1 + (2 * r) / rows;
+      const v1 = -1 + (2 * (r + 1)) / rows;
+      for (let c = 0; c < cols; c += 1) {
+        const u0 = -1 + (2 * c) / cols;
+        const u1 = -1 + (2 * (c + 1)) / cols;
+        const f00 = dishPoint(u0, v0, 0);
+        const f10 = dishPoint(u1, v0, 0);
+        const f11 = dishPoint(u1, v1, 0);
+        const f01 = dishPoint(u0, v1, 0);
+        const b00 = dishPoint(u0, v0, 0.28);
+        const b10 = dishPoint(u1, v0, 0.28);
+        const b11 = dishPoint(u1, v1, 0.28);
+        const b01 = dishPoint(u0, v1, 0.28);
+
+        const isBorder = r === 0 || r === rows - 1 || c === 0 || c === cols - 1;
+        const frontHex = isBorder ? 0x7a8898 : 0x667382;
+        const backHex = 0x303a46;
+        // Ön yüz (+fwd)
+        pushColoredQuad(acc, f00, f10, f11, f01, [fwdX, 0.12, fwdZ], frontHex);
+        // Arka yüz (-fwd)
+        pushColoredQuad(acc, b10, b00, b01, b11, [-fwdX, -0.1, -fwdZ], backHex);
+      }
+    }
+
+    // Çanak arka destek kafesi ve dikey/yatay kaburgalar
+    const hubBack = dishPoint(0, 0, 1.35);
+    for (const u of [-0.85, -0.4, 0.4, 0.85]) {
+      pushColoredBeam(acc, hubBack, dishPoint(u, 0.8, 0.28), 0.13, 0x303a46);
+      pushColoredBeam(acc, hubBack, dishPoint(u, -0.8, 0.28), 0.13, 0x303a46);
+    }
+    pushColoredBeam(acc, [rcx, 13.4, rcz], hubBack, 0.28, 0x303a46);
+
+    // Ön alıcı (feed horn) üç ayaklı bom kolu
+    const feedTip: [number, number, number] = [
+      rcx + fwdX * 3.1,
+      dishCenterY + 0.1,
+      rcz + fwdZ * 3.1,
+    ];
+    pushColoredBeam(acc, dishPoint(-0.55, -0.55, 0), feedTip, 0.08, 0x3a4654);
+    pushColoredBeam(acc, dishPoint(0.55, -0.55, 0), feedTip, 0.08, 0x3a4654);
+    pushColoredBeam(acc, dishPoint(0, 0.65, 0), feedTip, 0.08, 0x3a4654);
+    pushColoredBox(
+      acc,
+      feedTip[0] - 0.32,
+      feedTip[0] + 0.32,
+      feedTip[1] - 0.28,
+      feedTip[1] + 0.28,
+      feedTip[2] - 0.32,
+      feedTip[2] + 0.32,
+      0x566578,
+      0x303a46
+    );
+
+    // Çanak üstü anten direği (Y: 18.2..20.4 m)
+    pushColoredBox(acc, rcx - 0.1, rcx + 0.1, 18.1, 20.4, rcz - 0.1, rcz + 0.1, 0x5c6b7c, 0x384350);
+
+    const radarMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    pushMesh('snow_decor_radar_tower', buildColoredGeometry(acc), radarMat, true, true);
+  }
+
+  // === 4. Orta Çelik Kafes Köprü (Warren Truss) + Gözetleme Piramit Çatısı & Korkuluklar (snow_decor_bridge_truss) ===
+  {
+    const acc = createColorAcc();
+    const trussDark = 0x2e3743;
+    const trussMid = 0x3e4a59;
+    const trussHi = 0x526173;
+
+    // Köprü iki yanında (X = ±3.8 m, Z: -3.6..+3.6, Y: 2.0..3.8 m) üçgen Warren truss kafesleri
+    for (const bx of [-3.8, 3.8]) {
+      // Üst ve alt yatay kirişler
+      pushColoredBeam(acc, [bx, 3.8, -3.6], [bx, 3.8, 3.6], 0.14, trussDark, trussMid);
+      pushColoredBeam(acc, [bx, 2.02, -3.6], [bx, 2.02, 3.6], 0.12, trussDark, trussMid);
+      // 3 üçgen Warren diyagonal bölmesi (Z = -3.6 -> -1.2 -> +1.2 -> +3.6)
+      const nodesZ = [-3.6, -2.4, -1.2, 0.0, 1.2, 2.4, 3.6];
+      for (let i = 0; i < nodesZ.length - 1; i += 1) {
+        const zA = nodesZ[i];
+        const zB = nodesZ[i + 1];
+        const yA = i % 2 === 0 ? 2.05 : 3.8;
+        const yB = i % 2 === 0 ? 3.8 : 2.05;
+        pushColoredBeam(acc, [bx, yA, zA], [bx, yB, zB], 0.11, trussMid, trussDark);
+      }
+      // Uç dikey kolonlar ve rampa yan eğimli destek payandaları
+      pushColoredBeam(acc, [bx, 2.0, -3.6], [bx, 3.8, -3.6], 0.13, trussDark);
+      pushColoredBeam(acc, [bx, 2.0, 3.6], [bx, 3.8, 3.6], 0.13, trussDark);
+      pushColoredBeam(acc, [bx, 3.8, -3.6], [bx, 1.2, -5.2], 0.12, trussMid);
+      pushColoredBeam(acc, [bx, 3.8, 3.6], [bx, 1.2, 5.2], 0.12, trussMid);
+      pushColoredBeam(acc, [bx, 1.2, -5.2], [bx, 0.35, -7.2], 0.09, trussDark);
+      pushColoredBeam(acc, [bx, 1.2, 5.2], [bx, 0.35, 7.2], 0.09, trussDark);
+    }
+
+    // Köprü üst giriş kemer çaprazları (Y = 3.8 m, Z = ±3.6 & Z = 0)
+    for (const cz of [-3.6, 0.0, 3.6]) {
+      pushColoredBeam(acc, [-3.8, 3.8, cz], [3.8, 3.8, cz], 0.13, trussDark);
+      // Köşe çapraz köprü gussetleri
+      pushColoredBeam(acc, [-3.8, 3.2, cz], [-3.0, 3.8, cz], 0.08, trussMid);
+      pushColoredBeam(acc, [3.8, 3.2, cz], [3.0, 3.8, cz], 0.08, trussMid);
+    }
+    pushColoredBeam(acc, [-3.8, 3.8, -3.6], [3.8, 3.8, 0.0], 0.07, trussDark);
+    pushColoredBeam(acc, [3.8, 3.8, -3.6], [-3.8, 3.8, 0.0], 0.07, trussDark);
+    pushColoredBeam(acc, [-3.8, 3.8, 0.0], [3.8, 3.8, 3.6], 0.07, trussDark);
+    pushColoredBeam(acc, [3.8, 3.8, 0.0], [-3.8, 3.8, 3.6], 0.07, trussDark);
+
+    // Gözetleme Kulesi 4 yüzlü piramidal metal çatı (X: -22..-16, Z: 5.6..11.6, Y: 6.2..7.0 m) + tepe direği
+    pushColoredRidgePeak(acc, -19.0, 8.6, 3.0, 3.0, 0.85, 6.2, [
+      0x495666,
+      0x3a4552,
+      0x2f3945,
+      0x404d5c,
+    ]);
+    pushColoredBox(acc, -19.08, -18.92, 7.0, 7.42, 8.52, 8.68, trussHi, trussDark);
+
+    // Gözetleme Kulesi alt ayak çapraz destekleri (Y: 0.2..2.85)
+    pushColoredBeam(acc, [-21.3, 0.3, 6.3], [-16.7, 2.8, 6.3], 0.07, trussDark);
+    pushColoredBeam(acc, [-16.7, 0.3, 6.3], [-21.3, 2.8, 6.3], 0.07, trussDark);
+    pushColoredBeam(acc, [-21.3, 0.3, 10.9], [-16.7, 2.8, 10.9], 0.07, trussDark);
+    pushColoredBeam(acc, [-16.7, 0.3, 10.9], [-21.3, 2.8, 10.9], 0.07, trussDark);
+
+    // Gözetleme Güney merdiveni & Karakol Kuzey merdiveni eğimli çelik korkulukları
+    for (const sx of [-16.36, -13.84]) {
+      pushColoredBeam(acc, [sx, 1.15, 17.2], [sx, 4.02, 10.0], 0.06, trussHi);
+      pushColoredBeam(acc, [sx, 0.65, 17.2], [sx, 3.55, 10.0], 0.045, trussDark);
+    }
+    for (const sx of [-20.36, -17.84]) {
+      pushColoredBeam(acc, [sx, 1.15, -20.0], [sx, 4.02, -12.8], 0.06, trussHi);
+      pushColoredBeam(acc, [sx, 0.65, -20.0], [sx, 3.55, -12.8], 0.045, trussDark);
+    }
+
+    const trussMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    pushMesh('snow_decor_bridge_truss', buildColoredGeometry(acc), trussMat, true, true);
+  }
+
+  // === 5. Sığınak Dış Duvar Payandaları, Kapı Söveleri & Duvar Üstü Kar Şeritleri (snow_decor_bunker_buttresses) ===
+  {
+    const acc = createColorAcc();
+    const buttressTop = 0x74808d;
+    const buttressSide = 0x5b6470;
+    const frameDark = 0x3b444f;
+    const snowCap = 0xdbe5f0;
+
+    // Sığınak Batı dış duvar payandaları (X = 13.4..14.0, kapı açıklıklarından uzak)
+    const westButtressZ = [-25.0, -18.8, -13.2, -5.0, 0.0, 5.0, 13.2, 18.8, 25.0];
+    for (const bz of westButtressZ) {
+      pushColoredBox(acc, 13.4, 14.0, 0.0, 2.2, bz - 0.45, bz + 0.45, buttressTop, buttressSide);
+      pushColoredBox(acc, 13.62, 14.0, 2.2, 3.85, bz - 0.38, bz + 0.38, buttressTop, buttressSide);
+    }
+    // Sığınak Kuzey & Güney dış duvar payandaları (kapı X=20..25 dışındaki duvarlarda)
+    const nsButtressX = [16.5, 27.5, 34.0, 40.5];
+    for (const bx of nsButtressX) {
+      // Kuzey (Z = -28.6..-28.0)
+      pushColoredBox(acc, bx - 0.45, bx + 0.45, 0.0, 2.2, -28.6, -28.0, buttressTop, buttressSide);
+      pushColoredBox(acc, bx - 0.38, bx + 0.38, 2.2, 3.85, -28.38, -28.0, buttressTop, buttressSide);
+      // Güney (Z = +28.0..+28.6)
+      pushColoredBox(acc, bx - 0.45, bx + 0.45, 0.0, 2.2, 28.0, 28.6, buttressTop, buttressSide);
+      pushColoredBox(acc, bx - 0.38, bx + 0.38, 2.2, 3.85, 28.0, 28.38, buttressTop, buttressSide);
+    }
+
+    // Sığınak 4 zırhlı kapı üst lento & çelik söve çerçeveleri
+    const addDoorFrameZ = (x0: number, x1: number, zFace: number): void => {
+      pushColoredBox(acc, x0 - 0.25, x1 + 0.25, 3.22, 3.44, zFace - 0.16, zFace + 0.16, frameDark, frameDark);
+      pushColoredBox(acc, x0 - 0.2, x0 + 0.08, 0.04, 3.22, zFace - 0.14, zFace + 0.14, frameDark, frameDark);
+      pushColoredBox(acc, x1 - 0.08, x1 + 0.2, 0.04, 3.22, zFace - 0.14, zFace + 0.14, frameDark, frameDark);
+    };
+    addDoorFrameZ(20.0, 25.0, -28.0);
+    addDoorFrameZ(20.0, 25.0, 28.0);
+    const addDoorFrameX = (z0: number, z1: number, xFace: number): void => {
+      pushColoredBox(acc, xFace - 0.16, xFace + 0.16, 3.22, 3.44, z0 - 0.25, z1 + 0.25, frameDark, frameDark);
+      pushColoredBox(acc, xFace - 0.14, xFace + 0.14, 0.04, 3.22, z0 - 0.2, z0 + 0.08, frameDark, frameDark);
+      pushColoredBox(acc, xFace - 0.14, xFace + 0.14, 0.04, 3.22, z1 - 0.08, z1 + 0.2, frameDark, frameDark);
+    };
+    addDoorFrameX(-11.4, -7.4, 14.0);
+    addDoorFrameX(7.4, 11.4, 14.0);
+
+    // Sığınak tavan kirişleri üstünde ince kar birikimi ve havalandırma menfez kutuları (Y = 5.0..5.45)
+    pushColoredBox(acc, 14.2, 42.8, 5.0, 5.14, -27.8, -23.2, snowCap, 0xc3d0df);
+    pushColoredBox(acc, 14.2, 42.8, 5.0, 5.14, 23.2, 27.8, snowCap, 0xc3d0df);
+    pushColoredBox(acc, 37.8, 42.8, 5.0, 5.14, -22.8, 22.8, snowCap, 0xc3d0df);
+    pushColoredBox(acc, 14.4, 37.4, 5.0, 5.12, -2.2, 2.2, snowCap, 0xc3d0df);
+    for (const [vx, vz] of [[39.8, -16.0], [39.8, 0.0], [39.8, 16.0], [22.0, -25.4], [22.0, 25.4]] as const) {
+      pushColoredBox(acc, vx - 0.9, vx + 0.9, 5.14, 5.62, vz - 0.9, vz + 0.9, 0x525d6b, 0x3a434e);
+    }
+
+    const buttressMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    pushMesh('snow_decor_bunker_buttresses', buildColoredGeometry(acc), buttressMat, true, true);
+  }
+
+  // === 6. Üs & Helipad Duvar Üstü Dikenli Tel Çerçeveleri (snow_decor_barbed_wire) ===
+  {
+    const acc = createColorAcc();
+    const wireHex = 0x4b5563;
+    const postHex = 0x39424e;
+
+    const addFenceRun = (
+      x0: number,
+      z0: number,
+      x1: number,
+      z1: number,
+      yBase: number,
+      tiltX: number,
+      tiltZ: number
+    ): void => {
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      const count = Math.max(2, Math.floor(len / 3.2) + 1);
+      for (let i = 0; i < count; i += 1) {
+        const t = i / (count - 1);
+        const px = x0 + (x1 - x0) * t;
+        const pz = z0 + (z1 - z0) * t;
+        pushColoredBeam(
+          acc,
+          [px, yBase, pz],
+          [px + tiltX * 0.24, yBase + 0.78, pz + tiltZ * 0.24],
+          0.032,
+          postHex
+        );
+      }
+      // 3 yatay dikenli tel çizgisi
+      for (const h of [0.26, 0.52, 0.76]) {
+        const f = h / 0.78;
+        pushColoredBeam(
+          acc,
+          [x0 + tiltX * 0.24 * f, yBase + h, z0 + tiltZ * 0.24 * f],
+          [x1 + tiltX * 0.24 * f, yBase + h, z1 + tiltZ * 0.24 * f],
+          0.018,
+          wireHex
+        );
+      }
+    };
+
+    // Kırmızı Üs duvarları (Y = 3.6..4.4 m)
+    addFenceRun(-13.8, -54.5, 13.8, -54.5, 3.6, 0, -1);
+    addFenceRun(-13.5, -54.0, -13.5, -37.0, 3.6, -1, 0);
+    addFenceRun(13.5, -54.0, 13.5, -37.0, 3.6, 1, 0);
+    addFenceRun(-13.8, -36.5, -9.8, -36.5, 3.6, 0, 1);
+    addFenceRun(-5.0, -36.5, 5.0, -36.5, 3.6, 0, 1);
+    addFenceRun(9.8, -36.5, 13.8, -36.5, 3.6, 0, 1);
+
+    // Mavi Üs duvarları (Y = 3.6..4.4 m)
+    addFenceRun(-13.8, 54.5, 13.8, 54.5, 3.6, 0, 1);
+    addFenceRun(-13.5, 37.0, -13.5, 54.0, 3.6, -1, 0);
+    addFenceRun(13.5, 37.0, 13.5, 54.0, 3.6, 1, 0);
+    addFenceRun(-13.8, 36.5, -9.8, 36.5, 3.6, 0, -1);
+    addFenceRun(-5.0, 36.5, 5.0, 36.5, 3.6, 0, -1);
+    addFenceRun(9.8, 36.5, 13.8, 36.5, 3.6, 0, -1);
+
+    // Helipad ve Radar batı çevre duvarları (Y = 3.0..3.8 m)
+    addFenceRun(-47.2, -30.5, -35.2, -30.5, 3.0, 0, -1);
+    addFenceRun(-47.2, 35.5, -25.2, 35.5, 3.0, 0, 1);
+    addFenceRun(-24.5, 24.2, -24.5, 35.2, 3.0, 1, 0);
+    addFenceRun(-24.5, 13.2, -24.5, 17.8, 3.0, 1, 0);
+
+    const wireMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    pushMesh('snow_decor_barbed_wire', buildColoredGeometry(acc), wireMat, false, true);
+  }
+
+  // === 7. Kardan Temizlenmiş Asfalt Yol Ağı, Üs Avlu Çizgileri & Hendek Tabanı (snow_decor_roads_ground) ===
+  {
+    const acc = createColorAcc();
+    const yRoad = 0.032;
+    const yLine = 0.068;
+    const roadHex = 0x3b434e;
+    const yardHex = 0x38404b;
+    let roadLayerIdx = 0;
+
+    const addRoadSegment = (
+      x0: number,
+      z0: number,
+      x1: number,
+      z1: number,
+      width: number
+    ): void => {
+      // Her kesişen yol şeridine milimetrik katman ofseti vererek uzak kamerada Z-fighting sıfırlanır
+      const segY = yRoad + roadLayerIdx * 0.0022;
+      roadLayerIdx += 1;
+      pushColoredSlopedStripY(acc, x0, z0, x1, z1, width * 0.5, segY, roadHex);
+    };
+
+    // Kırmızı Üs & Mavi Üs asfalt avluları
+    pushColoredFlatY(acc, -13.0, 13.0, yRoad, -54.0, -37.0, yardHex);
+    pushColoredFlatY(acc, -13.0, 13.0, yRoad, 37.0, 54.0, yardHex);
+
+    // Kırmızı ve Mavi Üs taktik zemin kare hatları ve taralı yasak alan şeritleri
+    const addBaseMarkings = (signZ: -1 | 1, teamHex: number): void => {
+      const zMid = signZ * 45.5;
+      const zNear = signZ * 38.2;
+      const zFar = signZ * 52.8;
+      // Orta taktik kare
+      pushColoredFlatY(acc, -5.4, 5.4, yLine, zMid - 4.0, zMid - 3.72, teamHex);
+      pushColoredFlatY(acc, -5.4, 5.4, yLine, zMid + 3.72, zMid + 4.0, teamHex);
+      pushColoredFlatY(acc, -5.4, -5.12, yLine, zMid - 4.0, zMid + 4.0, teamHex);
+      pushColoredFlatY(acc, 5.12, 5.4, yLine, zMid - 4.0, zMid + 4.0, teamHex);
+      // Yan park/toplanma çerçeveleri
+      for (const sx of [-9.4, 9.4]) {
+        pushColoredFlatY(acc, sx - 2.2, sx + 2.2, yLine, zMid - 2.6, zMid - 2.38, 0x8d9aa8);
+        pushColoredFlatY(acc, sx - 2.2, sx + 2.2, yLine, zMid + 2.38, zMid + 2.6, 0x8d9aa8);
+        pushColoredFlatY(acc, sx - 2.2, sx - 1.98, yLine, zMid - 2.6, zMid + 2.6, 0x8d9aa8);
+        pushColoredFlatY(acc, sx + 1.98, sx + 2.2, yLine, zMid - 2.6, zMid + 2.6, 0x8d9aa8);
+      }
+      // Çıkış kapısı eşik şeritleri
+      pushColoredFlatY(acc, -9.6, -5.2, yLine, zNear - 0.35, zNear + 0.35, teamHex);
+      pushColoredFlatY(acc, 5.2, 9.6, yLine, zNear - 0.35, zNear + 0.35, teamHex);
+      // Arka kapı önü taralı şeritler
+      for (let i = -3; i <= 3; i += 1) {
+        pushColoredFlatY(acc, i * 1.1 - 0.2, i * 1.1 + 0.2, yLine, zFar - 0.8, zFar + 0.8, teamHex);
+      }
+    };
+    addBaseMarkings(-1, 0xd9443c);
+    addBaseMarkings(1, 0x3678e6);
+
+    // Ana temizlenmiş asfalt yol şeritleri (genişlik 4.8–5.6 m)
+    // Kırmızı Batı çıkışı -> Köprü Kuzey + Batı Radar/Karakol ayrımı
+    addRoadSegment(-7.4, -36.8, -5.2, -24.0, 5.2);
+    addRoadSegment(-5.2, -24.0, 0.0, -7.2, 5.4);
+    addRoadSegment(-7.4, -33.0, -24.0, -29.0, 4.8);
+    addRoadSegment(-24.0, -29.0, -29.0, -15.0, 4.8);
+    // Kırmızı Doğu çıkışı -> Sığınak Kuzey Kapısı & Köprü Doğu bağlantısı
+    addRoadSegment(7.4, -36.8, 14.5, -31.0, 5.2);
+    addRoadSegment(14.5, -31.0, 22.5, -27.8, 5.2);
+    addRoadSegment(12.2, -31.0, 12.2, -7.2, 4.6);
+    addRoadSegment(12.2, -13.0, 2.5, -9.2, 4.4);
+    // Mavi Batı çıkışı -> Köprü Güney + Helipad Doğu kapısı
+    addRoadSegment(-7.4, 36.8, -5.2, 24.0, 5.2);
+    addRoadSegment(-5.2, 24.0, 0.0, 7.2, 5.4);
+    addRoadSegment(-7.4, 31.0, -20.5, 22.0, 4.8);
+    addRoadSegment(-20.5, 22.0, -27.5, 21.5, 4.8);
+    // Mavi Doğu çıkışı -> Sığınak Güney Kapısı & Köprü Doğu bağlantısı
+    addRoadSegment(7.4, 36.8, 14.5, 31.0, 5.2);
+    addRoadSegment(14.5, 31.0, 22.5, 27.8, 5.2);
+    addRoadSegment(12.2, 31.0, 12.2, 7.2, 4.6);
+    addRoadSegment(12.2, 13.0, 2.5, 9.2, 4.4);
+
+    // Hendek tabanı (X: -11..-4 ve +4..+10.8, Z: -3.4..+3.4): koyu ıslak drenaj/beton kanal + kenar kar birikintisi
+    pushColoredFlatY(acc, -11.0, -4.0, yRoad, -3.4, 3.4, 0x2a313b);
+    pushColoredFlatY(acc, 4.0, 10.8, yRoad, -3.4, 3.4, 0x2a313b);
+    // Drenaj orta ızgara şeridi & hendek kenarı kar birikintisi
+    pushColoredFlatY(acc, -10.8, -4.2, yLine, -0.45, 0.45, 0x1e242c);
+    pushColoredFlatY(acc, 4.2, 10.6, yLine, -0.45, 0.45, 0x1e242c);
+    pushColoredFlatY(acc, -11.0, -4.0, yLine, -3.4, -2.65, 0xdde6f0);
+    pushColoredFlatY(acc, -11.0, -4.0, yLine, 2.65, 3.4, 0xdde6f0);
+    pushColoredFlatY(acc, 4.0, 10.8, yLine, -3.4, -2.65, 0xdde6f0);
+    pushColoredFlatY(acc, 4.0, 10.8, yLine, 2.65, 3.4, 0xdde6f0);
+
+    const roadMat = new THREE.MeshLambertMaterial({
+      vertexColors: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    pushMesh('snow_decor_roads_ground', buildColoredGeometry(acc), roadMat, false, true);
+  }
+
+  // === 8. Güneybatı Helikopter Pisti (X = -36.0, Z = +21.5) (snow_decor_helipad) ===
+  {
+    const acc = createColorAcc();
+    const hcx = -36.0;
+    const hcz = 21.5;
+    const yPad = 0.018;
+    const yMark = 0.025;
+
+    // 11.2 × 11.2 m koyu asfalt ped + kenar çerçevesi
+    pushColoredFlatY(acc, hcx - 5.85, hcx + 5.85, yPad - 0.002, hcz - 5.85, hcz + 5.85, 0x525e6c);
+    pushColoredFlatY(acc, hcx - 5.6, hcx + 5.6, yPad, hcz - 5.6, hcz + 5.6, 0x353d47);
+
+    // Keskin beyaz-gri dış çember (r = 4.6 m, kalınlık 0.38 m, 24 segment)
+    const segs = 24;
+    const rOut = 4.6;
+    const rIn = 4.22;
+    for (let i = 0; i < segs; i += 1) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      pushColoredQuad(
+        acc,
+        [hcx + Math.cos(a0) * rIn, yMark, hcz + Math.sin(a0) * rIn],
+        [hcx + Math.cos(a0) * rOut, yMark, hcz + Math.sin(a0) * rOut],
+        [hcx + Math.cos(a1) * rOut, yMark, hcz + Math.sin(a1) * rOut],
+        [hcx + Math.cos(a1) * rIn, yMark, hcz + Math.sin(a1) * rIn],
+        [0, 1, 0],
+        0xe4ecf5
+      );
+    }
+
+    // Keskin H harfi (3.6 × 4.4 m, #E4ECF5)
+    pushColoredFlatY(acc, hcx - 1.8, hcx - 1.15, yMark, hcz - 2.2, hcz + 2.2, 0xe4ecf5);
+    pushColoredFlatY(acc, hcx + 1.15, hcx + 1.8, yMark, hcz - 2.2, hcz + 2.2, 0xe4ecf5);
+    pushColoredFlatY(acc, hcx - 1.15, hcx + 1.15, yMark, hcz - 0.34, hcz + 0.34, 0xe4ecf5);
+
+    // 4 köşe fener kaideleri
+    for (const [ox, oz] of [[-4.9, -4.9], [4.9, -4.9], [-4.9, 4.9], [4.9, 4.9]] as const) {
+      pushColoredBox(
+        acc,
+        hcx + ox - 0.24,
+        hcx + ox + 0.24,
+        0.02,
+        0.2,
+        hcz + oz - 0.24,
+        hcz + oz + 0.24,
+        0x485463,
+        0x2e3640
+      );
+    }
+
+    const heliMat = new THREE.MeshLambertMaterial({
+      vertexColors: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    pushMesh('snow_decor_helipad', buildColoredGeometry(acc), heliMat, false, true);
+  }
+
+  // === 9 & 10. Sıcak Amber Duvar Lambaları, İkaz Fenerleri & Yarı-Şeffaf Haleler (0 PointLight) ===
+  {
+    const coreAcc = createColorAcc();
+    const haloAcc = createColorAcc();
+
+    const addLightFixture = (
+      x: number,
+      y: number,
+      z: number,
+      coreRadius: number,
+      haloRadius: number,
+      coreHex: number,
+      haloHex: number
+    ): void => {
+      pushColoredOctaBeacon(coreAcc, x, y, z, coreRadius, coreHex);
+      pushColoredOctaBeacon(haloAcc, x, y, z, haloRadius, haloHex);
+    };
+
+    const amberCore = 0xffd07a;
+    const amberHalo = 0xffb44c;
+
+    // Radar Kulesi ve Gözetleme Kulesi kırmızı ikaz ışıkları
+    addLightFixture(-29.0, 20.52, -22.0, 0.26, 0.88, 0xff5a52, 0xff3b30);
+    addLightFixture(-19.0, 7.52, 8.6, 0.2, 0.65, 0xff5a52, 0xff3b30);
+
+    // Kırmızı/Mavi Üs arka kapı takım fenerleri
+    addLightFixture(0.0, 3.25, -53.85, 0.24, 0.85, 0xff6b63, 0xff4b42);
+    addLightFixture(0.0, 3.25, 53.85, 0.24, 0.85, 0x7cbcff, 0x4d9bff);
+
+    // Kırmızı/Mavi Üs ön çıkış direkleri sıcak amber lambaları
+    for (const sx of [-9.6, -5.2, 5.2, 9.6]) {
+      addLightFixture(sx, 3.2, -35.85, 0.17, 0.68, amberCore, amberHalo);
+      addLightFixture(sx, 3.2, 35.85, 0.17, 0.68, amberCore, amberHalo);
+    }
+
+    // Sığınak 4 zırhlı kapı üstü sıcak amber güvenlik lambaları
+    addLightFixture(22.5, 3.6, -28.18, 0.22, 0.85, amberCore, amberHalo);
+    addLightFixture(22.5, 3.6, 28.18, 0.22, 0.85, amberCore, amberHalo);
+    addLightFixture(13.82, 3.6, -9.4, 0.22, 0.85, amberCore, amberHalo);
+    addLightFixture(13.82, 3.6, 9.4, 0.22, 0.85, amberCore, amberHalo);
+
+    // Sığınak içi 6 oda duvarında sıcak amber aplikler (Y = 2.9 m)
+    const bunkerSconces: readonly [number, number][] = [
+      [21.5, -20.5],
+      [35.2, -20.5],
+      [35.2, -6.5],
+      [35.2, 6.5],
+      [21.5, 20.5],
+      [35.2, 20.5],
+    ];
+    for (const [lx, lz] of bunkerSconces) {
+      addLightFixture(lx, 2.9, lz, 0.18, 0.78, amberCore, amberHalo);
+    }
+
+    // Helipad 4 köşe feneri + Helipad / Radar avlu köşe duvar lambaları
+    for (const [ox, oz] of [[-4.9, -4.9], [4.9, -4.9], [-4.9, 4.9], [4.9, 4.9]] as const) {
+      addLightFixture(-36.0 + ox, 0.28, 21.5 + oz, 0.14, 0.52, 0xffcc70, 0xffb24a);
+    }
+    addLightFixture(-35.0, 3.1, -29.85, 0.17, 0.68, amberCore, amberHalo);
+    addLightFixture(-23.85, 3.1, 18.0, 0.17, 0.68, amberCore, amberHalo);
+    addLightFixture(-23.85, 3.1, 24.0, 0.17, 0.68, amberCore, amberHalo);
+    addLightFixture(-24.85, 3.1, 34.85, 0.17, 0.68, amberCore, amberHalo);
+
+    const coreMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    pushMesh('snow_decor_emissive_lights', buildColoredGeometry(coreAcc), coreMat, false, false);
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.17,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    pushMesh('snow_decor_light_halos', buildColoredGeometry(haloAcc), haloMat, false, false);
+  }
+}
+
 export interface BuiltMapScene {
   group: THREE.Group;
   meshCount: number;
@@ -2422,23 +3385,36 @@ function buildCollidersScene(
   for (const [materialId, acc] of buckets.entries()) {
     const geom = buildTexturedGeometry(acc);
     const mapTex = atlas.getMapTexture(materialId, visualStyle);
-    const matOptions: THREE.MeshLambertMaterialParameters = {
-      map: mapTex,
-      vertexColors: isStylized,
-    };
+    const snowProps = isStylized ? getSnowMaterialSurfaceProps(materialId) : null;
 
-    if (materialId === 'fountain_water') {
-      matOptions.emissive = new THREE.Color(0x0c4a6e);
-      matOptions.emissiveIntensity = 0.3;
-    } else if (materialId === 'mall_ceiling_grid') {
-      matOptions.emissive = new THREE.Color(0x1b2b3a);
-      matOptions.emissiveIntensity = 0.22;
-    } else if (materialId === 'port_fence_chainlink') {
-      matOptions.alphaTest = 0.5;
-      matOptions.side = THREE.DoubleSide;
+    let material: THREE.Material;
+    if (snowProps) {
+      material = new THREE.MeshStandardMaterial({
+        map: mapTex,
+        vertexColors: true,
+        roughness: snowProps.roughness,
+        metalness: snowProps.metalness,
+      });
+    } else {
+      const matOptions: THREE.MeshLambertMaterialParameters = {
+        map: mapTex,
+        vertexColors: isStylized,
+      };
+
+      if (materialId === 'fountain_water') {
+        matOptions.emissive = new THREE.Color(0x0c4a6e);
+        matOptions.emissiveIntensity = 0.3;
+      } else if (materialId === 'mall_ceiling_grid') {
+        matOptions.emissive = new THREE.Color(0x1b2b3a);
+        matOptions.emissiveIntensity = 0.22;
+      } else if (materialId === 'port_fence_chainlink') {
+        matOptions.alphaTest = 0.5;
+        matOptions.side = THREE.DoubleSide;
+      }
+
+      material = new THREE.MeshLambertMaterial(matOptions);
     }
 
-    const material = new THREE.MeshLambertMaterial(matOptions);
     const castShadow = isStylized && !NO_CAST_SHADOW_MATERIALS.has(materialId);
     const receiveShadow = isStylized && materialId !== 'port_fence_chainlink';
     const mesh = finalizeStaticMesh(
@@ -2458,6 +3434,8 @@ function buildCollidersScene(
     appendPortDecorMeshes(group, geometries, materials, extraTextures, visualStyle);
   } else if (mapId === 'desert') {
     appendDesertDecorMeshes(group, geometries, materials, extraTextures, visualStyle);
+  } else if (mapId === 'snow_base') {
+    buildSnowBaseDecor(group, geometries, materials, visualStyle);
   }
 
   return {
@@ -2472,10 +3450,11 @@ function buildCollidersScene(
 }
 
 /**
- * Seçili harita (AVM FOOD COURT, TERK EDİLMİŞ LİMAN veya ÇÖL KARAKOLU) için statik 3D sahneyi kurar.
+ * Seçili harita (AVM FOOD COURT, TERK EDİLMİŞ LİMAN, TARİHİ KASABA veya KARLI ASKERİ ÜS) için statik 3D sahneyi kurar.
  * - `avm_food_court`: 58 AABB → en fazla 14 statik draw call (`mall_ceiling_grid` daima `castShadow=false`)
  * - `abandoned_port`: 297 AABB (22 materyal) + 10 birleştirilmiş PortDecorSpec mesh = 32 statik draw call (`port_fence_chainlink` daima `castShadow=false`)
  * - `desert`: 198 AABB (13 materyal) + 10 birleştirilmiş DesertDecorSpec mesh = 23 statik draw call (`<= 23`)
+ * - `snow_base`: 171 AABB (14 materyal) + 10 birleştirilmiş SnowBaseDecor mesh = 24 statik draw call (`<= 26`)
  */
 export function buildMapScene(
   mapId: MapId,
@@ -2484,11 +3463,13 @@ export function buildMapScene(
 ): BuiltMapScene {
   const mapDef = getMapDefinition(mapId);
   const groupName =
-    mapDef.id === 'desert'
-      ? 'desert_map_static'
-      : mapDef.id === 'abandoned_port'
-        ? 'port_map_static'
-        : 'avm_map_static';
+    mapDef.id === 'snow_base'
+      ? 'snow_base_map_static'
+      : mapDef.id === 'desert'
+        ? 'desert_map_static'
+        : mapDef.id === 'abandoned_port'
+          ? 'port_map_static'
+          : 'avm_map_static';
   return buildCollidersScene(
     groupName,
     mapDef.id,
@@ -2497,6 +3478,66 @@ export function buildMapScene(
     visualStyle
   );
 }
+
+/**
+ * SNOW_BASE_SPEC_V1_6_0.md §4.3 — `/snow-base-hero-bg.webp` kapak görseli için doğrulanmış
+ * 3/4 taktik kamera ve 4 parlak stilize Kırmızı/Mavi operatör kompozisyon reçetesi (`0` AABB çakışması).
+ */
+export const SNOW_BASE_HERO_SHOT_PRESET = {
+  width: 1280,
+  height: 720,
+  fovDeg: 40,
+  near: 0.1,
+  far: 280,
+  cameraPosition: [-54, 42, 52] as const,
+  cameraLookAt: [-2, 2.5, -2] as const,
+  operators: [
+    {
+      id: 'snow_char_1_red_rifle',
+      team: 'red' as const,
+      operatorId: 'kaplan' as const,
+      weaponId: 'rifle' as const,
+      isCrouching: false,
+      position: [-1.2, 1.2, -1.5] as const,
+      yaw: 2.75,
+      pitch: -0.02,
+      muzzleFlash: true,
+    },
+    {
+      id: 'snow_char_2_blue_smg',
+      team: 'blue' as const,
+      operatorId: 'tilki' as const,
+      weaponId: 'smg' as const,
+      isCrouching: true,
+      position: [1.4, 1.2, 1.6] as const,
+      yaw: -0.38,
+      pitch: 0.02,
+      muzzleFlash: false,
+    },
+    {
+      id: 'snow_char_3_red_shotgun',
+      team: 'red' as const,
+      operatorId: 'kurt' as const,
+      weaponId: 'shotgun' as const,
+      isCrouching: false,
+      position: [-28.0, 0.0, -3.5] as const,
+      yaw: 3.0,
+      pitch: -0.01,
+      muzzleFlash: false,
+    },
+    {
+      id: 'snow_char_4_blue_sniper',
+      team: 'blue' as const,
+      operatorId: 'sahin' as const,
+      weaponId: 'sniper' as const,
+      isCrouching: false,
+      position: [-29.5, 0.0, 8.5] as const,
+      yaw: 0.15,
+      pitch: 0.0,
+      muzzleFlash: false,
+    },
+  ] as const,
+} as const;
 
 /**
  * HANDOFF_SPLIT_V1_5_0.md §2 — `/desert-hero-bg.webp` kapak görseli için doğrulanmış

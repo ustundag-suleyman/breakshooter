@@ -37,7 +37,7 @@ export const ACTIVE_GAME_MODES: readonly ActiveGameModeCatalogItem[] = [
     statusLabel: 'AKTİF MOD',
     formats: MATCH_FORMATS,
     formatNote:
-      'AVM Food Court: 1v1 ve 2v2 · Terk Edilmiş Liman ve Çöl Karakolu: 4v4 ve 6v6',
+      'AVM Food Court: 1v1 ve 2v2 · Terk Edilmiş Liman, Tarihi Kasaba ve Karlı Askeri Üs: 4v4 ve 6v6',
     summary: 'Kırmızı vs Mavi · Hedefe ilk ulaşan takım kazanır',
     specs: [
       {

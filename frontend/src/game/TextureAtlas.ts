@@ -149,6 +149,447 @@ function isDesertMaterial(materialId: MapMaterialId): boolean {
   return materialId.startsWith('desert_');
 }
 
+function isSnowMaterial(materialId: MapMaterialId): boolean {
+  return materialId.startsWith('snow_');
+}
+
+export interface SnowMaterialSurfaceProps {
+  roughness: number;
+  metalness: number;
+}
+
+/** SNOW_BASE_SPEC_V1_6_0.md §2 — 14 snow_* materyalinin PBR pürüzlülük/metallik değerleri */
+export const SNOW_MATERIAL_SURFACE_PROPS: Readonly<
+  Record<string, SnowMaterialSurfaceProps>
+> = {
+  snow_ground: { roughness: 0.92, metalness: 0.0 },
+  snow_asphalt_road: { roughness: 0.88, metalness: 0.04 },
+  snow_concrete_wall: { roughness: 0.86, metalness: 0.04 },
+  snow_bunker_floor: { roughness: 0.84, metalness: 0.06 },
+  snow_bunker_wall: { roughness: 0.85, metalness: 0.05 },
+  snow_steel_truss: { roughness: 0.56, metalness: 0.42 },
+  snow_catwalk_grate: { roughness: 0.58, metalness: 0.38 },
+  snow_ramp_tread: { roughness: 0.72, metalness: 0.24 },
+  snow_container_navy: { roughness: 0.68, metalness: 0.26 },
+  snow_container_red: { roughness: 0.70, metalness: 0.24 },
+  snow_wood_crate: { roughness: 0.86, metalness: 0.05 },
+  snow_sandbag: { roughness: 0.94, metalness: 0.0 },
+  snow_spawn_red: { roughness: 0.64, metalness: 0.22 },
+  snow_spawn_blue: { roughness: 0.64, metalness: 0.22 },
+};
+
+export function getSnowMaterialSurfaceProps(
+  materialId: MapMaterialId
+): SnowMaterialSurfaceProps | null {
+  return SNOW_MATERIAL_SURFACE_PROPS[materialId] ?? null;
+}
+
+/**
+ * SNOW_BASE_SPEC_V1_6_0.md §2 — 14 yeni KARLI ASKERİ ÜS materyali:
+ * - `stylized`: hero zemin/duvar materyalleri (`snow_ground`, `snow_asphalt_road`,
+ *   `snow_concrete_wall`, `snow_bunker_wall`) `128×128`, diğer 10 materyal `64×64`
+ * - `classic`: tamamı `32×32` piksel-art
+ */
+function generateSnowTexture(
+  materialId: MapMaterialId,
+  style: VisualStyle,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const isStylized = style === 'stylized';
+  const isHero =
+    materialId === 'snow_ground' ||
+    materialId === 'snow_asphalt_road' ||
+    materialId === 'snow_concrete_wall' ||
+    materialId === 'snow_bunker_wall';
+  const size = isStylized ? (isHero ? 128 : 64) : 32;
+  const s = size / 32;
+  const [c, ctx] = createCanvas(size);
+  const f = (x: number, y: number, w: number, h: number, color: string) =>
+    px(
+      ctx,
+      Math.round(x * s),
+      Math.round(y * s),
+      Math.max(1, Math.round(w * s)),
+      Math.max(1, Math.round(h * s)),
+      color
+    );
+
+  switch (materialId) {
+    case 'snow_ground': {
+      // Rüzgârla sürüklenmiş arktik kar örtüsü; diyagonal yumuşak buz-mavi kar dalgaları
+      px(ctx, 0, 0, size, size, '#DCE5F0');
+      const step = isStylized ? 2 : 2;
+      for (let y = 0; y < size; y += step) {
+        for (let x = 0; x < size; x += step) {
+          const drift = Math.sin(((x + y * 0.7) / size) * Math.PI * 4) * 0.5 + 0.5;
+          const r = hash2(x, y, 1601);
+          if (drift > 0.74 || r > 0.84) {
+            px(ctx, x, y, step, step, '#EDF3FA');
+          } else if (drift < 0.22 && r < 0.55) {
+            px(ctx, x, y, step, step, '#C4D2E2');
+          } else if (r < 0.11) {
+            px(ctx, x, y, step, step, '#B2C2D4');
+          }
+        }
+      }
+      // Hafif bot / teker izi gölge kırıkları
+      f(4, 7, 5, 1.5, '#C4D2E2');
+      f(17, 19, 6, 1.5, '#B2C2D4');
+      f(22, 10, 4, 1, '#C4D2E2');
+      f(9, 25, 5, 1.5, '#C4D2E2');
+      break;
+    }
+
+    case 'snow_asphalt_road': {
+      // Kardan temizlenmiş soğuk koyu asfalt; granül taş, ince çatlak ve kenar kar serpintisi
+      px(ctx, 0, 0, size, size, '#39414C');
+      const step = 2;
+      for (let y = 0; y < size; y += step) {
+        for (let x = 0; x < size; x += step) {
+          const r = hash2(x, y, 1602);
+          if (r > 0.82) px(ctx, x, y, step, step, '#4A5462');
+          else if (r < 0.17) px(ctx, x, y, step, step, '#2A313A');
+        }
+      }
+      // İnce çatlak çizgileri
+      f(6, 5, 9, 0.75, '#2A313A');
+      f(14, 5, 1, 6, '#2A313A');
+      f(19, 20, 8, 0.75, '#2A313A');
+      f(4, 24, 6, 0.75, '#2A313A');
+      // Kenarlarda hafif buzlu kar serpintisi (#C8D4E2)
+      for (let x = 0; x < size; x += 2) {
+        const rTop = hash2(x, 1, 1603);
+        const rBot = hash2(x, 29, 1604);
+        if (rTop > 0.62) {
+          px(ctx, x, 0, 2, Math.max(1, Math.round(rTop * 2.5 * s)), '#C8D4E2');
+        }
+        if (rBot > 0.66) {
+          const h = Math.max(1, Math.round(rBot * 2.2 * s));
+          px(ctx, x, size - h, 2, h, '#C8D4E2');
+        }
+      }
+      break;
+    }
+
+    case 'snow_concrete_wall': {
+      // Prefabrik askeri üs çevre betonu; dikey panel derzleri, alt ıslak şerit, üst don/kar birikimi
+      px(ctx, 0, 0, size, size, '#747E8A');
+      const step = 2;
+      for (let y = 0; y < size; y += step) {
+        for (let x = 0; x < size; x += step) {
+          const r = hash2(x, y, 1605);
+          if (r > 0.84) px(ctx, x, y, step, step, '#8B95A1');
+          else if (r < 0.16) px(ctx, x, y, step, step, '#5B6470');
+        }
+      }
+      // Dikey panel derzleri ve ışık kenarı
+      for (const pxCol of [0, 16]) {
+        f(pxCol, 0, 1, 32, '#5B6470');
+        f(pxCol + 1, 0, 1, 32, '#8B95A1');
+      }
+      // Yatay panel bağlantı derzi
+      f(0, 15, 32, 1, '#5B6470');
+      f(0, 16, 32, 0.75, '#8B95A1');
+      // Alt ıslak koyulaşma şeridi
+      f(0, 26, 32, 6, '#5B6470');
+      f(0, 29, 32, 3, '#4B535E');
+      // Üst kenarda ince don/kar birikimi (2–3px ölçekli)
+      f(0, 0, 32, 2.5, '#CAD6E4');
+      f(0, 0, 32, 1, '#E2ECF7');
+      for (let x = 0; x < 32; x += 2) {
+        if (hash2(x, 3, 1606) > 0.52) {
+          f(x, 2.5, 2, 1, '#CAD6E4');
+        }
+      }
+      break;
+    }
+
+    case 'snow_bunker_floor': {
+      // Sığınak içi ağır dökme beton döşeme; 2×2 genleşme derz ızgarası, mat aşınma
+      px(ctx, 0, 0, size, size, '#525B66');
+      const step = 2;
+      for (let y = 0; y < size; y += step) {
+        for (let x = 0; x < size; x += step) {
+          const r = hash2(x, y, 1607);
+          if (r > 0.82) px(ctx, x, y, step, step, '#626C78');
+          else if (r < 0.16) px(ctx, x, y, step, step, '#404852');
+          else if (r > 0.48 && r < 0.52) px(ctx, x, y, step, step, '#7B8591');
+        }
+      }
+      // 2×2 genleşme derz ızgarası
+      f(0, 0, 32, 1, '#404852');
+      f(0, 16, 32, 1, '#404852');
+      f(0, 0, 1, 32, '#404852');
+      f(16, 0, 1, 32, '#404852');
+      f(1, 1, 14, 0.75, '#626C78');
+      f(17, 17, 14, 0.75, '#626C78');
+      // Köşe kiri
+      f(1, 1, 3, 3, '#404852');
+      f(17, 1, 3, 3, '#404852');
+      f(1, 17, 3, 3, '#404852');
+      f(17, 17, 3, 3, '#404852');
+      break;
+    }
+
+    case 'snow_bunker_wall': {
+      // Ağır brutalist askeri sığınak betonu; yatay kalıp izleri, tie-holes, kalın su basman
+      px(ctx, 0, 0, size, size, '#646E7A');
+      const step = 2;
+      for (let y = 0; y < size; y += step) {
+        for (let x = 0; x < size; x += step) {
+          const r = hash2(x, y, 1608);
+          if (r > 0.84) px(ctx, x, y, step, step, '#798490');
+          else if (r < 0.16) px(ctx, x, y, step, step, '#4D5661');
+        }
+      }
+      // Yatay kalıp izleri
+      for (const yRow of [0, 8, 16, 24]) {
+        f(0, yRow, 32, 0.75, '#4D5661');
+        f(0, yRow + 0.75, 32, 0.75, '#798490');
+      }
+      // Düzenli gergi deliği noktaları (tie-holes)
+      for (const ty of [4, 12, 20]) {
+        for (const tx of [4, 12, 20, 28]) {
+          f(tx, ty, 1.2, 1.2, '#3B434D');
+        }
+      }
+      // Üst hafif korniş + kalın alt su basman şeridi
+      f(0, 0, 32, 2, '#798490');
+      f(0, 26, 32, 6, '#4D5661');
+      f(0, 26, 32, 1, '#3B434D');
+      f(0, 30, 32, 2, '#3B434D');
+      break;
+    }
+
+    case 'snow_steel_truss': {
+      // Koyu antrasit-çelik köprü/kule kirişi; perçinli flanş şeritleri, kaynak vurgusu, kırağı
+      px(ctx, 0, 0, size, size, '#37424F');
+      // Yatay ve dikey flanş çerçeveleri
+      f(0, 0, 32, 4, '#262F3A');
+      f(0, 28, 32, 4, '#262F3A');
+      f(0, 4, 32, 1.5, '#6A7888');
+      f(0, 26.5, 32, 1.5, '#4B5868');
+      f(0, 0, 3, 32, '#262F3A');
+      f(29, 0, 3, 32, '#262F3A');
+      f(3, 4, 1, 23, '#4B5868');
+      // Orta kaynak kirişi & perçin sırası
+      f(0, 15, 32, 2, '#262F3A');
+      f(0, 17, 32, 1, '#4B5868');
+      for (let rx = 4; rx < 30; rx += 4) {
+        f(rx, 1.5, 1.2, 1.2, '#6A7888');
+        f(rx, 29.2, 1.2, 1.2, '#6A7888');
+        f(rx, 15.4, 1.2, 1.2, '#6A7888');
+      }
+      // Hafif kırağı parlaması
+      for (let y = 5; y < 26; y += 3) {
+        for (let x = 4; x < 28; x += 4) {
+          if (hash2(x, y, 1609) > 0.85) {
+            f(x, y, 1.5, 1, '#6A7888');
+          }
+        }
+      }
+      break;
+    }
+
+    case 'snow_catwalk_grate': {
+      // Çelik ızgara yürüme tabliyesi; düzenli elmas/kare kabartma ızgara + yan güvenlik şeridi
+      px(ctx, 0, 0, size, size, '#252C34');
+      // Izgara kafesi
+      for (let y = 0; y < 32; y += 4) {
+        f(0, y, 32, 1.5, '#485360');
+        f(0, y, 32, 0.75, '#627080');
+      }
+      for (let x = 0; x < 32; x += 4) {
+        f(x, 0, 1.5, 32, '#485360');
+        f(x, 0, 0.75, 32, '#627080');
+      }
+      // Kesişim elmas/kare kabartma parlamaları
+      for (let y = 0; y < 32; y += 4) {
+        for (let x = 0; x < 32; x += 4) {
+          f(x, y, 1, 1, '#8A99AA');
+        }
+      }
+      // İki kenarda yan güvenlik şeridi
+      f(0, 0, 32, 2, '#627080');
+      f(0, 30, 32, 2, '#627080');
+      f(0, 2, 32, 0.75, '#8A99AA');
+      break;
+    }
+
+    case 'snow_ramp_tread': {
+      // Kaymaz tırtıklı metal/beton rampa basamağı; üst uçta ince sarı-gri uyarı kenar bandı
+      px(ctx, 0, 0, size, size, '#505A66');
+      // Üst kenar uyarı/aşınma bandı (v=1 üst -> y: 0..6)
+      f(0, 0, 32, 5, '#6B7684');
+      for (let x = 0; x < 32; x += 6) {
+        f(x, 1, 3.5, 3, '#D69E2E');
+      }
+      f(0, 5, 32, 1.5, '#303842');
+      // Kaymaz tırtıklı basamak çizgileri
+      for (let y = 8; y < 24; y += 4) {
+        f(2, y, 28, 1.2, '#6B7684');
+        f(2, y + 1.2, 28, 1, '#303842');
+      }
+      // Alın yüzeyi koyu gölge
+      f(0, 25, 32, 7, '#303842');
+      f(0, 25, 32, 1, '#414B56');
+      break;
+    }
+
+    case 'snow_container_navy':
+    case 'snow_container_red': {
+      const isNavy = materialId === 'snow_container_navy';
+      const base = isNavy ? '#2B415A' : '#8F3D39';
+      const light = isNavy ? '#3A5574' : '#A94E49';
+      const dark = isNavy ? '#1E2F42' : '#6B2A27';
+      const frost = isNavy ? '#BAC9D9' : '#C4D0DC';
+      const rust = isNavy ? '#6C4330' : '#582522';
+      px(ctx, 0, 0, size, size, base);
+      // Dikey trapez oluk gölgeleri
+      for (let x = 0; x < 32; x += 4) {
+        f(x, 3, 1, 26, dark);
+        f(x + 2, 3, 1, 26, light);
+      }
+      // Üst & alt yapısal çerçeve + dikey kilit çubukları
+      f(0, 0, 32, 3, dark);
+      f(0, 29, 32, 3, dark);
+      f(3, 2, 1.2, 28, '#526070');
+      f(27.8, 2, 1.2, 28, '#526070');
+      // Üst köşe/kenar kar birikintisi & kırağı izi
+      f(0, 0, 32, 1.6, frost);
+      for (let x = 0; x < 32; x += 3) {
+        if (hash2(x, 2, isNavy ? 1611 : 1612) > 0.45) {
+          f(x, 1.5, 2.5, 1.2, frost);
+        }
+      }
+      // Hafif pas / boya dökülmesi noktaları
+      for (let y = 6; y < 27; y += 3) {
+        for (let x = 2; x < 30; x += 3) {
+          if (hash2(x, y, isNavy ? 1613 : 1614) > 0.89) {
+            f(x, y, 1.8, 1.2, rust);
+          }
+        }
+      }
+      // Soluk seri numarası şablonu
+      f(14, 7, 10, 3.5, dark);
+      f(15.5, 8, 7, 1.5, frost);
+      break;
+    }
+
+    case 'snow_wood_crate': {
+      // Askeri mühimmat ahşap sandığı; çapraz çıta, yatay damarlar, koyu metal köşe kelepçeleri
+      px(ctx, 0, 0, size, size, '#8A6A46');
+      for (let y = 4; y < 28; y += 6) {
+        f(3, y, 26, 1, '#4B3926');
+        f(3, y + 1, 26, 1.2, '#A28058');
+      }
+      // Çapraz çıta çerçevesi
+      for (let i = 4; i < 27; i += 1) {
+        f(i, i, 3, 2, '#664D32');
+        f(i, i + 2, 2.2, 0.9, '#4B3926');
+      }
+      // Dış ahşap çerçeve
+      f(0, 0, 32, 3.5, '#664D32');
+      f(0, 28.5, 32, 3.5, '#664D32');
+      f(0, 0, 3.5, 32, '#664D32');
+      f(28.5, 0, 3.5, 32, '#664D32');
+      f(0, 0, 32, 1, '#A28058');
+      f(3.5, 3.5, 25, 0.8, '#4B3926');
+      f(3.5, 28, 25, 0.8, '#4B3926');
+      // Koyu metal köşe kelepçeleri
+      for (const [cx, cy] of [[0, 0], [28, 0], [0, 28], [28, 28]] as const) {
+        f(cx, cy, 4, 4, '#2F3640');
+        f(cx + 1, cy + 1, 1.5, 1.5, '#5B6675');
+      }
+      // Hafif mühimmat stencil izi
+      f(17, 7, 8, 3, '#4B3926');
+      f(18, 8, 6, 1, '#A28058');
+      break;
+    }
+
+    case 'snow_sandbag': {
+      // Üst üste dizili şaşırtmalı çuval kum torbaları + üst sırada ince kar tozu
+      px(ctx, 0, 0, size, size, '#847862');
+      const rows = 4;
+      const bagH = size / rows;
+      const bagW = size / 2;
+      for (let r = 0; r < rows; r += 1) {
+        const y0 = Math.round(r * bagH);
+        const shift = (r % 2) * (bagW * 0.5);
+        for (let cIdx = -1; cIdx <= 2; cIdx += 1) {
+          const x0 = Math.round(cIdx * bagW + shift);
+          const pad = isStylized ? 2 : 1;
+          const bw = Math.round(bagW) - pad * 2;
+          const bh = Math.round(bagH) - pad;
+          px(ctx, x0 + pad, y0 + 1, bw, bh, '#A89B82');
+          px(
+            ctx,
+            x0 + pad + 1,
+            y0 + 1,
+            Math.max(1, bw - 2),
+            Math.max(1, Math.round(bh * 0.28)),
+            r === 0 ? '#D4DFEA' : '#BDB198'
+          );
+          px(
+            ctx,
+            x0 + pad,
+            y0 + bh - Math.max(1, Math.round(bh * 0.25)),
+            bw,
+            Math.max(1, Math.round(bh * 0.25)),
+            '#847862'
+          );
+          px(ctx, x0 + pad + 1, y0 + 2, 1, Math.max(1, bh - 2), '#6E6450');
+          px(ctx, x0 + pad + bw - 2, y0 + 2, 1, Math.max(1, bh - 2), '#6E6450');
+        }
+      }
+      break;
+    }
+
+    case 'snow_spawn_red':
+    case 'snow_spawn_blue': {
+      const isRed = materialId === 'snow_spawn_red';
+      const plate = isRed ? '#5B383B' : '#2D4058';
+      const band = isRed ? '#DC3C36' : '#2F7CF6';
+      const bright = isRed ? '#FF6B63' : '#6FB1FF';
+      const dark = isRed ? '#352325' : '#1D2A3B';
+      // Koyu metalik zırh plakası
+      px(ctx, 0, 0, size, size, plate);
+      // Dikey zırh kapısı panel dikişleri
+      f(0, 0, 2, 32, dark);
+      f(15.5, 0, 1, 32, dark);
+      f(30, 0, 2, 32, dark);
+      f(0, 0, 32, 2.5, dark);
+      f(0, 28, 32, 4, dark);
+      // Yatay parlak takım güvenlik şeridi
+      f(0, 6, 32, 1, dark);
+      f(0, 7, 32, 7, band);
+      f(0, 7, 32, 1.5, bright);
+      f(0, 14, 32, 1, dark);
+      // Uyarı diyagonalleri (alt bant)
+      for (let y = 21; y < 26; y += 1) {
+        for (let x = 2; x < 30; x += 1) {
+          const stripe = ((x + y) >> 2) % 2 === 0;
+          f(x, y, 1, 1, stripe ? band : dark);
+        }
+      }
+      // Perçin noktaları
+      for (const rx of [4, 12, 20, 28]) {
+        f(rx, 3.5, 1.2, 1.2, bright);
+        f(rx, 17, 1.2, 1.2, bright);
+      }
+      break;
+    }
+
+    default:
+      px(ctx, 0, 0, size, size, '#DCE5F0');
+      break;
+  }
+
+  return isStylized
+    ? configureStylizedTexture(c, true, maxAnisotropy)
+    : configurePixelTexture(c, true);
+}
+
 /**
  * DESERT_MAP_SPEC.md §9.1 — 13 yeni ÇÖL KARAKOLU materyali:
  * - `stylized`: hero taş/zemin `128×128`, yapısal materyaller `64×64`
@@ -1530,6 +1971,9 @@ function generateMapTexture(
   if (isDesertMaterial(materialId)) {
     return generateDesertTexture(materialId, style, maxAnisotropy);
   }
+  if (isSnowMaterial(materialId)) {
+    return generateSnowTexture(materialId, style, maxAnisotropy);
+  }
   if (style === 'classic') {
     activeStylizedLegacyContext = null;
     return generateLegacyMapTexture(materialId);
@@ -1930,9 +2374,10 @@ function drawRipstopFabric(
 }
 
 /**
- * v1.5.0 Stilize 64×64 4 Operatör Dokusu (VISUAL_STYLE_V1_5_0.md §3.2 & §3.4):
- * - Sıcak çöl kumtaşı önünde yüksek kontrastlı koyu karbon/lacivert mat ripstop kumaş
- * - Terakotadan keskin ayrışan soğuk Al-Kırmızı (#D93832/#FF5E57) ve Kobalt Mavi (#2563EB/#60A5FA) takım vurguları
+ * v1.6.0 Stilize 64×64 4 Operatör Dokusu (SNOW_BASE_SPEC_V1_6_0.md §5.1):
+ * - ACESFilmic altında karanlık sığınak, sıcak kumtaşı ve parlak kar önünde net seçilen
+ *   aydınlık orta-ton ripstop kumaş + aydınlık ekipman (#3E4652/#525D6D/#677488)
+ * - Genişletilmiş yüksek doygunluklu Al-Kırmızı (#F04438/#FF7A70) ve Kobalt Mavi (#3B82F6/#7CC4FF) takım şeritleri
  */
 function generateStylizedTeamSkin(
   team: TeamId,
@@ -1940,38 +2385,41 @@ function generateStylizedTeamSkin(
   maxAnisotropy = 4
 ): CharacterSkinTextures {
   const isRed = team === 'red';
-  const uniformBase = isRed ? '#22262E' : '#1D2A3A';
-  const uniformLight = isRed ? '#2E333E' : '#293B50';
-  const uniformShadow = isRed ? '#171A20' : '#141D29';
-  const vestBase = isRed ? '#342E2E' : '#243546';
-  const vestPlate = isRed ? '#423B3B' : '#32475C';
-  const vestPouchShadow = isRed ? '#211D1E' : '#192634';
-  const accent = isRed ? '#D93832' : '#2563EB';
-  const accentBright = isRed ? '#FF5E57' : '#60A5FA';
-  const accentShadow = isRed ? '#96221D' : '#1842A8';
+  const uniformBase = isRed ? '#58464B' : '#435F7D';
+  const uniformLight = isRed ? '#6E585E' : '#57789C';
+  const uniformShadow = isRed ? '#403236' : '#314760';
+  const vestBase = isRed ? '#6E484B' : '#486A90';
+  const vestPlate = isRed ? '#85575B' : '#5D84B0';
+  const vestPouchShadow = isRed ? '#4F3437' : '#354F6E';
+  const accent = isRed ? '#F04438' : '#3B82F6';
+  const accentBright = isRed ? '#FF7A70' : '#7CC4FF';
+  const accentShadow = isRed ? '#B52620' : '#1D4ED8';
+  const gearBase = '#3E4652';
+  const gearMid = '#525D6D';
+  const gearLight = '#677488';
 
-  // 1. Torso (64×64): mat ripstop kumaş + plaka taşıyıcı + 3'lü şarjör cebi dikişi + Velcro + çelik toka
+  // 1. Torso (64×64): mat ripstop kumaş + plaka taşıyıcı + 3'lü şarjör cebi + genişletilmiş Velcro & göğüs yaması
   const [tc, tctx] = createCanvas(64);
   drawRipstopFabric(tctx, 64, 64, uniformBase, uniformLight, uniformShadow, isRed ? 801 : 901);
-  // Omuz üstü Velcro takım bandı
-  px(tctx, 0, 0, 64, 6, accent);
+  // Omuz üstü Velcro takım bandı (8px: y 0..8)
+  px(tctx, 0, 0, 64, 8, accent);
   px(tctx, 0, 0, 64, 2, accentBright);
-  px(tctx, 0, 5, 64, 1, accentShadow);
+  px(tctx, 0, 7, 64, 1, accentShadow);
   // Hücum yeleği tabanı ve plaka
   px(tctx, 8, 10, 48, 38, vestBase);
   px(tctx, 10, 12, 44, 34, vestPouchShadow);
-  px(tctx, 13, 14, 38, 18, vestPlate);
+  px(tctx, 13, 13, 38, 19, vestPlate);
   // Omuz askıları ve MOLLE yatay dikiş hatları
-  px(tctx, 12, 6, 8, 10, vestPouchShadow);
-  px(tctx, 44, 6, 8, 10, vestPouchShadow);
-  for (let y = 17; y <= 29; y += 4) {
+  px(tctx, 12, 8, 8, 8, vestPouchShadow);
+  px(tctx, 44, 8, 8, 8, vestPouchShadow);
+  for (let y = 23; y <= 30; y += 4) {
     px(tctx, 14, y, 36, 1, vestPouchShadow);
     px(tctx, 14, y + 1, 36, 1, uniformLight);
   }
-  // Göğüs orta yüksek kontrast takım yaması
-  px(tctx, 21, 15, 22, 6, accent);
-  px(tctx, 22, 15, 20, 2, accentBright);
-  px(tctx, 21, 20, 22, 1, accentShadow);
+  // Göğüs orta yüksek kontrast takım yaması (28×8: x 18..46, y 14..22)
+  px(tctx, 18, 14, 28, 8, accent);
+  px(tctx, 19, 14, 26, 2, accentBright);
+  px(tctx, 18, 21, 28, 1, accentShadow);
   // 3'lü şarjör cebi üst kapak ve dikiş çizgileri
   for (let i = 0; i < 3; i += 1) {
     const px0 = 13 + i * 13;
@@ -1990,50 +2438,50 @@ function generateStylizedTeamSkin(
   } else if (operatorId === 'kurt') {
     // Çapraz göğüs kayışı
     for (let i = 0; i < 34; i += 1) {
-      px(tctx, 12 + i, 12 + Math.floor(i * 0.9), 4, 2, '#1A1E26');
+      px(tctx, 12 + i, 12 + Math.floor(i * 0.9), 4, 2, gearBase);
     }
   } else if (operatorId === 'tilki') {
     // Göğüs telsiz cebi ve omuz kablo kılavuzu
-    px(tctx, 13, 14, 8, 12, '#1B2029');
-    px(tctx, 15, 10, 2, 6, '#64748B');
+    px(tctx, 13, 14, 8, 12, gearBase);
+    px(tctx, 15, 10, 2, 6, gearLight);
     px(tctx, 15, 16, 4, 2, accentBright);
   }
-  // Bel kemeri + fırçalanmış çelik toka (#94A3B8 / #475569)
-  px(tctx, 0, 48, 64, 8, '#161920');
-  px(tctx, 0, 48, 64, 1, '#2C323E');
+  // Bel kemeri + fırçalanmış çelik toka (#3E4652 / #525D6D / #677488)
+  px(tctx, 0, 48, 64, 8, gearBase);
+  px(tctx, 0, 48, 64, 1, gearLight);
   px(tctx, 24, 48, 16, 8, '#94A3B8');
-  px(tctx, 25, 49, 14, 6, '#475569');
-  px(tctx, 28, 50, 8, 4, '#161920');
+  px(tctx, 25, 49, 14, 6, gearMid);
+  px(tctx, 28, 50, 8, 4, gearBase);
 
-  // 2. Head Front (64×64): yumuşak stilize yüz düzlemleri + operatör karakter detayları
+  // 2. Head Front (64×64): aydınlık stilize ten (#EBB082–#F4BD92) + operatör karakter detayları
   const [hfc, hfctx] = createCanvas(64);
   const f = (x: number, y: number, w: number, h: number, color: string) =>
     px(hfctx, x * 2, y * 2, w * 2, h * 2, color);
 
   if (operatorId === 'kaplan') {
-    px(hfctx, 0, 0, 64, 64, '#E7AA7B');
-    // Mat koyu arduvaz miğfer kenarı + gölge geçişi
-    f(0, 0, 32, 5, '#2B333C');
-    px(hfctx, 0, 8, 64, 2, '#3C4754');
-    f(0, 5, 32, 2, '#1B2026');
-    f(0, 7, 32, 2, '#C8875B');
+    px(hfctx, 0, 0, 64, 64, '#F1B98D');
+    // Aydınlık arduvaz miğfer kenarı + gölge geçişi
+    f(0, 0, 32, 5, gearMid);
+    px(hfctx, 0, 8, 64, 2, gearLight);
+    f(0, 5, 32, 2, gearBase);
+    f(0, 7, 32, 2, '#D89A6E');
     // Yumuşak elmacık/yanak/çene düzlemleri
-    f(0, 7, 3, 25, '#BE7F54');
-    f(29, 7, 3, 25, '#BE7F54');
-    f(3, 17, 3, 11, '#D79668');
-    f(26, 17, 3, 11, '#D79668');
-    px(hfctx, 10, 34, 8, 4, '#F0BC92');
-    px(hfctx, 46, 34, 8, 4, '#F0BC92');
-    f(3, 25, 26, 4, '#CF9064');
-    f(11, 25, 10, 3, '#DEA275');
-    f(2, 28, 28, 4, '#B5764B');
+    f(0, 7, 3, 25, '#CE9064');
+    f(29, 7, 3, 25, '#CE9064');
+    f(3, 17, 3, 11, '#E2A478');
+    f(26, 17, 3, 11, '#E2A478');
+    px(hfctx, 10, 34, 8, 4, '#F7CAA2');
+    px(hfctx, 46, 34, 8, 4, '#F7CAA2');
+    f(3, 25, 26, 4, '#DC9F73');
+    f(11, 25, 10, 3, '#EBB082');
+    f(2, 28, 28, 4, '#C6875C');
     // Kararlı kaşlar + kaş altı gölge
-    f(6, 12, 7, 1, '#C9885C');
-    f(19, 12, 7, 1, '#C9885C');
-    f(5, 10, 5, 2, '#241712');
-    f(9, 11, 5, 2, '#241712');
-    f(22, 10, 5, 2, '#241712');
-    f(18, 11, 5, 2, '#241712');
+    f(6, 12, 7, 1, '#D6986C');
+    f(19, 12, 7, 1, '#D6986C');
+    f(5, 10, 5, 2, '#2B1D17');
+    f(9, 11, 5, 2, '#2B1D17');
+    f(22, 10, 5, 2, '#2B1D17');
+    f(18, 11, 5, 2, '#2B1D17');
     // Net odaklanmış gözler + hafif iris parlaması
     f(6, 13, 6, 3, '#FAF7F5');
     f(20, 13, 6, 3, '#FAF7F5');
@@ -2041,53 +2489,53 @@ function generateStylizedTeamSkin(
     f(20, 13, 3, 3, '#171110');
     px(hfctx, 19, 27, 2, 2, '#64748B');
     px(hfctx, 41, 27, 2, 2, '#64748B');
-    f(6, 16, 6, 1, '#D39264');
-    f(20, 16, 6, 1, '#D39264');
+    f(6, 16, 6, 1, '#DE9F72');
+    f(20, 16, 6, 1, '#DE9F72');
     // Burun köprüsü ışık/gölge düzlemleri
-    px(hfctx, 30, 28, 4, 9, '#F0BB91');
-    px(hfctx, 29, 36, 6, 3, '#C58154');
+    px(hfctx, 30, 28, 4, 9, '#F7C9A1');
+    px(hfctx, 29, 36, 6, 3, '#D29064');
     // Kararlı ağız
-    f(11, 22, 10, 2, '#8F5132');
-    f(11, 22, 1, 2, '#753E24');
-    f(20, 22, 1, 2, '#753E24');
-    f(13, 24, 6, 1, '#C28156');
+    f(11, 22, 10, 2, '#9A5B3B');
+    f(11, 22, 1, 2, '#7D4428');
+    f(20, 22, 1, 2, '#7D4428');
+    f(13, 24, 6, 1, '#CE8E62');
     // Çene kayışı temas gölgesi
-    f(0, 15, 2, 14, '#1F252D');
-    f(30, 15, 2, 14, '#1F252D');
-    f(2, 29, 28, 3, '#1F252D');
+    f(0, 15, 2, 14, gearBase);
+    f(30, 15, 2, 14, gearBase);
+    f(2, 29, 28, 3, gearBase);
   } else if (operatorId === 'tilki') {
-    px(hfctx, 0, 0, 64, 64, '#EAAE80');
-    // 64×64 çok tonlu stilize saç tutamları (#261F1B / #3C3029 / #52433A)
-    f(0, 0, 32, 6, '#261F1B');
-    f(0, 6, 4, 6, '#261F1B');
-    f(28, 6, 4, 6, '#261F1B');
-    f(4, 6, 5, 2, '#261F1B');
-    f(11, 6, 6, 3, '#261F1B');
-    f(19, 6, 5, 2, '#261F1B');
-    px(hfctx, 8, 2, 12, 7, '#3C3029');
-    px(hfctx, 26, 1, 14, 9, '#3C3029');
-    px(hfctx, 44, 3, 12, 7, '#3C3029');
-    px(hfctx, 12, 3, 5, 4, '#52433A');
-    px(hfctx, 30, 2, 6, 5, '#52433A');
-    px(hfctx, 48, 4, 4, 4, '#52433A');
-    f(3, 8, 26, 2, '#CB8C60');
+    px(hfctx, 0, 0, 64, 64, '#F4BD92');
+    // 64×64 çok tonlu stilize saç tutamları
+    f(0, 0, 32, 6, '#322924');
+    f(0, 6, 4, 6, '#322924');
+    f(28, 6, 4, 6, '#322924');
+    f(4, 6, 5, 2, '#322924');
+    f(11, 6, 6, 3, '#322924');
+    f(19, 6, 5, 2, '#322924');
+    px(hfctx, 8, 2, 12, 7, '#483A32');
+    px(hfctx, 26, 1, 14, 9, '#483A32');
+    px(hfctx, 44, 3, 12, 7, '#483A32');
+    px(hfctx, 12, 3, 5, 4, '#5E4D42');
+    px(hfctx, 30, 2, 6, 5, '#5E4D42');
+    px(hfctx, 48, 4, 4, 4, '#5E4D42');
+    f(3, 8, 26, 2, '#DA9D72');
     // Yanak / çene düzlemleri
-    f(0, 11, 3, 21, '#C2845A');
-    f(29, 11, 3, 21, '#C2845A');
-    f(3, 19, 2, 10, '#D9996C');
-    f(27, 19, 2, 10, '#D9996C');
-    px(hfctx, 10, 35, 8, 3, '#F2BE94');
-    px(hfctx, 46, 35, 8, 3, '#F2BE94');
-    f(3, 25, 26, 4, '#D29368');
-    f(12, 25, 8, 3, '#E0A376');
-    f(2, 28, 28, 4, '#B97B51');
+    f(0, 11, 3, 21, '#D2946A');
+    f(29, 11, 3, 21, '#D2946A');
+    f(3, 19, 2, 10, '#E4A87C');
+    f(27, 19, 2, 10, '#E4A87C');
+    px(hfctx, 10, 35, 8, 3, '#F9CEA8');
+    px(hfctx, 46, 35, 8, 3, '#F9CEA8');
+    f(3, 25, 26, 4, '#DEA278');
+    f(12, 25, 8, 3, '#ECB286');
+    f(2, 28, 28, 4, '#C98B62');
     // Keskin çevik kaşlar
-    f(6, 12, 7, 1, '#CC8D62');
-    f(19, 12, 7, 1, '#CC8D62');
-    f(5, 10, 6, 2, '#2A1D17');
-    f(10, 11, 3, 2, '#2A1D17');
-    f(21, 10, 6, 2, '#2A1D17');
-    f(19, 11, 3, 2, '#2A1D17');
+    f(6, 12, 7, 1, '#DA9C72');
+    f(19, 12, 7, 1, '#DA9C72');
+    f(5, 10, 6, 2, '#33241D');
+    f(10, 11, 3, 2, '#33241D');
+    f(21, 10, 6, 2, '#33241D');
+    f(19, 11, 3, 2, '#33241D');
     // Gözler
     f(6, 13, 6, 3, '#FAF7F5');
     f(20, 13, 6, 3, '#FAF7F5');
@@ -2095,103 +2543,103 @@ function generateStylizedTeamSkin(
     f(21, 13, 3, 3, '#171110');
     px(hfctx, 17, 27, 2, 2, '#64748B');
     px(hfctx, 43, 27, 2, 2, '#64748B');
-    f(6, 16, 6, 1, '#D5966A');
-    f(20, 16, 6, 1, '#D5966A');
-    px(hfctx, 30, 28, 4, 9, '#F1BD94');
-    px(hfctx, 29, 36, 6, 3, '#C78559');
-    f(11, 22, 10, 2, '#935536');
-    f(20, 21, 2, 2, '#7B4227');
-    f(13, 24, 6, 1, '#C4845A');
+    f(6, 16, 6, 1, '#E2A57A');
+    f(20, 16, 6, 1, '#E2A57A');
+    px(hfctx, 30, 28, 4, 9, '#F9CEA8');
+    px(hfctx, 29, 36, 6, 3, '#D59469');
+    f(11, 22, 10, 2, '#9E5E3F');
+    f(20, 21, 2, 2, '#86492D');
+    f(13, 24, 6, 1, '#D2946A');
   } else if (operatorId === 'kurt') {
-    px(hfctx, 0, 0, 64, 64, '#DF9D6D');
+    px(hfctx, 0, 0, 64, 64, '#EBB082');
     // Dağınık koyu saç + kırışıklıklı takım bandanası
-    f(0, 0, 32, 5, '#1F1916');
-    px(hfctx, 10, 2, 14, 5, '#332924');
-    px(hfctx, 36, 3, 16, 5, '#332924');
+    f(0, 0, 32, 5, '#2C231E');
+    px(hfctx, 10, 2, 14, 5, '#42352E');
+    px(hfctx, 36, 3, 16, 5, '#42352E');
     f(0, 5, 32, 5, accent);
     px(hfctx, 0, 10, 64, 2, accentBright);
     px(hfctx, 6, 14, 22, 1, accentShadow);
     px(hfctx, 34, 16, 24, 1, accentShadow);
     px(hfctx, 0, 19, 64, 1, accentShadow);
-    f(0, 10, 32, 2, '#B57449');
+    f(0, 10, 32, 2, '#CA895E');
     // Köşeli yanak + hafif kirli sakal/çene gölgesi
-    f(0, 10, 3, 22, '#B47348');
-    f(29, 10, 3, 22, '#B47348');
-    f(3, 19, 3, 9, '#CC8A5C');
-    f(26, 19, 3, 9, '#CC8A5C');
-    f(4, 24, 24, 5, '#B8774C');
+    f(0, 10, 3, 22, '#C7875C');
+    f(29, 10, 3, 22, '#C7875C');
+    f(3, 19, 3, 9, '#DC9C70');
+    f(26, 19, 3, 9, '#DC9C70');
+    f(4, 24, 24, 5, '#CC8C62');
     for (let y = 46; y < 60; y += 2) {
       for (let x = 8; x < 56; x += 3) {
         if (hash2(x, y, 821) > 0.52) {
-          px(hfctx, x, y, 1, 1, '#5D402E');
+          px(hfctx, x, y, 1, 1, '#6B4B37');
         }
       }
     }
-    f(2, 28, 28, 4, '#A86940');
+    f(2, 28, 28, 4, '#BC7E54');
     // Sert odaklanmış kaşlar & gözler
-    f(6, 12, 7, 1, '#BE7C50');
-    f(19, 12, 7, 1, '#BE7C50');
-    f(5, 10, 5, 2, '#1D130E');
-    f(9, 11, 5, 2, '#1D130E');
-    f(22, 10, 5, 2, '#1D130E');
-    f(18, 11, 5, 2, '#1D130E');
+    f(6, 12, 7, 1, '#D09064');
+    f(19, 12, 7, 1, '#D09064');
+    f(5, 10, 5, 2, '#271B15');
+    f(9, 11, 5, 2, '#271B15');
+    f(22, 10, 5, 2, '#271B15');
+    f(18, 11, 5, 2, '#271B15');
     f(6, 13, 6, 3, '#FAF7F5');
     f(20, 13, 6, 3, '#FAF7F5');
     f(9, 13, 3, 3, '#140F0E');
     f(20, 13, 3, 3, '#140F0E');
     px(hfctx, 19, 27, 2, 2, '#525B68');
     px(hfctx, 41, 27, 2, 2, '#525B68');
-    f(6, 16, 6, 1, '#C48256');
-    f(20, 16, 6, 1, '#C48256');
-    px(hfctx, 30, 28, 4, 9, '#E8AA7A');
-    px(hfctx, 29, 36, 6, 3, '#BA774B');
-    f(11, 22, 10, 2, '#86492B');
-    f(13, 24, 6, 1, '#B6754B');
+    f(6, 16, 6, 1, '#D59468');
+    f(20, 16, 6, 1, '#D59468');
+    px(hfctx, 30, 28, 4, 9, '#F3BE92');
+    px(hfctx, 29, 36, 6, 3, '#C9895D');
+    f(11, 22, 10, 2, '#915233');
+    f(13, 24, 6, 1, '#C7865B');
   } else {
-    // Şahin: mat yün koyu bere + takım bandı + çok katmanlı gür sakal/bıyık (hafif kır vurgulu)
-    px(hfctx, 0, 0, 64, 64, '#E0A172');
-    f(0, 0, 32, 6, '#242932');
+    // Şahin: mat yün bere + takım bandı + çok katmanlı gür sakal/bıyık
+    px(hfctx, 0, 0, 64, 64, '#EEB385');
+    f(0, 0, 32, 6, gearBase);
     for (let y = 0; y < 12; y += 2) {
       for (let x = 0; x < 64; x += 4) {
-        if (hash2(x, y, 831) > 0.6) px(hfctx, x, y, 2, 1, '#343C48');
+        if (hash2(x, y, 831) > 0.6) px(hfctx, x, y, 2, 1, gearMid);
       }
     }
     f(0, 6, 32, 2, accent);
     px(hfctx, 0, 12, 64, 2, accentBright);
-    f(0, 8, 32, 2, '#BE7D52');
-    f(0, 8, 3, 24, '#B6774C');
-    f(29, 8, 3, 24, '#B6774C');
+    f(0, 8, 32, 2, '#CF8F64');
+    f(0, 8, 3, 24, '#C8895E');
+    f(29, 8, 3, 24, '#C8895E');
     // Kaşlar ve gözler
-    f(6, 12, 7, 1, '#C28156');
-    f(19, 12, 7, 1, '#C28156');
-    f(5, 10, 8, 2, '#2D2018');
-    f(19, 10, 8, 2, '#2D2018');
-    px(hfctx, 14, 20, 6, 2, '#664F3E');
-    px(hfctx, 44, 20, 6, 2, '#664F3E');
+    f(6, 12, 7, 1, '#D39368');
+    f(19, 12, 7, 1, '#D39368');
+    f(5, 10, 8, 2, '#3A2A20');
+    f(19, 10, 8, 2, '#3A2A20');
+    px(hfctx, 14, 20, 6, 2, '#735A47');
+    px(hfctx, 44, 20, 6, 2, '#735A47');
     f(6, 13, 6, 3, '#FAF7F5');
     f(20, 13, 6, 3, '#FAF7F5');
     f(9, 13, 3, 3, '#16100F');
     f(20, 13, 3, 3, '#16100F');
-    f(6, 16, 6, 1, '#C7865A');
-    f(20, 16, 6, 1, '#C7865A');
-    px(hfctx, 30, 28, 4, 9, '#E9B082');
-    px(hfctx, 29, 36, 6, 3, '#BB7A4E');
-    // Çok katmanlı 64×64 sakal ve bıyık tel gölgeleri (#36281E / #4E3B2D / #664F3E)
-    f(2, 17, 3, 4, '#4E3B2D');
-    f(27, 17, 3, 4, '#4E3B2D');
-    f(1, 20, 30, 12, '#36281E');
-    f(0, 20, 3, 12, '#241912');
-    f(29, 20, 3, 12, '#241912');
-    f(2, 29, 28, 3, '#241912');
+    f(6, 16, 6, 1, '#D8976B');
+    f(20, 16, 6, 1, '#D8976B');
+    px(hfctx, 30, 28, 4, 9, '#F5C296');
+    px(hfctx, 29, 36, 6, 3, '#CC8B60');
+    // Çok katmanlı 64×64 sakal ve bıyık tel gölgeleri
+    f(2, 17, 3, 4, '#594435');
+    f(27, 17, 3, 4, '#594435');
+    f(1, 20, 30, 12, '#433226');
+    f(0, 20, 3, 12, '#31231A');
+    f(29, 20, 3, 12, '#31231A');
+    f(2, 29, 28, 3, '#31231A');
     for (let y = 40; y < 62; y += 2) {
       for (let x = 4; x < 60; x += 2) {
         const r = hash2(x, y, 832);
-        if (r > 0.78) px(hfctx, x, y, 1, 3, '#664F3E');
-        else if (r > 0.48) px(hfctx, x, y, 1, 3, '#4E3B2D');
+        if (r > 0.78) px(hfctx, x, y, 1, 3, '#755C49');
+        else if (r > 0.48) px(hfctx, x, y, 1, 3, '#594435');
       }
     }
-    f(11, 23, 10, 2, '#211711');
-    f(13, 24, 6, 1, '#7A4831');
+    f(11, 23, 10, 2, '#2B1F17');
+    f(13, 24, 6, 1, '#8A543B');
   }
 
   // 3. Head Side (64×64)
@@ -2199,113 +2647,119 @@ function generateStylizedTeamSkin(
   const hs = (x: number, y: number, w: number, h: number, color: string) =>
     px(hsctx, x * 2, y * 2, w * 2, h * 2, color);
   if (operatorId === 'kaplan') {
-    px(hsctx, 0, 0, 64, 64, '#D9986A');
-    hs(0, 0, 32, 16, '#2B333C');
+    px(hsctx, 0, 0, 64, 64, '#ECB184');
+    hs(0, 0, 32, 16, gearMid);
     hs(0, 10, 32, 3, accent);
     px(hsctx, 0, 20, 64, 2, accentBright);
-    hs(12, 16, 6, 16, '#181C20');
+    hs(12, 16, 6, 16, gearBase);
   } else if (operatorId === 'tilki') {
-    px(hsctx, 0, 0, 64, 64, '#DCA072');
-    hs(0, 26, 32, 6, '#C2845A');
-    hs(0, 0, 32, 13, '#261F1B');
-    hs(4, 2, 10, 4, '#3C3029');
-    hs(18, 4, 9, 4, '#52433A');
-    hs(0, 13, 6, 9, '#261F1B');
-    hs(0, 13, 32, 2, '#BE8056');
-    hs(9, 12, 14, 12, '#1A2029');
-    hs(10, 13, 12, 10, '#2B3442');
+    px(hsctx, 0, 0, 64, 64, '#F1B98E');
+    hs(0, 26, 32, 6, '#D2946A');
+    hs(0, 0, 32, 13, '#322924');
+    hs(4, 2, 10, 4, '#483A32');
+    hs(18, 4, 9, 4, '#5E4D42');
+    hs(0, 13, 6, 9, '#322924');
+    hs(0, 13, 32, 2, '#CE9066');
+    hs(9, 12, 14, 12, gearBase);
+    hs(10, 13, 12, 10, gearMid);
     hs(13, 15, 6, 6, accent);
     px(hsctx, 26, 30, 12, 2, accentBright);
   } else if (operatorId === 'kurt') {
-    px(hsctx, 0, 0, 64, 64, '#D39162');
-    hs(0, 26, 32, 6, '#B47348');
-    hs(0, 0, 32, 6, '#1F1916');
-    hs(6, 1, 10, 3, '#332924');
+    px(hsctx, 0, 0, 64, 64, '#EBB082');
+    hs(0, 26, 32, 6, '#C7875C');
+    hs(0, 0, 32, 6, '#2C231E');
+    hs(6, 1, 10, 3, '#42352E');
     hs(0, 6, 32, 5, accent);
     px(hsctx, 0, 12, 64, 2, accentBright);
     px(hsctx, 0, 20, 64, 2, accentShadow);
-    hs(0, 11, 32, 2, '#A86940');
-    hs(12, 11, 5, 5, '#1F1916');
-    hs(11, 16, 8, 8, '#C28054');
+    hs(0, 11, 32, 2, '#BC7E54');
+    hs(12, 11, 5, 5, '#2C231E');
+    hs(11, 16, 8, 8, '#D59568');
   } else {
-    px(hsctx, 0, 0, 64, 64, '#D49466');
-    hs(0, 0, 32, 9, '#242932');
-    hs(5, 2, 12, 3, '#343C48');
+    px(hsctx, 0, 0, 64, 64, '#EDB284');
+    hs(0, 0, 32, 9, gearBase);
+    hs(5, 2, 12, 3, gearMid);
     hs(0, 9, 32, 2, accent);
     px(hsctx, 0, 18, 64, 2, accentBright);
-    hs(0, 11, 32, 2, '#B6774C');
-    hs(0, 12, 9, 9, '#36281E');
-    hs(12, 14, 8, 6, '#BE7E53');
-    hs(0, 20, 32, 12, '#36281E');
-    hs(0, 20, 32, 2, '#4E3B2D');
-    hs(0, 28, 32, 4, '#241912');
+    hs(0, 11, 32, 2, '#C8895E');
+    hs(0, 12, 9, 9, '#433226');
+    hs(12, 14, 8, 6, '#D09064');
+    hs(0, 20, 32, 12, '#433226');
+    hs(0, 20, 32, 2, '#594435');
+    hs(0, 28, 32, 4, '#31231A');
   }
 
-  // 4. Arm / Limb (64×64): ripstop kol / açık kol + yüksek kontrast pazubantı + parmak boğumlu eldiven
+  // 4. Arm / Limb (64×64): ripstop kol / açık kol + genişletilmiş 13px pazubantı (y: 9..22) + aydınlık eldiven
   const [lc, lctx] = createCanvas(64);
   if (operatorId === 'kurt') {
-    px(lctx, 0, 0, 64, 64, '#E3A373');
+    px(lctx, 0, 0, 64, 64, '#F0B78A');
     px(lctx, 0, 0, 64, 12, uniformBase);
-    px(lctx, 0, 8, 64, 6, accent);
-    px(lctx, 0, 8, 64, 2, accentBright);
+    px(lctx, 0, 9, 64, 13, accent);
+    px(lctx, 0, 9, 64, 3, accentBright);
+    px(lctx, 0, 21, 64, 1, accentShadow);
     // Kaslı kol hacim gölgesi
-    px(lctx, 0, 22, 64, 4, '#C78355');
-    px(lctx, 8, 16, 48, 3, '#EEB486');
+    px(lctx, 0, 24, 64, 4, '#D39367');
+    px(lctx, 8, 28, 48, 3, '#F6C59C');
     // Kumaş bilek sargısı
-    px(lctx, 0, 42, 64, 8, '#181C22');
+    px(lctx, 0, 42, 64, 8, gearBase);
     px(lctx, 0, 44, 64, 4, accent);
     // Parmaksız komando eldiveni
-    px(lctx, 0, 50, 64, 8, '#1B2028');
-    px(lctx, 8, 52, 48, 3, '#303744');
-    px(lctx, 0, 58, 64, 6, '#E3A373');
+    px(lctx, 0, 50, 64, 8, gearBase);
+    px(lctx, 8, 52, 48, 3, gearMid);
+    px(lctx, 0, 58, 64, 6, '#F0B78A');
   } else {
     drawRipstopFabric(lctx, 64, 64, uniformBase, uniformLight, uniformShadow, isRed ? 804 : 904);
-    // Yüksek görünürlüklü takım kol pazubantı
-    px(lctx, 0, 10, 64, 10, accent);
-    px(lctx, 0, 10, 64, 2, accentBright);
-    px(lctx, 0, 19, 64, 1, accentShadow);
+    // Genişletilmiş yüksek görünürlüklü takım kol pazubantı (13px: y 9..22, üst 3px accentBright)
+    px(lctx, 0, 9, 64, 13, accent);
+    px(lctx, 0, 9, 64, 3, accentBright);
+    px(lctx, 0, 21, 64, 1, accentShadow);
     if (operatorId === 'tilki') {
       // Kıvrık kol manşet gölgesi + açık önkol + saat + yarım parmak eldiven
       px(lctx, 0, 32, 64, 4, uniformShadow);
-      px(lctx, 0, 36, 64, 12, '#E5A677');
-      px(lctx, 0, 42, 64, 4, '#1B2028');
+      px(lctx, 0, 36, 64, 12, '#F2BA8E');
+      px(lctx, 0, 42, 64, 4, gearBase);
       px(lctx, 22, 41, 14, 6, '#38BDF8');
-      px(lctx, 0, 48, 64, 10, '#222832');
-      px(lctx, 8, 50, 48, 3, '#363F4D');
-      px(lctx, 0, 58, 64, 6, '#E5A677');
+      px(lctx, 0, 48, 64, 10, gearBase);
+      px(lctx, 8, 50, 48, 3, gearMid);
+      px(lctx, 0, 58, 64, 6, '#F2BA8E');
     } else if (operatorId === 'sahin') {
       // Ağır zırhlı bileklik manşeti + güçlendirilmiş eldiven
-      px(lctx, 0, 36, 64, 12, '#353C4A');
-      px(lctx, 0, 40, 64, 4, '#64748B');
-      px(lctx, 0, 48, 64, 16, '#151820');
-      px(lctx, 8, 52, 48, 4, '#363F4E');
+      px(lctx, 0, 36, 64, 12, gearMid);
+      px(lctx, 0, 40, 64, 4, gearLight);
+      px(lctx, 0, 48, 64, 16, gearBase);
+      px(lctx, 8, 52, 48, 4, gearMid);
     } else {
-      // Kaplan: taktik bileklik + siyah tam parmak eldiven boğumları
-      px(lctx, 0, 42, 64, 4, '#475569');
-      px(lctx, 0, 46, 64, 18, '#151820');
+      // Kaplan: taktik bileklik + tam parmak eldiven boğumları
+      px(lctx, 0, 42, 64, 4, gearLight);
+      px(lctx, 0, 46, 64, 18, gearBase);
       for (let kx = 8; kx <= 48; kx += 12) {
-        px(lctx, kx, 50, 8, 4, '#2E3542');
+        px(lctx, kx, 50, 8, 4, gearMid);
       }
     }
   }
 
-  // 5. Pants & Boots (64×64): ripstop pantolon + takım şeridi + dizlik + bağcıklı ağır bot
+  // 5. Pants & Boots (64×64): ripstop pantolon + her iki yan kenarda 10px takım şeridi + aydınlık dizlik & bot
   const [pc, pctx] = createCanvas(64);
   drawRipstopFabric(pctx, 64, 64, uniformBase, uniformLight, uniformShadow, isRed ? 805 : 905);
-  // Yan dikişte yüksek kontrast takım şeridi
-  px(pctx, 0, 4, 6, 36, accent);
-  px(pctx, 0, 4, 2, 36, accentBright);
-  // Koruyucu dizlik
-  px(pctx, 8, 20, 48, 12, '#1F242C');
-  px(pctx, 12, 22, 40, 8, '#363E4B');
-  px(pctx, 12, 22, 40, 2, '#4C5668');
+  // Sol yan kenar takım şeridi (10px: x 0..10, y 4..42)
+  px(pctx, 0, 4, 10, 38, accent);
+  px(pctx, 0, 4, 3, 38, accentBright);
+  px(pctx, 9, 4, 1, 38, accentShadow);
+  // Sağ yan kenar takım şeridi (10px: x 54..64, y 4..42)
+  px(pctx, 54, 4, 10, 38, accent);
+  px(pctx, 61, 4, 3, 38, accentBright);
+  px(pctx, 54, 4, 1, 38, accentShadow);
+  // Koruyucu dizlik (#3E4652 / #525D6D / #677488)
+  px(pctx, 10, 20, 44, 12, gearBase);
+  px(pctx, 14, 22, 36, 8, gearMid);
+  px(pctx, 14, 22, 36, 2, gearLight);
   // Taktik bot + bağcık + kalın kauçuk dış taban
-  px(pctx, 0, 44, 64, 20, '#181C22');
-  px(pctx, 0, 44, 64, 4, '#313844');
+  px(pctx, 0, 44, 64, 20, gearBase);
+  px(pctx, 0, 44, 64, 4, gearMid);
   for (let ly = 49; ly <= 55; ly += 3) {
-    px(pctx, 22, ly, 20, 1, '#586274');
+    px(pctx, 22, ly, 20, 1, gearLight);
   }
-  px(pctx, 0, 58, 64, 6, '#0E1014');
+  px(pctx, 0, 58, 64, 6, '#2F3640');
 
   return {
     torso: configureStylizedTexture(tc, false, maxAnisotropy),

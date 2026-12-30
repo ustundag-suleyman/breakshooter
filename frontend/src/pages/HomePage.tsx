@@ -34,10 +34,8 @@ import {
   MusicIcon,
   MusicOffIcon,
   PixelSyringeGlyph,
-  PlayIcon,
   PlusIcon,
   RefreshIcon,
-  TargetIcon,
   UsersIcon,
   VolumeOffIcon,
   VolumeOnIcon,
@@ -520,11 +518,13 @@ export function HomePage({
                 <div className="open-room-meta">
                   <span
                     className={`open-room-map-badge${
-                      mapMeta.id === 'desert'
-                        ? ' is-desert'
-                        : mapMeta.id === 'abandoned_port'
-                          ? ' is-port'
-                          : ' is-avm'
+                      mapMeta.id === 'snow_base'
+                        ? ' is-snow'
+                        : mapMeta.id === 'desert'
+                          ? ' is-desert'
+                          : mapMeta.id === 'abandoned_port'
+                            ? ' is-port'
+                            : ' is-avm'
                     }`}
                     title={mapMeta.badgeTitle}
                   >
@@ -1502,19 +1502,20 @@ export function HomePage({
                         <button
                           type="button"
                           className="btn btn-primary home-map-play-btn"
-                          onClick={() => setActiveTab('play')}
-                        >
-                          <PlayIcon size={14} />
-                          <span>Hemen Oyna</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary home-mode-create-btn"
                           disabled={isBusyAction}
                           onClick={() => handleOpenCreateModal()}
                         >
                           <PlusIcon size={14} />
                           <span>Lobi Oluştur</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary home-map-poligon-btn"
+                          disabled={isBusyAction}
+                          onClick={() => handleOpenBotMatchModal()}
+                        >
+                          <UsersIcon size={14} />
+                          <span>Bot Maçı Başlat</span>
                         </button>
                       </div>
                     </div>
@@ -1618,47 +1619,24 @@ export function HomePage({
                       </div>
 
                       <div className="home-map-actions">
-                        {map.id === 'avm_food_court' ? (
-                          <>
-                            <button
-                              type="button"
-                              className="btn btn-primary home-map-play-btn"
-                              onClick={() => setActiveTab('play')}
-                            >
-                              <PlayIcon size={14} />
-                              <span>Hemen Oyna</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-secondary home-map-poligon-btn"
-                              onClick={onNavigatePoligon}
-                            >
-                              <TargetIcon size={15} />
-                              <span>Poligonda Dene</span>
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              className="btn btn-primary home-map-play-btn"
-                              disabled={isBusyAction}
-                              onClick={() => handleOpenCreateModal(map.id)}
-                            >
-                              <PlusIcon size={14} />
-                              <span>Lobi Oluştur</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-secondary home-map-poligon-btn"
-                              disabled={isBusyAction}
-                              onClick={() => handleOpenBotMatchModal(map.id)}
-                            >
-                              <UsersIcon size={14} />
-                              <span>Bot Maçı Kur</span>
-                            </button>
-                          </>
-                        )}
+                        <button
+                          type="button"
+                          className="btn btn-primary home-map-play-btn"
+                          disabled={isBusyAction}
+                          onClick={() => handleOpenCreateModal(map.id)}
+                        >
+                          <PlusIcon size={14} />
+                          <span>Lobi Oluştur</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary home-map-poligon-btn"
+                          disabled={isBusyAction}
+                          onClick={() => handleOpenBotMatchModal(map.id)}
+                        >
+                          <UsersIcon size={14} />
+                          <span>Bot Maçı Başlat</span>
+                        </button>
                       </div>
                     </div>
                   </article>
