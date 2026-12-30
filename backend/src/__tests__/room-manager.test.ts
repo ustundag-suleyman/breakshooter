@@ -438,20 +438,29 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
   });
 
   it('2v2 (4 oyuncu) dahil tüm AVM format kapasitelerini, dolu oda reddini ve uyumsuz format/süre reddini uygular', () => {
-    expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '4v4', '6v6', '8v8']);
+    expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '4v4', '6v6']);
     expect(AVM_MATCH_FORMATS).toEqual(['1v1', '2v2']);
     expect(FORMAT_TEAM_CAPACITY['2v2']).toBe(2);
-    expect(FORMAT_TEAM_CAPACITY['8v8']).toBe(8);
+    expect(FORMAT_TEAM_CAPACITY['6v6']).toBe(6);
 
     const rm = new RoomManager({ enableGameLoop: false });
 
-    // Kaldırılan 3v3, 4v4, time_180 ve geçersiz gameMode reddedilir
+    // Kaldırılan 3v3, 8v8, AVM için 4v4, time_180 ve geçersiz gameMode reddedilir
     expect(
       rm.createRoom('bad1', {
         nickname: 'Bad1',
         roomName: 'Eski Format',
         format: '3v3' as never,
         endCondition: 'kills_25',
+      }).ok
+    ).toBe(false);
+    expect(
+      rm.createRoom('bad8', {
+        nickname: 'Bad8',
+        roomName: 'Kaldirilan 8v8',
+        mapId: 'abandoned_port',
+        format: '8v8' as never,
+        endCondition: 'kills_50',
       }).ok
     ).toBe(false);
     expect(
@@ -676,18 +685,18 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
       },
     });
 
-    // 1. 8v8 Terk Edilmiş Liman bot maçı (1 insan + 15 bot / 16, playing) -> format/map filtresiz quickMatch botun yerini alır
+    // 1. 6v6 Terk Edilmiş Liman bot maçı (1 insan + 11 bot / 12, playing) -> format/map filtresiz quickMatch botun yerini alır
     const botMatch = rm.createBotMatch('h_port_bot', {
       nickname: 'Komutan',
       mapId: 'abandoned_port',
-      format: '8v8',
+      format: '6v6',
       endCondition: 'kills_50',
     });
     expect(botMatch.ok).toBe(true);
     if (!botMatch.ok) return;
     const botCode = botMatch.data.room.code;
     expect(botMatch.data.room.status).toBe('playing');
-    expect(botMatch.data.room.players.filter((p) => p.isBot)).toHaveLength(15);
+    expect(botMatch.data.room.players.filter((p) => p.isBot)).toHaveLength(11);
 
     snapshots.length = 0;
     const qmBot = rm.quickMatch('qm_bot_join', {
@@ -698,8 +707,8 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     if (!qmBot.ok) return;
     expect(qmBot.data.room.code).toBe(botCode);
     expect(qmBot.data.room.status).toBe('playing');
-    expect(qmBot.data.room.players).toHaveLength(16);
-    expect(qmBot.data.room.players.filter((p) => p.isBot)).toHaveLength(14);
+    expect(qmBot.data.room.players).toHaveLength(12);
+    expect(qmBot.data.room.players.filter((p) => p.isBot)).toHaveLength(10);
     expect(qmBot.data.room.players.filter((p) => !p.isBot)).toHaveLength(2);
     expect(
       qmBot.data.room.chat.some(
@@ -1116,7 +1125,7 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
     expect(limiter.allowHeal('p1', baseMs + 250)).toBe(true);
   });
 
-  it('createRoom, updateSettings ve createBotMatch format bazlı bitiş koşulu kısıtlarını (1v1/2v2 vs 4v4/6v6/8v8, time_1800 dahil) ve atomik geçişleri uygular', () => {
+  it('createRoom, updateSettings ve createBotMatch format bazlı bitiş koşulu kısıtlarını (1v1/2v2 vs 4v4/6v6, time_1800 dahil) ve atomik geçişleri uygular', () => {
     const rm = new RoomManager({ enableGameLoop: false });
     const smallBlocked: readonly MatchEndCondition[] = [
       'kills_50',
@@ -1188,7 +1197,7 @@ describe('RoomManager — Oda, 4v4, Hızlı Maç, Şifre IP Rate-Limit, Aktif Ma
       if (!badUpdate.ok) expect(badUpdate.error.code).toBe('INVALID_SETTINGS');
     }
 
-    // 2. Büyük format (4v4/6v6/8v8 — abandoned_port): LARGE_FORMAT_END_CONDITIONS (time_600 & time_1800 dahil) kabul, küçük koşullar reddedilir
+    // 2. Büyük format (4v4/6v6 — abandoned_port): LARGE_FORMAT_END_CONDITIONS (time_600 & time_1800 dahil) kabul, küçük koşullar reddedilir
     for (const cond of largeBlocked) {
       const badCreate = rm.createRoom('bad_large_create', {
         nickname: 'BadLarge',

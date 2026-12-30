@@ -7126,7 +7126,7 @@ kbd {
   filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
 }
 
-/* Taktik Seçenek Çubukları (1v1/2v2/4v4/6v6/8v8, Standart/Yıkıcı, Kolay/Orta/Zor) */
+/* Taktik Seçenek Çubukları (1v1/2v2/4v4/6v6, Standart/Yıkıcı, Kolay/Orta/Zor) */
 .tactical-choice-grid {
   display: grid;
   gap: 8px;
@@ -7138,6 +7138,11 @@ kbd {
 
 .tactical-choice-grid--3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.tactical-choice-grid--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -8568,7 +8573,7 @@ kbd {
 
 .create-lobby-form .segmented.create-lobby-format-segmented {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
 }
 

@@ -25,7 +25,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v1.5.0' as const;
+export const APP_VERSION = 'v1.5.1' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -52,13 +52,11 @@ export const MATCH_FORMATS: readonly MatchFormat[] = [
   '2v2',
   '4v4',
   '6v6',
-  '8v8',
 ] as const;
 export const AVM_MATCH_FORMATS: readonly MatchFormat[] = ['1v1', '2v2'] as const;
 export const LARGE_MAP_MATCH_FORMATS: readonly MatchFormat[] = [
   '4v4',
   '6v6',
-  '8v8',
 ] as const;
 export const MATCH_END_CONDITIONS: readonly MatchEndCondition[] = [
   'kills_10',
@@ -128,7 +126,6 @@ export const FORMAT_TEAM_CAPACITY: Readonly<Record<MatchFormat, number>> = {
   '2v2': 2,
   '4v4': 4,
   '6v6': 6,
-  '8v8': 8,
 } as const;
 
 export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig>> = {

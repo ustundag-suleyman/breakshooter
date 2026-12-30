@@ -93,7 +93,7 @@ function connectClient(url: string): Promise<TestSocket> {
 
 describe('v1.4.0 Çoklu Harita Kayıt Defteri, Tipler ve Doğrulama', () => {
   it('MAP_REGISTRY, sürüm, materyaller, bot havuzu ve harita-format yardımcıları şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.5.0');
+    expect(APP_VERSION).toBe('v1.5.1');
     expect(MAP_IDS).toEqual(['avm_food_court', 'abandoned_port', 'desert']);
     expect(DEFAULT_MAP_ID).toBe('avm_food_court');
     expect(PLAYER_PHYSICS.maxStepHeight).toBe(0.36);
@@ -132,7 +132,7 @@ describe('v1.4.0 Çoklu Harita Kayıt Defteri, Tipler ve Doğrulama', () => {
 
     expect(port.name).toBe('TERK EDİLMİŞ LİMAN');
     expect(port.atmosphere).toBe('port_afternoon');
-    expect(port.supportedFormats).toEqual(['4v4', '6v6', '8v8']);
+    expect(port.supportedFormats).toEqual(['4v4', '6v6']);
     expect(port.defaultFormat).toBe('6v6');
     expect(port.defaultEndCondition).toBe('kills_50');
     expect(port.bounds).toEqual({
@@ -152,12 +152,13 @@ describe('v1.4.0 Çoklu Harita Kayıt Defteri, Tipler ve Doğrulama', () => {
     expect(getSupportedFormatsForMap('abandoned_port')).toEqual([
       '4v4',
       '6v6',
-      '8v8',
     ]);
     expect(isMapSupportedMatchFormat('avm_food_court', '1v1')).toBe(true);
     expect(isMapSupportedMatchFormat('avm_food_court', '6v6')).toBe(false);
-    expect(isMapSupportedMatchFormat('abandoned_port', '8v8')).toBe(true);
+    expect(isMapSupportedMatchFormat('abandoned_port', '6v6')).toBe(true);
+    expect(isMapSupportedMatchFormat('abandoned_port', '8v8' as never)).toBe(false);
     expect(isMapSupportedMatchFormat('abandoned_port', '1v1')).toBe(false);
+    expect(validateFormatForMap('abandoned_port', '8v8').valid).toBe(false);
 
     expect(validateFormatForMap('abandoned_port', '6v6')).toEqual({
       valid: true,
@@ -176,7 +177,7 @@ describe('v1.4.0 Çoklu Harita Kayıt Defteri, Tipler ve Doğrulama', () => {
     expect(MAP_MATERIAL_IDS).toHaveLength(49);
     expect(new Set(MAP_MATERIAL_IDS).size).toBe(49);
 
-    // En az 20 benzersiz Türkçe bot ismi (8v8 için yeterli)
+    // En az 20 benzersiz Türkçe bot ismi (büyük maçlarda isim çeşitliliği için yeterli)
     expect(BOT_NAME_POOL.length).toBeGreaterThanOrEqual(20);
     expect(new Set(BOT_NAME_POOL.map((n) => n.toLocaleLowerCase('tr'))).size).toBe(
       BOT_NAME_POOL.length
@@ -651,7 +652,7 @@ describe('v1.4.0 2.5D Çok Katlı NavGrid (TERK EDİLMİŞ LİMAN)', () => {
   });
 });
 
-describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Nişanı ve Socket.IO', () => {
+describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6), 3D Bot Nişanı ve Socket.IO', () => {
   let server: BreakshooterServerInstance | null = null;
   const sockets: TestSocket[] = [];
 
@@ -669,7 +670,7 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Ni
   it('RoomManager mapId varsayılanı, format-harita doğrulaması, atomik harita geçişi ve quickMatch harita filtresini uygular', () => {
     const rm = new RoomManager({ enableGameLoop: false });
 
-    // 1. mapId verilmezse varsayılan avm_food_court kabul edilir ve 4v4/6v6/8v8 reddedilir
+    // 1. mapId verilmezse varsayılan avm_food_court kabul edilir ve 4v4/6v6 reddedilir
     const legacyBad = rm.createRoom('u1', {
       nickname: 'EskiIstemci',
       roomName: 'AVM',
@@ -689,7 +690,7 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Ni
     expect(invalidMap.ok).toBe(false);
     if (!invalidMap.ok) expect(invalidMap.error.code).toBe('INVALID_MAP');
 
-    // 2. abandoned_port 1v1/2v2 reddeder; 4v4/6v6/8v8 kabul eder
+    // 2. abandoned_port 1v1/2v2/8v8 reddeder; 4v4/6v6 kabul eder
     const portBadFmt = rm.createRoom('u1', {
       nickname: 'LimanHost',
       roomName: 'Liman',
@@ -699,6 +700,16 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Ni
     });
     expect(portBadFmt.ok).toBe(false);
     if (!portBadFmt.ok) expect(portBadFmt.error.code).toBe('INVALID_SETTINGS');
+
+    const portBadFmt8v8 = rm.createRoom('u1', {
+      nickname: 'LimanHost',
+      roomName: 'Liman',
+      mapId: 'abandoned_port',
+      format: '8v8' as never,
+      endCondition: 'kills_50',
+    });
+    expect(portBadFmt8v8.ok).toBe(false);
+    if (!portBadFmt8v8.ok) expect(portBadFmt8v8.error.code).toBe('INVALID_SETTINGS');
 
     const portRoom = rm.createRoom('h_port', {
       nickname: 'LimanHost',
@@ -744,12 +755,20 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Ni
     expect(rm.getRoomState(avmCode)?.mapId).toBe('abandoned_port');
     expect(rm.getRoomState(avmCode)?.format).toBe('6v6');
 
+    const bad8v8Combo = rm.updateSettings('h_avm', {
+      mapId: 'abandoned_port',
+      format: '8v8' as never,
+    });
+    expect(bad8v8Combo.ok).toBe(false);
+    if (!bad8v8Combo.ok) expect(bad8v8Combo.error.code).toBe('INVALID_SETTINGS');
+    expect(rm.getRoomState(avmCode)?.format).toBe('6v6');
+
     const goodCombo = rm.updateSettings('h_avm', {
       mapId: 'abandoned_port',
-      format: '8v8',
+      format: '4v4',
     });
     expect(goodCombo.ok).toBe(true);
-    expect(rm.getRoomState(avmCode)?.format).toBe('8v8');
+    expect(rm.getRoomState(avmCode)?.format).toBe('4v4');
 
     // 4. İnsan sayısı > yeni harita kapasitesi iken harita geçişi reddedilir ve oda bozulmaz
     for (let i = 1; i <= 5; i += 1) {
@@ -770,7 +789,7 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Ni
     const qmPort = rm.quickMatch('qm_liman', {
       nickname: 'HizliLiman',
       mapId: 'abandoned_port',
-      format: '8v8',
+      format: '4v4',
     });
     expect(qmPort.ok).toBe(true);
     if (qmPort.ok) {
@@ -781,12 +800,12 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Ni
     rm.dispose();
   });
 
-  it('abandoned_port 8v8 (16 oyuncu) bot maçı 16 benzersiz spawn, 1.45x görüş menzili, 3D dikey nişan ve yüksek performansla çalışır', () => {
+  it('abandoned_port 6v6 (12 oyuncu) bot maçı 12 benzersiz spawn, 1.45x görüş menzili, 3D dikey nişan ve yüksek performansla çalışır', () => {
     const rm = new RoomManager({ enableGameLoop: false });
-    const botMatch = rm.createBotMatch('h_8v8', {
+    const botMatch = rm.createBotMatch('h_6v6', {
       nickname: 'Komutan',
       mapId: 'abandoned_port',
-      format: '8v8',
+      format: '6v6',
       botDifficulty: 'medium',
       weaponId: 'sniper',
     });
@@ -795,28 +814,28 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Ni
 
     const { room, snapshot } = botMatch.data;
     expect(room.mapId).toBe('abandoned_port');
-    expect(room.format).toBe('8v8');
+    expect(room.format).toBe('6v6');
     expect(room.endCondition).toBe('kills_50');
-    expect(room.players).toHaveLength(16);
+    expect(room.players).toHaveLength(12);
     expect(snapshot.mapId).toBe('abandoned_port');
-    expect(snapshot.players).toHaveLength(16);
+    expect(snapshot.players).toHaveLength(12);
 
-    // 15 botun tamamı benzersiz Türkçe isim alır
+    // 11 botun tamamı benzersiz Türkçe isim alır
     const botNames = room.players
       .filter((p) => p.isBot)
       .map((p) => p.nickname.toLocaleLowerCase('tr'));
-    expect(botNames).toHaveLength(15);
-    expect(new Set(botNames).size).toBe(15);
+    expect(botNames).toHaveLength(11);
+    expect(new Set(botNames).size).toBe(11);
 
-    // 16 oyuncunun tamamı başlangıç helikopter intro pozunda benzersiz koordinat ve slot indeksine sahiptir
+    // 12 oyuncunun tamamı başlangıç helikopter intro pozunda benzersiz koordinat ve slot indeksine sahiptir
     expect(snapshot.introTotalMs).toBe(PORT_HELI_INTRO_CONFIG.durationMs);
     expect(snapshot.introRemainingMs).toBe(PORT_HELI_INTRO_CONFIG.durationMs);
     const spawnCoords = new Set(snapshot.players.map((p) => `${p.x},${p.z}`));
-    expect(spawnCoords.size).toBe(16);
+    expect(spawnCoords.size).toBe(12);
     const teamSlotKeys = new Set(
       snapshot.players.map((p) => `${p.team}:${p.introSlotIndex}`)
     );
-    expect(teamSlotKeys.size).toBe(16);
+    expect(teamSlotKeys.size).toBe(12);
 
     const engine = rm.getMatchEngine(room.code)!;
     expect(engine.getMapId()).toBe('abandoned_port');
@@ -826,7 +845,7 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Ni
       3
     );
 
-    // 10 sn helikopter inişini (600 tick @ 60 Hz) tamamla -> tüm 16 oyuncu zemine oturur
+    // 10 sn helikopter inişini (600 tick @ 60 Hz) tamamla -> tüm 12 oyuncu zemine oturur
     let now = 50_000;
     for (let i = 0; i < 600; i += 1) {
       now += Math.round(SERVER_TICK_DT * 1000);
@@ -842,7 +861,7 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6/8v8), 3D Bot Ni
       expect(p.spawnProtected).toBe(true);
     }
 
-    // 300 tick (5 sn @ 60 Hz) 16 oyunculu 8v8 aktif çatışma simülasyonu makul CPU bütçesinde biter
+    // 300 tick (5 sn @ 60 Hz) 12 oyunculu 6v6 aktif çatışma simülasyonu makul CPU bütçesinde biter
     const t0 = performance.now();
     for (let i = 0; i < 300; i += 1) {
       now += Math.round(SERVER_TICK_DT * 1000);

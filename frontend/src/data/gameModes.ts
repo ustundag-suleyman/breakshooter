@@ -37,7 +37,7 @@ export const ACTIVE_GAME_MODES: readonly ActiveGameModeCatalogItem[] = [
     statusLabel: 'AKTİF MOD',
     formats: MATCH_FORMATS,
     formatNote:
-      'AVM Food Court: 1v1 ve 2v2 · Terk Edilmiş Liman ve Çöl Karakolu: 4v4, 6v6 ve 8v8',
+      'AVM Food Court: 1v1 ve 2v2 · Terk Edilmiş Liman ve Çöl Karakolu: 4v4 ve 6v6',
     summary: 'Kırmızı vs Mavi · Hedefe ilk ulaşan takım kazanır',
     specs: [
       {
@@ -46,7 +46,7 @@ export const ACTIVE_GAME_MODES: readonly ActiveGameModeCatalogItem[] = [
       },
       {
         label: 'MAÇ BİTİŞİ',
-        value: '1v1/2v2: 10/25 Öldürme, 5/10 dk · 4v4–8v8: 50/75/100 Öldürme, 10/15/20/30 dk',
+        value: '1v1/2v2: 10/25 Öldürme, 5/10 dk · 4v4/6v6: 50/75/100 Öldürme, 10/15/20/30 dk',
       },
       {
         label: 'VARYANTLAR',

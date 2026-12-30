@@ -60,8 +60,8 @@ function makeStandingState(
 }
 
 describe('v1.5.0 ÇÖL KARAKOLU (desert) Kayıt Defteri, Sürüm, Materyaller ve Doğrulama', () => {
-  it('APP_VERSION v1.5.0, MAP_IDS, 49 materyal, MAP_REGISTRY.desert ve gelecek hedef rezervasyonları şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.5.0');
+  it('APP_VERSION v1.5.1, MAP_IDS, 49 materyal, MAP_REGISTRY.desert ve gelecek hedef rezervasyonları şartnameyle birebirdir', () => {
+    expect(APP_VERSION).toBe('v1.5.1');
     expect(MAP_IDS).toEqual(['avm_food_court', 'abandoned_port', 'desert']);
 
     expect(isValidMapId('desert')).toBe(true);
@@ -86,7 +86,7 @@ describe('v1.5.0 ÇÖL KARAKOLU (desert) Kayıt Defteri, Sürüm, Materyaller ve
     expect(desert.id).toBe('desert');
     expect(desert.name).toBe('ÇÖL KARAKOLU');
     expect(desert.atmosphere).toBe('desert_sun');
-    expect(desert.supportedFormats).toEqual(['4v4', '6v6', '8v8']);
+    expect(desert.supportedFormats).toEqual(['4v4', '6v6']);
     expect(desert.defaultFormat).toBe('4v4');
     expect(desert.defaultEndCondition).toBe('kills_50');
     expect(desert.bounds).toEqual({
@@ -107,12 +107,13 @@ describe('v1.5.0 ÇÖL KARAKOLU (desert) Kayıt Defteri, Sürüm, Materyaller ve
     expect(desert.futureObjectives).toBe(DESERT_FUTURE_OBJECTIVES);
 
     // Format doğrulama
-    expect(getSupportedFormatsForMap('desert')).toEqual(['4v4', '6v6', '8v8']);
+    expect(getSupportedFormatsForMap('desert')).toEqual(['4v4', '6v6']);
     expect(isMapSupportedMatchFormat('desert', '4v4')).toBe(true);
     expect(isMapSupportedMatchFormat('desert', '6v6')).toBe(true);
-    expect(isMapSupportedMatchFormat('desert', '8v8')).toBe(true);
+    expect(isMapSupportedMatchFormat('desert', '8v8' as never)).toBe(false);
     expect(isMapSupportedMatchFormat('desert', '1v1')).toBe(false);
     expect(isMapSupportedMatchFormat('desert', '2v2')).toBe(false);
+    expect(validateFormatForMap('desert', '8v8').valid).toBe(false);
 
     expect(validateFormatForMap('desert', '4v4')).toEqual({
       valid: true,
@@ -540,7 +541,7 @@ describe('v1.5.0 ÇÖL KARAKOLU — RoomManager & MatchEngine (Helikopter İntro
   it('RoomManager desert oda oluşturma, bot maçı varsayılanı (4v4), quickMatch filtresi ve AVM<->Çöl atomik format geçişini uygular', () => {
     const rm = new RoomManager({ enableGameLoop: false });
 
-    // 1. desert 1v1/2v2 formatını reddeder
+    // 1. desert 1v1/2v2 ve kaldırılan 8v8 formatını reddeder
     const badFormat = rm.createRoom('host_1', {
       nickname: 'ColHost',
       roomName: 'Col Karakolu',
@@ -550,6 +551,16 @@ describe('v1.5.0 ÇÖL KARAKOLU — RoomManager & MatchEngine (Helikopter İntro
     });
     expect(badFormat.ok).toBe(false);
     if (!badFormat.ok) expect(badFormat.error.code).toBe('INVALID_SETTINGS');
+
+    const badFormat8v8 = rm.createRoom('host_1', {
+      nickname: 'ColHost',
+      roomName: 'Col Karakolu',
+      mapId: 'desert',
+      format: '8v8' as never,
+      endCondition: 'kills_50',
+    });
+    expect(badFormat8v8.ok).toBe(false);
+    if (!badFormat8v8.ok) expect(badFormat8v8.error.code).toBe('INVALID_SETTINGS');
 
     // 2. AVM (2v2, kills_25) -> desert geçişinde defaultFormat ('4v4') ve defaultEndCondition ('kills_50') atomik güncellenir
     const avmRoom = rm.createRoom('host_switch', {

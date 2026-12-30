@@ -1063,7 +1063,7 @@ export function WaitingLobbyView({
               <div className="lobby-control-group">
                 <span className="tactical-field-label">FORMAT</span>
                 <div
-                  className="tactical-choice-grid tactical-choice-grid--5"
+                  className="tactical-choice-grid tactical-choice-grid--4"
                   role="radiogroup"
                   aria-label="Maç Formatı"
                 >
@@ -1137,7 +1137,7 @@ export function WaitingLobbyView({
                     const unsupportedEndTitle =
                       FORMAT_TEAM_CAPACITY[room.format] >= 4
                         ? `${cfg.label} — 1v1 ve 2v2 maçlarda geçerli`
-                        : `${cfg.label} — 4v4, 6v6 ve 8v8 maçlarda geçerli`;
+                        : `${cfg.label} — 4v4 ve 6v6 maçlarda geçerli`;
                     return (
                       <button
                         key={condId}
@@ -1163,7 +1163,7 @@ export function WaitingLobbyView({
                 <span className="tactical-format-hint">
                   {FORMAT_TEAM_CAPACITY[room.format] >= 4
                     ? '10/25 Öld ve 5 dk yalnızca 1v1/2v2 için'
-                    : '50–100 Öld ve 15–30 dk yalnızca 4v4–8v8 için'}
+                    : '50–100 Öld ve 15–30 dk yalnızca 4v4/6v6 için'}
                 </span>
               </div>
 

@@ -1,6 +1,6 @@
 export type TeamId = 'red' | 'blue';
 export type LobbyRole = TeamId;
-export type MatchFormat = '1v1' | '2v2' | '4v4' | '6v6' | '8v8';
+export type MatchFormat = '1v1' | '2v2' | '4v4' | '6v6';
 export type MatchEndCondition =
   | 'kills_10'
   | 'kills_25'

@@ -100,15 +100,14 @@ function makeStandingState(
 
 describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
   it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.9.1 sabitleri içerir', () => {
-    expect(APP_VERSION).toBe('v1.5.0');
-    expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '4v4', '6v6', '8v8']);
+    expect(APP_VERSION).toBe('v1.5.1');
+    expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '4v4', '6v6']);
     expect(AVM_MATCH_FORMATS).toEqual(['1v1', '2v2']);
     expect(FORMAT_TEAM_CAPACITY).toEqual({
       '1v1': 1,
       '2v2': 2,
       '4v4': 4,
       '6v6': 6,
-      '8v8': 8,
     });
     expect(MATCH_END_CONDITIONS).toEqual([
       'kills_10',
@@ -196,7 +195,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(isValidMatchFormat('3v3')).toBe(false);
     expect(isValidMatchFormat('4v4')).toBe(true);
     expect(isValidMatchFormat('6v6')).toBe(true);
-    expect(isValidMatchFormat('8v8')).toBe(true);
+    expect(isValidMatchFormat('8v8')).toBe(false);
     expect(isAvmSupportedMatchFormat('1v1')).toBe(true);
     expect(isAvmSupportedMatchFormat('2v2')).toBe(true);
     expect(isAvmSupportedMatchFormat('4v4')).toBe(false);
@@ -216,12 +215,10 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(getSupportedEndConditionsForFormat('2v2')).toEqual(SMALL_FORMAT_END_CONDITIONS);
     expect(getSupportedEndConditionsForFormat('4v4')).toEqual(LARGE_FORMAT_END_CONDITIONS);
     expect(getSupportedEndConditionsForFormat('6v6')).toEqual(LARGE_FORMAT_END_CONDITIONS);
-    expect(getSupportedEndConditionsForFormat('8v8')).toEqual(LARGE_FORMAT_END_CONDITIONS);
     expect(getDefaultEndConditionForFormat('1v1')).toBe('kills_25');
     expect(getDefaultEndConditionForFormat('2v2')).toBe('kills_25');
     expect(getDefaultEndConditionForFormat('4v4')).toBe('kills_50');
     expect(getDefaultEndConditionForFormat('6v6')).toBe('kills_50');
-    expect(getDefaultEndConditionForFormat('8v8')).toBe('kills_50');
     expect(isFormatSupportedEndCondition('2v2', 'time_600')).toBe(true);
     expect(isFormatSupportedEndCondition('2v2', 'kills_50')).toBe(false);
     expect(isFormatSupportedEndCondition('2v2', 'time_1800')).toBe(false);

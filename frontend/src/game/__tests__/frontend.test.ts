@@ -112,6 +112,7 @@ import {
   isFormatSupportedEndCondition,
   isMapSupportedMatchFormat,
   isValidMapId,
+  isValidMatchFormat,
   stepGrenadePhysics,
   validateEndConditionForFormat,
   type MapMaterialId,
@@ -1691,13 +1692,13 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v1.5.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Liman & Çöl 4v4/6v6/8v8, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi & Silah dengesi)', () => {
-  it('v1.5.0 sürümünü, çoklu harita/format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
+describe('v1.5.1 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Liman & Çöl 4v4/6v6, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi & Silah dengesi)', () => {
+  it('v1.5.1 sürümünü, çoklu harita/format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
     const frontendPkg = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
-    expect(APP_VERSION).toBe('v1.5.0');
-    expect(frontendPkg.version).toBe('1.5.0');
+    expect(APP_VERSION).toBe('v1.5.1');
+    expect(frontendPkg.version).toBe('1.5.1');
     expect(MAP_IDS).toEqual(['avm_food_court', 'abandoned_port', 'desert']);
     expect(AVM_MAP_MATERIAL_IDS.length).toBe(14);
     expect(PORT_MAP_MATERIAL_IDS.length).toBe(22);
@@ -1709,16 +1710,17 @@ describe('v1.5.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Lim
     expect(isValidMapId('desert')).toBe(true);
     expect(isValidMapId('invalid_map')).toBe(false);
     expect(getSupportedFormatsForMap('avm_food_court')).toEqual(['1v1', '2v2']);
-    expect(getSupportedFormatsForMap('abandoned_port')).toEqual(['4v4', '6v6', '8v8']);
-    expect(getSupportedFormatsForMap('desert')).toEqual(['4v4', '6v6', '8v8']);
+    expect(getSupportedFormatsForMap('abandoned_port')).toEqual(['4v4', '6v6']);
+    expect(getSupportedFormatsForMap('desert')).toEqual(['4v4', '6v6']);
     expect(isMapSupportedMatchFormat('abandoned_port', '4v4')).toBe(true);
     expect(isMapSupportedMatchFormat('abandoned_port', '6v6')).toBe(true);
-    expect(isMapSupportedMatchFormat('abandoned_port', '8v8')).toBe(true);
     expect(isMapSupportedMatchFormat('abandoned_port', '2v2')).toBe(false);
     expect(isMapSupportedMatchFormat('desert', '4v4')).toBe(true);
     expect(isMapSupportedMatchFormat('desert', '6v6')).toBe(true);
-    expect(isMapSupportedMatchFormat('desert', '8v8')).toBe(true);
     expect(isMapSupportedMatchFormat('desert', '2v2')).toBe(false);
+    expect(isValidMatchFormat('4v4')).toBe(true);
+    expect(isValidMatchFormat('6v6')).toBe(true);
+    expect(isValidMatchFormat('8v8')).toBe(false);
     expect(BOT_DIFFICULTIES).toEqual(['easy', 'medium', 'hard']);
     expect(DEFAULT_BOT_DIFFICULTY).toBe('medium');
     expect(BOT_DIFFICULTY_CONFIG.easy.label).toBe('Kolay');
@@ -1730,17 +1732,17 @@ describe('v1.5.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Lim
       grenadePingDurationMs: 1200,
     });
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
-    expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '4v4', '6v6', '8v8']);
+    expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '4v4', '6v6']);
     expect(AVM_MATCH_FORMATS).toEqual(['1v1', '2v2']);
-    expect(LARGE_MAP_MATCH_FORMATS).toEqual(['4v4', '6v6', '8v8']);
+    expect(LARGE_MAP_MATCH_FORMATS).toEqual(['4v4', '6v6']);
     expect(DEFAULT_MATCH_FORMAT).toBe('2v2');
     expect(FORMAT_TEAM_CAPACITY).toEqual({
       '1v1': 1,
       '2v2': 2,
       '4v4': 4,
       '6v6': 6,
-      '8v8': 8,
     });
+    expect('8v8' in FORMAT_TEAM_CAPACITY).toBe(false);
     expect(isAvmSupportedMatchFormat('1v1')).toBe(true);
     expect(isAvmSupportedMatchFormat('2v2')).toBe(true);
     expect(isAvmSupportedMatchFormat('4v4')).toBe(false);
@@ -1776,7 +1778,7 @@ describe('v1.5.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Lim
     expect(getSupportedEndConditionsForFormat('2v2')).toEqual(SMALL_FORMAT_END_CONDITIONS);
     expect(getSupportedEndConditionsForFormat('6v6')).toEqual(LARGE_FORMAT_END_CONDITIONS);
     expect(getDefaultEndConditionForFormat('1v1')).toBe('kills_25');
-    expect(getDefaultEndConditionForFormat('8v8')).toBe('kills_50');
+    expect(getDefaultEndConditionForFormat('6v6')).toBe('kills_50');
     expect(isFormatSupportedEndCondition('2v2', 'kills_10')).toBe(true);
     expect(isFormatSupportedEndCondition('2v2', 'time_1800')).toBe(false);
     expect(isFormatSupportedEndCondition('4v4', 'time_1800')).toBe(true);
@@ -2498,7 +2500,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v1.5.0');
+    expect(escPoligonMarkup).toContain('v1.5.1');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/150');
     expect(escPoligonMarkup).toContain('Q iğne');
     expect(escPoligonMarkup).not.toContain('/sn');
@@ -3236,7 +3238,7 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
 });
 
 describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı Mod UI & Ana Sayfa Ayarlar Modalı', () => {
-  it('CreateLobbyModal oyun modu seçicisini, AVM için pasif 4v4/6v6/8v8 formatlarını ve Maç Varyantı + bitiş koşullarını sunar', () => {
+  it('CreateLobbyModal oyun modu seçicisini, AVM için pasif 4v4/6v6 formatlarını ve Maç Varyantı + bitiş koşullarını sunar', () => {
     const markup = renderToStaticMarkup(
       createElement(CreateLobbyModal, {
         open: true,
@@ -3273,12 +3275,12 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     expect(markup).toContain('>2v2<');
     expect(markup).toContain('>4v4<');
     expect(markup).toContain('>6v6<');
-    expect(markup).toContain('>8v8<');
+    expect(markup).not.toContain('>8v8<');
     expect(markup).not.toContain('3v3');
-    // 3 kilitli format (4v4/6v6/8v8) + 6 kilitli bitiş koşulu (50/75/100 Öldürme, 15/20/30 Dakika)
-    expect((markup.match(/is-option-locked/g) ?? []).length).toBe(9);
+    // 2 kilitli format (4v4/6v6) + 6 kilitli bitiş koşulu (50/75/100 Öldürme, 15/20/30 Dakika)
+    expect((markup.match(/is-option-locked/g) ?? []).length).toBe(8);
     expect(markup).toContain(
-      '4v4, 6v6 ve 8v8 Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerlidir.'
+      '4v4 ve 6v6 Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerlidir.'
     );
     expect(markup).toContain('Standart');
     expect(markup).toContain('Yıkıcı Mod');
@@ -3296,7 +3298,7 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     expect(markup).toContain(
       '1v1 ve 2v2 maçlarda 10–25 öldürme veya 5–10 dakika seçilebilir.'
     );
-    expect(markup).toContain('4v4, 6v6 ve 8v8 maçlarda geçerli');
+    expect(markup).toContain('4v4 ve 6v6 maçlarda geçerli');
     expect(markup).not.toContain('3 Dakika');
   });
 
@@ -3470,7 +3472,7 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
 
     const markup = renderToStaticMarkup(homeEl);
     expect(markup).toContain('AYARLAR');
-    expect(markup).toContain('v1.5.0');
+    expect(markup).toContain('v1.5.1');
     expect(markup).toContain('Fare / Dokunmatik Hassasiyeti');
     expect(markup).toContain('Ses Düzeyi');
     expect(markup).toContain('Ana Sayfa Müziği');
@@ -3528,7 +3530,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(roomBg).toContain('src="/avm-hero-bg.webp"');
   });
 
-  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.5.0 rozeti çizer', () => {
+  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.5.1 rozeti çizer', () => {
     const markup = renderToStaticMarkup(
       createElement(BrandMark, { variant: 'tactical' })
     );
@@ -3537,7 +3539,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('brand-crosshair-plus');
     expect(markup).toContain('width="18"');
     expect(markup).toContain('height="18"');
-    expect(markup).toContain('v1.5.0');
+    expect(markup).toContain('v1.5.1');
   });
 
   it('PixelOperatorAvatar 44×44 crispEdges ve RankChevronGlyph çelik rütbe şeridini çizer', () => {
@@ -3603,7 +3605,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       '| Piksel-Art Temalı Online FPS Oyunu | Tarayıcı Tabanlı, İndirme Yok |'
     );
     expect(markup).toContain('home-subnav');
-    expect(markup).toContain('v1.5.0');
+    expect(markup).toContain('v1.5.1');
     expect(markup).toContain('NASIL OYNANIR');
 
     const subnavHtml = markup.match(/<nav[^>]*class="home-subnav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
@@ -3733,11 +3735,11 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('>2v2<');
     expect(markup).toContain('>4v4<');
     expect(markup).toContain('>6v6<');
-    expect(markup).toContain('>8v8<');
+    expect(markup).not.toContain('>8v8<');
     expect(markup).not.toContain('3v3');
-    expect((markup.match(/is-option-locked/g) ?? []).length).toBe(9);
+    expect((markup.match(/is-option-locked/g) ?? []).length).toBe(8);
     expect(markup).toContain(
-      '4v4, 6v6 ve 8v8 Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerlidir.'
+      '4v4 ve 6v6 Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerlidir.'
     );
     expect(markup).toContain('>Maç Varyantı<');
     expect(markup).toContain('Standart');
@@ -3819,14 +3821,14 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(modesMarkup).toContain('>2v2<');
     expect(modesMarkup).toContain('>4v4<');
     expect(modesMarkup).toContain('>6v6<');
-    expect(modesMarkup).toContain('>8v8<');
+    expect(modesMarkup).not.toContain('>8v8<');
     expect(modesMarkup).not.toContain('is-format-upcoming');
     expect(modesMarkup).toContain(
-      'AVM Food Court: 1v1 ve 2v2 · Terk Edilmiş Liman ve Çöl Karakolu: 4v4, 6v6 ve 8v8'
+      'AVM Food Court: 1v1 ve 2v2 · Terk Edilmiş Liman ve Çöl Karakolu: 4v4 ve 6v6'
     );
     expect(modesMarkup).toContain('Kırmızı vs Mavi · Hedefe ilk ulaşan takım kazanır');
     expect(modesMarkup).toContain(
-      '1v1/2v2: 10/25 Öldürme, 5/10 dk · 4v4–8v8: 50/75/100 Öldürme, 10/15/20/30 dk'
+      '1v1/2v2: 10/25 Öldürme, 5/10 dk · 4v4/6v6: 50/75/100 Öldürme, 10/15/20/30 dk'
     );
     expect(modesMarkup).toContain('Standart Mod ve Yıkıcı Mod (Sadece Pompalı)');
     expect(modesMarkup).toContain('Hemen Oyna');
@@ -3855,7 +3857,8 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(mapsMarkup).toContain('/port-hero-bg.webp');
     expect(mapsMarkup).toContain('/desert-hero-bg.webp');
     expect(mapsMarkup).toContain('1v1 ve 2v2 için uygun (2–4 oyuncu)');
-    expect(mapsMarkup).toContain('4v4, 6v6 ve 8v8 için uygun (8–16 oyuncu)');
+    expect(mapsMarkup).toContain('4v4 ve 6v6 için uygun (8–12 oyuncu)');
+    expect(mapsMarkup).not.toContain('>8v8<');
     expect(mapsMarkup).toContain('Hemen Oyna');
     expect(mapsMarkup).toContain('Poligonda Dene');
     expect(mapsMarkup).toContain('Lobi Oluştur');
@@ -3908,7 +3911,10 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(globalCss).toMatch(
       /\.home-stage--subview,\s*\.home-stage--rooms,\s*\.home-stage--operators,\s*\.home-stage--modes,\s*\.home-stage--maps,\s*\.home-stage--soon\s*\{\s*grid-template-columns:\s*minmax\(0,\s*var\(--home-menu-width\)\)\s*minmax\(260px,\s*1fr\);/
     );
+    expect(globalCss).toContain('.create-lobby-form .segmented.create-lobby-format-segmented');
     expect(globalCss).toContain('.create-lobby-form .segmented.create-lobby-end-segmented');
+    expect(globalCss).toContain('.tactical-choice-grid--4');
+    expect(globalCss).toContain('grid-template-columns: repeat(4, minmax(0, 1fr));');
     expect(globalCss).toContain('grid-template-columns: repeat(5, minmax(0, 1fr));');
     expect(globalCss).toContain('grid-template-columns: repeat(3, minmax(0, 1fr));');
     expect(globalCss).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
@@ -3970,13 +3976,16 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       )
     );
     expect(lobbyMarkup).toContain(
+      'class="tactical-choice-grid tactical-choice-grid--4" role="radiogroup" aria-label="Maç Formatı"'
+    );
+    expect(lobbyMarkup).toContain(
       'class="tactical-choice-grid tactical-choice-grid--5 lobby-end-choice-grid" role="radiogroup" aria-label="Maç Bitiş Koşulu"'
     );
     for (const condId of MATCH_END_CONDITIONS) {
       expect(lobbyMarkup).toContain(MATCH_END_CONFIG[condId].shortLabel);
     }
-    expect((lobbyMarkup.match(/is-format-locked/g) ?? []).length).toBe(9);
-    expect(lobbyMarkup).toContain('50–100 Öld ve 15–30 dk yalnızca 4v4–8v8 için');
+    expect((lobbyMarkup.match(/is-format-locked/g) ?? []).length).toBe(8);
+    expect(lobbyMarkup).toContain('50–100 Öld ve 15–30 dk yalnızca 4v4/6v6 için');
 
     // WaitingLobbyView sağ sütun harita, oyun modları, maç varyantı ve üst çubuk müzik düğmesi
     const lobbyMusicBtnIdx = lobbyMarkup.indexOf('class="home-music-btn"');
@@ -3998,7 +4007,8 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(lobbyMarkup).toContain('lobby-map-format-chip">2v2</span>');
     expect(lobbyMarkup).toContain('lobby-map-format-chip">4v4</span>');
     expect(lobbyMarkup).toContain('lobby-map-format-chip">6v6</span>');
-    expect(lobbyMarkup).toContain('lobby-map-format-chip">8v8</span>');
+    expect(lobbyMarkup).not.toContain('lobby-map-format-chip">8v8</span>');
+    expect(lobbyMarkup).not.toContain('>8v8<');
     expect((lobbyMarkup.match(/lobby-map-card is-map-locked/g) ?? []).length).toBe(0);
 
     expect(lobbyMarkup).toContain('>OYUN MODLARI<');
@@ -4924,7 +4934,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
     expect(webpStat.size).toBeLessThanOrEqual(240 * 1024);
   });
 
-  it('CreateLobbyModal, CreateBotMatchModal ve WaitingLobbyView TERK EDİLMİŞ LİMAN (4v4/6v6/8v8, is-dense) için doğru format ve metinleri sunar', () => {
+  it('CreateLobbyModal, CreateBotMatchModal ve WaitingLobbyView TERK EDİLMİŞ LİMAN (4v4/6v6, is-dense) için doğru format ve metinleri sunar', () => {
     const portCreateMarkup = renderToStaticMarkup(
       createElement(CreateLobbyModal, {
         open: true,
@@ -4935,14 +4945,15 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       })
     );
     expect(portCreateMarkup).toContain('value="Kaptan - TERK EDİLMİŞ LİMAN"');
-    expect(portCreateMarkup).toContain('TERK EDİLMİŞ LİMAN · 4v4, 6v6 ve 8v8 için uygun (8–16 oyuncu)');
+    expect(portCreateMarkup).toContain('TERK EDİLMİŞ LİMAN · 4v4 ve 6v6 için uygun (8–12 oyuncu)');
     expect(portCreateMarkup).toContain('6v6 · Toplam 12 oyuncu (Kırmızı vs Mavi)');
+    expect(portCreateMarkup).not.toContain('>8v8<');
     // 2 kilitli format (1v1/2v2) + 3 kilitli bitiş koşulu (10/25 Öldürme, 5 Dakika)
     expect((portCreateMarkup.match(/is-option-locked/g) ?? []).length).toBe(5);
     expect(portCreateMarkup).toContain('30 Dakika');
     expect(portCreateMarkup).toContain('1v1 ve 2v2 AVM Food Court haritasında geçerlidir.');
     expect(portCreateMarkup).toContain(
-      '4v4, 6v6 ve 8v8 maçlarda 50–100 öldürme veya 10–30 dakika seçilebilir.'
+      '4v4 ve 6v6 maçlarda 50–100 öldürme veya 10–30 dakika seçilebilir.'
     );
     expect(portCreateMarkup).toContain('1v1 ve 2v2 maçlarda geçerli');
 
@@ -4955,11 +4966,12 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       })
     );
     expect(portBotMarkup).toContain('6v6 · Toplam 12 oyuncu (Sen + 11 bot)');
+    expect(portBotMarkup).not.toContain('>8v8<');
     expect((portBotMarkup.match(/is-option-locked/g) ?? []).length).toBe(5);
     expect(portBotMarkup).toContain('30 Dakika');
     expect(portBotMarkup).toContain('1v1 ve 2v2 AVM Food Court haritasında geçerlidir.');
     expect(portBotMarkup).toContain(
-      '4v4, 6v6 ve 8v8 maçlarda 50–100 öldürme veya 10–30 dakika seçilebilir.'
+      '4v4 ve 6v6 maçlarda 50–100 öldürme veya 10–30 dakika seçilebilir.'
     );
 
     const portLobbyMarkup = renderToStaticMarkup(
@@ -4974,17 +4986,17 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
             null,
             createElement(WaitingLobbyView, {
               room: {
-                code: 'PT8800',
-                name: 'Liman 8v8',
+                code: 'PT6600',
+                name: 'Liman 6v6',
                 mapId: 'abandoned_port',
-                format: '8v8',
+                format: '6v6',
                 endCondition: 'kills_50',
                 gameMode: 'standard',
                 botDifficulty: 'medium',
                 status: 'waiting',
                 hasPassword: false,
                 hostId: 'p1',
-                maxTeamSize: 8,
+                maxTeamSize: 6,
                 players: [
                   {
                     id: 'p1',
@@ -5015,6 +5027,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
     expect(portLobbyMarkup).toContain('src="/port-hero-bg.webp"');
     expect(portLobbyMarkup).toContain('open-room-map-badge is-port');
     expect(portLobbyMarkup).toContain('>TERK EDİLMİŞ LİMAN<');
+    expect(portLobbyMarkup).not.toContain('>8v8<');
     expect((portLobbyMarkup.match(/lobby-col-team team-(red|blue) is-dense/g) ?? []).length).toBe(2);
     expect((portLobbyMarkup.match(/is-format-locked/g) ?? []).length).toBe(5);
     expect(portLobbyMarkup).toContain('>30 dk<');
@@ -5973,7 +5986,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 Terk Edilmiş Liman helikopterle iple iniş sekansı: 3D sahne, pistler, kesintisiz intro müziği, 3D pervane/ip sesleri ve sinematik HUD', async () => {
-    expect(APP_VERSION).toBe('v1.5.0');
+    expect(APP_VERSION).toBe('v1.5.1');
     expect(MENU_MUSIC_INTRO_GAIN).toBe(0.12);
     expect(ALL_SFX_KEYS).toContain('heli-rotor');
     expect(ALL_SFX_KEYS).toContain('heli-rope-deploy');
@@ -6450,7 +6463,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 yeni ölüm sesi önceliği/tetikleme gecikmeleri (0.04 / 0.0), 0.66 kazancı ve gerçekçi mod %20 kısılmış ayak sesi seviyeleri (0.208 / 0.24 / 0.272 / 0.32)', async () => {
-    expect(APP_VERSION).toBe('v1.5.0');
+    expect(APP_VERSION).toBe('v1.5.1');
     expect(PRIORITY_SFX_KEYS).toContain('death-fall');
     expect(SECONDARY_SFX_KEYS).not.toContain('death-fall');
     expect(PRIORITY_SFX_KEYS).toHaveLength(30);
@@ -7047,13 +7060,13 @@ describe('v1.5.0 ÇÖL KARAKOLU (desert), Stilize Görsel Motor (ACES/Gölge/Ver
     expect(MAP_CATALOG).toHaveLength(3);
     expect(MAP_CHOICES).toHaveLength(3);
     expect(getMapFormatHint('avm_food_court')).toBe(
-      '4v4, 6v6 ve 8v8 Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerlidir.'
+      '4v4 ve 6v6 Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerlidir.'
     );
     expect(getMapFormatHint('desert')).toBe(
       '1v1 ve 2v2 AVM Food Court haritasında geçerlidir.'
     );
     expect(getMapLobbyFormatHint('avm_food_court')).toBe(
-      '4v4, 6v6, 8v8 yalnızca Liman ve Çöl Karakolu için'
+      '4v4 ve 6v6 yalnızca Liman ve Çöl Karakolu için'
     );
     expect(getUnsupportedFormatTitle('avm_food_court')).toBe(
       'Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerli'

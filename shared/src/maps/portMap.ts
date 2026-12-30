@@ -328,7 +328,7 @@ export const PORT_MAP_COLLIDERS: readonly MapCollider[] = [
 ] as const;
 
 /**
- * TERK EDİLMİŞ LİMAN — 16 Takım Doğuş Noktası (8 Kırmızı Kuzey, 8 Mavi Güney — 4v4 / 6v6 / 8v8).
+ * TERK EDİLMİŞ LİMAN — 16 Takım Doğuş Noktası (8 Kırmızı Kuzey, 8 Mavi Güney — 4v4 / 6v6).
  * Kaynak: design/PORT_MAP_SPEC.md §5
  */
 export const PORT_SPAWN_POINTS: readonly SpawnPoint[] = [

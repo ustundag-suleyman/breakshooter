@@ -126,9 +126,9 @@ export function CreateBotMatchModal({
   const unsupportedFormatTitle = getUnsupportedFormatTitle(selectedMap.id);
   const unsupportedEndTitle = isLargeFormat
     ? '1v1 ve 2v2 maçlarda geçerli'
-    : '4v4, 6v6 ve 8v8 maçlarda geçerli';
+    : '4v4 ve 6v6 maçlarda geçerli';
   const endConditionFormatHint = isLargeFormat
-    ? '4v4, 6v6 ve 8v8 maçlarda 50–100 öldürme veya 10–30 dakika seçilebilir.'
+    ? '4v4 ve 6v6 maçlarda 50–100 öldürme veya 10–30 dakika seçilebilir.'
     : '1v1 ve 2v2 maçlarda 10–25 öldürme veya 5–10 dakika seçilebilir.';
   const formatOptions = MATCH_FORMATS.map((fmt) => {
     const supported = selectedMap.formats.includes(fmt);

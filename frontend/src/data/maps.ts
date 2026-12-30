@@ -78,7 +78,7 @@ export const MAP_CATALOG: readonly MapCatalogItem[] = [
     formats: MAP_REGISTRY.abandoned_port.supportedFormats,
     defaultFormat: MAP_REGISTRY.abandoned_port.defaultFormat,
     defaultEndCondition: MAP_REGISTRY.abandoned_port.defaultEndCondition,
-    playerSummary: '4v4, 6v6 ve 8v8 için uygun (8–16 oyuncu)',
+    playerSummary: '4v4 ve 6v6 için uygun (8–12 oyuncu)',
     shortTagline: '96×115 m liman · 4 koridor · Yüksek köprüler & kapalı binalar',
     specs: [
       {
@@ -107,7 +107,7 @@ export const MAP_CATALOG: readonly MapCatalogItem[] = [
     formats: MAP_REGISTRY.desert.supportedFormats,
     defaultFormat: MAP_REGISTRY.desert.defaultFormat,
     defaultEndCondition: MAP_REGISTRY.desert.defaultEndCondition,
-    playerSummary: '4v4, 6v6 ve 8v8 için uygun (8–16 oyuncu)',
+    playerSummary: '4v4 ve 6v6 için uygun (8–12 oyuncu)',
     shortTagline: '84×104 m kale · A 2. kat teras · Mid sütunlar · B kervansaray',
     specs: [
       {
@@ -145,13 +145,13 @@ export function getMapCatalogItem(mapId?: MapId | string | null): MapCatalogItem
 
 export function getMapFormatHint(mapId: MapId): string {
   return mapId === 'avm_food_court'
-    ? '4v4, 6v6 ve 8v8 Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerlidir.'
+    ? '4v4 ve 6v6 Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerlidir.'
     : '1v1 ve 2v2 AVM Food Court haritasında geçerlidir.';
 }
 
 export function getMapLobbyFormatHint(mapId: MapId): string {
   return mapId === 'avm_food_court'
-    ? '4v4, 6v6, 8v8 yalnızca Liman ve Çöl Karakolu için'
+    ? '4v4 ve 6v6 yalnızca Liman ve Çöl Karakolu için'
     : '1v1, 2v2 yalnızca AVM Food Court için';
 }
 
