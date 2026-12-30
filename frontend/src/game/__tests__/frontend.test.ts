@@ -1794,12 +1794,12 @@ describe('v1.4.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Lim
     expect(calculateWeaponDamage(WEAPONS.smg, 5, 'upper')).toBe(12);
     expect(calculateWeaponDamage(WEAPONS.smg, 5, 'lower')).toBe(10);
 
-    // v1.4.0 silah dengesi: Barrett M82 90/70/60 & 5/30
+    // v1.4.0 silah dengesi: Barrett M82 100/70/60 & 5/30
     expect(WEAPONS.sniper.damagePerPellet).toBe(70);
-    expect(WEAPONS.sniper.zoneDamage).toEqual({ head: 90, upper: 70, lower: 60 });
+    expect(WEAPONS.sniper.zoneDamage).toEqual({ head: 100, upper: 70, lower: 60 });
     expect(WEAPONS.sniper.magazineSize).toBe(5);
     expect(WEAPONS.sniper.reserveAmmo).toBe(30);
-    expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'head')).toBe(90);
+    expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'head')).toBe(100);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'upper')).toBe(70);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'lower')).toBe(60);
 
@@ -2373,6 +2373,8 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     expect(normalMarkup).toContain('Şarjör: 32 / 192');
     expect(normalMarkup).toContain('Barrett M82');
     expect(normalMarkup).toContain('Uzak Mesafe · Keskin Dürbün');
+    expect(normalMarkup).toContain('Kafa 100 · Üst 70 · Alt 60');
+    expect(normalMarkup).toContain('Şarjör: 5 / 30');
     expect(normalMarkup).not.toContain('/sn');
     expect(normalMarkup).not.toContain(['K', 'W', 'C'].join(''));
 
@@ -2388,6 +2390,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     expect(compactMarkup).toContain('8×10 · 6/36');
     expect(compactMarkup).toContain('19/14/11 · 25/150');
     expect(compactMarkup).toContain('16/12/10 · 32/192');
+    expect(compactMarkup).toContain('100/70/60 · 5/30');
     expect(compactMarkup).not.toContain('/sn');
     expect(compactMarkup).not.toContain(['K', 'W', 'C'].join(''));
   });

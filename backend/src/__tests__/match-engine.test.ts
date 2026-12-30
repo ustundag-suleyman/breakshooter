@@ -117,14 +117,15 @@ describe('Silah Dengesi (Bölgesel Hasar, 6/36 Beretta DT11, 25/150 MPT-76 @ 9.0
     expect(calculateWeaponDamage(WEAPONS.smg, 10, 'lower')).toBe(10);
     expect(calculateWeaponDamage(WEAPONS.smg, 34, 'upper')).toBe(9);
 
-    // Keskin Nişancı Tüfeği — Barrett M82: kafa 90 / üst 70 / alt 60, 5/30
+    // Keskin Nişancı Tüfeği — Barrett M82: kafa 100 / üst 70 / alt 60, 5/30
     expect(WEAPONS.sniper.damagePerPellet).toBe(70);
-    expect(WEAPONS.sniper.zoneDamage).toEqual({ head: 90, upper: 70, lower: 60 });
+    expect(WEAPONS.sniper.zoneDamage).toEqual({ head: 100, upper: 70, lower: 60 });
     expect(WEAPONS.sniper.magazineSize).toBe(5);
     expect(WEAPONS.sniper.reserveAmmo).toBe(30);
-    expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'head')).toBe(90);
+    expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'head')).toBe(100);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'upper')).toBe(70);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'lower')).toBe(60);
+    expect(calculateWeaponDamage(WEAPONS.sniper, 80, 'head')).toBe(95);
 
     // Tabanca — Tisaş M1911: kafa 16 / üst 12 / alt 10, 7/28
     expect(PISTOL_CONFIG.damagePerPellet).toBe(12);

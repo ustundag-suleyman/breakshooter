@@ -336,7 +336,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(WEAPONS.smg.zoneDamage).toEqual({ head: 16, upper: 12, lower: 10 });
 
     expect(WEAPONS.sniper.damagePerPellet).toBe(70);
-    expect(WEAPONS.sniper.zoneDamage).toEqual({ head: 90, upper: 70, lower: 60 });
+    expect(WEAPONS.sniper.zoneDamage).toEqual({ head: 100, upper: 70, lower: 60 });
     expect(WEAPONS.sniper.magazineSize).toBe(5);
     expect(WEAPONS.sniper.reserveAmmo).toBe(30);
 
@@ -1407,12 +1407,12 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(calculateWeaponDamage(WEAPONS.shotgun, 34.5, 'upper')).toBe(4);
     expect(calculateWeaponDamage(WEAPONS.shotgun, 34.5, 'lower')).toBe(4);
 
-    // Barrett M82: head 90, upper 70, lower 60; falloff 55m..80m (min 0.95)
-    expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'head')).toBe(90);
+    // Barrett M82: head 100, upper 70, lower 60; falloff 55m..80m (min 0.95)
+    expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'head')).toBe(100);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'upper')).toBe(70);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'lower')).toBe(60);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20)).toBe(70);
-    expect(calculateWeaponDamage(WEAPONS.sniper, 80, 'head')).toBe(86);
+    expect(calculateWeaponDamage(WEAPONS.sniper, 80, 'head')).toBe(95);
     expect(calculateWeaponDamage(WEAPONS.sniper, 80, 'upper')).toBe(67);
     expect(calculateWeaponDamage(WEAPONS.sniper, 80, 'lower')).toBe(57);
   });

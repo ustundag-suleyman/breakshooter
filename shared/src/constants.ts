@@ -431,7 +431,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     shortName: 'Barrett M82',
     damagePerPellet: 70,
     zoneDamage: {
-      head: 90,
+      head: 100,
       upper: 70,
       lower: 60,
     },
