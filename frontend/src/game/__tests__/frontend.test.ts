@@ -38,7 +38,14 @@ import { WeaponPixelSprite } from '../../components/WeaponPixelSprite.tsx';
 import { SettingsProvider } from '../../context/SettingsContext.tsx';
 import { SocketProvider } from '../../context/SocketContext.tsx';
 import { ToastProvider } from '../../context/ToastContext.tsx';
-import { DEFAULT_MAP_ID, MAP_CATALOG, MAP_CHOICES } from '../../data/maps.ts';
+import {
+  DEFAULT_MAP_ID,
+  MAP_CATALOG,
+  MAP_CHOICES,
+  getMapFormatHint,
+  getMapLobbyFormatHint,
+  getUnsupportedFormatTitle,
+} from '../../data/maps.ts';
 import { getRoomJoinActionState, HomePage } from '../../pages/HomePage.tsx';
 import * as THREE from 'three';
 import { createElement } from 'react';
@@ -57,6 +64,9 @@ import {
   DEFAULT_GAME_MODE,
   DEFAULT_MATCH_END_CONDITION,
   DEFAULT_MATCH_FORMAT,
+  DESERT_MAP_BOUNDS,
+  DESERT_MAP_COLLIDERS,
+  DESERT_MAP_MATERIAL_IDS,
   EQUIPMENT_SLOTS,
   FORMAT_TEAM_CAPACITY,
   GAME_MODES,
@@ -170,7 +180,11 @@ import {
 } from '../equipment.ts';
 import { MatchHud, getHeliIntroPhaseSubtitle } from '../../components/MatchHud.tsx';
 import type { HudTelemetry } from '../GameEngine.ts';
-import { buildAvmMapScene, buildMapScene } from '../MapBuilder.ts';
+import {
+  DESERT_HERO_SHOT_PRESET,
+  buildAvmMapScene,
+  buildMapScene,
+} from '../MapBuilder.ts';
 import {
   MinimapRenderer,
   clampToSquareBorder,
@@ -296,17 +310,17 @@ function makeNetPlayer(overrides: Partial<PlayerNetState> = {}): PlayerNetState 
 }
 
 describe('MapBuilder statik AVM geometri birleştirme', () => {
-  it('58 AVM kutusunu en fazla 14 statik materyal meshine birleştirir', () => {
+  it('58 AVM kutusunu en fazla 14 statik materyal meshine birleştirir (klasik 58*12 üçgen, stilize Vertex AO + tavan castShadow=false)', () => {
     const atlas = makeMockAtlas();
-    const built = buildAvmMapScene(atlas, AVM_MAP_COLLIDERS);
+    const classicBuilt = buildAvmMapScene(atlas, AVM_MAP_COLLIDERS, 'classic');
 
     expect(AVM_MAP_COLLIDERS.length).toBe(58);
-    expect(built.meshCount).toBe(AVM_MAP_MATERIAL_IDS.length);
-    expect(built.meshCount).toBeLessThanOrEqual(14);
-    expect(built.group.children.length).toBe(built.meshCount);
+    expect(classicBuilt.meshCount).toBe(AVM_MAP_MATERIAL_IDS.length);
+    expect(classicBuilt.meshCount).toBeLessThanOrEqual(14);
+    expect(classicBuilt.group.children.length).toBe(classicBuilt.meshCount);
 
-    let totalTriangles = 0;
-    for (const child of built.group.children) {
+    let classicTriangles = 0;
+    for (const child of classicBuilt.group.children) {
       expect(child).toBeInstanceOf(THREE.Mesh);
       const mesh = child as THREE.Mesh;
       const pos = mesh.geometry.getAttribute('position');
@@ -315,11 +329,33 @@ describe('MapBuilder statik AVM geometri birleştirme', () => {
       expect(pos.count).toBeGreaterThan(0);
       expect(uv.count).toBe(pos.count);
       expect(index).not.toBeNull();
-      totalTriangles += (index?.count ?? 0) / 3;
+      expect(mesh.geometry.getAttribute('color')).toBeUndefined();
+      expect(mesh.castShadow).toBe(false);
+      expect(mesh.receiveShadow).toBe(false);
+      classicTriangles += (index?.count ?? 0) / 3;
     }
 
-    expect(totalTriangles).toBe(58 * 12);
-    built.dispose();
+    expect(classicTriangles).toBe(58 * 12);
+    classicBuilt.dispose();
+
+    const stylizedBuilt = buildAvmMapScene(atlas, AVM_MAP_COLLIDERS, 'stylized');
+    expect(stylizedBuilt.meshCount).toBe(AVM_MAP_MATERIAL_IDS.length);
+    let stylizedTriangles = 0;
+    let ceilingMesh: THREE.Mesh | null = null;
+    for (const child of stylizedBuilt.group.children) {
+      const mesh = child as THREE.Mesh;
+      const index = mesh.geometry.getIndex();
+      stylizedTriangles += (index?.count ?? 0) / 3;
+      expect(mesh.geometry.getAttribute('color')).toBeDefined();
+      expect((mesh.material as THREE.MeshLambertMaterial).vertexColors).toBe(true);
+      if (mesh.name === 'map_batch_mall_ceiling_grid') {
+        ceilingMesh = mesh;
+      }
+    }
+    expect(stylizedTriangles).toBeGreaterThan(58 * 12);
+    expect(ceilingMesh).not.toBeNull();
+    expect(ceilingMesh!.castShadow).toBe(false);
+    stylizedBuilt.dispose();
     atlas.dispose();
   });
 });
@@ -937,7 +973,10 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
             if (mat.roughness <= 0.2 && mat.metalness >= 0.4) {
               glossyLensCount += 1;
             }
-            if (mat.color.getHex() === 0xfbbf24 && mat.metalness >= 0.7) {
+            if (
+              (mat.color.getHex() === 0xfbbf24 || mat.color.getHex() === 0xf5b82e) &&
+              mat.metalness >= 0.7
+            ) {
               goldBadgeCount += 1;
             }
           }
@@ -1652,27 +1691,34 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v1.4.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Liman 4v4/6v6/8v8, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi & Silah dengesi)', () => {
-  it('v1.4.0 sürümünü, çoklu harita/format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
+describe('v1.5.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Liman & Çöl 4v4/6v6/8v8, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi & Silah dengesi)', () => {
+  it('v1.5.0 sürümünü, çoklu harita/format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
     const frontendPkg = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
-    expect(APP_VERSION).toBe('v1.4.0');
-    expect(frontendPkg.version).toBe('1.4.0');
-    expect(MAP_IDS).toEqual(['avm_food_court', 'abandoned_port']);
+    expect(APP_VERSION).toBe('v1.5.0');
+    expect(frontendPkg.version).toBe('1.5.0');
+    expect(MAP_IDS).toEqual(['avm_food_court', 'abandoned_port', 'desert']);
     expect(AVM_MAP_MATERIAL_IDS.length).toBe(14);
     expect(PORT_MAP_MATERIAL_IDS.length).toBe(22);
-    expect(MAP_MATERIAL_IDS.length).toBe(36);
+    expect(DESERT_MAP_MATERIAL_IDS.length).toBe(13);
+    expect(MAP_MATERIAL_IDS.length).toBe(49);
     expect(PLAYER_PHYSICS.maxStepHeight).toBe(0.36);
     expect(isValidMapId('avm_food_court')).toBe(true);
     expect(isValidMapId('abandoned_port')).toBe(true);
+    expect(isValidMapId('desert')).toBe(true);
     expect(isValidMapId('invalid_map')).toBe(false);
     expect(getSupportedFormatsForMap('avm_food_court')).toEqual(['1v1', '2v2']);
     expect(getSupportedFormatsForMap('abandoned_port')).toEqual(['4v4', '6v6', '8v8']);
+    expect(getSupportedFormatsForMap('desert')).toEqual(['4v4', '6v6', '8v8']);
     expect(isMapSupportedMatchFormat('abandoned_port', '4v4')).toBe(true);
     expect(isMapSupportedMatchFormat('abandoned_port', '6v6')).toBe(true);
     expect(isMapSupportedMatchFormat('abandoned_port', '8v8')).toBe(true);
     expect(isMapSupportedMatchFormat('abandoned_port', '2v2')).toBe(false);
+    expect(isMapSupportedMatchFormat('desert', '4v4')).toBe(true);
+    expect(isMapSupportedMatchFormat('desert', '6v6')).toBe(true);
+    expect(isMapSupportedMatchFormat('desert', '8v8')).toBe(true);
+    expect(isMapSupportedMatchFormat('desert', '2v2')).toBe(false);
     expect(BOT_DIFFICULTIES).toEqual(['easy', 'medium', 'hard']);
     expect(DEFAULT_BOT_DIFFICULTY).toBe('medium');
     expect(BOT_DIFFICULTY_CONFIG.easy.label).toBe('Kolay');
@@ -2452,7 +2498,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v1.4.0');
+    expect(escPoligonMarkup).toContain('v1.5.0');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/150');
     expect(escPoligonMarkup).toContain('Q iğne');
     expect(escPoligonMarkup).not.toContain('/sn');
@@ -3218,11 +3264,10 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     expect(markup).not.toContain('AVM Kapışma');
     expect(markup).toContain('AVM FOOD COURT');
     expect(markup).toContain('TERK EDİLMİŞ LİMAN');
+    expect(markup).toContain('ÇÖL KARAKOLU');
     expect(markup).toContain('SEÇİLİ');
-    expect(markup).toContain('YENİ HARİTA');
-    expect(markup).toContain('Yeni taktik arena sonraki güncellemelerde eklenecek.');
     expect((markup.match(/class="create-lobby-map-card\b/g) ?? []).length).toBe(3);
-    expect((markup.match(/is-map-locked/g) ?? []).length).toBe(1);
+    expect((markup.match(/is-map-locked/g) ?? []).length).toBe(0);
     expect(markup).toContain('AVM FOOD COURT · 1v1 ve 2v2 için uygun (2–4 oyuncu)');
     expect(markup).toContain('>1v1<');
     expect(markup).toContain('>2v2<');
@@ -3233,7 +3278,7 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
     // 3 kilitli format (4v4/6v6/8v8) + 6 kilitli bitiş koşulu (50/75/100 Öldürme, 15/20/30 Dakika)
     expect((markup.match(/is-option-locked/g) ?? []).length).toBe(9);
     expect(markup).toContain(
-      '4v4, 6v6 ve 8v8 Terk Edilmiş Liman haritasında geçerlidir.'
+      '4v4, 6v6 ve 8v8 Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerlidir.'
     );
     expect(markup).toContain('Standart');
     expect(markup).toContain('Yıkıcı Mod');
@@ -3425,13 +3470,15 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
 
     const markup = renderToStaticMarkup(homeEl);
     expect(markup).toContain('AYARLAR');
-    expect(markup).toContain('v1.4.0');
+    expect(markup).toContain('v1.5.0');
     expect(markup).toContain('Fare / Dokunmatik Hassasiyeti');
     expect(markup).toContain('Ses Düzeyi');
     expect(markup).toContain('Ana Sayfa Müziği');
     expect(markup).toContain('Makai Symphony - Dragon Castle (CC BY-NC 3.0)');
+    expect(markup).toContain('Görsel Stil');
     expect(markup.indexOf('Ana Sayfa Müziği')).toBeGreaterThan(markup.indexOf('Ses Düzeyi'));
-    expect(markup.indexOf('Ana Sayfa Müziği')).toBeLessThan(markup.indexOf('Grafik Ölçeği'));
+    expect(markup.indexOf('Görsel Stil')).toBeGreaterThan(markup.indexOf('Ana Sayfa Müziği'));
+    expect(markup.indexOf('Görsel Stil')).toBeLessThan(markup.indexOf('Grafik Ölçeği'));
     expect(markup).toContain('Grafik Ölçeği');
     expect(markup).toContain('FPS + Ping Göstergesi');
     expect(markup).toContain('settings-keybinds-summary');
@@ -3481,7 +3528,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(roomBg).toContain('src="/avm-hero-bg.webp"');
   });
 
-  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.4.0 rozeti çizer', () => {
+  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.5.0 rozeti çizer', () => {
     const markup = renderToStaticMarkup(
       createElement(BrandMark, { variant: 'tactical' })
     );
@@ -3490,7 +3537,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('brand-crosshair-plus');
     expect(markup).toContain('width="18"');
     expect(markup).toContain('height="18"');
-    expect(markup).toContain('v1.4.0');
+    expect(markup).toContain('v1.5.0');
   });
 
   it('PixelOperatorAvatar 44×44 crispEdges ve RankChevronGlyph çelik rütbe şeridini çizer', () => {
@@ -3556,7 +3603,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       '| Piksel-Art Temalı Online FPS Oyunu | Tarayıcı Tabanlı, İndirme Yok |'
     );
     expect(markup).toContain('home-subnav');
-    expect(markup).toContain('v1.4.0');
+    expect(markup).toContain('v1.5.0');
     expect(markup).toContain('NASIL OYNANIR');
 
     const subnavHtml = markup.match(/<nav[^>]*class="home-subnav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
@@ -3657,21 +3704,20 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('aria-label="Harita Seçimi"');
     expect(markup).toContain('AVM FOOD COURT');
     expect(markup).toContain('TERK EDİLMİŞ LİMAN');
+    expect(markup).toContain('ÇÖL KARAKOLU');
     expect(markup).toContain('SEÇİLİ');
-    expect(markup).toContain('YENİ HARİTA');
     expect((markup.match(/class="create-lobby-map-card\b/g) ?? []).length).toBe(3);
-    expect((markup.match(/is-map-locked/g) ?? []).length).toBe(1);
-    expect(markup).toContain('Yeni taktik arena sonraki güncellemelerde eklenecek.');
+    expect((markup.match(/is-map-locked/g) ?? []).length).toBe(0);
     expect(markup).toContain('AVM FOOD COURT · 1v1 ve 2v2 için uygun (2–4 oyuncu)');
-    expect(MAP_CATALOG).toHaveLength(2);
+    expect(MAP_CATALOG).toHaveLength(3);
+    expect(MAP_CHOICES).toHaveLength(3);
     expect(MAP_CHOICES.some((m) => m.id === DEFAULT_MAP_ID && m.available)).toBe(true);
     expect(MAP_CHOICES.some((m) => m.id === 'abandoned_port' && m.available)).toBe(true);
+    expect(MAP_CHOICES.some((m) => m.id === 'desert' && m.available)).toBe(true);
     expect(MAP_CHOICES.find((m) => m.id === DEFAULT_MAP_ID)?.formats).toEqual(
       MAP_CATALOG[0].formats
     );
-    expect(
-      MAP_CHOICES.filter((m) => !m.available && m.badge === 'Çok yakında' && m.formats.length === 0)
-    ).toHaveLength(1);
+    expect(MAP_CHOICES.filter((m) => !m.available)).toHaveLength(0);
 
     // Oyun Modu
     expect(markup).toContain('aria-label="Oyun Modu"');
@@ -3691,7 +3737,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).not.toContain('3v3');
     expect((markup.match(/is-option-locked/g) ?? []).length).toBe(9);
     expect(markup).toContain(
-      '4v4, 6v6 ve 8v8 Terk Edilmiş Liman haritasında geçerlidir.'
+      '4v4, 6v6 ve 8v8 Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerlidir.'
     );
     expect(markup).toContain('>Maç Varyantı<');
     expect(markup).toContain('Standart');
@@ -3776,7 +3822,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(modesMarkup).toContain('>8v8<');
     expect(modesMarkup).not.toContain('is-format-upcoming');
     expect(modesMarkup).toContain(
-      'AVM Food Court: 1v1 ve 2v2 · Terk Edilmiş Liman: 4v4, 6v6 ve 8v8'
+      'AVM Food Court: 1v1 ve 2v2 · Terk Edilmiş Liman ve Çöl Karakolu: 4v4, 6v6 ve 8v8'
     );
     expect(modesMarkup).toContain('Kırmızı vs Mavi · Hedefe ilk ulaşan takım kazanır');
     expect(modesMarkup).toContain(
@@ -3803,9 +3849,11 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(mapsMarkup).toContain('HARİTALAR');
     expect(mapsMarkup).toContain('AVM FOOD COURT');
     expect(mapsMarkup).toContain('TERK EDİLMİŞ LİMAN');
+    expect(mapsMarkup).toContain('ÇÖL KARAKOLU');
     expect(mapsMarkup).toContain('AKTİF HARİTA');
     expect(mapsMarkup).toContain('/avm-hero-bg.webp');
     expect(mapsMarkup).toContain('/port-hero-bg.webp');
+    expect(mapsMarkup).toContain('/desert-hero-bg.webp');
     expect(mapsMarkup).toContain('1v1 ve 2v2 için uygun (2–4 oyuncu)');
     expect(mapsMarkup).toContain('4v4, 6v6 ve 8v8 için uygun (8–16 oyuncu)');
     expect(mapsMarkup).toContain('Hemen Oyna');
@@ -3813,8 +3861,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(mapsMarkup).toContain('Lobi Oluştur');
     expect(mapsMarkup).toContain('Bot Maçı Kur');
     expect((mapsMarkup.match(/Poligonda Dene/g) ?? []).length).toBe(1);
-    expect((mapsMarkup.match(/home-map-card--soon/g) ?? []).length).toBe(1);
-    expect(mapsMarkup).toContain('Çok yakında');
+    expect((mapsMarkup.match(/home-map-card--soon/g) ?? []).length).toBe(0);
 
     const leaderboardMarkup = renderHomeWithProviders({ ...baseProps, initialTab: 'leaderboard' });
     expect(leaderboardMarkup).toContain('home-stage--soon');
@@ -3945,14 +3992,14 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(lobbyMarkup).toContain('aria-label="Oyun Haritaları"');
     expect(lobbyMarkup).toContain('AVM FOOD COURT');
     expect(lobbyMarkup).toContain('TERK EDİLMİŞ LİMAN');
+    expect(lobbyMarkup).toContain('ÇÖL KARAKOLU');
     expect(lobbyMarkup).toContain('lobby-map-selected-badge">SEÇİLİ</span>');
     expect(lobbyMarkup).toContain('lobby-map-format-chip">1v1</span>');
     expect(lobbyMarkup).toContain('lobby-map-format-chip">2v2</span>');
     expect(lobbyMarkup).toContain('lobby-map-format-chip">4v4</span>');
     expect(lobbyMarkup).toContain('lobby-map-format-chip">6v6</span>');
     expect(lobbyMarkup).toContain('lobby-map-format-chip">8v8</span>');
-    expect((lobbyMarkup.match(/lobby-map-card is-map-locked/g) ?? []).length).toBe(1);
-    expect((lobbyMarkup.match(/>YENİ HARİTA</g) ?? []).length).toBe(1);
+    expect((lobbyMarkup.match(/lobby-map-card is-map-locked/g) ?? []).length).toBe(0);
 
     expect(lobbyMarkup).toContain('>OYUN MODLARI<');
     expect(lobbyMarkup).toContain('aria-label="Oyun Modları"');
@@ -3960,7 +4007,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(lobbyMarkup).toContain('Bayrak Taşıma');
     expect(lobbyMarkup).toContain('Bomba Kurma');
     expect((lobbyMarkup.match(/lobby-playable-mode-btn is-mode-locked/g) ?? []).length).toBe(2);
-    expect((lobbyMarkup.match(/lobby-soon-badge">Çok yakında</g) ?? []).length).toBe(3);
+    expect((lobbyMarkup.match(/lobby-soon-badge">Çok yakında</g) ?? []).length).toBe(2);
 
     expect(lobbyMarkup).toContain('>MAÇ VARYANTI<');
     expect(lobbyMarkup).toContain('aria-label="Maç Varyantı"');
@@ -4601,7 +4648,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       let fenceClearCount = 0;
       for (const materialId of PORT_MAP_MATERIAL_IDS) {
         const beforeCount = canvasRecords.length;
-        const tex = atlas.getMapTexture(materialId);
+        const tex = atlas.getMapTexture(materialId, 'classic');
         const rec = canvasRecords[beforeCount];
         expect(tex.magFilter).toBe(THREE.NearestFilter);
         expect(tex.minFilter).toBe(THREE.NearestFilter);
@@ -4629,13 +4676,13 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
     }
   });
 
-  it('buildMapScene("abandoned_port") 297 AABB + 10 dekor katmanını <= 32 statik draw call, alfa tel örgü ve castShadow=false ile üretir', () => {
+  it('buildMapScene("abandoned_port") 297 AABB + 10 dekor katmanını <= 32 statik draw call, alfa tel örgü ve gölge kurallarıyla üretir', () => {
     const atlas = makeMockAtlas();
-    const avmBuilt = buildMapScene('avm_food_court', atlas);
+    const avmBuilt = buildMapScene('avm_food_court', atlas, 'classic');
     expect(avmBuilt.meshCount).toBe(14);
     avmBuilt.dispose();
 
-    const portBuilt = buildMapScene('abandoned_port', atlas);
+    const portBuilt = buildMapScene('abandoned_port', atlas, 'classic');
     expect(PORT_MAP_COLLIDERS).toHaveLength(297);
     expect(portBuilt.meshCount).toBeLessThanOrEqual(32);
     expect(portBuilt.meshCount).toBe(32);
@@ -4683,6 +4730,44 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
     }
 
     portBuilt.dispose();
+
+    // Stilize modda da port_fence_chainlink ve gökyüzü/deniz/bulutlar asla gölge atmaz
+    const portStylized = buildMapScene('abandoned_port', atlas, 'stylized');
+    expect(portStylized.meshCount).toBe(32);
+    const styFence = portStylized.group.children.find(
+      (c) => c.name === 'map_batch_port_fence_chainlink'
+    ) as THREE.Mesh | undefined;
+    expect(styFence).toBeDefined();
+    expect(styFence!.castShadow).toBe(false);
+    for (const noShadow of [
+      'port_decor_sky',
+      'port_decor_clouds',
+      'port_decor_sea',
+      'port_decor_glass',
+      'port_decor_markings',
+    ]) {
+      const m = portStylized.group.children.find((c) => c.name === noShadow) as
+        | THREE.Mesh
+        | undefined;
+      expect(m).toBeDefined();
+      expect(m!.castShadow).toBe(false);
+    }
+    const portSky = portStylized.group.children.find((c) => c.name === 'port_decor_sky') as
+      | THREE.Mesh
+      | undefined;
+    expect(portSky).toBeDefined();
+    expect(portSky!.renderOrder).toBe(-1000);
+    const portSkyMat = portSky!.material as THREE.MeshBasicMaterial;
+    expect(portSkyMat.depthTest).toBe(false);
+    expect(portSkyMat.depthWrite).toBe(false);
+    expect(portSkyMat.fog).toBe(false);
+    expect(portSkyMat.side).toBe(THREE.BackSide);
+    portSky!.geometry.computeBoundingBox();
+    expect(portSky!.geometry.boundingBox!.min.x).toBe(-108);
+    expect(portSky!.geometry.boundingBox!.max.x).toBe(108);
+    expect(portSky!.geometry.boundingBox!.min.y).toBe(-28);
+    expect(portSky!.geometry.boundingBox!.max.y).toBe(82);
+    portStylized.dispose();
     atlas.dispose();
   });
 
@@ -4939,7 +5024,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
     // GameEngine.ts statik kaynak doğrulaması (AVM_MAP_COLLIDERS yok, port_afternoon + basamak yumuşatması + centerY)
     const engineSource = readFileSync(new URL('../GameEngine.ts', import.meta.url), 'utf8');
     expect(engineSource).not.toContain('AVM_MAP_COLLIDERS');
-    expect(engineSource).toContain("atmosphere === 'port_afternoon'");
+    expect(engineSource).toContain("atm === 'port_afternoon'");
     expect(engineSource).toContain('0x9fb4c7');
     expect(engineSource).toContain('0xa6bacb');
     expect(engineSource).toContain('1 - Math.exp(-dt * 18)');
@@ -5888,7 +5973,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 Terk Edilmiş Liman helikopterle iple iniş sekansı: 3D sahne, pistler, kesintisiz intro müziği, 3D pervane/ip sesleri ve sinematik HUD', async () => {
-    expect(APP_VERSION).toBe('v1.4.0');
+    expect(APP_VERSION).toBe('v1.5.0');
     expect(MENU_MUSIC_INTRO_GAIN).toBe(0.12);
     expect(ALL_SFX_KEYS).toContain('heli-rotor');
     expect(ALL_SFX_KEYS).toContain('heli-rope-deploy');
@@ -6365,7 +6450,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 yeni ölüm sesi önceliği/tetikleme gecikmeleri (0.04 / 0.0), 0.66 kazancı ve gerçekçi mod %20 kısılmış ayak sesi seviyeleri (0.208 / 0.24 / 0.272 / 0.32)', async () => {
-    expect(APP_VERSION).toBe('v1.4.0');
+    expect(APP_VERSION).toBe('v1.5.0');
     expect(PRIORITY_SFX_KEYS).toContain('death-fall');
     expect(SECONDARY_SFX_KEYS).not.toContain('death-fall');
     expect(PRIORITY_SFX_KEYS).toHaveLength(30);
@@ -6568,5 +6653,497 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       randomSpy.mockRestore();
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('v1.5.0 ÇÖL KARAKOLU (desert), Stilize Görsel Motor (ACES/Gölge/Vertex AO), 4 Operatör Canlı Geçiş & Lobi UI', () => {
+  it('visualStyle varsayılan stylized olur, eski kayıtları kırmadan clamp eder ve EscSettingsModal içinde Görsel Stil (Gelişmiş / Klasik) kontrolünü sunar', () => {
+    expect(DEFAULT_GAME_SETTINGS.visualStyle).toBe('stylized');
+    expect(clampGameSettings({ volume: 65 }).visualStyle).toBe('stylized');
+    expect(clampGameSettings({ visualStyle: 'classic' }).visualStyle).toBe('classic');
+    expect(clampGameSettings({ visualStyle: 'stylized' }).visualStyle).toBe('stylized');
+    expect(
+      clampGameSettings({ visualStyle: 'invalid' as unknown as 'stylized' }).visualStyle
+    ).toBe('stylized');
+
+    const markup = renderToStaticMarkup(
+      createElement(EscSettingsModal, {
+        open: true,
+        mode: 'home',
+        settings: DEFAULT_GAME_SETTINGS,
+        onUpdateSettings: () => undefined,
+        onResume: () => undefined,
+      })
+    );
+    expect(markup).toContain('Görsel Stil');
+    expect(markup).toContain('aria-label="Görsel Stil"');
+    expect(markup).toContain('>Gelişmiş<');
+    expect(markup).toContain('>Klasik<');
+    expect(markup).toContain(
+      'Gelişmiş: Gerçekçi güneş gölgeleri, derinlik tonlaması ve detaylı dokular · Klasik: Eski v1.4.0 sade piksel görünümü'
+    );
+    expect(markup).toContain(
+      'Standart: 1.5× piksel oranı ve güneş gölgeleri · Performans: 1.0× oran, gölgeler otomatik kapalı'
+    );
+  });
+
+  it('TextureAtlas 13 desert_* materyali ve 4 operatörü stylized (64/128, LinearMipmapLinearFilter, anisotropy=4) ve classic (32, NearestFilter, mipmaps=false) olarak üretir', () => {
+    const canvasRecords: Array<{ width: number; height: number; fillRectCalls: number }> = [];
+
+    vi.stubGlobal('document', {
+      createElement: (tag: string) => {
+        if (tag !== 'canvas') return {};
+        const rec = { width: 0, height: 0, fillRectCalls: 0 };
+        canvasRecords.push(rec);
+        const ctx = {
+          imageSmoothingEnabled: true,
+          fillStyle: '',
+          clearRect: () => undefined,
+          fillRect: () => {
+            rec.fillRectCalls += 1;
+          },
+        };
+        return {
+          get width() {
+            return rec.width;
+          },
+          set width(v: number) {
+            rec.width = v;
+          },
+          get height() {
+            return rec.height;
+          },
+          set height(v: number) {
+            rec.height = v;
+          },
+          getContext: () => ctx,
+        };
+      },
+    });
+
+    try {
+      const atlas = new TextureAtlas();
+      expect(DESERT_MAP_MATERIAL_IDS).toHaveLength(13);
+
+      for (const materialId of DESERT_MAP_MATERIAL_IDS) {
+        const idxSty = canvasRecords.length;
+        const styTex = atlas.getMapTexture(materialId, 'stylized');
+        const styRec = canvasRecords[idxSty];
+        expect(styTex.magFilter).toBe(THREE.NearestFilter);
+        expect(styTex.minFilter).toBe(THREE.LinearMipmapLinearFilter);
+        expect(styTex.generateMipmaps).toBe(true);
+        expect(styTex.anisotropy).toBe(4);
+        expect(styRec.fillRectCalls).toBeGreaterThan(0);
+        const expectedSize =
+          materialId === 'desert_sand_cobble' || materialId === 'desert_sandstone_wall'
+            ? 128
+            : 64;
+        expect(styRec.width).toBe(expectedSize);
+        expect(styRec.height).toBe(expectedSize);
+
+        const idxCls = canvasRecords.length;
+        const clsTex = atlas.getMapTexture(materialId, 'classic');
+        const clsRec = canvasRecords[idxCls];
+        expect(clsTex.magFilter).toBe(THREE.NearestFilter);
+        expect(clsTex.minFilter).toBe(THREE.NearestFilter);
+        expect(clsTex.generateMipmaps).toBe(false);
+        expect(clsRec.width).toBe(32);
+        expect(clsRec.height).toBe(32);
+      }
+
+      // 4 Operatör stylized 64×64 vs classic 32×32
+      for (const opId of ['kaplan', 'tilki', 'kurt', 'sahin'] as const) {
+        const beforeSty = canvasRecords.length;
+        const stySkin = atlas.getTeamSkin('red', opId, 'stylized');
+        expect(stySkin.torso.minFilter).toBe(THREE.LinearMipmapLinearFilter);
+        expect(stySkin.torso.generateMipmaps).toBe(true);
+        expect(canvasRecords[beforeSty].width).toBe(64);
+
+        const beforeCls = canvasRecords.length;
+        const clsSkin = atlas.getTeamSkin('blue', opId, 'classic');
+        expect(clsSkin.torso.minFilter).toBe(THREE.NearestFilter);
+        expect(clsSkin.torso.generateMipmaps).toBe(false);
+        expect(canvasRecords[beforeCls].width).toBe(32);
+      }
+
+      atlas.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('buildMapScene("desert") 198 AABB + 10 DesertDecorSpec meshini <= 23 statik draw call, Vertex AO ve gölge kurallarıyla kurar', () => {
+    const atlas = makeMockAtlas();
+    expect(DESERT_MAP_COLLIDERS).toHaveLength(198);
+    expect(DESERT_MAP_BOUNDS).toEqual({
+      minX: -42,
+      maxX: 42,
+      minY: 0,
+      maxY: 14,
+      minZ: -52,
+      maxZ: 52,
+    });
+
+    const stylized = buildMapScene('desert', atlas, 'stylized');
+    expect(stylized.meshCount).toBeLessThanOrEqual(23);
+    expect(stylized.meshCount).toBe(23);
+
+    const meshByName = new Map<string, THREE.Mesh>();
+    for (const child of stylized.group.children) {
+      expect(child).toBeInstanceOf(THREE.Mesh);
+      const mesh = child as THREE.Mesh;
+      expect(mesh.matrixAutoUpdate).toBe(false);
+      meshByName.set(mesh.name, mesh);
+    }
+
+    const expectedDecors = [
+      'desert_decor_sky_dome',
+      'desert_decor_outer_dunes',
+      'desert_decor_crenellations_quoins',
+      'desert_decor_arches_balusters',
+      'desert_decor_terracotta_cornices',
+      'desert_decor_timber_pergolas',
+      'desert_decor_kilims_banners',
+      'desert_decor_crates_sandbags_details',
+      'desert_decor_palms',
+      'desert_decor_ground_paths',
+    ];
+    for (const name of expectedDecors) {
+      expect(meshByName.has(name)).toBe(true);
+    }
+
+    const desertSky = meshByName.get('desert_decor_sky_dome')!;
+    expect(desertSky.castShadow).toBe(false);
+    expect(desertSky.receiveShadow).toBe(false);
+    expect(desertSky.renderOrder).toBe(-1000);
+    const desertSkyMat = desertSky.material as THREE.MeshBasicMaterial;
+    expect(desertSkyMat.depthTest).toBe(false);
+    expect(desertSkyMat.depthWrite).toBe(false);
+    expect(desertSkyMat.fog).toBe(false);
+    expect(desertSkyMat.side).toBe(THREE.BackSide);
+    desertSky.geometry.computeBoundingBox();
+    expect(desertSky.geometry.boundingBox!.min.x).toBe(-96);
+    expect(desertSky.geometry.boundingBox!.max.x).toBe(96);
+    expect(desertSky.geometry.boundingBox!.min.y).toBe(-24);
+    expect(desertSky.geometry.boundingBox!.max.y).toBe(76);
+    expect(meshByName.get('desert_decor_outer_dunes')!.castShadow).toBe(false);
+    expect(meshByName.get('desert_decor_ground_paths')!.castShadow).toBe(false);
+    expect(meshByName.get('desert_decor_ground_paths')!.receiveShadow).toBe(true);
+    expect(meshByName.get('desert_decor_palms')!.castShadow).toBe(true);
+
+    const floorMesh = meshByName.get('map_batch_desert_sand_cobble')!;
+    expect(floorMesh.castShadow).toBe(false);
+    expect(floorMesh.receiveShadow).toBe(true);
+    expect(floorMesh.geometry.getAttribute('color')).toBeDefined();
+    expect((floorMesh.material as THREE.MeshLambertMaterial).vertexColors).toBe(true);
+
+    const wallMesh = meshByName.get('map_batch_desert_sandstone_wall')!;
+    expect(wallMesh.castShadow).toBe(true);
+    expect(wallMesh.receiveShadow).toBe(true);
+    stylized.dispose();
+
+    // Klasik modda Vertex AO ve gölgeler tamamen kapalı
+    const classic = buildMapScene('desert', atlas, 'classic');
+    expect(classic.meshCount).toBe(23);
+    for (const child of classic.group.children) {
+      const mesh = child as THREE.Mesh;
+      expect(mesh.castShadow).toBe(false);
+      expect(mesh.receiveShadow).toBe(false);
+      if (mesh.name.startsWith('map_batch_')) {
+        expect(mesh.geometry.getAttribute('color')).toBeUndefined();
+        expect((mesh.material as THREE.MeshLambertMaterial).vertexColors).toBe(false);
+      }
+    }
+    classic.dispose();
+
+    expect(DESERT_HERO_SHOT_PRESET.width).toBe(1920);
+    expect(DESERT_HERO_SHOT_PRESET.height).toBe(1080);
+    expect(DESERT_HERO_SHOT_PRESET.operators).toHaveLength(4);
+    atlas.dispose();
+  });
+
+  it('CharacterRig setVisualStyle("stylized" <-> "classic") canlı geçişte malzeme ve gölge kurallarını uygular (kalkan & nameplate daima false/false)', () => {
+    vi.stubGlobal('document', {
+      createElement: (tag: string) => {
+        if (tag !== 'canvas') return {};
+        const ctx = {
+          fillStyle: '',
+          strokeStyle: '',
+          lineWidth: 1,
+          font: '',
+          textBaseline: 'alphabetic',
+          textAlign: 'start',
+          clearRect: () => undefined,
+          beginPath: () => undefined,
+          roundRect: () => undefined,
+          fill: () => undefined,
+          stroke: () => undefined,
+          moveTo: () => undefined,
+          lineTo: () => undefined,
+          closePath: () => undefined,
+          measureText: (text: string) => ({ width: text.length * 10 }),
+          fillText: () => undefined,
+        };
+        return {
+          width: 0,
+          height: 0,
+          getContext: (type: string) => (type === '2d' ? ctx : null),
+        };
+      },
+    });
+
+    const atlas = makeMockAtlas();
+    let rig: CharacterRig | null = null;
+    try {
+      rig = new CharacterRig(
+        atlas,
+        'red',
+        'Kaptan',
+        true,
+        false,
+        'kaplan',
+        'stylized',
+        true
+      );
+
+      expect(rig.getVisualStyle()).toBe('stylized');
+      expect(rig.getShadowsEnabled()).toBe(true);
+
+      let shadowMeshCount = 0;
+      let spriteCount = 0;
+      rig.root.traverse((obj) => {
+        if (obj instanceof THREE.Sprite) {
+          spriteCount += 1;
+          expect(obj.castShadow).toBe(false);
+          expect(obj.receiveShadow).toBe(false);
+        } else if (obj instanceof THREE.Mesh) {
+          if (obj.material instanceof THREE.MeshBasicMaterial && obj.material.transparent) {
+            // Spawn shield mesh
+            expect(obj.castShadow).toBe(false);
+            expect(obj.receiveShadow).toBe(false);
+          } else if (obj.castShadow) {
+            shadowMeshCount += 1;
+          }
+        }
+      });
+      expect(spriteCount).toBe(1);
+      expect(shadowMeshCount).toBeGreaterThan(0);
+
+      // Canlı olarak klasik stile geç -> tüm gölgeler kapanır, stil classic olur
+      rig.setVisualStyle('classic', atlas, true);
+      expect(rig.getVisualStyle()).toBe('classic');
+      expect(rig.getShadowsEnabled()).toBe(false);
+      rig.root.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          expect(obj.castShadow).toBe(false);
+          expect(obj.receiveShadow).toBe(false);
+        }
+      });
+
+      // Performans modunda stylized + shadowsEnabled=false
+      rig.setVisualStyle('stylized', atlas, false);
+      expect(rig.getVisualStyle()).toBe('stylized');
+      expect(rig.getShadowsEnabled()).toBe(false);
+      rig.root.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          expect(obj.castShadow).toBe(false);
+        }
+      });
+    } finally {
+      rig?.dispose();
+      atlas.dispose();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('Çöl Karakolu ses yüzeyleri, prosedürel rüzgâr ortam sesi, 28 m minimap, katalog/format ipuçları ve GameEngine ACES/hot-swap uyumludur', () => {
+    // 1. Akustik yüzey eşlemeleri
+    expect(resolveColliderSurface('desert_sand_cobble')).toBe('asphalt');
+    expect(resolveColliderSurface('desert_sandstone_wall')).toBe('asphalt');
+    expect(resolveColliderSurface('desert_fortress_wall')).toBe('asphalt');
+    expect(resolveColliderSurface('desert_timber_wall')).toBe('asphalt');
+    expect(resolveColliderSurface('desert_wood_crate')).toBe('asphalt');
+    expect(resolveColliderSurface('desert_sandbag')).toBe('asphalt');
+    expect(resolveColliderSurface('desert_spawn_red')).toBe('asphalt');
+    expect(resolveColliderSurface('desert_spawn_blue')).toBe('asphalt');
+    expect(resolveColliderSurface('desert_sandstone_trim')).toBe('tile');
+    expect(resolveColliderSurface('desert_arch_stone')).toBe('tile');
+    expect(resolveColliderSurface('desert_stone_floor')).toBe('tile');
+    expect(resolveColliderSurface('desert_stone_stair')).toBe('tile');
+    expect(resolveColliderSurface('desert_terracotta_roof')).toBe('tile');
+
+    const desertDef = getMapDefinition('desert');
+    expect(resolveSurfaceMaterial(0, 0, -48, desertDef)).toBe('asphalt');
+    expect(resolveSurfaceMaterial(-39, 3.3, 0, desertDef)).toBe('tile');
+
+    // 2. MinimapRenderer('desert'): 28 m menzil, 20 rampa basamağı, 1 teras, harita dışı sıcak kum çerçevesi
+    const minimap = new MinimapRenderer(desertDef);
+    expect(minimap.getMapId()).toBe('desert');
+    expect(minimap.getRangeMeters()).toBe(28);
+    expect(minimap.getRampCount()).toBe(20);
+    expect(minimap.getCatwalkCount()).toBe(1);
+
+    const recordedFills: string[] = [];
+    let currentFill = '';
+    const mockCtx = {
+      get fillStyle() {
+        return currentFill;
+      },
+      set fillStyle(v: string) {
+        currentFill = v;
+        recordedFills.push(v);
+      },
+      strokeStyle: '',
+      lineWidth: 1,
+      globalAlpha: 1,
+      font: '',
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      setTransform: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      rotate: vi.fn(),
+      scale: vi.fn(),
+      fillRect: vi.fn(),
+      strokeRect: vi.fn(),
+      beginPath: vi.fn(),
+      closePath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      arc: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      setLineDash: vi.fn(),
+      createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+      fillText: vi.fn(),
+    };
+    const mockCanvas = {
+      clientWidth: 168,
+      clientHeight: 168,
+      width: 0,
+      height: 0,
+      getContext: vi.fn(() => mockCtx),
+    } as unknown as HTMLCanvasElement;
+    minimap.render(mockCanvas, {
+      mode: 'multiplayer',
+      centerX: 0,
+      centerY: 0,
+      centerZ: 0,
+      centerYaw: 0,
+      allies: [],
+      alliesCount: 0,
+      enemyPings: [],
+      enemyPingsCount: 0,
+      grenadePings: [],
+      grenadePingsCount: 0,
+      dummies: [],
+      dummiesCount: 0,
+      reducedMotion: false,
+    });
+    expect(recordedFills).toContain('rgba(196, 164, 112, 0.10)');
+
+    // 3. Katalog, format ipuçları, CarbonSceneBg, CreateLobbyModal, WaitingLobbyView & CSS
+    expect(MAP_CATALOG).toHaveLength(3);
+    expect(MAP_CHOICES).toHaveLength(3);
+    expect(getMapFormatHint('avm_food_court')).toBe(
+      '4v4, 6v6 ve 8v8 Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerlidir.'
+    );
+    expect(getMapFormatHint('desert')).toBe(
+      '1v1 ve 2v2 AVM Food Court haritasında geçerlidir.'
+    );
+    expect(getMapLobbyFormatHint('avm_food_court')).toBe(
+      '4v4, 6v6, 8v8 yalnızca Liman ve Çöl Karakolu için'
+    );
+    expect(getUnsupportedFormatTitle('avm_food_court')).toBe(
+      'Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerli'
+    );
+
+    const desertBg = renderToStaticMarkup(
+      createElement(CarbonSceneBg, { variant: 'lobby', mapId: 'desert' })
+    );
+    expect(desertBg).toContain('src="/desert-hero-bg.webp"');
+
+    const desertCreateMarkup = renderToStaticMarkup(
+      createElement(CreateLobbyModal, {
+        open: true,
+        nickname: 'Kaptan',
+        initialMapId: 'desert',
+        onClose: () => undefined,
+        onSubmit: async () => ({ ok: true }),
+      })
+    );
+    expect(desertCreateMarkup).toContain('value="Kaptan - ÇÖL KARAKOLU"');
+    expect(desertCreateMarkup).toContain('4v4 · Toplam 8 oyuncu (Kırmızı vs Mavi)');
+
+    const desertLobbyMarkup = renderToStaticMarkup(
+      createElement(
+        ToastProvider,
+        null,
+        createElement(
+          SettingsProvider,
+          null,
+          createElement(
+            SocketProvider,
+            null,
+            createElement(WaitingLobbyView, {
+              room: {
+                code: 'DS4400',
+                name: 'Çöl 4v4',
+                mapId: 'desert',
+                format: '4v4',
+                endCondition: 'kills_50',
+                gameMode: 'standard',
+                botDifficulty: 'medium',
+                status: 'waiting',
+                hasPassword: false,
+                hostId: 'p1',
+                maxTeamSize: 4,
+                players: [
+                  {
+                    id: 'p1',
+                    nickname: 'Kaptan',
+                    role: 'red',
+                    weaponId: 'rifle',
+                    operatorId: 'kaplan',
+                    isHost: true,
+                    isBot: false,
+                    ping: 20,
+                    joinedAt: 1000,
+                  },
+                ],
+                chat: [],
+                createdAt: 1000,
+              },
+              playerId: 'p1',
+              preferredWeapon: 'rifle',
+              preferredOperator: 'kaplan',
+              onWeaponChange: () => undefined,
+              onOperatorChange: () => undefined,
+              onLeave: () => undefined,
+            })
+          )
+        )
+      )
+    );
+    expect(desertLobbyMarkup).toContain('src="/desert-hero-bg.webp"');
+    expect(desertLobbyMarkup).toContain('open-room-map-badge is-desert');
+    expect(desertLobbyMarkup).toContain('>ÇÖL KARAKOLU<');
+
+    const globalCss = readFileSync(new URL('../../styles/global.css', import.meta.url), 'utf8');
+    expect(globalCss).toContain('.open-room-map-badge.is-desert');
+    expect(globalCss).toContain('#FDE68A');
+
+    // 4. GameEngine ACESFilmic / NoToneMapping / PCFSoftShadowMap / desert_sun / canlı hot-swap doğrulaması
+    const engineSource = readFileSync(new URL('../GameEngine.ts', import.meta.url), 'utf8');
+    expect(engineSource).toContain('THREE.ACESFilmicToneMapping');
+    expect(engineSource).toContain('THREE.NoToneMapping');
+    expect(engineSource).toContain('THREE.PCFSoftShadowMap');
+    expect(engineSource).toContain("atm === 'desert_sun'");
+    expect(engineSource).toContain('this.hemiLight.groundColor.setHex(0xb08b60);');
+    expect(engineSource).toContain('this.hemiLight.intensity = 1.02;');
+    expect(engineSource).toContain('this.dirFillLight.intensity = 0.46;');
+    expect(engineSource).toContain('applyVisualConfig(visualStyleChanged)');
+    expect(engineSource).toContain('rig.setVisualStyle(style, this.atlas, shadowsEnabled)');
   });
 });

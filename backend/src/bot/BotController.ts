@@ -215,7 +215,7 @@ export class BotController {
 
     const discoveredLanes: string[] = [];
     for (const wp of this.navGrid.getPatrolWaypoints()) {
-      if (wp.lane === 'north' || wp.lane === 'south') continue;
+      if (wp.lane === 'north' || wp.lane === 'south' || wp.lane === 'base') continue;
       if (!discoveredLanes.includes(wp.lane)) {
         discoveredLanes.push(wp.lane);
       }

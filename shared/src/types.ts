@@ -178,8 +178,8 @@ export interface MatchEndConfig {
   shortLabel: string;
 }
 
-export type MapId = 'avm_food_court' | 'abandoned_port';
-export type MapAtmosphere = 'indoor_mall' | 'port_afternoon';
+export type MapId = 'avm_food_court' | 'abandoned_port' | 'desert';
+export type MapAtmosphere = 'indoor_mall' | 'port_afternoon' | 'desert_sun';
 
 export type MapZone =
   | 'shell'
@@ -192,7 +192,10 @@ export type MapZone =
   | 'control'
   | 'catwalk'
   | 'east_yard'
-  | 'quay';
+  | 'quay'
+  | 'site_a'
+  | 'mid'
+  | 'site_b';
 
 export type ColliderCategory =
   | 'floor'
@@ -240,7 +243,52 @@ export type MapMaterialId =
   | 'port_concrete_barrier'
   | 'port_barrel_cluster'
   | 'port_spawn_red'
-  | 'port_spawn_blue';
+  | 'port_spawn_blue'
+  | 'desert_sand_cobble'
+  | 'desert_sandstone_wall'
+  | 'desert_fortress_wall'
+  | 'desert_sandstone_trim'
+  | 'desert_arch_stone'
+  | 'desert_stone_floor'
+  | 'desert_stone_stair'
+  | 'desert_terracotta_roof'
+  | 'desert_timber_wall'
+  | 'desert_wood_crate'
+  | 'desert_sandbag'
+  | 'desert_spawn_red'
+  | 'desert_spawn_blue';
+
+export interface MapObjectivePoint {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  radiusMeters: number;
+}
+
+export interface MapCorridorReservation {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  widthMeters: number;
+  lengthMeters: number;
+}
+
+export interface MapFutureObjectives {
+  ctf: {
+    flagRed: MapObjectivePoint;
+    flagBlue: MapObjectivePoint;
+    escapeNorth: MapCorridorReservation;
+    escapeSouth: MapCorridorReservation;
+  };
+  snd: {
+    bombA: MapObjectivePoint;
+    bombB: MapObjectivePoint;
+    attackerTeam: TeamId;
+    defenderTeam: TeamId;
+  };
+}
 
 export interface MapBounds {
   minX: number;
@@ -274,6 +322,7 @@ export interface MapDefinition {
   colliders: readonly MapCollider[];
   spawnPoints: readonly SpawnPoint[];
   patrolWaypoints: readonly MapPatrolWaypoint[];
+  futureObjectives?: Readonly<MapFutureObjectives>;
 }
 
 export interface Vec3 {

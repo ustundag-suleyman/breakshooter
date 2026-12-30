@@ -22,6 +22,11 @@ const TILE_MATERIALS: ReadonlySet<MapMaterialId> = new Set<MapMaterialId>([
   'mall_floor_tile',
   'cover_counter_tile',
   'fountain_stone',
+  'desert_sandstone_trim',
+  'desert_arch_stone',
+  'desert_stone_floor',
+  'desert_stone_stair',
+  'desert_terracotta_roof',
 ]);
 
 const FOOT_SURFACE_TOLERANCE_Y = 0.35;
@@ -37,14 +42,14 @@ export function resolveColliderSurface(material: MapMaterialId): SurfaceMaterial
   if (TILE_MATERIALS.has(material)) {
     return 'tile';
   }
-  if (material.startsWith('port_')) {
+  if (material.startsWith('port_') || material.startsWith('desert_')) {
     return 'asphalt';
   }
   return 'tile';
 }
 
 function getDefaultMapSurface(mapDef: MapDefinition): SurfaceMaterial {
-  return mapDef.id === 'abandoned_port' ? 'asphalt' : 'tile';
+  return mapDef.id === 'abandoned_port' || mapDef.id === 'desert' ? 'asphalt' : 'tile';
 }
 
 /**

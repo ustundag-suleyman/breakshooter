@@ -334,10 +334,13 @@ export class MinimapRenderer {
     const floorW = bounds.maxX - bounds.minX;
     const floorD = bounds.maxZ - bounds.minZ;
 
-    // 2a. Doğu Deniz Şeridi (TERK EDİLMİŞ LİMAN özel: X > +48.0 boyunca 12 m derin okyanus şeridi)
+    // 2a. Harita Dışı Çevre İpucu (Liman doğu deniz şeridi / Çöl Karakolu 10 m sıcak kum çerçevesi)
     if (this.mapDef.id === 'abandoned_port') {
       ctx.fillStyle = 'rgba(30, 64, 94, 0.38)';
       ctx.fillRect(bounds.maxX, bounds.minZ - 16, 12, floorD + 32);
+    } else if (this.mapDef.id === 'desert') {
+      ctx.fillStyle = 'rgba(196, 164, 112, 0.10)';
+      ctx.fillRect(bounds.minX - 10, bounds.minZ - 10, floorW + 20, floorD + 20);
     }
 
     // 2b. Yürünebilir zemin & Kırmızı / Mavi spawn bölgeleri

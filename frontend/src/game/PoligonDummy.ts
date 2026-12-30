@@ -179,6 +179,24 @@ export class PoligonDummy {
     }
   }
 
+  public setShadowsEnabled(enabled: boolean): void {
+    this.root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      // Can çubuğu asla gölge atmaz veya almaz
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (cur === this.hpBarGroup) {
+          obj.castShadow = false;
+          obj.receiveShadow = false;
+          return;
+        }
+        cur = cur.parent;
+      }
+      obj.castShadow = enabled;
+      obj.receiveShadow = enabled;
+    });
+  }
+
   public dispose(): void {
     disposeObjectTree(this.root);
   }

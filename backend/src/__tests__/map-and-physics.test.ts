@@ -7,6 +7,7 @@ import {
   AVM_MATCH_FORMATS,
   COMBAT_SOURCES,
   DEFAULT_MATCH_END_CONDITION,
+  DESERT_MAP_MATERIAL_IDS,
   EQUIPMENT_SLOTS,
   FIREARM_IDS,
   FORMAT_TEAM_CAPACITY,
@@ -99,7 +100,7 @@ function makeStandingState(
 
 describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
   it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.9.1 sabitleri içerir', () => {
-    expect(APP_VERSION).toBe('v1.4.0');
+    expect(APP_VERSION).toBe('v1.5.0');
     expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '4v4', '6v6', '8v8']);
     expect(AVM_MATCH_FORMATS).toEqual(['1v1', '2v2']);
     expect(FORMAT_TEAM_CAPACITY).toEqual({
@@ -418,7 +419,8 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(materials.size).toBe(14);
     expect(AVM_MAP_MATERIAL_IDS).toHaveLength(14);
     expect(PORT_MAP_MATERIAL_IDS).toHaveLength(22);
-    expect(MAP_MATERIAL_IDS).toHaveLength(36);
+    expect(DESERT_MAP_MATERIAL_IDS).toHaveLength(13);
+    expect(MAP_MATERIAL_IDS).toHaveLength(49);
     for (const mat of AVM_MAP_MATERIAL_IDS) {
       expect(materials.has(mat)).toBe(true);
       expect(MAP_MATERIAL_IDS).toContain(mat);

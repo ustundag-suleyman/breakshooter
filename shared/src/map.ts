@@ -7,6 +7,13 @@ import {
   PLAYER_PHYSICS,
 } from './constants.js';
 import {
+  DESERT_FUTURE_OBJECTIVES,
+  DESERT_MAP_BOUNDS,
+  DESERT_MAP_COLLIDERS,
+  DESERT_PATROL_WAYPOINTS,
+  DESERT_SPAWN_POINTS,
+} from './maps/desertMap.js';
+import {
   PORT_MAP_BOUNDS,
   PORT_MAP_COLLIDERS,
   PORT_PATROL_WAYPOINTS,
@@ -194,7 +201,7 @@ export const AVM_PATROL_WAYPOINTS: readonly MapPatrolWaypoint[] = [
 ] as const;
 
 /**
- * Çoklu Harita Kayıt Defteri (MapRegistry) — v1.4.0.
+ * Çoklu Harita Kayıt Defteri (MapRegistry) — v1.5.0.
  */
 export const MAP_REGISTRY: Readonly<Record<MapId, MapDefinition>> = {
   avm_food_court: {
@@ -228,6 +235,23 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDefinition>> = {
     colliders: PORT_MAP_COLLIDERS,
     spawnPoints: PORT_SPAWN_POINTS,
     patrolWaypoints: PORT_PATROL_WAYPOINTS,
+  },
+  desert: {
+    id: 'desert',
+    name: 'ÇÖL KARAKOLU',
+    atmosphere: 'desert_sun',
+    supportedFormats: LARGE_MAP_MATCH_FORMATS,
+    defaultFormat: '4v4',
+    defaultEndCondition: 'kills_50',
+    bounds: DESERT_MAP_BOUNDS,
+    spawnLines: { redMaxZ: -38.0, blueMinZ: 38.0 },
+    radarRangeMeters: 28,
+    cameraFarMeters: 240,
+    botVisionMultiplier: 1.3,
+    colliders: DESERT_MAP_COLLIDERS,
+    spawnPoints: DESERT_SPAWN_POINTS,
+    patrolWaypoints: DESERT_PATROL_WAYPOINTS,
+    futureObjectives: DESERT_FUTURE_OBJECTIVES,
   },
 } as const;
 

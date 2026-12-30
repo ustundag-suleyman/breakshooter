@@ -96,25 +96,44 @@ export const MAP_CATALOG: readonly MapCatalogItem[] = [
       },
     ],
   },
-];
-
-export const MAP_CHOICES: readonly MapChoiceItem[] = [
-  ...MAP_CATALOG.map((map) => ({
-    id: map.id,
-    name: map.name,
-    available: true,
-    formats: map.formats,
-    description: `${map.playerSummary} · ${map.shortTagline}`,
-  })),
   {
-    id: 'upcoming_map_1',
-    name: 'YENİ HARİTA',
-    available: false,
-    formats: [],
-    badge: 'Çok yakında',
-    description: 'Yeni taktik arena sonraki güncellemelerde eklenecek.',
+    id: 'desert',
+    name: 'ÇÖL KARAKOLU',
+    shortBadge: 'ÇÖL',
+    badgeTitle: 'ÇÖL KARAKOLU · 84×104 m',
+    coverImage: '/desert-hero-bg.webp',
+    coverAlt: 'Çöl Karakolu arenası',
+    statusLabel: 'AKTİF HARİTA',
+    formats: MAP_REGISTRY.desert.supportedFormats,
+    defaultFormat: MAP_REGISTRY.desert.defaultFormat,
+    defaultEndCondition: MAP_REGISTRY.desert.defaultEndCondition,
+    playerSummary: '4v4, 6v6 ve 8v8 için uygun (8–16 oyuncu)',
+    shortTagline: '84×104 m kale · A 2. kat teras · Mid sütunlar · B kervansaray',
+    specs: [
+      {
+        label: 'YAPI',
+        value:
+          '84×104 m çöl karakolu · A pazar & 2. kat kemerli teras, Mid sütun meydanı, B kapalı kervansaray',
+      },
+      {
+        label: 'ROTASYON',
+        value: '3 üs çıkışı · A↔B ~9.5 sn merkez kemer & kapalı kaçış geçidi',
+      },
+      {
+        label: 'TEMPO',
+        value: 'Açık uzun menzil (A) + keskin yakın çatışma (B)',
+      },
+    ],
   },
 ];
+
+export const MAP_CHOICES: readonly MapChoiceItem[] = MAP_CATALOG.map((map) => ({
+  id: map.id,
+  name: map.name,
+  available: true,
+  formats: map.formats,
+  description: `${map.playerSummary} · ${map.shortTagline}`,
+}));
 
 export function getMapCatalogItem(mapId?: MapId | string | null): MapCatalogItem {
   return (
@@ -125,19 +144,19 @@ export function getMapCatalogItem(mapId?: MapId | string | null): MapCatalogItem
 }
 
 export function getMapFormatHint(mapId: MapId): string {
-  return mapId === 'abandoned_port'
-    ? '1v1 ve 2v2 AVM Food Court haritasında geçerlidir.'
-    : '4v4, 6v6 ve 8v8 Terk Edilmiş Liman haritasında geçerlidir.';
+  return mapId === 'avm_food_court'
+    ? '4v4, 6v6 ve 8v8 Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerlidir.'
+    : '1v1 ve 2v2 AVM Food Court haritasında geçerlidir.';
 }
 
 export function getMapLobbyFormatHint(mapId: MapId): string {
-  return mapId === 'abandoned_port'
-    ? '1v1, 2v2 yalnızca AVM Food Court için'
-    : '4v4, 6v6, 8v8 yalnızca Terk Edilmiş Liman için';
+  return mapId === 'avm_food_court'
+    ? '4v4, 6v6, 8v8 yalnızca Liman ve Çöl Karakolu için'
+    : '1v1, 2v2 yalnızca AVM Food Court için';
 }
 
 export function getUnsupportedFormatTitle(mapId: MapId): string {
-  return mapId === 'abandoned_port'
-    ? 'AVM Food Court haritasında geçerli'
-    : 'Terk Edilmiş Liman haritasında geçerli';
+  return mapId === 'avm_food_court'
+    ? 'Terk Edilmiş Liman ve Çöl Karakolu haritalarında geçerli'
+    : 'AVM Food Court haritasında geçerli';
 }

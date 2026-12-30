@@ -7,6 +7,7 @@ import {
   BOT_DIFFICULTY_CONFIG,
   BOT_NAME_POOL,
   DEFAULT_MAP_ID,
+  DESERT_MAP_MATERIAL_IDS,
   MAP_IDS,
   MAP_MATERIAL_IDS,
   MAP_REGISTRY,
@@ -92,8 +93,8 @@ function connectClient(url: string): Promise<TestSocket> {
 
 describe('v1.4.0 Çoklu Harita Kayıt Defteri, Tipler ve Doğrulama', () => {
   it('MAP_REGISTRY, sürüm, materyaller, bot havuzu ve harita-format yardımcıları şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.4.0');
-    expect(MAP_IDS).toEqual(['avm_food_court', 'abandoned_port']);
+    expect(APP_VERSION).toBe('v1.5.0');
+    expect(MAP_IDS).toEqual(['avm_food_court', 'abandoned_port', 'desert']);
     expect(DEFAULT_MAP_ID).toBe('avm_food_court');
     expect(PLAYER_PHYSICS.maxStepHeight).toBe(0.36);
 
@@ -168,11 +169,12 @@ describe('v1.4.0 Çoklu Harita Kayıt Defteri, Tipler ve Doğrulama', () => {
       'Seçili maç formatı bu haritada desteklenmiyor.'
     );
 
-    // 14 AVM + 22 Liman = 36 benzersiz materyal
+    // 14 AVM + 22 Liman + 13 Çöl = 49 benzersiz materyal
     expect(AVM_MAP_MATERIAL_IDS).toHaveLength(14);
     expect(PORT_MAP_MATERIAL_IDS).toHaveLength(22);
-    expect(MAP_MATERIAL_IDS).toHaveLength(36);
-    expect(new Set(MAP_MATERIAL_IDS).size).toBe(36);
+    expect(DESERT_MAP_MATERIAL_IDS).toHaveLength(13);
+    expect(MAP_MATERIAL_IDS).toHaveLength(49);
+    expect(new Set(MAP_MATERIAL_IDS).size).toBe(49);
 
     // En az 20 benzersiz Türkçe bot ismi (8v8 için yeterli)
     expect(BOT_NAME_POOL.length).toBeGreaterThanOrEqual(20);

@@ -7845,6 +7845,12 @@ kbd {
   color: #BAE6FD;
 }
 
+.open-room-map-badge.is-desert {
+  background: rgba(234, 179, 8, 0.14);
+  border: 1px solid rgba(245, 194, 73, 0.45);
+  color: #FDE68A;
+}
+
 .open-room-map-badge.is-avm {
   background: rgba(226, 232, 240, 0.08);
   border: 1px solid rgba(226, 232, 240, 0.22);

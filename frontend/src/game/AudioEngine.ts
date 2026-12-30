@@ -31,6 +31,7 @@ export const SFX_BASE_PATH = '/audio/sfx/';
 export const MAX_WORLD_VOICES = 18;
 const AMBIENCE_GAIN_AVM = 0.065;
 const AMBIENCE_GAIN_PORT = 0.08;
+const AMBIENCE_GAIN_DESERT = 0.055;
 const PRELOAD_BATCH_SIZE = 6;
 
 /** Gerçekçi mod Ton A ateşli silah isabet kazançları (silahın kendi atış tamponu) */
@@ -233,6 +234,8 @@ export class AudioEngine {
   private ambienceSource: AudioBufferSourceNode | null = null;
   private ambienceGain: GainNode | null = null;
   private ambienceMapLoaded: MapId | null = null;
+  private ambienceExtraNodes: AudioScheduledSourceNode[] = [];
+  private desertNoiseBuffer: AudioBuffer | null = null;
 
   // Ana sayfa ve sinematik helikopter iniş streaming MP3 müziği durumu
   private menuAudio: HTMLAudioElement | null = null;
@@ -445,7 +448,7 @@ export class AudioEngine {
 
     if (this.audioMode === 'realistic' && this.ctx) {
       const key = this.getAmbienceKeyForMap(mapId);
-      if (!this.sfxBuffers.has(key)) {
+      if (key && !this.sfxBuffers.has(key)) {
         void this.loadSingleBuffer(this.ctx, key);
       }
       this.syncMapAmbience();
@@ -602,6 +605,7 @@ export class AudioEngine {
       this.ctx = null;
       this.masterGain = null;
       this.noiseBuffer = null;
+      this.desertNoiseBuffer = null;
       this.silentBuffer = null;
       this.warmedUp = false;
     }
@@ -615,12 +619,44 @@ export class AudioEngine {
     }
   }
 
-  private getAmbienceKeyForMap(mapId: MapId): SfxKey {
+  private getAmbienceKeyForMap(mapId: MapId): SfxKey | null {
+    if (mapId === 'desert') return null;
     return mapId === 'abandoned_port' ? 'ambience-port' : 'ambience-avm';
   }
 
   private getAmbienceTargetGainForMap(mapId: MapId): number {
+    if (mapId === 'desert') return AMBIENCE_GAIN_DESERT;
     return mapId === 'abandoned_port' ? AMBIENCE_GAIN_PORT : AMBIENCE_GAIN_AVM;
+  }
+
+  private getOrCreateDesertWindBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.desertNoiseBuffer) return this.desertNoiseBuffer;
+    const sampleRate = ctx.sampleRate || 44100;
+    const length = Math.max(1024, Math.floor(sampleRate * 2.0));
+    const buffer = ctx.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    // Paul Kellet pembe gürültü filtresi — sıcak, yumuşak çöl esintisi
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    let b3 = 0;
+    let b4 = 0;
+    let b5 = 0;
+    let b6 = 0;
+    for (let i = 0; i < length; i += 1) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.969 * b2 + white * 0.153852;
+      b3 = 0.8665 * b3 + white * 0.3104856;
+      b4 = 0.55 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.016898;
+      const pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+      b6 = white * 0.115926;
+      data[i] = Math.max(-1, Math.min(1, pink));
+    }
+    this.desertNoiseBuffer = buffer;
+    return buffer;
   }
 
   private shouldPlayMapAmbience(): boolean {
@@ -641,13 +677,6 @@ export class AudioEngine {
     const mapId = this.mapAmbienceId;
     if (!mapId || !this.ctx || !this.masterGain) return;
 
-    const key = this.getAmbienceKeyForMap(mapId);
-    const buffer = this.sfxBuffers.get(key);
-    if (!buffer) {
-      void this.loadSingleBuffer(this.ctx, key);
-      return;
-    }
-
     const targetGain = this.getAmbienceTargetGainForMap(mapId);
     const now = this.ctx.currentTime;
 
@@ -657,6 +686,77 @@ export class AudioEngine {
       } else {
         this.ambienceGain.gain.value = targetGain;
       }
+      return;
+    }
+
+    // ÇÖL KARAKOLU prosedürel sıcak çöl rüzgârı (pembe gürültü + 240–520 Hz LFO bant-geçiren filtre)
+    if (mapId === 'desert') {
+      this.stopMapAmbience(false);
+      try {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.getOrCreateDesertWindBuffer(this.ctx);
+        src.loop = true;
+
+        const gain = this.ctx.createGain();
+        if (typeof gain.gain.setValueAtTime === 'function') {
+          gain.gain.setValueAtTime(0.0001, now);
+        } else {
+          gain.gain.value = 0.0001;
+        }
+        if (typeof gain.gain.setTargetAtTime === 'function') {
+          gain.gain.setTargetAtTime(targetGain, now, 0.25);
+        } else {
+          gain.gain.value = targetGain;
+        }
+
+        const extraNodes: AudioScheduledSourceNode[] = [];
+        if (typeof this.ctx.createBiquadFilter === 'function') {
+          const bp = this.ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          this.setAudioParamValue(bp.frequency, 380, now);
+          if (bp.Q) {
+            bp.Q.value = 1.4;
+          }
+
+          if (typeof this.ctx.createOscillator === 'function') {
+            const lfo = this.ctx.createOscillator();
+            const lfoDepth = this.ctx.createGain();
+            lfo.type = 'sine';
+            this.setAudioParamValue(lfo.frequency, 0.18, now);
+            this.setAudioParamValue(lfoDepth.gain, 140, now);
+            lfo.connect(lfoDepth);
+            lfoDepth.connect(bp.frequency);
+            lfo.start(now);
+            extraNodes.push(lfo);
+          }
+
+          src.connect(bp);
+          bp.connect(gain);
+        } else {
+          src.connect(gain);
+        }
+
+        gain.connect(this.masterGain);
+        src.start(now);
+
+        this.ambienceSource = src;
+        this.ambienceGain = gain;
+        this.ambienceMapLoaded = 'desert';
+        this.ambienceExtraNodes = extraNodes;
+      } catch {
+        this.ambienceSource = null;
+        this.ambienceGain = null;
+        this.ambienceMapLoaded = null;
+        this.ambienceExtraNodes = [];
+      }
+      return;
+    }
+
+    const key = this.getAmbienceKeyForMap(mapId);
+    if (!key) return;
+    const buffer = this.sfxBuffers.get(key);
+    if (!buffer) {
+      void this.loadSingleBuffer(this.ctx, key);
       return;
     }
 
@@ -696,9 +796,24 @@ export class AudioEngine {
   private stopMapAmbience(smooth = true): void {
     const src = this.ambienceSource;
     const gain = this.ambienceGain;
+    const extraNodes = this.ambienceExtraNodes;
     this.ambienceSource = null;
     this.ambienceGain = null;
     this.ambienceMapLoaded = null;
+    this.ambienceExtraNodes = [];
+
+    const stopAt = smooth && this.ctx ? this.ctx.currentTime + 0.22 : undefined;
+    for (let i = 0; i < extraNodes.length; i += 1) {
+      try {
+        if (stopAt !== undefined) {
+          extraNodes[i].stop(stopAt);
+        } else {
+          extraNodes[i].stop();
+        }
+      } catch {
+        // Zaten durmuş olabilir
+      }
+    }
 
     if (!src) return;
 
@@ -796,7 +911,8 @@ export class AudioEngine {
 
     const orderedKeys: SfxKey[] = [];
     if (this.mapAmbienceId) {
-      orderedKeys.push(this.getAmbienceKeyForMap(this.mapAmbienceId));
+      const ambKey = this.getAmbienceKeyForMap(this.mapAmbienceId);
+      if (ambKey) orderedKeys.push(ambKey);
     }
     for (let i = 0; i < PRIORITY_SFX_KEYS.length; i += 1) {
       const k = PRIORITY_SFX_KEYS[i];

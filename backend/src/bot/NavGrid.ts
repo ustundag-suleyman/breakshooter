@@ -27,7 +27,11 @@ export type NavLane =
   | 'control'
   | 'catwalk'
   | 'east_yard'
-  | 'quay';
+  | 'quay'
+  | 'base'
+  | 'site_a'
+  | 'terrace'
+  | 'site_b';
 
 export interface PatrolWaypoint {
   id: string;
@@ -70,7 +74,7 @@ function roundSurfaceY(y: number): number {
 }
 
 /**
- * Harita AABB çarpışma kutularından tek seferde üretilen 2D (AVM) veya 2.5D çok katlı (Terk Edilmiş Liman)
+ * Harita AABB çarpışma kutularından tek seferde üretilen 2D (AVM) veya 2.5D çok katlı (Terk Edilmiş Liman, Çöl Karakolu)
  * yürünebilir ızgara ve sıfır-tahsisli (generation-indexed) 8-yönlü A* yol bulucu.
  */
 export class NavGrid {

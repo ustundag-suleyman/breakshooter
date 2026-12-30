@@ -520,7 +520,11 @@ export function HomePage({
                 <div className="open-room-meta">
                   <span
                     className={`open-room-map-badge${
-                      mapMeta.id === 'abandoned_port' ? ' is-port' : ' is-avm'
+                      mapMeta.id === 'desert'
+                        ? ' is-desert'
+                        : mapMeta.id === 'abandoned_port'
+                          ? ' is-port'
+                          : ' is-avm'
                     }`}
                     title={mapMeta.badgeTitle}
                   >

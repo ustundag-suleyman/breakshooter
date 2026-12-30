@@ -275,8 +275,11 @@ export class GameEngine {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
+  private readonly hemiLight: THREE.HemisphereLight;
+  private readonly dirKeyLight: THREE.DirectionalLight;
+  private readonly dirFillLight: THREE.DirectionalLight;
   private readonly atlas: TextureAtlas;
-  private readonly mapScene: BuiltMapScene;
+  private mapScene: BuiltMapScene;
   private readonly viewmodel: ViewmodelController;
   private readonly effects: EffectsPool;
   private readonly worldGrenadePool: GrenadeBuildResult[] = [];
@@ -545,14 +548,14 @@ export class GameEngine {
       this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     }
 
-    // 1. Renderer (60+ FPS: gölge haritası yok, antialias kapalı keskin piksel)
+    // 1. Renderer (v1.5.0: ACESFilmic + PCFSoftShadowMap stilize mod / NoToneMapping gölgesiz klasik mod)
     this.renderer = new THREE.WebGLRenderer({
       antialias: false,
       powerPreference: 'high-performance',
       stencil: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.shadowMap.enabled = false;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.applyGraphicsQuality();
     this.renderer.setSize(
       Math.max(1, this.container.clientWidth),
@@ -560,7 +563,7 @@ export class GameEngine {
     );
     this.container.appendChild(this.renderer.domElement);
 
-    // 2. Sahne & Kamera (75° taban FOV, AVM 120 m / Liman 280 m uzak kırpma)
+    // 2. Sahne & Kamera (75° taban FOV, AVM 120 m / Çöl 240 m / Liman 280 m uzak kırpma)
     this.scene = new THREE.Scene();
 
     const aspect =
@@ -575,41 +578,34 @@ export class GameEngine {
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
-    // 3. Harita atmosferine göre 3-noktalı ışıklandırma & sis
-    if (this.mapDef.atmosphere === 'port_afternoon') {
-      // PORT_MAP_SPEC.md §8.3: Puslu soğuk ikindi gökyüzü (aydınlık, yüksek kontrast)
-      this.scene.background = new THREE.Color(0x9fb4c7);
-      this.scene.fog = new THREE.Fog(0xa6bacb, 58, 215);
-      const hemi = new THREE.HemisphereLight(0xdceaf8, 0x5b636e, 1.08);
-      const dirKey = new THREE.DirectionalLight(0xfff0d9, 0.92);
-      dirKey.position.set(-0.62, 0.72, 0.44);
-      dirKey.castShadow = false;
-      const dirFill = new THREE.DirectionalLight(0xa8cbe8, 0.36);
-      dirFill.position.set(0.55, 0.42, -0.48);
-      dirFill.castShadow = false;
-      this.scene.add(hemi, dirKey, dirFill);
-    } else {
-      // indoor_mall (AVM FOOD COURT — %100 korunur)
-      this.scene.background = new THREE.Color(0x1c1818);
-      const hemi = new THREE.HemisphereLight(0xfffdf5, 0x5c534e, 1.15);
-      const dirKey = new THREE.DirectionalLight(0xfff6e8, 0.72);
-      dirKey.position.set(0.45, 1.0, 0.35);
-      dirKey.castShadow = false;
-      const dirFill = new THREE.DirectionalLight(0xcfe8ff, 0.25);
-      dirFill.position.set(-0.4, 0.6, -0.5);
-      dirFill.castShadow = false;
-      this.scene.add(hemi, dirKey, dirFill);
-    }
+    // 3. Harita atmosferi & görsel stile göre 3-noktalı ışıklandırma + tek yönlü güneş gölgesi
+    this.hemiLight = new THREE.HemisphereLight(0xfffdf5, 0x5c534e, 1.0);
+    this.dirKeyLight = new THREE.DirectionalLight(0xfff6e8, 1.0);
+    this.dirFillLight = new THREE.DirectionalLight(0xcfe8ff, 0.3);
+    this.dirFillLight.castShadow = false;
+    this.scene.add(this.hemiLight, this.dirKeyLight, this.dirFillLight);
 
-    // 4. Statik Harita Sahnesi (AVM <= 14 mesh, Liman <= 32 mesh)
+    // 4. Statik Harita Sahnesi (AVM <= 14, Çöl <= 23, Liman <= 32 statik draw call)
     this.atlas = new TextureAtlas();
-    this.mapScene = buildMapScene(this.mapDef.id, this.atlas);
+    const maxAniso =
+      typeof this.renderer.capabilities?.getMaxAnisotropy === 'function'
+        ? this.renderer.capabilities.getMaxAnisotropy()
+        : 4;
+    this.atlas.setMaxAnisotropy(maxAniso);
+    this.mapScene = buildMapScene(this.mapDef.id, this.atlas, this.settings.visualStyle);
     this.scene.add(this.mapScene.group);
+    this.applyVisualConfig(false);
 
-    // 5. 1P Viewmodel, Pooled Efektler & Dünya El Bombası Havuzu
+    // 5. 1P Viewmodel (asla gölge atmaz/almaz), Pooled Efektler & Dünya El Bombası Havuzu
     this.viewmodel = new ViewmodelController(this.atlas.getShotgunShellTexture());
     this.viewmodel.setReducedMotion(this.reducedMotion);
     this.viewmodel.setWeapon(options.initialWeaponId);
+    this.viewmodel.root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+      }
+    });
     this.camera.add(this.viewmodel.root);
 
     this.effects = new EffectsPool();
@@ -654,8 +650,10 @@ export class GameEngine {
     );
 
     if (this.mode === 'poligon') {
+      const shadowsEnabled = this.isDynamicShadowsEnabled();
       for (let i = 0; i < POLIGON_TARGETS.length; i += 1) {
         const dummy = new PoligonDummy(POLIGON_TARGETS[i], this.atlas);
+        dummy.setShadowsEnabled(shadowsEnabled);
         this.dummies.push(dummy);
         this.scene.add(dummy.root);
       }
@@ -690,15 +688,22 @@ export class GameEngine {
 
   public updateSettings(next: GameSettings): void {
     const prevQuality = this.settings.graphicsQuality;
+    const prevVisualStyle = this.settings.visualStyle;
     this.settings = { ...next };
     this.audio.setVolume(next.volume, next.muted);
     this.audio.setAudioMode(next.audioMode);
-    if (prevQuality !== next.graphicsQuality) {
+    const qualityChanged = prevQuality !== next.graphicsQuality;
+    const visualStyleChanged = prevVisualStyle !== next.visualStyle;
+    if (qualityChanged) {
       this.applyGraphicsQuality();
+    }
+    if (visualStyleChanged || qualityChanged) {
+      this.applyVisualConfig(visualStyleChanged);
     }
   }
 
   public setTouchMode(enabled: boolean): void {
+    const prevTouchMode = this.touchMode;
     this.touchMode = enabled;
     this.crouchToggled = false;
     if (!enabled) {
@@ -711,6 +716,9 @@ export class GameEngine {
       this.semiAutoShotConsumed = false;
     } else if (this.pointerLocked) {
       this.exitPointerLock();
+    }
+    if (prevTouchMode !== enabled && this.isDynamicShadowsEnabled()) {
+      this.applyVisualConfig(false);
     }
   }
 
@@ -1365,7 +1373,9 @@ export class GameEngine {
           p.nickname,
           isTeammate,
           Boolean(p.isBot),
-          remoteOpId
+          remoteOpId,
+          this.settings.visualStyle,
+          this.isDynamicShadowsEnabled()
         );
         this.remoteRigs.set(p.id, rig);
         this.scene.add(rig.root);
@@ -1833,6 +1843,172 @@ export class GameEngine {
       isHeadshot,
       hitZone,
     });
+  }
+
+  private isDynamicShadowsEnabled(): boolean {
+    return (
+      this.settings.visualStyle === 'stylized' &&
+      this.settings.graphicsQuality === 'standard'
+    );
+  }
+
+  /**
+   * VISUAL_STYLE_V1_5_0.md §1.2, §2.1 & §2.3 + DESERT_MAP_SPEC.md §9.2:
+   * Sayfa yenilemeden ACESFilmic/NoToneMapping, tek yönlü güneş PCFSoftShadowMap,
+   * 3 harita ışık/sis profili, statik harita Vertex AO/doku ve 3P operatör canlı geçişi.
+   */
+  private applyVisualConfig(rebuildMap: boolean): void {
+    const style = this.settings.visualStyle;
+    const isStylized = style === 'stylized';
+    const shadowsEnabled = this.isDynamicShadowsEnabled();
+
+    // 1. Renderer tonlama & gölge haritası
+    this.renderer.toneMapping = isStylized
+      ? THREE.ACESFilmicToneMapping
+      : THREE.NoToneMapping;
+    this.renderer.toneMappingExposure = isStylized
+      ? this.mapDef.id === 'desert'
+        ? 1.04
+        : this.mapDef.id === 'abandoned_port'
+          ? 1.02
+          : 0.98
+      : 1.0;
+    this.renderer.shadowMap.enabled = shadowsEnabled;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.needsUpdate = true;
+
+    // 2. Harita atmosferi (desert_sun | port_afternoon | indoor_mall) ışık & sis profili
+    const atm = this.mapDef.atmosphere;
+    if (atm === 'desert_sun') {
+      if (isStylized) {
+        this.scene.background = new THREE.Color(0x7cc2f2);
+        this.scene.fog = new THREE.Fog(0xe6d3b3, 56, 185);
+        this.hemiLight.color.setHex(0xbfe0ff);
+        this.hemiLight.groundColor.setHex(0xb08b60);
+        this.hemiLight.intensity = 1.02;
+        this.dirKeyLight.color.setHex(0xffe8be);
+        this.dirKeyLight.intensity = 1.65;
+        this.dirKeyLight.position.set(-38, 62, 30);
+        this.dirKeyLight.shadow.bias = -0.0005;
+        this.dirKeyLight.shadow.normalBias = 0.045;
+        this.dirKeyLight.shadow.camera.left = -56;
+        this.dirKeyLight.shadow.camera.right = 56;
+        this.dirKeyLight.shadow.camera.top = 62;
+        this.dirKeyLight.shadow.camera.bottom = -62;
+        this.dirKeyLight.shadow.camera.near = 10;
+        this.dirKeyLight.shadow.camera.far = 180;
+        this.dirFillLight.color.setHex(0x8fbce8);
+        this.dirFillLight.intensity = 0.46;
+        this.dirFillLight.position.set(0.55, 0.45, -0.5);
+      } else {
+        this.scene.background = new THREE.Color(0x90c8ee);
+        this.scene.fog = new THREE.Fog(0xe2cfaf, 64, 195);
+        this.hemiLight.color.setHex(0xd8ecff);
+        this.hemiLight.groundColor.setHex(0x8a7154);
+        this.hemiLight.intensity = 1.08;
+        this.dirKeyLight.color.setHex(0xfff2d6);
+        this.dirKeyLight.intensity = 0.96;
+        this.dirKeyLight.position.set(-0.62, 0.85, 0.48);
+        this.dirFillLight.color.setHex(0xb0d2f2);
+        this.dirFillLight.intensity = 0.32;
+        this.dirFillLight.position.set(0.55, 0.45, -0.5);
+      }
+    } else if (atm === 'port_afternoon') {
+      this.scene.background = new THREE.Color(0x9fb4c7);
+      this.scene.fog = new THREE.Fog(0xa6bacb, 58, 215);
+      if (isStylized) {
+        this.hemiLight.color.setHex(0xdceaf8);
+        this.hemiLight.groundColor.setHex(0x55606d);
+        this.hemiLight.intensity = 0.95;
+        this.dirKeyLight.color.setHex(0xfff0d9);
+        this.dirKeyLight.intensity = 1.32;
+        this.dirKeyLight.position.set(-48, 56, 34);
+        this.dirKeyLight.shadow.bias = -0.0006;
+        this.dirKeyLight.shadow.normalBias = 0.05;
+        this.dirKeyLight.shadow.camera.left = -64;
+        this.dirKeyLight.shadow.camera.right = 64;
+        this.dirKeyLight.shadow.camera.top = 68;
+        this.dirKeyLight.shadow.camera.bottom = -68;
+        this.dirKeyLight.shadow.camera.near = 10;
+        this.dirKeyLight.shadow.camera.far = 200;
+        this.dirFillLight.color.setHex(0x9cc2e4);
+        this.dirFillLight.intensity = 0.34;
+        this.dirFillLight.position.set(0.55, 0.42, -0.48);
+      } else {
+        this.hemiLight.color.setHex(0xdceaf8);
+        this.hemiLight.groundColor.setHex(0x5b636e);
+        this.hemiLight.intensity = 1.08;
+        this.dirKeyLight.color.setHex(0xfff0d9);
+        this.dirKeyLight.intensity = 0.92;
+        this.dirKeyLight.position.set(-0.62, 0.72, 0.44);
+        this.dirFillLight.color.setHex(0xa8cbe8);
+        this.dirFillLight.intensity = 0.36;
+        this.dirFillLight.position.set(0.55, 0.42, -0.48);
+      }
+    } else {
+      // indoor_mall (AVM FOOD COURT)
+      this.scene.background = new THREE.Color(0x1c1818);
+      this.scene.fog = null;
+      if (isStylized) {
+        this.hemiLight.color.setHex(0xfffdf5);
+        this.hemiLight.groundColor.setHex(0x6e645c);
+        this.hemiLight.intensity = 1.05;
+        this.dirKeyLight.color.setHex(0xfff5e6);
+        this.dirKeyLight.intensity = 0.92;
+        this.dirKeyLight.position.set(12, 22, 10);
+        this.dirKeyLight.shadow.bias = -0.0005;
+        this.dirKeyLight.shadow.normalBias = 0.045;
+        this.dirKeyLight.shadow.camera.left = -24;
+        this.dirKeyLight.shadow.camera.right = 24;
+        this.dirKeyLight.shadow.camera.top = 30;
+        this.dirKeyLight.shadow.camera.bottom = -30;
+        this.dirKeyLight.shadow.camera.near = 2;
+        this.dirKeyLight.shadow.camera.far = 60;
+        this.dirFillLight.color.setHex(0xcfe8ff);
+        this.dirFillLight.intensity = 0.28;
+        this.dirFillLight.position.set(-0.4, 0.6, -0.5);
+      } else {
+        this.hemiLight.color.setHex(0xfffdf5);
+        this.hemiLight.groundColor.setHex(0x5c534e);
+        this.hemiLight.intensity = 1.15;
+        this.dirKeyLight.color.setHex(0xfff6e8);
+        this.dirKeyLight.intensity = 0.72;
+        this.dirKeyLight.position.set(0.45, 1.0, 0.35);
+        this.dirFillLight.color.setHex(0xcfe8ff);
+        this.dirFillLight.intensity = 0.25;
+        this.dirFillLight.position.set(-0.4, 0.6, -0.5);
+      }
+    }
+
+    this.dirKeyLight.castShadow = shadowsEnabled;
+    const shadowRes = this.touchMode ? 1024 : 2048;
+    if (
+      this.dirKeyLight.shadow.mapSize.width !== shadowRes ||
+      this.dirKeyLight.shadow.mapSize.height !== shadowRes
+    ) {
+      this.dirKeyLight.shadow.mapSize.set(shadowRes, shadowRes);
+      if (this.dirKeyLight.shadow.map) {
+        this.dirKeyLight.shadow.map.dispose();
+        this.dirKeyLight.shadow.map = null;
+      }
+    }
+    this.dirKeyLight.shadow.camera.updateProjectionMatrix();
+
+    // 3. Statik harita canlı yenileme (sadece visualStyle değiştiğinde)
+    if (rebuildMap) {
+      this.scene.remove(this.mapScene.group);
+      this.mapScene.dispose();
+      this.mapScene = buildMapScene(this.mapDef.id, this.atlas, style);
+      this.scene.add(this.mapScene.group);
+    }
+
+    // 4. Aktif 3P operatörler ve Poligon mankenleri canlı stil/gölge güncellemesi
+    for (const rig of this.remoteRigs.values()) {
+      rig.setVisualStyle(style, this.atlas, shadowsEnabled);
+    }
+    for (let i = 0; i < this.dummies.length; i += 1) {
+      this.dummies[i].setShadowsEnabled(shadowsEnabled);
+    }
   }
 
   private applyGraphicsQuality(): void {
@@ -3521,6 +3697,9 @@ export class GameEngine {
           const eyeY = getPlayerEyeHeight(false);
           this.camera.position.set(localNet.x, localNet.y + eyeY, localNet.z);
           this.camera.rotation.set(0, localNet.yaw, 0);
+        } else if (this.mapDef.id === 'desert') {
+          this.camera.position.set(-18.5, 4.4, -21.5);
+          this.camera.lookAt(-29.5, 2.5, 2.5);
         } else if (this.mapDef.id === 'abandoned_port') {
           this.camera.position.set(-18.5, 5.2, -31.5);
           this.camera.lookAt(6.0, 2.4, 1.5);

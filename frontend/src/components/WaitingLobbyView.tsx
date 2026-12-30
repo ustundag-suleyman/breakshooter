@@ -595,7 +595,11 @@ export function WaitingLobbyView({
           <div className="lobby-room-badges">
             <span
               className={`open-room-map-badge${
-                activeMap.id === 'abandoned_port' ? ' is-port' : ' is-avm'
+                activeMap.id === 'desert'
+                  ? ' is-desert'
+                  : activeMap.id === 'abandoned_port'
+                    ? ' is-port'
+                    : ' is-avm'
               }`}
               title={activeMap.badgeTitle}
             >
@@ -986,29 +990,31 @@ export function WaitingLobbyView({
                     );
                   })}
 
-                  <div
-                    className={`lobby-map-upcoming-grid${
-                      UPCOMING_MAP_CHOICES.length === 1 ? ' is-single' : ''
-                    }`}
-                  >
-                    {UPCOMING_MAP_CHOICES.map((map) => (
-                      <button
-                        key={map.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={false}
-                        aria-disabled={true}
-                        disabled
-                        title={`${map.name} · ${map.badge ?? 'Çok yakında'} — ${map.description}`}
-                        className="lobby-map-card is-map-locked"
-                      >
-                        <span className="lobby-map-locked-name">{map.name}</span>
-                        {map.badge && (
-                          <span className="lobby-soon-badge">{map.badge}</span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
+                  {UPCOMING_MAP_CHOICES.length > 0 && (
+                    <div
+                      className={`lobby-map-upcoming-grid${
+                        UPCOMING_MAP_CHOICES.length === 1 ? ' is-single' : ''
+                      }`}
+                    >
+                      {UPCOMING_MAP_CHOICES.map((map) => (
+                        <button
+                          key={map.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={false}
+                          aria-disabled={true}
+                          disabled
+                          title={`${map.name} · ${map.badge ?? 'Çok yakında'} — ${map.description}`}
+                          className="lobby-map-card is-map-locked"
+                        >
+                          <span className="lobby-map-locked-name">{map.name}</span>
+                          {map.badge && (
+                            <span className="lobby-soon-badge">{map.badge}</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 

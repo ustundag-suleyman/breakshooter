@@ -13,6 +13,7 @@ import {
   type WeaponId,
 } from '@breakshooter/shared';
 import { evaluateDeathFall3P } from './equipment.ts';
+import type { VisualStyle } from './settings.ts';
 import type { CharacterSkinTextures, TextureAtlas } from './TextureAtlas.ts';
 import {
   buildGrenadeMesh,
@@ -1030,12 +1031,15 @@ export class CharacterRig {
   private readonly shieldMesh: THREE.Mesh;
   private readonly shieldMaterial: THREE.MeshBasicMaterial;
   private readonly trackedMaterials: TrackedMaterial[] = [];
+  private readonly bodyMaterials: Partial<Record<BodyMaterialSlot, THREE.MeshStandardMaterial>> = {};
   private readonly weaponMeshes: Record<FirearmId, ReturnType<typeof buildWeaponMesh>>;
   private readonly knifeMesh: ReturnType<typeof buildKnifeMesh>;
   private readonly grenadeMesh: ReturnType<typeof buildGrenadeMesh>;
   private readonly nameplate: THREE.Sprite | null;
   private bandanaTailLeft: THREE.Mesh | null = null;
   private bandanaTailRight: THREE.Mesh | null = null;
+  private visualStyle: VisualStyle = 'stylized';
+  private shadowsEnabled = false;
 
   private currentWeapon: WeaponId = 'rifle';
   private currentSlot: EquipmentSlot = 'primary';
@@ -1066,17 +1070,35 @@ export class CharacterRig {
     nickname: string,
     isTeammate: boolean,
     isBot = false,
-    operatorId: OperatorId = DEFAULT_OPERATOR_ID
+    operatorId: OperatorId = DEFAULT_OPERATOR_ID,
+    visualStyle: VisualStyle = 'stylized',
+    shadowsEnabled = false
   ) {
     this.team = team;
     this.operatorId = operatorId;
     this.isTeammate = isTeammate;
     this.isBot = isBot;
-    const skin = atlas.getTeamSkin(team, operatorId);
+    this.visualStyle = visualStyle;
+    this.shadowsEnabled = shadowsEnabled;
+    const skin = atlas.getTeamSkin(team, operatorId, visualStyle);
 
     const isRed = team === 'red';
-    const accentHex = isRed ? 0xda463e : 0x3b82f6;
-    const rimEmissiveHex = isRed ? 0x351414 : 0x12223c;
+    const accentHex =
+      visualStyle === 'stylized'
+        ? isRed
+          ? 0xd93832
+          : 0x2563eb
+        : isRed
+          ? 0xda463e
+          : 0x3b82f6;
+    const rimEmissiveHex =
+      visualStyle === 'stylized'
+        ? isRed
+          ? 0x2a1010
+          : 0x0e1d33
+        : isRed
+          ? 0x351414
+          : 0x12223c;
 
     this.buildSoftOperatorBody(operatorId, team, skin, {
       accentHex,
@@ -1136,14 +1158,206 @@ export class CharacterRig {
     );
     this.shieldMesh.position.y = 0.95;
     this.shieldMesh.visible = false;
+    this.shieldMesh.castShadow = false;
+    this.shieldMesh.receiveShadow = false;
     this.root.add(this.shieldMesh);
 
     if (isTeammate) {
       this.nameplate = createNameplateSprite(nickname, team, isBot);
       this.nameplate.position.set(0, 2.1, 0);
+      this.nameplate.castShadow = false;
+      this.nameplate.receiveShadow = false;
       this.root.add(this.nameplate);
     } else {
       this.nameplate = null;
+    }
+
+    this.setVisualStyle(visualStyle, atlas, shadowsEnabled);
+  }
+
+  public getVisualStyle(): VisualStyle {
+    return this.visualStyle;
+  }
+
+  public getShadowsEnabled(): boolean {
+    return this.shadowsEnabled;
+  }
+
+  /**
+   * VISUAL_STYLE_V1_5_0.md §3.3:
+   * Maç veya Poligon sırasında pozisyon/animasyon sıfırlamadan `'stylized'` <-> `'classic'`
+   * doku, malzeme (roughness/metalness/emissive) ve gölge bayraklarını canlı günceller.
+   */
+  public setVisualStyle(
+    style: VisualStyle,
+    atlas: TextureAtlas,
+    shadowsEnabled: boolean
+  ): void {
+    this.visualStyle = style;
+    const effectiveShadows = style === 'stylized' && shadowsEnabled;
+    this.shadowsEnabled = effectiveShadows;
+
+    const skin = atlas.getTeamSkin(this.team, this.operatorId, style);
+    const isRed = this.team === 'red';
+    const isStylized = style === 'stylized';
+
+    const accentHex = isStylized
+      ? isRed
+        ? 0xd93832
+        : 0x2563eb
+      : isRed
+        ? 0xda463e
+        : 0x3b82f6;
+    const rimEmissiveHex = isStylized
+      ? isRed
+        ? 0x2a1010
+        : 0x0e1d33
+      : isRed
+        ? 0x351414
+        : 0x12223c;
+
+    const applyMat = (
+      slot: BodyMaterialSlot,
+      opts: {
+        map?: THREE.CanvasTexture;
+        colorHex?: number;
+        roughness: number;
+        metalness: number;
+        emissiveHex: number;
+        emissiveIntensity: number;
+      }
+    ): void => {
+      const mat = this.bodyMaterials[slot];
+      if (!mat) return;
+      if (opts.map !== undefined && mat.map !== opts.map) {
+        mat.map = opts.map;
+        mat.needsUpdate = true;
+      }
+      if (opts.colorHex !== undefined) {
+        mat.color.setHex(opts.colorHex);
+      }
+      mat.roughness = opts.roughness;
+      mat.metalness = opts.metalness;
+      if (this.hitFlashRemaining <= 0) {
+        mat.emissive.setHex(opts.emissiveHex);
+        mat.emissiveIntensity = opts.emissiveIntensity;
+      }
+      for (let i = 0; i < this.trackedMaterials.length; i += 1) {
+        if (this.trackedMaterials[i].material === mat) {
+          this.trackedMaterials[i].baseEmissiveHex = opts.emissiveHex;
+          this.trackedMaterials[i].baseEmissiveIntensity = opts.emissiveIntensity;
+          break;
+        }
+      }
+    };
+
+    const clothRoughness = isStylized ? 0.88 : 0.82;
+    const clothMetalness = isStylized ? 0.02 : 0.06;
+    const clothEmissiveInt = isStylized ? 0.05 : 0.09;
+
+    applyMat('pants', {
+      map: skin.pants,
+      roughness: clothRoughness,
+      metalness: clothMetalness,
+      emissiveHex: rimEmissiveHex,
+      emissiveIntensity: clothEmissiveInt,
+    });
+    applyMat('torso', {
+      map: skin.torso,
+      roughness: clothRoughness,
+      metalness: clothMetalness,
+      emissiveHex: rimEmissiveHex,
+      emissiveIntensity: clothEmissiveInt,
+    });
+    applyMat('limb', {
+      map: skin.limb,
+      roughness: clothRoughness,
+      metalness: clothMetalness,
+      emissiveHex: rimEmissiveHex,
+      emissiveIntensity: clothEmissiveInt,
+    });
+    applyMat('fabric', {
+      roughness: clothRoughness,
+      metalness: clothMetalness,
+      emissiveHex: rimEmissiveHex,
+      emissiveIntensity: isStylized ? 0.05 : 0.08,
+    });
+    applyMat('headSide', {
+      map: skin.headSide,
+      roughness: isStylized ? 0.84 : 0.82,
+      metalness: isStylized ? 0.01 : 0.06,
+      emissiveHex: isStylized ? 0x1f1612 : 0x1a1412,
+      emissiveIntensity: isStylized ? 0.06 : 0.08,
+    });
+    applyMat('headFront', {
+      map: skin.headFront,
+      roughness: isStylized ? 0.84 : 0.82,
+      metalness: isStylized ? 0.01 : 0.06,
+      emissiveHex: isStylized ? 0x1f1612 : 0x1f1713,
+      emissiveIntensity: isStylized ? 0.06 : 0.1,
+    });
+    applyMat('gear', {
+      roughness: isStylized ? 0.62 : 0.58,
+      metalness: isStylized ? 0.14 : 0.18,
+      emissiveHex: rimEmissiveHex,
+      emissiveIntensity: isStylized ? 0.04 : 0.08,
+    });
+    applyMat('accent', {
+      colorHex: accentHex,
+      roughness: isStylized ? 0.52 : 0.48,
+      metalness: isStylized ? 0.06 : 0.12,
+      emissiveHex: accentHex,
+      emissiveIntensity: isStylized ? 0.22 : 0.24,
+    });
+    applyMat('goggleLens', {
+      roughness: isStylized ? 0.16 : 0.18,
+      metalness: isStylized ? 0.52 : 0.45,
+      emissiveHex: 0x0f1824,
+      emissiveIntensity: isStylized ? 0.08 : 0.1,
+    });
+    applyMat('watchGlass', {
+      roughness: isStylized ? 0.16 : 0.18,
+      metalness: isStylized ? 0.52 : 0.45,
+      emissiveHex: 0x0f1824,
+      emissiveIntensity: isStylized ? 0.08 : 0.1,
+    });
+    applyMat('badge', {
+      colorHex: isStylized ? 0xf5b82e : 0xfbbf24,
+      roughness: isStylized ? 0.26 : 0.24,
+      metalness: 0.78,
+      emissiveHex: isStylized ? 0xf5b82e : 0xfbbf24,
+      emissiveIntensity: isStylized ? 0.16 : 0.18,
+    });
+
+    // Gölge bayrakları: vücut pivotları + 3P silah yuvası; kalkan ve nameplate daima false/false
+    const muzzleFlashSet = new Set<THREE.Object3D>();
+    for (const id of ALL_FIREARM_IDS) {
+      muzzleFlashSet.add(this.weaponMeshes[id].muzzleFlash);
+    }
+    const isInsideMuzzleFlash = (obj: THREE.Object3D): boolean => {
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (muzzleFlashSet.has(cur)) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
+
+    const bodyGroups = [this.leftLegPivot, this.rightLegPivot, this.upperRoot];
+    for (let g = 0; g < bodyGroups.length; g += 1) {
+      bodyGroups[g].traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const allowShadow = effectiveShadows && !isInsideMuzzleFlash(obj);
+        obj.castShadow = allowShadow;
+        obj.receiveShadow = allowShadow;
+      });
+    }
+
+    this.shieldMesh.castShadow = false;
+    this.shieldMesh.receiveShadow = false;
+    if (this.nameplate) {
+      this.nameplate.castShadow = false;
+      this.nameplate.receiveShadow = false;
     }
   }
 
@@ -1247,6 +1461,7 @@ export class CharacterRig {
     } else if (operatorId === 'sahin') {
       materials.badge = makeColorStdMat(0xfbbf24, 0.24, 0.78, 0xfbbf24, 0.18);
     }
+    Object.assign(this.bodyMaterials, materials);
 
     const cached = getOrCreateOperatorBodyGeometries(operatorId, team);
 

@@ -36,7 +36,8 @@ export const ACTIVE_GAME_MODES: readonly ActiveGameModeCatalogItem[] = [
     name: 'Takımlı Ölüm Maçı',
     statusLabel: 'AKTİF MOD',
     formats: MATCH_FORMATS,
-    formatNote: 'AVM Food Court: 1v1 ve 2v2 · Terk Edilmiş Liman: 4v4, 6v6 ve 8v8',
+    formatNote:
+      'AVM Food Court: 1v1 ve 2v2 · Terk Edilmiş Liman ve Çöl Karakolu: 4v4, 6v6 ve 8v8',
     summary: 'Kırmızı vs Mavi · Hedefe ilk ulaşan takım kazanır',
     specs: [
       {

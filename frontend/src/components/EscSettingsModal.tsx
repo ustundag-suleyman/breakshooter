@@ -1,6 +1,11 @@
 import { APP_VERSION, type WeaponId } from '@breakshooter/shared';
 import type { EngineSessionMode } from '../game/GameEngine.ts';
-import type { AudioMode, GameSettings, GraphicsQuality } from '../game/settings.ts';
+import type {
+  AudioMode,
+  GameSettings,
+  GraphicsQuality,
+  VisualStyle,
+} from '../game/settings.ts';
 import { ArrowLeftIcon, PlayIcon, VolumeOffIcon, VolumeOnIcon } from './Icons.tsx';
 import { Modal } from './Modal.tsx';
 import { SegmentedControl } from './SegmentedControl.tsx';
@@ -25,6 +30,11 @@ interface EscSettingsModalProps {
 const AUDIO_MODE_OPTIONS: readonly { value: AudioMode; label: string }[] = [
   { value: 'realistic', label: 'Gerçekçi' },
   { value: 'classic', label: 'Piksel' },
+];
+
+const VISUAL_STYLE_OPTIONS: readonly { value: VisualStyle; label: string }[] = [
+  { value: 'stylized', label: 'Gelişmiş' },
+  { value: 'classic', label: 'Klasik' },
 ];
 
 const QUALITY_OPTIONS: readonly { value: GraphicsQuality; label: string }[] = [
@@ -217,6 +227,20 @@ export function EscSettingsModal({
         </button>
       </div>
 
+      {/* Görsel Stil */}
+      <div className="settings-row">
+        <span className="field-label">Görsel Stil</span>
+        <SegmentedControl
+          ariaLabel="Görsel Stil"
+          options={VISUAL_STYLE_OPTIONS}
+          value={settings.visualStyle}
+          onChange={(visualStyle) => onUpdateSettings({ visualStyle })}
+        />
+        <span className="field-hint">
+          Gelişmiş: Gerçekçi güneş gölgeleri, derinlik tonlaması ve detaylı dokular · Klasik: Eski v1.4.0 sade piksel görünümü
+        </span>
+      </div>
+
       {/* Grafik Ölçeği */}
       <div className="settings-row">
         <span className="field-label">Grafik Ölçeği</span>
@@ -227,7 +251,7 @@ export function EscSettingsModal({
           onChange={(graphicsQuality) => onUpdateSettings({ graphicsQuality })}
         />
         <span className="field-hint">
-          Standart: 1.5× tavan piksel oranı · Performans: 1.0× sabit oran
+          Standart: 1.5× piksel oranı ve güneş gölgeleri · Performans: 1.0× oran, gölgeler otomatik kapalı
         </span>
       </div>
 
