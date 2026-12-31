@@ -108,7 +108,7 @@ export interface CtfConfig {
   carrierSpeedMultiplier: number;
   enemyCarrierPingIntervalMs: number;
   enemyCarrierPingVisibleMs: number;
-  matchTimeLimitSeconds: number;
+  matchTimeLimitSeconds: number; // CTF fallback: 900; seçili süre MATCH_END_CONFIG[endCondition].durationSeconds
   defaultTargetFlags: number;
 }
 ```
@@ -186,7 +186,7 @@ export const CTF_CONFIG: Readonly<CtfConfig> = {
   carrierSpeedMultiplier: 0.9,
   enemyCarrierPingIntervalMs: 2000,
   enemyCarrierPingVisibleMs: 1400,
-  matchTimeLimitSeconds: 600,
+  matchTimeLimitSeconds: 900,
   defaultTargetFlags: 3,
 } as const;
 
@@ -228,8 +228,8 @@ export function computeCtfMvpScore(stat: {
 - `MATCH_END_CONDITIONS` dizisine `'flags_3'` ve `'flags_5'` eklenir.
 - `MATCH_END_CONFIG`:
   - Mevcut TDM girişlerine `targetFlags: null` eklenir.
-  - `flags_3`: `{ id: 'flags_3', mode: 'flags', targetKills: null, targetFlags: 3, durationSeconds: 600, label: '3 Bayrak', shortLabel: '3 Bayrak' }`
-  - `flags_5`: `{ id: 'flags_5', mode: 'flags', targetKills: null, targetFlags: 5, durationSeconds: 600, label: '5 Bayrak', shortLabel: '5 Bayrak' }`
+  - `flags_3`: `{ id: 'flags_3', mode: 'flags', targetKills: null, targetFlags: 3, durationSeconds: 900, label: '3 Bayrak', shortLabel: '3 Bayrak' }`
+  - `flags_5`: `{ id: 'flags_5', mode: 'flags', targetKills: null, targetFlags: 5, durationSeconds: 1200, label: '5 Bayrak', shortLabel: '5 Bayrak' }`
 
 ### 2.3 Doğrulama Yardımcıları (`shared/src/validation.ts`)
 
@@ -310,25 +310,38 @@ Tüm 4 haritanın `MAP_REGISTRY[mapId].futureObjectives` alanı dolu olmalıdır
      - **2 sn Düşman Taşıyıcı Ping'i:** `carried` bayrakta her `2000 ms`'de bir `carrierPingX/Y/Z` ve `carrierPingAtMs = nowMs` güncelle.
      - **Skor & Süre / Uzatma:** CTF'de `applyKill` takım skorunu (`scoreRed`/`scoreBlue`) artırmaz ve `overtime`'ı bitirmez! Süre dolduğunda eşitlikte `{ message: 'ALTIN BAYRAK', matchMode: 'capture_the_flag' }` gönderilir; ilk teslim maçı bitirir.
      - **MVP & Maç Sonu:** CTF'de `computeCtfMvpScore` ve 9 kademeli deterministik sıralama uygula; `stats` ve `mvp` içine `flagCaptures`, `flagReturns`, `ctfScore` ekle.
+   - **CTF Spawn & Respawn:** CTF maç başlangıcı dağıtımı ve ölüm sonrası doğuşlar aynı `MapDefinition.ctfSpawnPoints` takım havuzunu kullansın; TDM başlangıç/respawn seçimi mevcut `mapDef.spawnPoints` üzerinden aynen kalsın. CTF respawn `15_000 ms`, TDM mevcut `5_000 ms`. Her CTF noktası kendi bayrağından yatay `>= 12.0 m` uzakta olmalı; 1v1–6v6 formatlarında aynı tick'te üst üste seçim engellensin. 4 haritadaki 56 CTF slotunun tamamı (§3.1, `shared/src/map.ts`) QA tarafından doğrulanmıştır.
+   - **CTF Helikopter Başlangıcı:** Büyük haritalarda mevcut `12.5 sn` intro ve etkileşim kilidi korunur; CTF'de intro iniş/halat hedefi seçilmiş CTF spawn noktası olur ve oyuncu kontrolü açıldığında teleport yapılmaz. TDM intro hedefleri değişmez. AVM introsuz olarak CTF havuzundan doğar.
 4. **`backend/src/bot/BotController.ts`:**
    - `BotControllerOptions` içine `matchMode?: MatchMode` ekle; `step()` çağrısında güncel CTF bayrak özeti (`redFlag`, `blueFlag` — düşman taşıyıcı için yalnızca `carrierPingPos`) geçir.
    - §8.1'deki 4 dinamik CTF rolünü (`CARRIER`, `DEFENDER_INTERCEPT`, `ESCORT`, `ATTACKER`) uygula.
    - §8.2'deki `sniper_only` kısıtını (`isSlotAllowedInGameMode`), ADS/duraklama nişan disiplinini ve yakın mesafe bıçak refleksini uygula.
 5. **`backend/src/server.ts` & Backend Testleri:**
    - `onMatchCtfEvent` hook'unu `io.to(roomCode).emit('match:ctf_event', event)` olarak yayınla.
-   - Mevcut testleri `Pompalı Modu` / `APP_VERSION` / `targetFlags` ile uyumlu tut ve yeni CTF + Sniper Modu test dosyası ekle (bayrak alma, spawn protection düşüşü, kendi bayrağı üste değilken teslim engeli, düşme + anında iade + 20 sn oto-iade, %10 hız cezası, 2 sn ping aralığı, 10 dk tavan + Altın Bayrak uzatması, 4 harita collider/erişim doğrulaması, Sniper Modu slot/silah kilidi, CTF MVP sıralaması, CTF + Sniper bot davranışı).
+   - Mevcut testleri `Pompalı Modu` / `APP_VERSION` / `targetFlags` ile uyumlu tut ve yeni CTF + Sniper Modu test dosyası ekle (bayrak alma, spawn protection düşüşü, kendi bayrağı üste değilken teslim engeli, düşme + anında iade + 20 sn oto-iade, %10 hız cezası, 2 sn ping aralığı, `flags_3` 15 dk / `flags_5` 20 dk tavan + Altın Bayrak uzatması, 4 harita collider/erişim doğrulaması, Sniper Modu slot/silah kilidi, CTF MVP sıralaması, CTF + Sniper bot davranışı).
+
+### 3.1 CTF Spawn Havuzu Sözleşmesi
+
+`shared/src/types.ts` içindeki `MapDefinition` için `ctfSpawnPoints?: Readonly<Record<TeamId, readonly SpawnPoint[]>>` ekle; dört CTF haritasında zorunlu ve takım başına en az formatın gerektirdiği slot sayısı kadar tanımla. Blue koordinatları AVM/Liman'da Z-aynalanır; Desert/Snow'da 180° döndürülür. 4 haritadaki toplam 56 CTF slotu (`shared/src/map.ts`: `AVM_CTF_SPAWNS`, `PORT_CTF_SPAWNS`, `DESERT_CTF_SPAWNS`, `SNOW_CTF_SPAWNS`) collider clearance, `NavGrid` yürünebilirliği, takım tarafı ve rota erişimi açısından QA tarafından doğrulanmıştır.
+
+| MapId | Red CTF spawn noktaları `(x, y, z)` | Blue dönüşümü | En yakın kendi bayrağı | Doğrulama durumu |
+|---|---|---|---:|---|
+| `avm_food_court` | `(-13,0,-20), (-13,0,-23), (13,0,-20), (13,0,-23)` | `(x,0,-z)` | `13.002 m` | QA doğrulandı (8 slot) |
+| `abandoned_port` | `(-42.5,0,-28.5), (-29,0,-38), (-23,0,-35), (-11.5,0,-35), (11.5,0,-35), (19,0,-35), (35.5,0,-35), (42.5,0,-35)` | `(x,0,-z)` | `22.423 m` | QA doğrulandı (16 slot) |
+| `desert` | `(-46.5,0,-61.8), (-49,0,-49), (-25,0,-59), (-26,0,-60.3), (-50,0,-55.5), (-47,0,-39.5), (-49,0,-45.5), (-27.5,0,-46)` | `(-x,0,-z)` | `12.176 m` | QA doğrulandı (16 slot) |
+| `snow_base` | `(-46.5,0,-61.8), (-49,0,-49), (-25,0,-59), (-26,0,-60.3), (-50,0,-55.5), (-47,0,-39.5), (-49,0,-45.5), (-27.5,0,-46)` *(Desert ile aynı)* | `(-x,0,-z)` | `12.176 m` | QA doğrulandı (16 slot) |
 
 ---
 
 ## 4. Frontend Görev Listesi (`frontend/`)
 
 1. **Mod Kataloğu & Socket Bağlantısı:**
-   - `frontend/src/data/gameModes.ts`: `capture_the_flag` (`Bayrak Taşıma`) kartını `ACTIVE_GAME_MODES`'a taşı (SVG kapak, `3 Bayrak / 5 Bayrak · 10 dk tavan · Altın Bayrak`, `Standart, Pompalı Modu ve Sniper Modu` metinleriyle); `UPCOMING_GAME_MODES` içinde yalnızca `bomb_defusal` kalsın.
+   - `frontend/src/data/gameModes.ts`: `capture_the_flag` (`Bayrak Taşıma`) kartını `ACTIVE_GAME_MODES`'a taşı (SVG kapak, `3 Bayrak · 15 dk / 5 Bayrak · 20 dk · Altın Bayrak`, `Standart, Pompalı Modu ve Sniper Modu` metinleriyle); `UPCOMING_GAME_MODES` içinde yalnızca `bomb_defusal` kalsın.
    - `frontend/src/context/SocketContext.tsx`: `createRoom`, `createBotMatch`, `updateRoomSettings` içine `matchMode` ekle; `'match:ctf_event'` dinleyicisini ve callback aboneliğini bağla.
 2. **Lobi / Modal / Ana Sayfa UI:**
    - `CreateLobbyModal.tsx` & `CreateBotMatchModal.tsx`:
      - `initialMatchMode?: MatchMode` prop'u ekle.
-     - Oyun Modu seçicisinde `Takımlı Ölüm Maçı` ve `Bayrak Taşıma` aktif; `capture_the_flag` seçilince Bitiş Koşulu dinamik olarak `3 Bayrak` / `5 Bayrak` + `10 dk tavan · Altın Bayrak` açıklamasına geçsin.
+     - Oyun Modu seçicisinde `Takımlı Ölüm Maçı` ve `Bayrak Taşıma` aktif; `capture_the_flag` seçilince Bitiş Koşulu dinamik olarak `3 Bayrak · 15 dk` / `5 Bayrak · 20 dk` + eşitlikte `Altın Bayrak` açıklamasına geçsin.
      - Maç Varyantı 3'lü `SegmentedControl`: `Standart` / `Pompalı Modu` / `Sniper Modu`.
    - `WaitingLobbyView.tsx`:
      - `selectedPlayableModeId` yerel state'ini kaldırıp doğrudan `room.matchMode` + `updateRoomSettings({ matchMode })` bağla.
@@ -354,12 +367,13 @@ Tüm 4 haritanın `MAP_REGISTRY[mapId].futureObjectives` alanı dolu olmalıdır
      - 3D ekran-içi işaretçi projeksiyonunu (`CtfWorldMarkers` DOM ref güncellemesi, nişangâh `< 64 px` solma, ekran dışı kenar oku, düşman taşıyıcı için yalnızca 2 sn `carrierPing` konumu) uygula.
      - `MinimapFrameState` içine `ctf` durumunu aktar.
 4. **HUD, Minimap, Skor Tablosu, Maç Sonu & Ses:**
-   - **`MatchHud.tsx`:** CTF üst skor kapsülü (bayrak skoru + 10 dk saat / `ALTIN BAYRAK` + Kırmızı/Mavi bayrak durum hapları), taşıyıcı banner'ı (`BAYRAĞI TAŞIYORSUN — KENDİ ÜSSÜNE GÖTÜR` / `KENDİ BAYRAĞINI ÖNCE İADE ET`), CTF olay anonsu şeridi, `isRestrictedGameMode` için 2 slotlu sağ alt şerit (`[1]` + `[3]`).
+   - **`MatchHud.tsx`:** CTF üst skor kapsülü (bayrak skoru + seçili `flags_3` 15 dk / `flags_5` 20 dk saati / `ALTIN BAYRAK` + Kırmızı/Mavi bayrak durum hapları), taşıyıcı banner'ı (`BAYRAĞI TAŞIYORSUN — KENDİ ÜSSÜNE GÖTÜR` / `KENDİ BAYRAĞINI ÖNCE İADE ET`), CTF olay anonsu şeridi, `isRestrictedGameMode` için 2 slotlu sağ alt şerit (`[1]` + `[3]`).
    - **`MinimapRenderer.ts`:** Üs kaide halkaları, `at_base` / `dropped` (20 sn yaylı) bayrak ikonları, radar kenarı kenetleme, dost taşıyıcı canlı bayrak rozeti ve 2 sn periyotlu genişleyen düşman taşıyıcı nabız halkası.
    - **`ScoreboardOverlay.tsx`:** CTF'de `Bayrak` + `İade` sütunları (7 sütun), taşıyıcı bayrak rozeti, `ctfScore` sıralaması ve güncel varyant rozetleri.
    - **`MatchEndOverlay.tsx`:** `ALTIN BAYRAK İLE ZAFER` rozeti, CTF MVP kartı (`Bayrak`, `İade`, `Öldürme`, `K/D`, `Hasar`) ve 9 sütunlu takım tabloları.
    - **`AudioEngine.ts`:** `playCtfPickup`, `playCtfDrop`, `playCtfReturn`, `playCtfCapture`, `playCtfCarrierPing`, `playCtfOvertime` prosedürel Web Audio cue'ları.
    - **`RoomPage.tsx` & `global.css`:** `'match:ctf_event'` olaylarını anons + ses motoruna bağla; CTF HUD, rozet (`.badge-mode-ctf`, `.badge-variant-shotgun`, `.badge-variant-sniper`), 3D işaretçi ve 3'lü varyant ızgarası stillerini ekle.
+   - **Ölüm/yeniden doğuş UI:** CTF `respawnRemainingMs` değerini 15 saniyeden geri say; TDM'nin mevcut 5 saniye metni ve zamanlaması değişmesin.
 
 ---
 
@@ -371,17 +385,22 @@ Tüm 4 haritanın `MAP_REGISTRY[mapId].futureObjectives` alanı dolu olmalıdır
 2. **Sniper Modu Doğrulaması:**
    - Oyuncular ve botlar yalnızca `Barrett M82`, `Taktik Bıçak` ve `Q Can İğnesi` kullanabilmeli; Tabanca (`2`) ve El Bombası (`4`) hem istemcide hem sunucuda tamamen kilitli olmalı.
 3. **4 Haritada CTF Geometri & Erişim:**
-   - `avm_food_court`, `abandoned_port`, `desert` ve `snow_base` haritalarının tamamında `flagRed` ve `flagBlue` collider'larla 0 kesişmeli, spawn noktalarıyla `>= 3.25 m` boşluklu ve düşmanlar tarafından fiziksel olarak ulaşılabilir olmalı.
+   - `avm_food_court`, `abandoned_port`, `desert` ve `snow_base` haritalarının tamamında `flagRed` ve `flagBlue` collider'larla 0 kesişmeli, mevcut TDM spawn noktalarıyla `>= 3.25 m` boşluklu ve düşmanlar tarafından fiziksel olarak ulaşılabilir olmalı. CTF spawn noktaları ayrıca §4'teki `>= 12.0 m` kuralını karşılamalı.
    - 2. kat köprüden (`Y >= 2.75 m`) zemin bayrağı (`Y = 0`) alınamamalı (`|Δy| <= 1.8 m`).
-4. **CTF Oynanış Döngüsü:**
+4. **CTF Spawn & Respawn Ayrımı:**
+   - CTF maç başlangıcı ve ölüm sonrası dağıtım aynı takım bazlı CTF havuzunu kullanmalı; her nokta kendi bayrağından en az `12.0 m` uzakta, kendi takım tarafında, collider dışında ve `NavGrid.isWorldWalkable(x,z,y)` sonucu yürünebilir olmalı. Spawn→oynanabilir hat rotası bulunmalı; aynı tick'te aynı takım oyuncularını üst üste doğurma.
+   - Spec §2.4 ve §3.1'deki 4 haritanın QA ile doğrulanmış 56 CTF slotunun (AVM min `13.002 m`, Liman min `22.423 m`, Desert/Snow min `12.176 m`) `NavGrid`, collider clearance, takım tarafı ve rota regresyon testlerinden geçmesi gerekir.
+   - CTF ölüm sonrası süre `15_000 ms` olmalı; TDM `5_000 ms` süresi ve ilk maç/respawn noktaları değişmeden kalmalı.
+   - Büyük haritalardaki `12.5 sn` CTF intro seçilen CTF spawn noktasına iniş hedeflemeli, son karede teleport yapmamalı; CTF bayrak etkileşim kilidi intro boyunca sürmeli. TDM heli slotları/iniş hedefleri aynı kalmalı. AVM CTF doğrudan CTF spawn havuzundan başlamalı.
+5. **CTF Oynanış Döngüsü:**
    - Düşman bayrağı `2.0 m` yarıçapta alınmalı; spawn korumalı oyuncu alırsa koruması anında düşmeli; helikopter inişi sırasında bayrak etkileşimi kilitli kalmalı.
    - Taşıyıcı hızı `0.90×` (istemci tahmin + sunucu birebir eşit, rubber-banding yok).
    - Kendi bayrağı üste değilken teslim gerçekleşmemeli ve `KENDİ BAYRAĞINI ÖNCE İADE ET` uyarısı görünmeli; kendi bayrağı üste döndüğünde teslim tamamlanıp her iki bayrak üsse sıfırlanmalı.
    - Ölüm veya odadan çıkışta bayrak güvenli zemine düşmeli; dost temasıyla anında iade (`flagReturns + 1`), 20 sn hareketsizlikte otomatik iade çalışmalı.
-   - 10 dk tavan süre dolunca önde olan kazanmalı; eşitlikte `ALTIN BAYRAK` uzatması başlamalı ve ilk bayrak teslimi maçı bitirmeli (öldürme bitirmemeli).
-5. **Görsel, Minimap, Ses & Bot AI:**
+   - `flags_3` için 15 dk, `flags_5` için 20 dk tavan süre dolunca önde olan kazanmalı; eşitlikte `ALTIN BAYRAK` uzatması başlamalı ve ilk bayrak teslimi maçı bitirmeli (öldürme bitirmemeli).
+6. **Görsel, Minimap, Ses & Bot AI:**
    - 3D bayrak kaidesi, dalgalanan bayrak, taşıyıcı sırtında rakip renkli 3D bayrak (hem `stylized` hem `classic` modda) ve düşen bayrak ışık sütunu doğru görünmeli.
    - Düşman taşıyıcı minimapta 2 sn aralıkla ping halkasıyla açığa çıkmalı (sürekli wallhack izleme yok); dost taşıyıcı sürekli görünmeli.
    - Skor tablosu ve Maç Sonu özetinde `Bayrak` / `İade` sütunları ve `computeCtfMvpScore` ağırlıklı MVP doğru hesaplanmalı.
    - Botlar CTF'de taşıyıcı/eskort/savunma/hücum rollerini üstlenmeli ve `Sniper Modu`nda yalnızca `Barrett M82` + `Bıçak` + `Q` kullanmalı.
-6. **Regresyon:** Tüm mevcut `shared`, `backend` ve `frontend` testleri + TypeScript build'i sıfır hatayla geçmeli; TDM maçları hiç bozulmamalı.
+7. **Regresyon:** Tüm mevcut `shared`, `backend` ve `frontend` testleri + TypeScript build'i sıfır hatayla geçmeli; TDM maçları hiç bozulmamalı.

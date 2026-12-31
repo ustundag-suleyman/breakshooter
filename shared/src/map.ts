@@ -149,6 +149,18 @@ export const POLIGON_SPAWN: Readonly<PoligonSpawn> = {
   yaw: Math.PI,
 } as const;
 
+const makeCtfSpawnPool = (red: readonly (readonly [number, number])[], blue: readonly (readonly [number, number])[]) => ({
+  red: red.map(([x, z], i) => ({ id: `ctf_red_${i + 1}`, team: 'red' as const, x, y: 0, z, yaw: Math.PI })),
+  blue: blue.map(([x, z], i) => ({ id: `ctf_blue_${i + 1}`, team: 'blue' as const, x, y: 0, z, yaw: 0 })),
+});
+const AVM_CTF_SPAWNS = makeCtfSpawnPool([[-13,-20],[-13,-23],[13,-20],[13,-23]],[[-13,20],[-13,23],[13,20],[13,23]]);
+const PORT_CTF_RED: readonly (readonly [number, number])[] = [[-42.5,-28.5],[-29,-38],[-23,-35],[-11.5,-35],[11.5,-35],[19,-35],[35.5,-35],[42.5,-35]];
+const PORT_CTF_SPAWNS = makeCtfSpawnPool(PORT_CTF_RED, PORT_CTF_RED.map(([x,z]) => [x,-z] as const));
+const DESERT_CTF_RED: readonly (readonly [number, number])[] = [[-46.5,-61.8],[-49,-49],[-25,-59],[-26,-60.3],[-50,-55.5],[-47,-39.5],[-49,-45.5],[-27.5,-46]];
+const DESERT_CTF_SPAWNS = makeCtfSpawnPool(DESERT_CTF_RED, DESERT_CTF_RED.map(([x,z]) => [-x,-z] as const));
+const SNOW_CTF_RED: readonly (readonly [number, number])[] = [[-46.5,-61.8],[-49,-49],[-25,-59],[-26,-60.3],[-50,-55.5],[-47,-39.5],[-49,-45.5],[-27.5,-46]];
+const SNOW_CTF_SPAWNS = makeCtfSpawnPool(SNOW_CTF_RED, SNOW_CTF_RED.map(([x,z]) => [-x,-z] as const));
+
 /**
  * Poligon 12 Sabit 100 HP Hedef Mankeni.
  * Kaynak: design/AVM_MAP_SPEC.md §7
@@ -244,6 +256,7 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDefinition>> = {
     botVisionMultiplier: 1.0,
     colliders: AVM_MAP_COLLIDERS,
     spawnPoints: SPAWN_POINTS,
+    ctfSpawnPoints: AVM_CTF_SPAWNS,
     patrolWaypoints: AVM_PATROL_WAYPOINTS,
     futureObjectives: AVM_FUTURE_OBJECTIVES,
   },
@@ -261,6 +274,7 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDefinition>> = {
     botVisionMultiplier: 1.45,
     colliders: PORT_MAP_COLLIDERS,
     spawnPoints: PORT_SPAWN_POINTS,
+    ctfSpawnPoints: PORT_CTF_SPAWNS,
     patrolWaypoints: PORT_PATROL_WAYPOINTS,
     futureObjectives: PORT_FUTURE_OBJECTIVES,
   },
@@ -280,6 +294,7 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDefinition>> = {
     colliders: DESERT_MAP_COLLIDERS,
     smoothRamps: DESERT_SMOOTH_RAMPS,
     spawnPoints: DESERT_SPAWN_POINTS,
+    ctfSpawnPoints: DESERT_CTF_SPAWNS,
     patrolWaypoints: DESERT_PATROL_WAYPOINTS,
     futureObjectives: DESERT_FUTURE_OBJECTIVES,
   },
@@ -299,6 +314,7 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDefinition>> = {
     colliders: SNOW_BASE_MAP_COLLIDERS,
     smoothRamps: SNOW_BASE_SMOOTH_RAMPS,
     spawnPoints: SNOW_BASE_SPAWN_POINTS,
+    ctfSpawnPoints: SNOW_CTF_SPAWNS,
     patrolWaypoints: SNOW_BASE_PATROL_WAYPOINTS,
     futureObjectives: SNOW_BASE_FUTURE_OBJECTIVES,
   },

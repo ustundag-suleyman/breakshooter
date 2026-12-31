@@ -74,7 +74,7 @@ export const ACTIVE_GAME_MODES: readonly ActiveGameModeCatalogItem[] = [
       },
       {
         label: 'MAÇ BİTİŞİ',
-        value: '3 Bayrak veya 5 Bayrak · 10 dk tavan süre · Eşitlikte Altın Bayrak',
+        value: '3 Bayrak · 15 dk veya 5 Bayrak · 20 dk · Süre sonunda eşitlikte Altın Bayrak',
       },
       {
         label: 'VARYANTLAR',

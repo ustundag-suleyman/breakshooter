@@ -1731,12 +1731,12 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v1.8.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, Bayrak Taşıma, AVM 1v1/2v2, Liman/Kasaba/Karlı Üs 4v4/6v6, Bitiş koşulları, Pompalı/Sniper Modu, Bot Sistemi & Silah dengesi)', () => {
-  it('v1.8.0 sürümünü, çoklu harita/mod/format/bitiş sabitlerini, varyant sözleşmesini, bot ve silah sabitlerini doğrular', () => {
+describe('v1.8.1 Paylaşımlı sözleşme uyumu (Çoklu Harita, Bayrak Taşıma, AVM 1v1/2v2, Liman/Kasaba/Karlı Üs 4v4/6v6, Bitiş koşulları, Pompalı/Sniper Modu, Bot Sistemi & Silah dengesi)', () => {
+  it('v1.8.1 sürümünü, çoklu harita/mod/format/bitiş sabitlerini, varyant sözleşmesini, bot ve silah sabitlerini doğrular', () => {
     const frontendPkg = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
-    expect(APP_VERSION).toBe('v1.8.0');
+    expect(APP_VERSION).toBe('v1.8.1');
     expect(frontendPkg.version).toBe('1.8.0');
     expect(MAP_IDS).toEqual([
       'avm_food_court',
@@ -2558,7 +2558,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v1.8.0');
+    expect(escPoligonMarkup).toContain('v1.8.1');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/150');
     expect(escPoligonMarkup).toContain('Q iğne');
     expect(escPoligonMarkup).not.toContain('/sn');
@@ -3302,7 +3302,7 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
   });
 });
 
-describe('v1.1.0 / v1.8.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Pompalı & Sniper Modu UI & Ana Sayfa Ayarlar Modalı', () => {
+describe('v1.1.0 / v1.8.1 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Pompalı & Sniper Modu UI & Ana Sayfa Ayarlar Modalı', () => {
   it('CreateLobbyModal oyun modu seçicisini, AVM için pasif 4v4/6v6 formatlarını ve Maç Varyantı + bitiş koşullarını sunar', () => {
     const markup = renderToStaticMarkup(
       createElement(CreateLobbyModal, {
@@ -3546,7 +3546,7 @@ describe('v1.1.0 / v1.8.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, P
 
     const markup = renderToStaticMarkup(homeEl);
     expect(markup).toContain('AYARLAR');
-    expect(markup).toContain('v1.8.0');
+    expect(markup).toContain('v1.8.1');
     expect(markup).toContain('Fare / Dokunmatik Hassasiyeti');
     expect(markup).toContain('Ses Düzeyi');
     expect(markup).toContain('Ana Sayfa Müziği');
@@ -3604,7 +3604,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(roomBg).toContain('src="/avm-hero-bg.webp"');
   });
 
-  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.8.0 rozeti çizer', () => {
+  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.8.1 rozeti çizer', () => {
     const markup = renderToStaticMarkup(
       createElement(BrandMark, { variant: 'tactical' })
     );
@@ -3613,7 +3613,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('brand-crosshair-plus');
     expect(markup).toContain('width="18"');
     expect(markup).toContain('height="18"');
-    expect(markup).toContain('v1.8.0');
+    expect(markup).toContain('v1.8.1');
   });
 
   it('PixelOperatorAvatar 44×44 crispEdges ve RankChevronGlyph çelik rütbe şeridini çizer', () => {
@@ -3679,7 +3679,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       '| Piksel-Art Temalı Online FPS Oyunu | Tarayıcı Tabanlı, İndirme Yok |'
     );
     expect(markup).toContain('home-subnav');
-    expect(markup).toContain('v1.8.0');
+    expect(markup).toContain('v1.8.1');
     expect(markup).toContain('NASIL OYNANIR');
 
     const subnavHtml = markup.match(/<nav[^>]*class="home-subnav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
@@ -3918,7 +3918,9 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect((modesMarkup.match(/home-map-card--soon/g) ?? []).length).toBe(1);
     expect(modesMarkup).toContain('Çok yakında');
     expect(modesMarkup).toContain('Bayrak Taşıma');
-    expect(modesMarkup).toContain('3 Bayrak veya 5 Bayrak · 10 dk tavan süre · Eşitlikte Altın Bayrak');
+    expect(modesMarkup).toContain(
+      '3 Bayrak · 15 dk veya 5 Bayrak · 20 dk · Süre sonunda eşitlikte Altın Bayrak'
+    );
     expect(modesMarkup).toContain('Bomba Kurma');
     expect(modesMarkup).toContain('Bomba noktasını kur veya süre dolmadan imha et.');
     expect(modesMarkup).toContain(
@@ -6077,7 +6079,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 Terk Edilmiş Liman helikopterle iple iniş sekansı: 3D sahne, pistler, kesintisiz intro müziği, 3D pervane/ip sesleri ve sinematik HUD', async () => {
-    expect(APP_VERSION).toBe('v1.8.0');
+    expect(APP_VERSION).toBe('v1.8.1');
     expect(MENU_MUSIC_INTRO_GAIN).toBe(0.12);
     expect(ALL_SFX_KEYS).toContain('heli-rotor');
     expect(ALL_SFX_KEYS).toContain('heli-rope-deploy');
@@ -6559,7 +6561,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 yeni ölüm sesi önceliği/tetikleme gecikmeleri (0.04 / 0.0), 0.66 kazancı ve gerçekçi mod %20 kısılmış ayak sesi seviyeleri (0.208 / 0.24 / 0.272 / 0.32)', async () => {
-    expect(APP_VERSION).toBe('v1.8.0');
+    expect(APP_VERSION).toBe('v1.8.1');
     expect(PRIORITY_SFX_KEYS).toContain('death-fall');
     expect(SECONDARY_SFX_KEYS).not.toContain('death-fall');
     expect(PRIORITY_SFX_KEYS).toHaveLength(30);
@@ -7543,7 +7545,7 @@ describe('v1.6.0 KARLI ASKERİ ÜS (snow_base), Stilize Karakter Kalibrasyonu & 
 
 describe('v1.6.1 & v1.7.0 Çoklu Harita Helikopterle İple İniş (abandoned_port, desert, snow_base)', () => {
   it('HELI_INTRO_MAP_IDS, hasHeliIntro, getHeliIntroPads ve getHeliDropSlots sözleşmesini doğrular', () => {
-    expect(APP_VERSION).toBe('v1.8.0');
+    expect(APP_VERSION).toBe('v1.8.1');
     expect(HELI_INTRO_MAP_IDS).toEqual(['abandoned_port', 'desert', 'snow_base']);
     expect(hasHeliIntro('abandoned_port')).toBe(true);
     expect(hasHeliIntro('desert')).toBe(true);
@@ -7947,9 +7949,9 @@ describe('v1.7.0 11 Eklemli Oval/Klasik CharacterRig, Pürüzsüz Rampalar (smoo
   });
 });
 
-describe('v1.8.0 Bayrak Taşıma (CTF), Ortogonal Oyun Modu × Maç Varyantı & Sniper Modu', () => {
-  it('paylaşımlı v1.8.0 sözleşmesi, 4 harita CTF koordinatları ve Sniper Modu ekipman kilidi doğru çalışır', () => {
-    expect(APP_VERSION).toBe('v1.8.0');
+describe('v1.8.1 Bayrak Taşıma (CTF), Ortogonal Oyun Modu × Maç Varyantı & Sniper Modu', () => {
+  it('paylaşımlı v1.8.1 sözleşmesi, 4 harita CTF koordinatları ve Sniper Modu ekipman kilidi doğru çalışır', () => {
+    expect(APP_VERSION).toBe('v1.8.1');
     expect(MATCH_MODES).toEqual(['team_deathmatch', 'capture_the_flag']);
     expect(DEFAULT_MATCH_MODE).toBe('team_deathmatch');
     expect(MATCH_MODE_LABELS.capture_the_flag).toBe('Bayrak Taşıma');
@@ -8241,62 +8243,76 @@ describe('v1.8.0 Bayrak Taşıma (CTF), Ortogonal Oyun Modu × Maç Varyantı & 
     expect(ctfCreateMarkup).toContain('5 Bayrak');
     expect(ctfCreateMarkup).toContain('Altın Bayrak');
 
-    const ctfLobbyMarkup = renderToStaticMarkup(
-      createElement(
-        ToastProvider,
-        null,
+    const ctfLobbyRoom = {
+      code: 'CTF180',
+      name: 'Bayrak Operasyonu',
+      mapId: 'desert' as const,
+      matchMode: 'capture_the_flag' as const,
+      format: '4v4' as const,
+      endCondition: 'flags_3' as const,
+      gameMode: 'sniper_only' as const,
+      botDifficulty: 'medium' as const,
+      status: 'waiting' as const,
+      hasPassword: false,
+      hostId: 'p1',
+      maxTeamSize: 4,
+      players: [
+        {
+          id: 'p1',
+          nickname: 'Kaptan',
+          role: 'red' as const,
+          weaponId: 'sniper' as const,
+          operatorId: 'sahin' as const,
+          isHost: true,
+          isBot: false,
+          ping: 20,
+          joinedAt: 1000,
+        },
+      ],
+      chat: [],
+      createdAt: 1000,
+    };
+    const renderCtfLobby = (endCondition: 'flags_3' | 'flags_5') =>
+      renderToStaticMarkup(
         createElement(
-          SettingsProvider,
+          ToastProvider,
           null,
           createElement(
-            SocketProvider,
+            SettingsProvider,
             null,
-            createElement(WaitingLobbyView, {
-              room: {
-                code: 'CTF180',
-                name: 'Bayrak Operasyonu',
-                mapId: 'desert',
-                matchMode: 'capture_the_flag',
-                format: '4v4',
-                endCondition: 'flags_3',
-                gameMode: 'sniper_only',
-                botDifficulty: 'medium',
-                status: 'waiting',
-                hasPassword: false,
-                hostId: 'p1',
-                maxTeamSize: 4,
-                players: [
-                  {
-                    id: 'p1',
-                    nickname: 'Kaptan',
-                    role: 'red',
-                    weaponId: 'sniper',
-                    operatorId: 'sahin',
-                    isHost: true,
-                    isBot: false,
-                    ping: 20,
-                    joinedAt: 1000,
-                  },
-                ],
-                chat: [],
-                createdAt: 1000,
-              },
-              playerId: 'p1',
-              preferredWeapon: 'sniper',
-              preferredOperator: 'sahin',
-              onWeaponChange: () => undefined,
-              onOperatorChange: () => undefined,
-              onLeave: () => undefined,
-            })
+            createElement(
+              SocketProvider,
+              null,
+              createElement(WaitingLobbyView, {
+                room: {
+                  ...ctfLobbyRoom,
+                  endCondition,
+                },
+                playerId: 'p1',
+                preferredWeapon: 'sniper',
+                preferredOperator: 'sahin',
+                onWeaponChange: () => undefined,
+                onOperatorChange: () => undefined,
+                onLeave: () => undefined,
+              })
+            )
           )
         )
-      )
-    );
+      );
+    const ctfLobbyMarkup = renderCtfLobby('flags_3');
     expect(ctfLobbyMarkup).toContain('badge-mode-ctf');
     expect(ctfLobbyMarkup).toContain('badge-variant-sniper');
     expect(ctfLobbyMarkup).toContain('3 BAYRAK');
     expect(ctfLobbyMarkup).toContain('5 BAYRAK');
-    expect(ctfLobbyMarkup).toContain('10 dk tavan · Eşitlikte Altın Bayrak');
+    expect(ctfLobbyMarkup).toContain('15 dk tavan · Eşitlikte Altın Bayrak');
+    expect(ctfLobbyMarkup).toContain('3 Bayrak · 15 dk tavan süre · Eşitlikte Altın Bayrak');
+    expect(ctfLobbyMarkup).toContain('5 Bayrak · 20 dk tavan süre · Eşitlikte Altın Bayrak');
+
+    const ctfLobbyFlags5Markup = renderCtfLobby('flags_5');
+    expect(ctfLobbyFlags5Markup).toContain('20 dk tavan · Eşitlikte Altın Bayrak');
+    expect(ctfLobbyFlags5Markup).toContain(
+      'Bayrak Taşıma · 20 dk tavan · Eşitlikte Altın Bayrak'
+    );
 
     // MatchHud CTF barı, taşıyıcı banner'ı, teslim engeli uyarısı & anonslar
     const ctfSnap: CtfStateNet = {

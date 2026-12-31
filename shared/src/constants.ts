@@ -28,7 +28,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v1.8.0' as const;
+export const APP_VERSION = 'v1.8.1' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -255,7 +255,7 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
     mode: 'flags',
     targetKills: null,
     targetFlags: 3,
-    durationSeconds: 600,
+    durationSeconds: 900,
     label: '3 Bayrak',
     shortLabel: '3 Bayrak',
   },
@@ -264,7 +264,7 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
     mode: 'flags',
     targetKills: null,
     targetFlags: 5,
-    durationSeconds: 600,
+    durationSeconds: 1200,
     label: '5 Bayrak',
     shortLabel: '5 Bayrak',
   },
@@ -277,7 +277,7 @@ export const CTF_CONFIG: Readonly<CtfConfig> = {
   carrierSpeedMultiplier: 0.9,
   enemyCarrierPingIntervalMs: 2000,
   enemyCarrierPingVisibleMs: 1400,
-  matchTimeLimitSeconds: 600,
+  matchTimeLimitSeconds: 900,
   defaultTargetFlags: 3,
 } as const;
 

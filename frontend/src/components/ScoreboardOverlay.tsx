@@ -157,7 +157,7 @@ export function ScoreboardOverlay({
             {isCtf && (
               <span
                 className="badge-mode-ctf is-compact"
-                title="Bayrak Taşıma · 10 dk tavan · Altın Bayrak"
+                title={`Bayrak Taşıma · ${room.endCondition === 'flags_5' ? '20' : '15'} dk tavan · Altın Bayrak`}
               >
                 ⚑ BAYRAK
               </span>

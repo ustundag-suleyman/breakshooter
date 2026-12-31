@@ -27,6 +27,7 @@ import {
   aabbIntersects,
   computeCtfMvpScore,
   getDefaultEndConditionForMode,
+  getHeliDropSlots,
   getLockedWeaponForGameMode,
   getPlayerAABB,
   getSupportedEndConditionsForMode,
@@ -44,7 +45,6 @@ import {
   type MatchOvertimeEvent,
   type RoomState,
   type ServerToClientEvents,
-  type SpawnPoint,
 } from '@breakshooter/shared';
 import { getNavGridForMap } from '../bot/NavGrid.js';
 import { MatchEngine } from '../match/MatchEngine.js';
@@ -116,6 +116,20 @@ function movePlayer(
   return { now, seq };
 }
 
+/** CTF lifecycle senaryoları haritanın gerçek havuzundan başlar; hedef konumları sonra hazırlar. */
+function placeCtfPlayer(
+  engine: MatchEngine,
+  playerId: string,
+  position: { x: number; y: number; z: number }
+): void {
+  const internals = engine as unknown as {
+    players: Map<string, { x: number; y: number; z: number; vx: number; vy: number; vz: number }>;
+  };
+  const player = internals.players.get(playerId);
+  if (!player) throw new Error(`Missing test player: ${playerId}`);
+  Object.assign(player, position, { vx: 0, vy: 0, vz: 0 });
+}
+
 function connectClient(
   url: string
 ): Promise<Socket<ServerToClientEvents, ClientToServerEvents>> {
@@ -130,9 +144,9 @@ function connectClient(
   });
 }
 
-describe('v1.8.0 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 4 Harita CTF Geometrisi', () => {
+describe('v1.8.1 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 4 Harita CTF Geometrisi', () => {
   it('sürüm, MatchMode, GameMode, CTF_CONFIG, yardımcılar ve MVP formülü şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.8.0');
+    expect(APP_VERSION).toBe('v1.8.1');
     expect(MATCH_MODES).toEqual(['team_deathmatch', 'capture_the_flag']);
     expect(DEFAULT_MATCH_MODE).toBe('team_deathmatch');
     expect(MATCH_MODE_LABELS).toEqual({
@@ -162,7 +176,7 @@ describe('v1.8.0 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
       carrierSpeedMultiplier: 0.9,
       enemyCarrierPingIntervalMs: 2000,
       enemyCarrierPingVisibleMs: 1400,
-      matchTimeLimitSeconds: 600,
+      matchTimeLimitSeconds: 900,
       defaultTargetFlags: 3,
     });
 
@@ -171,7 +185,7 @@ describe('v1.8.0 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
       mode: 'flags',
       targetKills: null,
       targetFlags: 3,
-      durationSeconds: 600,
+      durationSeconds: 900,
       label: '3 Bayrak',
       shortLabel: '3 Bayrak',
     });
@@ -180,7 +194,7 @@ describe('v1.8.0 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
       mode: 'flags',
       targetKills: null,
       targetFlags: 5,
-      durationSeconds: 600,
+      durationSeconds: 1200,
       label: '5 Bayrak',
       shortLabel: '5 Bayrak',
     });
@@ -252,7 +266,7 @@ describe('v1.8.0 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
     ).toBe(1720);
   });
 
-  it('4 haritanın tamamında futureObjectives.ctf mevcut, bayraklar collider ile 0 kesişmeli, spawn>=3.25m boşluklu ve NavGrid erişilebilirdir', () => {
+  it('4 haritanın tamamında CTF spawnları walkable, collider-clear, takım yarısında ve kendi bayrağından en az 12m uzaktadır', () => {
     expect(MAP_REGISTRY.avm_food_court.futureObjectives).toBe(
       AVM_FUTURE_OBJECTIVES
     );
@@ -271,6 +285,36 @@ describe('v1.8.0 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
       if (!ctf) continue;
 
       const flags = [ctf.flagRed, ctf.flagBlue];
+      const ctfSpawns = def.ctfSpawnPoints;
+      expect(ctfSpawns?.red.length).toBeGreaterThan(0);
+      expect(ctfSpawns?.blue.length).toBeGreaterThan(0);
+      if (mapId === 'abandoned_port') {
+        expect(ctfSpawns?.blue.map((sp) => [sp.x, sp.z])).toEqual(
+          ctfSpawns?.red.map((sp) => [sp.x, -sp.z])
+        );
+      }
+      const nav = getNavGridForMap(mapId);
+      for (const team of ['red', 'blue'] as const) {
+        for (const sp of ctfSpawns?.[team] ?? []) {
+          expect(nav.isWorldWalkable(sp.x, sp.z, sp.y)).toBe(true);
+          expect(team === 'red' ? sp.z < 0 : sp.z > 0).toBe(true);
+          const ownFlag = team === 'red' ? ctf.flagRed : ctf.flagBlue;
+          expect(Math.hypot(sp.x - ownFlag.x, sp.z - ownFlag.z)).toBeGreaterThanOrEqual(12.0);
+          const spawnBox = getPlayerAABB(sp.x, sp.y, sp.z, false);
+          const clearanceBox = {
+            ...spawnBox,
+            minX: spawnBox.minX - 0.5,
+            maxX: spawnBox.maxX + 0.5,
+            minZ: spawnBox.minZ - 0.5,
+            maxZ: spawnBox.maxZ + 0.5,
+          };
+          for (const col of def.colliders) {
+            expect(aabbIntersects(spawnBox, col)).toBe(false);
+            expect(aabbIntersects(clearanceBox, col)).toBe(false);
+          }
+          expect(nav.findPath(sp.x, sp.y, sp.z, ownFlag.x, ownFlag.y, ownFlag.z).length).toBeGreaterThan(0);
+        }
+      }
       for (const flag of flags) {
         expect(flag.radiusMeters).toBe(2.0);
         // Oyuncu bayrak kaidesinde ayakta durduğunda 0 collider kesişimi
@@ -278,7 +322,7 @@ describe('v1.8.0 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
         for (const col of def.colliders) {
           expect(aabbIntersects(playerBox, col)).toBe(false);
         }
-        // Tüm respawn noktalarına >= 3.25 m mesafe
+        // TDM spawnları için temel collider/kaide kesişme kontrolü.
         for (const sp of def.spawnPoints) {
           const dist = Math.hypot(sp.x - flag.x, sp.z - flag.z);
           expect(dist).toBeGreaterThanOrEqual(3.24);
@@ -286,7 +330,6 @@ describe('v1.8.0 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
       }
 
       // Kırmızı bayraktan Mavi bayrağa 2.5D NavGrid üzerinden geçerli rota bulunmalı
-      const nav = getNavGridForMap(mapId);
       const path = nav.findPath(
         ctf.flagRed.x,
         ctf.flagRed.y,
@@ -298,9 +341,73 @@ describe('v1.8.0 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
       expect(path.length).toBeGreaterThan(0);
     }
   });
+
+  it('CTF initial deploy uses its team pool and all heli intro ticks converge to that pool without a final-frame jump', () => {
+    const ctf = new MatchEngine({
+      mapId: 'abandoned_port', matchMode: 'capture_the_flag', format: '1v1',
+      endCondition: 'flags_3', gameMode: 'standard', skipIntro: true,
+      players: [
+        { id: 'r', nickname: 'Red', team: 'red', weaponId: 'rifle' },
+        { id: 'b', nickname: 'Blue', team: 'blue', weaponId: 'rifle' },
+      ], nowMs: 10_000, rng: () => 0,
+    });
+    for (const p of ctf.getSnapshot(10_000).players) {
+      const teamPool = MAP_REGISTRY.abandoned_port.ctfSpawnPoints![p.team];
+      expect(teamPool.some((sp) => sp.x === p.x && sp.z === p.z)).toBe(true);
+    }
+
+    for (const mapId of ['abandoned_port', 'desert', 'snow_base'] as const) {
+      const introCtf = new MatchEngine({
+        mapId, matchMode: 'capture_the_flag', format: '1v1',
+        endCondition: 'flags_3', gameMode: 'standard',
+        players: [
+          { id: 'ir', nickname: 'IntroRed', team: 'red', weaponId: 'rifle' },
+          { id: 'ib', nickname: 'IntroBlue', team: 'blue', weaponId: 'rifle' },
+        ], nowMs: 20_000, rng: () => 0,
+      });
+      let now = 20_000;
+      let before = introCtf.getSnapshot(now);
+      expect(before.introTotalMs).toBe(PORT_HELI_INTRO_CONFIG.durationMs);
+      expect(before.introRemainingMs).toBe(PORT_HELI_INTRO_CONFIG.durationMs);
+      expect(introCtf.handleHeal('ir', now).ok).toBe(false);
+      const maxDelta = new Map(before.players.map((p) => [p.id, 0]));
+      const tickMs = Math.round(SERVER_TICK_DT * 1000);
+      for (let tick = 0; tick < 750; tick += 1) {
+        now += tickMs;
+        introCtf.step(SERVER_TICK_DT, now);
+        const after = introCtf.getSnapshot(now);
+        for (const p of after.players) {
+          const prev = before.players.find((candidate) => candidate.id === p.id)!;
+          const delta = Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z);
+          maxDelta.set(p.id, Math.max(maxDelta.get(p.id) ?? 0, delta));
+        }
+        before = after;
+      }
+      expect(introCtf.isIntroActive()).toBe(false);
+      for (const p of before.players) {
+        expect(maxDelta.get(p.id)).toBeLessThanOrEqual(0.9);
+        const teamPool = MAP_REGISTRY[mapId].ctfSpawnPoints![p.team];
+        expect(teamPool.some((sp) => sp.x === p.x && sp.z === p.z)).toBe(true);
+      }
+    }
+
+    const tdmIntro = new MatchEngine({
+      mapId: 'abandoned_port', matchMode: 'team_deathmatch', format: '1v1',
+      endCondition: 'kills_10', players: [
+        { id: 'tr', nickname: 'TdmRed', team: 'red', weaponId: 'rifle' },
+        { id: 'tb', nickname: 'TdmBlue', team: 'blue', weaponId: 'rifle' },
+      ], nowMs: 30_000, rng: () => 0,
+    });
+    const tdmEnd = stepTicks(tdmIntro, 750, 30_000);
+    for (const p of tdmIntro.getSnapshot(tdmEnd).players) {
+      expect(getHeliDropSlots('abandoned_port')[p.team].some(
+        (sp) => sp.x === p.x && sp.z === p.z
+      )).toBe(true);
+    }
+  });
 });
 
-describe('v1.8.0 RoomManager — Ortogonal MatchMode × GameMode & Sniper Modu Kilidi', () => {
+describe('v1.8.1 RoomManager — Ortogonal MatchMode × GameMode & Sniper Modu Kilidi', () => {
   it('TDM ve CTF odaları Standart, Pompalı Modu ve Sniper Modu ile kurulur; matchMode değişince endCondition otomatik uyarlanır', () => {
     const rm = new RoomManager({ enableGameLoop: false });
 
@@ -407,7 +514,7 @@ describe('v1.8.0 RoomManager — Ortogonal MatchMode × GameMode & Sniper Modu K
   });
 });
 
-describe('v1.8.0 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Makinesi', () => {
+describe('v1.8.1 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Makinesi', () => {
   it('Sniper Modu (sniper_only) sunucu otoritesi: yalnızca Barrett M82, Bıçak ve Q İğne açık; Tabanca ve Bomba kilitli', () => {
     let now = 20_000;
     const engine = new MatchEngine({
@@ -483,13 +590,6 @@ describe('v1.8.0 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
   it('CTF tam yaşam döngüsü: bayrak alma, spawn protection düşüşü, 0.90x hız, 2 sn ping, kendi bayrağı yokken teslim engeli, ölümde düşürme, anında iade, 20 sn oto-iade ve teslim', () => {
     let now = 50_000;
     const ctfEvents: MatchCtfEvent[] = [];
-    const customSpawns: readonly SpawnPoint[] = [
-      // Kırmızı oyuncu Mavi bayrağın (0, 0, 22.75) 2.55 m kuzeyinde başlar
-      { id: 'r_sp', team: 'red', x: 0, y: 0, z: 20.2, yaw: Math.PI },
-      // Mavi oyuncu Kırmızı bayrağın (0, 0, -22.75) 2.55 m güneyinde başlar
-      { id: 'b_sp', team: 'blue', x: 0, y: 0, z: -20.2, yaw: 0 },
-    ];
-
     const engine = new MatchEngine({
       mapId: 'avm_food_court',
       matchMode: 'capture_the_flag',
@@ -501,7 +601,6 @@ describe('v1.8.0 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
         { id: 'b1', nickname: 'BlueRunner', team: 'blue', weaponId: 'sniper' },
       ],
       colliders: OPEN_CTF_FLOOR,
-      spawnPoints: customSpawns,
       nowMs: now,
       rng: () => 0,
       hooks: {
@@ -510,10 +609,17 @@ describe('v1.8.0 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
     });
 
     const initSnap = engine.getSnapshot(now);
+    for (const player of initSnap.players) {
+      expect(MAP_REGISTRY.avm_food_court.ctfSpawnPoints![player.team].some(
+        (sp) => sp.x === player.x && sp.z === player.z
+      )).toBe(true);
+    }
+    placeCtfPlayer(engine, 'r1', { x: 0, y: 0, z: 20.2 });
+    placeCtfPlayer(engine, 'b1', { x: 0, y: 0, z: -20.2 });
     expect(initSnap.matchMode).toBe('capture_the_flag');
     expect(initSnap.targetFlags).toBe(3);
     expect(initSnap.targetKills).toBeNull();
-    expect(initSnap.remainingSeconds).toBe(600);
+    expect(initSnap.remainingSeconds).toBe(900);
     expect(initSnap.ctf?.redFlag.status).toBe('at_base');
     expect(initSnap.ctf?.blueFlag.status).toBe('at_base');
     expect(engine.getPlayerState('r1')!.spawnProtected).toBe(true);
@@ -607,15 +713,16 @@ describe('v1.8.0 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
     const b1Now = engine.getPlayerState('b1')!;
     const yawToBlue = Math.atan2(-(b1Now.x - r1Now.x), -(b1Now.z - r1Now.z));
     for (let s = 1; s <= 7; s += 1) {
-      if (!engine.getPlayerState('b1')!.isAlive) break;
       engine.handleShoot(
         'r1',
         { seq: s, clientTimeMs: now, yaw: yawToBlue, pitch: 0 },
         now
       );
+      if (!engine.getPlayerState('b1')!.isAlive) break;
       now = stepTicks(engine, 8, now);
     }
     expect(engine.getPlayerState('b1')!.isAlive).toBe(false);
+    expect(engine.getPlayerState('b1')!.respawnRemainingMs).toBe(15_000);
     expect(engine.getScores()).toEqual({ red: 0, blue: 0 }); // CTF'de kill skor vermez
     const afterDrop = engine.getSnapshot(now);
     expect(afterDrop.ctf?.redFlag.status).toBe('dropped');
@@ -624,6 +731,12 @@ describe('v1.8.0 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
     expect(ctfEvents.some((e) => e.kind === 'drop' && e.flagTeam === 'red')).toBe(
       true
     );
+    now = stepTicks(engine, 901, now);
+    const respawnedBlue = engine.getPlayerState('b1')!;
+    expect(respawnedBlue.isAlive).toBe(true);
+    expect(MAP_REGISTRY.avm_food_court.ctfSpawnPoints!.blue.some(
+      (sp) => sp.x === respawnedBlue.x && sp.z === respawnedBlue.z
+    )).toBe(true);
 
     // 7. Kırmızı oyuncu düşen kendi bayrağına (-16.0 civarı) yürüyüp anında iade eder -> flagReturns = 1, skor hâlâ 0
     const droppedRedZ = afterDrop.ctf!.redFlag.z;
@@ -679,16 +792,17 @@ describe('v1.8.0 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
         { id: 'b1', nickname: 'Blue1', team: 'blue', weaponId: 'rifle' },
       ],
       colliders: OPEN_CTF_FLOOR,
-      spawnPoints: [
-        { id: 'r1_sp', team: 'red', x: 0, y: 0, z: 21.5, yaw: Math.PI },
-        { id: 'r2_sp', team: 'red', x: -12, y: 0, z: -20, yaw: Math.PI },
-        { id: 'b1_sp', team: 'blue', x: 12, y: 0, z: 0, yaw: 0 },
-      ],
       nowMs: now,
       rng: () => 0,
       hooks: { onCtfEvent: (ev) => ctfEvents.push(ev) },
     });
 
+    for (const player of engine.getSnapshot(now).players) {
+      expect(MAP_REGISTRY.avm_food_court.ctfSpawnPoints![player.team].some(
+        (sp) => sp.x === player.x && sp.z === player.z
+      )).toBe(true);
+    }
+    placeCtfPlayer(engine, 'r1', { x: 0, y: 0, z: 21.5 });
     // r1 Mavi bayrağı alır (1.25 m mesafede)
     now = stepTicks(engine, 2, now);
     expect(engine.getSnapshot(now).ctf?.blueFlag.status).toBe('carried');
@@ -771,20 +885,75 @@ describe('v1.8.0 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
         { id: 'b1', nickname: 'GroundBlue', team: 'blue', weaponId: 'rifle' },
       ],
       colliders: bridgeColliders,
-      spawnPoints: [
-        { id: 'r_bridge', team: 'red', x: 0, y: 2.8, z: 22.75, yaw: Math.PI },
-        { id: 'b_far', team: 'blue', x: 10, y: 0, z: 0, yaw: 0 },
-      ],
       nowMs: yNow,
       rng: () => 0,
     });
+    placeCtfPlayer(yEngine, 'r1', { x: 0, y: 2.8, z: 22.75 });
     yNow = stepTicks(yEngine, 10, yNow);
     expect(yEngine.getPlayerState('r1')!.y).toBeCloseTo(2.8, 2);
     expect(yEngine.getPlayerState('r1')!.carryingFlag).toBeNull();
     expect(yEngine.getSnapshot(yNow).ctf?.blueFlag.status).toBe('at_base');
   });
 
-  it('600 sn tavan süre eşitliğinde ALTIN BAYRAK uzatması başlar; öldürme maçı bitirmez, ilk bayrak teslimi isOvertimeWin: true ve CTF MVP ile bitirir', () => {
+  it('flags_3 900 sn süresini başlatır; eşitlikte expiry ALTIN BAYRAK uzatmasına geçirir', () => {
+    let now = 10_000;
+    let overtimeEv: MatchOvertimeEvent | null = null;
+    const engine = new MatchEngine({
+      mapId: 'avm_food_court', matchMode: 'capture_the_flag', format: '1v1',
+      endCondition: 'flags_3', players: [
+        { id: 'r1', nickname: 'RedTimer', team: 'red', weaponId: 'rifle' },
+        { id: 'b1', nickname: 'BlueTimer', team: 'blue', weaponId: 'rifle' },
+      ], colliders: OPEN_CTF_FLOOR, nowMs: now, rng: () => 0,
+      hooks: {
+        onOvertime: (ev) => { overtimeEv = ev; },
+      },
+    });
+    const initial = engine.getSnapshot(now);
+    expect(initial.remainingSeconds).toBe(900);
+    expect(initial.targetFlags).toBe(3);
+    for (let second = 0; second < 900; second += 1) {
+      now += 1000;
+      engine.step(1, now);
+    }
+    expect(engine.getScores()).toEqual({ red: 0, blue: 0 });
+    expect(engine.getStatus()).toBe('overtime');
+    expect(engine.getSnapshot(now).remainingSeconds).toBe(0);
+    expect(overtimeEv).toEqual({
+      message: 'ALTIN BAYRAK',
+      matchMode: 'capture_the_flag',
+    });
+  });
+
+  it('flags_5 1200 sn süresini başlatır; eşitlikte expiry ALTIN BAYRAK uzatmasına geçirir', () => {
+    let now = 20_000;
+    let overtimeEv: MatchOvertimeEvent | null = null;
+    const engine = new MatchEngine({
+      mapId: 'avm_food_court', matchMode: 'capture_the_flag', format: '1v1',
+      endCondition: 'flags_5', players: [
+        { id: 'r1', nickname: 'RedTimer', team: 'red', weaponId: 'rifle' },
+        { id: 'b1', nickname: 'BlueTimer', team: 'blue', weaponId: 'rifle' },
+      ], colliders: OPEN_CTF_FLOOR, nowMs: now, rng: () => 0,
+      hooks: {
+        onOvertime: (ev) => { overtimeEv = ev; },
+      },
+    });
+    const initial = engine.getSnapshot(now);
+    expect(initial.remainingSeconds).toBe(1200);
+    expect(initial.targetFlags).toBe(5);
+    for (let second = 0; second < 1200; second += 1) {
+      now += 1000;
+      engine.step(1, now);
+    }
+    expect(engine.getScores()).toEqual({ red: 0, blue: 0 });
+    expect(engine.getStatus()).toBe('overtime');
+    expect(engine.getSnapshot(now).remainingSeconds).toBe(0);
+    expect(overtimeEv).toEqual({
+      message: 'ALTIN BAYRAK',
+      matchMode: 'capture_the_flag',
+    });
+  });
+
+  it('900 sn flags_3 tavan süre eşitliğinde ALTIN BAYRAK uzatması başlar; öldürme maçı bitirmez, ilk bayrak teslimi isOvertimeWin: true ve CTF MVP ile bitirir', () => {
     let now = 100_000;
     let overtimeEv: MatchOvertimeEvent | null = null;
     let endedEv: MatchEndedEvent | null = null;
@@ -799,10 +968,6 @@ describe('v1.8.0 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
         { id: 'b1', nickname: 'BlueGuard', team: 'blue', weaponId: 'sniper' },
       ],
       colliders: OPEN_CTF_FLOOR,
-      spawnPoints: [
-        { id: 'r_sp', team: 'red', x: 0, y: 0, z: 21.5, yaw: Math.PI },
-        { id: 'b_sp', team: 'blue', x: 0, y: 0, z: 10, yaw: Math.PI },
-      ],
       nowMs: now,
       rng: () => 0,
       hooks: {
@@ -814,9 +979,11 @@ describe('v1.8.0 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
         },
       },
     });
+    placeCtfPlayer(engine, 'r1', { x: 0, y: 0, z: 21.5 });
+    placeCtfPlayer(engine, 'b1', { x: 0, y: 0, z: 14.0 });
 
-    // 600 sn ilerlet -> 0-0 eşitlik -> ALTIN BAYRAK uzatması!
-    for (let s = 0; s < 600; s += 1) {
+    // 900 sn ilerlet -> 0-0 eşitlik -> ALTIN BAYRAK uzatması!
+    for (let s = 0; s < 900; s += 1) {
       now += 1000;
       engine.step(1.0, now);
     }
@@ -833,7 +1000,15 @@ describe('v1.8.0 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
     expect(
       engine.handleShoot(
         'r1',
-        { seq: 1, clientTimeMs: now, yaw: 0, pitch: 0 },
+        {
+          seq: 1,
+          clientTimeMs: now,
+          yaw: Math.atan2(
+            -(engine.getPlayerState('b1')!.x - engine.getPlayerState('r1')!.x),
+            -(engine.getPlayerState('b1')!.z - engine.getPlayerState('r1')!.z)
+          ),
+          pitch: 0,
+        },
         now
       )
     ).toBe(true);
@@ -875,7 +1050,7 @@ describe('v1.8.0 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
   });
 });
 
-describe('v1.8.0 BotController CTF Rolleri & Sniper Modu + Socket.IO match:ctf_event', () => {
+describe('v1.8.1 BotController CTF Rolleri & Sniper Modu + Socket.IO match:ctf_event', () => {
   let server: BreakshooterServerInstance | null = null;
   const sockets: Array<Socket<ServerToClientEvents, ClientToServerEvents>> = [];
 
@@ -958,15 +1133,12 @@ describe('v1.8.0 BotController CTF Rolleri & Sniper Modu + Socket.IO match:ctf_e
         { id: 'b_atk', nickname: 'Ege', team: 'blue', weaponId: 'sniper', isBot: true },
       ],
       colliders: OPEN_CTF_FLOOR,
-      spawnPoints: [
-        { id: 'r1_sp', team: 'red', x: 0, y: 0, z: 21.8, yaw: Math.PI },
-        { id: 'r2_sp', team: 'red', x: -3, y: 0, z: 16.0, yaw: Math.PI },
-        { id: 'b1_sp', team: 'blue', x: 2, y: 0, z: 18.0, yaw: 0 },
-        { id: 'b2_sp', team: 'blue', x: -12, y: 0, z: -15.0, yaw: 0 },
-      ],
       nowMs: roleNow,
       rng: () => 0,
     });
+    placeCtfPlayer(roleEngine, 'r_carrier', { x: 0, y: 0, z: 21.8 });
+    placeCtfPlayer(roleEngine, 'b_def', { x: 1.5, y: 0, z: 22.5 });
+    placeCtfPlayer(roleEngine, 'b_atk', { x: -13, y: 0, z: 20 });
 
     // Tick 1: r_carrier Mavi bayrağı alır; Tick 2: roller atanır
     roleNow = stepTicks(roleEngine, 2, roleNow);

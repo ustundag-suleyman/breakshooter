@@ -425,6 +425,7 @@ export interface MapDefinition {
   colliders: readonly MapCollider[];
   smoothRamps?: readonly SmoothRampSpec[];
   spawnPoints: readonly SpawnPoint[];
+  ctfSpawnPoints?: Readonly<Record<TeamId, readonly SpawnPoint[]>>;
   patrolWaypoints: readonly MapPatrolWaypoint[];
   futureObjectives?: Readonly<MapFutureObjectives>;
 }

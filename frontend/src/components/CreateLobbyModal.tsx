@@ -160,7 +160,7 @@ export function CreateLobbyModal({
     ? '1v1 ve 2v2 maçlarda geçerli'
     : '4v4 ve 6v6 maçlarda geçerli';
   const endConditionFormatHint = isCtfMode
-    ? '10 dakika tavan süre · Süre dolduğunda skor eşitse Altın Bayrak uzatması başlar (ilk bayrak teslimi kazanır).'
+    ? `${activeEndCondition === 'flags_5' ? '20' : '15'} dakika tavan süre · Süre dolduğunda skor eşitse Altın Bayrak uzatması başlar (ilk bayrak teslimi kazanır).`
     : isLargeFormat
       ? '4v4 ve 6v6 maçlarda 50–100 öldürme veya 10–30 dakika seçilebilir.'
       : '1v1 ve 2v2 maçlarda 10–25 öldürme veya 5–10 dakika seçilebilir.';

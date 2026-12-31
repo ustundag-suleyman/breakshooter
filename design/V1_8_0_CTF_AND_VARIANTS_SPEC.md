@@ -50,7 +50,7 @@ Mevcut wire alanı adı (`gameMode`) korunur; eski `Yıkıcı Mod` etiketi tüm 
 | `MatchMode` | `GameMode` (Varyant) | Desteklenen `MatchEndCondition` | Varsayılan Bitiş | Uzatma Kuralı |
 |---|---|---|---|---|
 | `team_deathmatch` | `standard` / `shotgun_only` / `sniper_only` | `1v1/2v2`: `kills_10`, `kills_25`, `time_300`, `time_600` · `4v4/6v6`: `kills_50`, `kills_75`, `kills_100`, `time_600`, `time_900`, `time_1200`, `time_1800` | `kills_25` (`1v1/2v2`) / `kills_50` (`4v4/6v6`) | Süre dolunca eşitlikte **SON VURUŞ** (ilk öldürme kazanır) |
-| `capture_the_flag` | `standard` / `shotgun_only` / `sniper_only` | Tüm formatlarda: **`flags_3`** (`3 Bayrak`) ve **`flags_5`** (`5 Bayrak`) — her ikisi de **10 dk (`600 sn`) tavan süreli** | **`flags_3`** | 10 dk dolunca skor önde olan kazanır; eşitse **ALTIN BAYRAK** (ilk bayrak teslimi kazanır) |
+| `capture_the_flag` | `standard` / `shotgun_only` / `sniper_only` | Tüm formatlarda: **`flags_3`** (`3 Bayrak`, `900 sn` / 15 dk) ve **`flags_5`** (`5 Bayrak`, `1200 sn` / 20 dk) | **`flags_3`** | Seçilen süre dolunca skor önde olan kazanır; eşitse **ALTIN BAYRAK** (ilk bayrak teslimi kazanır) |
 
 - **Otomatik Geçiş Kuralı (UI & Backend):**
   - Kullanıcı/Host `Oyun Modu`'nu `team_deathmatch` → `capture_the_flag` yaptığında `endCondition` otomatik olarak `'flags_3'` değerine geçer (mevcut değer `flags_3`/`flags_5` değilse).
@@ -70,7 +70,7 @@ Mevcut wire alanı adı (`gameMode`) korunur; eski `Yıkıcı Mod` etiketi tüm 
 | `carrierSpeedMultiplier` | `0.90` | Bayrak taşıyıcısına uygulanan ek hareket hızı çarpanı (%10 hız cezası) |
 | `enemyCarrierPingIntervalMs` | `2000` | Düşman bayrak taşıyıcısının konumunun minimapta (ve son-konum 3D pininde) güncellenme periyodu |
 | `enemyCarrierPingVisibleMs` | `1400` | Her 2 sn'lik düşman taşıyıcı ping nabzının görünür kalma süresi |
-| `matchTimeLimitSeconds` | `600` | `flags_3` ve `flags_5` için 10 dakika tavan süre |
+| `matchTimeLimitSeconds` | `900` *(CTF fallback; seçili bitiş koşulunun gerçek maç süresi `MATCH_END_CONFIG[endCondition].durationSeconds` alanından gelir)* | `flags_3`: 15 dk; `flags_5`: 20 dk maç tavanı |
 | `captureResetDelayMs` | `0` *(anında üste)* | Teslim anında her iki bayrak anında `at_base` durumuna döner (1.8 sn kutlama anonsu eşliğinde) |
 | `defaultTargetFlags` | `3` | Varsayılan hedef bayrak skoru (`flags_3`) |
 
@@ -125,26 +125,43 @@ stateDiagram-v2
    - Aynı tick'te birden fazla canlı oyuncu bir bayrağın `2.0 m` yarıçapındaysa 3D Öklid mesafesi en küçük olan oyuncu kazanır (eşitlikte `player.id` alfabetik sırası).
    - Düşen bir bayrağa aynı tick'te hem dost hem rakip oyuncu dokunuyorsa en yakın olan kazanır; mesafe eşitliğinde iade (savunma) önceliklidir.
 8. **Süre Sonu & ALTIN BAYRAK Uzatması:**
-   - `remainingSeconds` `600 sn` → `0` indiğinde:
+   - Seçilen bitiş koşulunun süresi (`flags_3`: `900 sn`; `flags_5`: `1200 sn`) → `0` indiğinde:
      - `scoreRed > scoreBlue` → Kırmızı kazanır (`isOvertimeWin: false`).
      - `scoreBlue > scoreRed` → Mavi kazanır (`isOvertimeWin: false`).
      - `scoreRed === scoreBlue` → `status = 'overtime'`, `isOvertime = true`, `match:overtime` (`{ message: 'ALTIN BAYRAK', matchMode: 'capture_the_flag' }`) yayınlanır.
    - `overtime` süresince bayraklar mevcut konumlarını korur (sıfırlanmaz — o anki gerilim devam eder!). İlk bayrak teslimini yapan takım anında kazanır.
 
+### 2.4 CTF Doğuş Havuzu ve Yeniden Doğuş Süresi
+
+- **CTF yeniden doğuş süresi:** Ölümden sonra `15_000 ms` (15 sn). Bu kural yalnızca `matchMode === 'capture_the_flag'` için geçerlidir; TDM'nin mevcut `5_000 ms` süresi ve mevcut doğuş noktaları aynen korunur.
+- **Tek CTF havuzu:** Her harita `MapDefinition.ctfSpawnPoints` içinde takım başına güvenli koordinatlar tanımlar. CTF maç başlangıcındaki dağıtım ve tüm ölüm sonrası yeniden doğuşlar aynı takım havuzunu kullanır; seçim oyuncunun takımına göre yapılır. TDM'de `mapDef.spawnPoints` kullanılmaya devam eder.
+- **Güvenlik/eşitlik:** Her CTF doğuş koordinatı kendi takım bayrağının kaidesine yatay düzlemde en az `12.0 m` uzak olmalı; `y=0` ve haritanın kendi tarafında kalmalı; collider içine düşmemeli, `NavGrid` üzerinde yürünebilir olmalı ve takımın oynanabilir hatlarına erişilebilir rota vermelidir. Aynı tick'te oyunculara aynı koordinat atanmasını önle. Spawn çizgileri tek başına fiziksel güvenlik sınırı sayılmaz.
+- **Helikopter introsu:** Büyük haritalardaki `12.5 sn` intro ve CTF etkileşim kilidi sürer. CTF başlangıç spawn seçimi yine aynı CTF havuzundan yapılır; intro etkinse seçilen spawn, intro'nun iniş/halat bırakma hedefi olur. Intro sonunda oyuncuyu başka bir noktaya ışınlama yapılmaz. TDM'nin mevcut heli slotları ve iniş hedefleri değişmez. AVM'de intro yoktur; CTF oyuncusu doğrudan seçilen CTF spawn noktasında başlar.
+- **Death HUD:** CTF'de `respawnRemainingMs` 15 sn'den geri sayar; TDM arayüzü ve zamanlaması değişmez.
+
+| Harita | CTF red doğuş noktaları `(x,z)`; blue dönüşümü | Bayrağa en yakın nokta | Doğrulama |
+|---|---|---:|---|
+| `avm_food_court` | `(-13,-20), (-13,-23), (13,-20), (13,-23)`; blue için `(x,z) → (x,-z)` | `13.002 m` | QA doğrulandı (8 slot) |
+| `abandoned_port` | `(-42.5,-28.5), (-29,-38), (-23,-35), (-11.5,-35), (11.5,-35), (19,-35), (35.5,-35), (42.5,-35)`; blue için `(x,z) → (x,-z)` | `22.423 m` | QA doğrulandı (16 slot) |
+| `desert` | `(-46.5,-61.8), (-49,-49), (-25,-59), (-26,-60.3), (-50,-55.5), (-47,-39.5), (-49,-45.5), (-27.5,-46)`; blue için `(x,z) → (-x,-z)` | `12.176 m` | QA doğrulandı (16 slot) |
+| `snow_base` | `(-46.5,-61.8), (-49,-49), (-25,-59), (-26,-60.3), (-50,-55.5), (-47,-39.5), (-49,-45.5), (-27.5,-46)`; blue için `(x,z) → (-x,-z)` | `12.176 m` | QA doğrulandı (16 slot) |
+
+Mesafeler bayrak kaidesi merkezine yatay Öklid mesafesidir. 4 haritadaki toplam 56 CTF doğuş slotu (`shared/src/map.ts` içindeki `AVM_CTF_SPAWNS`, `PORT_CTF_SPAWNS`, `DESERT_CTF_SPAWNS`, `SNOW_CTF_SPAWNS`; her iki takım dahil) collider clearance, `NavGrid` yürünebilirliği (`isWorldWalkable(x,z,0)`), takım tarafı ve spawn→oynanabilir hat rotası açısından QA tarafından doğrulanmıştır.
+
 ---
 
 ## 3. 4 Harita Bayrak Yerleşim Koordinatları & Erişilebilirlik Doğrulaması
 
-Tüm 4 haritada `spawnLines` / `spawnZones` yalnızca minimap görsel vurgusudur; düşmanların rakip üsse girip bayrak almasını engelleyen hiçbir fiziksel bariyer yoktur ve eklenmeyecektir. Tüm koordinatlar mevcut AABB collider listelerine, `spawnPoints` dizilerine ve `HELI_DROP_SLOTS` konumlarına karşı çakışmasızlık açısından doğrulanmıştır.
+Tüm 4 haritada `spawnLines` / `spawnZones` yalnızca minimap görsel vurgusudur; düşmanların rakip üsse girip bayrak almasını engelleyen hiçbir fiziksel bariyer yoktur ve eklenmeyecektir. Bayrak koordinatları mevcut AABB collider listeleri, TDM `spawnPoints` dizileri ve `HELI_DROP_SLOTS` konumlarına karşı çakışmasızlık açısından doğrulanmıştır. QA tarafından doğrulanmış 56 CTF spawn slotu §2.4'te yer alır.
 
 ### 3.1 Özet Koordinat Tablosu (Tüm Haritalar — `radiusMeters: 2.0`)
 
-| Harita (`MapId`) | Simetri | `flagRed` `(x, y, z)` | `flagBlue` `(x, y, z)` | Bayraklar Arası Mesafe | En Yakın Duvar/Collider | En Yakın Respawn | En Yakın Heli Slotu | Üs Kapı Sayısı |
-|---|---|---|---|---|---|---|---|---|
-| `avm_food_court` | Z-Ayna | `(0.0, 0.0, -22.75)` | `(0.0, 0.0, +22.75)` | `45.5 m` | `3.25 m` (`shell_wall_n/s`) | `3.25 m` (`red_2/3`, `blue_2/3`) | Yok (kapalı harita) | 3× `3.6 m` kapı |
-| `abandoned_port` | Z-Ayna | `(0.0, 0.0, -54.25)` | `(0.0, 0.0, +54.25)` | `108.5 m` | `3.25 m` (`port_shell_wall_n/s`) | `11.50 m` (`red_4/5`, `blue_4/5`) | `2.69 m` (`±1.3, ±51.9`) | 3× `4.4 m` iç + 4× `4.4 m` dış |
-| `desert` | 180° Dönel | `(-37.5, 0.0, -53.0)` | `(+37.5, 0.0, +53.0)` | `129.8 m` | `10.80 m` (`base_s_wall_e`) | `7.57 m` (`red_7`, `blue_7`) | `2.69 m` (`red_heli_2/3/6/7`) | 2× `4.4 m` kemerli kapı |
-| `snow_base` | 180° Dönel | `(-37.5, 0.0, -53.0)` | `(+37.5, 0.0, +53.0)` | `129.8 m` | `11.00 m` (`sb_base_s_e`) | `7.57 m` (`red_7`, `blue_7`) | `2.69 m` (`red_heli_2/3/6/7`) | 2× `4.6 m` zırhlı kapı |
+| Harita (`MapId`) | Simetri | `flagRed` `(x, y, z)` | `flagBlue` `(x, y, z)` | Bayraklar Arası Mesafe | En Yakın Duvar/Collider | En Yakın TDM Respawn | En Yakın CTF Spawn | En Yakın Heli Slotu | Üs Kapı Sayısı |
+|---|---|---|---|---|---|---|---:|---|---|
+| `avm_food_court` | Z-Ayna | `(0.0, 0.0, -22.75)` | `(0.0, 0.0, +22.75)` | `45.5 m` | `3.25 m` (`shell_wall_n/s`) | `3.25 m` (`red_2/3`, `blue_2/3`) | `13.002 m` | Yok (kapalı harita) | 3× `3.6 m` kapı |
+| `abandoned_port` | Z-Ayna | `(0.0, 0.0, -54.25)` | `(0.0, 0.0, +54.25)` | `108.5 m` | `3.25 m` (`port_shell_wall_n/s`) | `11.50 m` (`red_4/5`, `blue_4/5`) | `22.423 m` | `2.69 m` (`±1.3, ±51.9`) | 3× `4.4 m` iç + 4× `4.4 m` dış |
+| `desert` | 180° Dönel | `(-37.5, 0.0, -53.0)` | `(+37.5, 0.0, +53.0)` | `129.8 m` | `10.80 m` (`base_s_wall_e`) | `7.57 m` (`red_7`, `blue_7`) | `12.176 m` | `2.69 m` (`red_heli_2/3/6/7`) | 2× `4.4 m` kemerli kapı |
+| `snow_base` | 180° Dönel | `(-37.5, 0.0, -53.0)` | `(+37.5, 0.0, +53.0)` | `129.8 m` | `11.00 m` (`sb_base_s_e`) | `7.57 m` (`red_7`, `blue_7`) | `12.176 m` | `2.69 m` (`red_heli_2/3/6/7`) | 2× `4.6 m` zırhlı kapı |
 
 ### 3.2 Harita Bazlı Taktik Yerleşim ve Kaçış Hatları (`MapFutureObjectives.ctf`)
 
@@ -160,7 +177,7 @@ Tüm 4 haritada `spawnLines` / `spawnZones` yalnızca minimap görsel vurgusudur
    - `flagBlue`: `{ id: 'ctf_flag_blue', x: 0.0, y: 0.0, z: 54.25, radiusMeters: 2.0 }`
    - `escapeNorth`: `{ id: 'ctf_escape_north', x: 0.0, y: 0.0, z: -48.5, widthMeters: 3.4, lengthMeters: 32.0 }`
    - `escapeSouth`: `{ id: 'ctf_escape_south', x: 0.0, y: 0.0, z: 48.5, widthMeters: 3.4, lengthMeters: 32.0 }`
-   - **Taktik Not:** Bayraklar helikopter iniş avlusu merkezindedir (`PORT_HELI_INTRO_CONFIG.redHelipadCenter` / `blueHelipadCenter`). Hemen önünde `4.4 m` orta iç kapı (`X ∈ [-2.2, +2.2]`), yanlarda `X = ±27.5` yan iç kapılar ve `Z = ±45.9` hattında 4 geniş dış kapı bulunur. En yakın respawn `11.5 m` uzaktadır; bu sayede spawn-camping veya doğuşta anında çakışma olmaz. Taşıyıcılar zemin konteyner hatlarını veya `Y = 3.30 m` gökyüzü köprülerini kullanarak kaçabilir.
+   - **Taktik Not:** Bayraklar helikopter iniş avlusu merkezindedir (`PORT_HELI_INTRO_CONFIG.redHelipadCenter` / `blueHelipadCenter`). Hemen önünde `4.4 m` orta iç kapı (`X ∈ [-2.2, +2.2]`), yanlarda `X = ±27.5` yan iç kapılar ve `Z = ±45.9` hattında 4 geniş dış kapı bulunur. En yakın **TDM** respawn `11.5 m` uzaktadır; CTF spawn mesafesi §2.4'teki havuzla `22.423 m` olur. Taşıyıcılar zemin konteyner hatlarını veya `Y = 3.30 m` gökyüzü köprülerini kullanarak kaçabilir.
 
 3. **Tarihi Kasaba (`desert` — `105 × 130 m`, `Y: 0..16 m`)**
    - Mevcut `DESERT_FUTURE_OBJECTIVES.ctf` birebir doğrulanmış ve onaylanmıştır:
@@ -168,7 +185,7 @@ Tüm 4 haritada `spawnLines` / `spawnZones` yalnızca minimap görsel vurgusudur
      - `flagBlue`: `{ id: 'ctf_flag_blue', x: 37.5, y: 0.0, z: 53.0, radiusMeters: 2.0 }`
      - `escapeNorth`: `{ id: 'ctf_escape_north', x: 0.0, y: 0.0, z: -26.2, widthMeters: 3.9, lengthMeters: 33.6 }`
      - `escapeSouth`: `{ id: 'ctf_escape_south', x: 0.0, y: 0.0, z: 26.2, widthMeters: 3.9, lengthMeters: 33.6 }`
-   - **Taktik Not:** Kuzeybatı Kırmızı ve Güneydoğu Mavi köşe avlularının tam merkezinde (`10.8 m` duvar boşluğu, `7.57 m` en yakın respawn). İki `4.4 m` kemerli kapı (Güney/Batı A hattı ve Doğu/Kuzey Bağlantı hattı) çift yönlü sızma ve kaçış imkânı verir; kemerli alt geçitler (`Z = ±26.2`) taşıyıcı için doğal kaçış tünelleridir.
+   - **Taktik Not:** Kuzeybatı Kırmızı ve Güneydoğu Mavi köşe avlularının tam merkezinde (`10.8 m` duvar boşluğu, `7.57 m` en yakın TDM respawn). İki `4.4 m` kemerli kapı (Güney/Batı A hattı ve Doğu/Kuzey Bağlantı hattı) çift yönlü sızma ve kaçış imkânı verir; kemerli alt geçitler (`Z = ±26.2`) taşıyıcı için doğal kaçış tünelleridir. CTF doğuşları §2.4 havuzunu kullanır.
 
 4. **Karlı Askeri Üs (`snow_base` — `105 × 130 m`, `Y: 0..22 m`)**
    - Yeni `SNOW_BASE_FUTURE_OBJECTIVES.ctf` eklenir:
@@ -176,7 +193,7 @@ Tüm 4 haritada `spawnLines` / `spawnZones` yalnızca minimap görsel vurgusudur
      - `flagBlue`: `{ id: 'ctf_flag_blue', x: 37.5, y: 0.0, z: 53.0, radiusMeters: 2.0 }`
      - `escapeNorth`: `{ id: 'ctf_escape_north', x: 0.0, y: 0.0, z: -31.5, widthMeters: 5.0, lengthMeters: 28.0 }`
      - `escapeSouth`: `{ id: 'ctf_escape_south', x: 0.0, y: 0.0, z: 31.5, widthMeters: 5.0, lengthMeters: 28.0 }`
-   - **Taktik Not:** Çapraz köşe askeri üs avlularının tam merkezinde (`11.0 m` duvar boşluğu, `7.57 m` en yakın respawn). Taşıyıcılar Batı Konteyner Labirenti + Helipad, Orta Çelik Köprü / Alt Hendek veya Doğu 8 Odalı Beton Sığınak üzerinden 3 farklı yüksek-risk/düşük-risk rotayla kaçabilir.
+   - **Taktik Not:** Çapraz köşe askeri üs avlularının tam merkezinde (`11.0 m` duvar boşluğu, `7.57 m` en yakın TDM respawn). Taşıyıcılar Batı Konteyner Labirenti + Helipad, Orta Çelik Köprü / Alt Hendek veya Doğu 8 Odalı Beton Sığınak üzerinden 3 farklı yüksek-risk/düşük-risk rotayla kaçabilir. CTF doğuşları §2.4 havuzunu kullanır.
 
 ---
 
@@ -260,7 +277,7 @@ Mevcut karbon-taktik görsel dil (`frontend/src/styles/global.css`) birebir koru
      - `summary`: `Kırmızı vs Mavi · Rakip bayrağını üssüne taşıyarak skor yap`
      - `specs`:
        - `HEDEF`: `Rakip bayrağını kap ve kendi bayrağın üssündeyken kaidene teslim et`
-       - `MAÇ BİTİŞİ`: `3 Bayrak veya 5 Bayrak · 10 dk tavan süre · Eşitlikte Altın Bayrak`
+       - `MAÇ BİTİŞİ`: `3 Bayrak · 15 dk / 5 Bayrak · 20 dk · Eşitlikte Altın Bayrak`
        - `VARYANTLAR`: `Standart, Pompalı Modu ve Sniper Modu`
      - **Kapak SVG (`home-mode-cover--ctf`):** `tdm` kartıyla aynı `320×140` keskin taktik vektör dilinde; sol tarafta Kırmızı bayrak direği + üs kaidesi, sağ tarafta Mavi bayrak direği + üs kaidesi, ortada zıt yönlü kesikli kaçış okları ve altın şevron bayrak amblemi.
      - **Alt CTA Butonları (v1.6.0 birleşik standart):**
@@ -280,7 +297,7 @@ Mevcut karbon-taktik görsel dil (`frontend/src/styles/global.css`) birebir koru
    - `matchMode === 'team_deathmatch'` seçiliyken: Mevcut 10'lu öldürme/süre ızgarası (`1v1/2v2` ve `4v4/6v6` format kuralı korunur).
    - `matchMode === 'capture_the_flag'` seçiliyken: 2'li temiz `SegmentedControl` görünür:
      - **`3 Bayrak`** *(varsayılan)* | **`5 Bayrak`**
-     - Alt bilgi satırı: `10 dakika tavan süre · Süre dolduğunda skor eşitse Altın Bayrak uzatması başlar (ilk bayrak teslimi kazanır).`
+     - Alt bilgi satırı seçime göre değişir: `3 Bayrak: 15 dakika tavan` / `5 Bayrak: 20 dakika tavan`; her ikisinde de süre dolduğunda skor eşitse Altın Bayrak uzatması başlar (ilk bayrak teslimi kazanır).
 
 ### 5.3 Bekleme Lobisi (`WaitingLobbyView.tsx`)
 
@@ -289,16 +306,16 @@ Mevcut karbon-taktik görsel dil (`frontend/src/styles/global.css`) birebir koru
 2. **Sağ Sütun Host Kontrolleri:**
    - **OYUN MODLARI:** `Takımlı Ölüm Maçı` ve `Bayrak Taşıma` gerçek sunucu çağrısına (`handleSettingUpdate({ matchMode })`) bağlanır! (Önceki local state yerine `room.matchMode` kullanılır.)
    - **MAÇ VARYANTI:** 3'lü ızgara (`tactical-choice-grid--3`): `STANDART` | `POMPALI` | `SNİPER` (tooltip tam ad + açıklama gösterir).
-   - **BİTİŞ:** `room.matchMode === 'capture_the_flag'` iken 2'li ızgara (`3 BAYRAK` | `5 BAYRAK`) + altında `10 dk tavan · Eşitlikte Altın Bayrak` ipucu; TDM iken mevcut 5×2 ızgara.
+   - **BİTİŞ:** `room.matchMode === 'capture_the_flag'` iken 2'li ızgara (`3 BAYRAK · 15 DK` | `5 BAYRAK · 20 DK`) + altında `Süre dolduğunda eşitlikte Altın Bayrak` ipucu; TDM iken mevcut 5×2 ızgara.
    - **Salt Okunur (Non-Host) Özet:** `OYUN MODU` satırı `room.matchMode` değerini (`Takımlı Ölüm Maçı` / `Bayrak Taşıma`) gösterir; `MAÇ VARYANTI` satırı `Standart` / `Pompalı Modu` / `Sniper Modu` gösterir.
 3. **Oyuncu Kartı Silah Önizlemesi:** `room.gameMode === 'shotgun_only'` ise `'shotgun'`, `room.gameMode === 'sniper_only'` ise `'sniper'`, değilse `player.weaponId` gösterilir.
 
 ### 5.4 Açık Lobiler Listesi (`HomePage.tsx`)
 
 Her `.open-room-item` kartının `.open-room-meta` satırında:
-- Harita rozeti (`AVM` / `LİMAN` / `KASABA` / `KARLI ÜS`)
-- **Oyun Modu rozeti:** `room.matchMode === 'capture_the_flag'` ise altın/taktik **`BAYRAK`** rozeti (`.badge-mode-ctf is-compact`, title: `Bayrak Taşıma · 10 dk tavan · Altın Bayrak`); TDM için mevcut sade görünüm korunur.
-- Format (`4v4`) ve Bitiş (`3 Bayrak` / `50 Öld` / `10 dk`) çipleri
+   - Harita rozeti (`AVM` / `LİMAN` / `KASABA` / `KARLI ÜS`)
+- **Oyun Modu rozeti:** `room.matchMode === 'capture_the_flag'` ise altın/taktik **`BAYRAK`** rozeti (`.badge-mode-ctf is-compact`, title: `Bayrak Taşıma · 3 Bayrak 15 dk / 5 Bayrak 20 dk · Altın Bayrak`); TDM için mevcut sade görünüm korunur.
+- Format (`4v4`) ve seçili Bitiş (`3 Bayrak · 15 dk` / `5 Bayrak · 20 dk` / TDM hedefi) çipleri
 - **Maç Varyantı rozeti:** `shotgun_only` → **`Pompalı Modu`** (`.badge-variant-shotgun is-compact`), `sniper_only` → **`Sniper Modu`** (`.badge-variant-sniper is-compact`).
 
 ---
@@ -311,7 +328,7 @@ Her `.open-room-item` kartının `.open-room-meta` satırında:
 
 ```text
 ┌────────────────────────────────────────────────────────────────────┐
-│ [■] 2   │     07:42        │   1 [■] │   ← Üst ana skor & 10 dk tavan saat
+│ [■] 2   │     07:42        │   1 [■] │   ← Üst ana skor & seçili 15/20 dk tavan saati
 │         │  HEDEF: 3 BAYRAK │         │      (Uzatmada: ALTIN BAYRAK / İLK TESLİM KAZANIR)
 ├──────────────────┬───────────────────┤
 │ [⚑] ÜSTE         │  TAŞINIYOR (Kaya) │   ← Alt kompakt bayrak durum hapları

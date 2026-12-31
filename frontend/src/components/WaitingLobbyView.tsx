@@ -620,7 +620,7 @@ export function WaitingLobbyView({
             {isCtfMode && (
               <span
                 className="badge-mode-ctf is-compact"
-                title="Bayrak Taşıma · 10 dk tavan · Eşitlikte Altın Bayrak"
+                title={`Bayrak Taşıma · ${room.endCondition === 'flags_5' ? '20' : '15'} dk tavan · Eşitlikte Altın Bayrak`}
               >
                 ⚑ {MATCH_MODE_SHORT_LABELS.capture_the_flag}
               </span>
@@ -1176,7 +1176,7 @@ export function WaitingLobbyView({
                             type="button"
                             role="radio"
                             aria-checked={active}
-                            title={`${cfg.label} · 10 dk tavan süre · Eşitlikte Altın Bayrak`}
+                            title={`${cfg.label} · ${condId === 'flags_5' ? '20' : '15'} dk tavan süre · Eşitlikte Altın Bayrak`}
                             className={`tactical-choice-btn is-mode-btn${
                               active ? ' is-active' : ''
                             }`}
@@ -1190,7 +1190,7 @@ export function WaitingLobbyView({
                       })}
                     </div>
                     <span className="tactical-format-hint">
-                      10 dk tavan · Eşitlikte Altın Bayrak
+                      {room.endCondition === 'flags_5' ? '20' : '15'} dk tavan · Eşitlikte Altın Bayrak
                     </span>
                   </>
                 ) : (
