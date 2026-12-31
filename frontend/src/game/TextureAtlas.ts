@@ -1991,782 +1991,708 @@ function generateMapTexture(
 }
 
 export interface CharacterSkinTextures {
-  torso: THREE.CanvasTexture;
   headFront: THREE.CanvasTexture;
   headSide: THREE.CanvasTexture;
-  limb: THREE.CanvasTexture;
-  pants: THREE.CanvasTexture;
+  torso: THREE.CanvasTexture;
+  vest: THREE.CanvasTexture;
+  upperArm: THREE.CanvasTexture;
+  forearm: THREE.CanvasTexture;
+  thigh: THREE.CanvasTexture;
+  shin: THREE.CanvasTexture;
+  gear: THREE.CanvasTexture;
+  boot: THREE.CanvasTexture;
 }
 
-function drawDigitalCamo(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  palette: readonly [string, string, string, string],
-  seed: number
-): void {
-  px(ctx, 0, 0, w, h, palette[0]);
-  for (let y = 0; y < h; y += 2) {
-    for (let x = 0; x < w; x += 2) {
-      const r = hash2(x, y, seed);
-      if (r > 0.72) px(ctx, x, y, 2, 2, palette[1]);
-      else if (r < 0.24) px(ctx, x, y, 2, 2, palette[2]);
-      else if (r > 0.48 && r < 0.56) px(ctx, x, y, 2, 2, palette[3]);
-    }
-  }
+interface OperatorTeamPalette {
+  camo: readonly [string, string, string, string];
+  vestBase: string;
+  vestMid: string;
+  vestDark: string;
+  accent: string;
+  accentBright: string;
+  accentShadow: string;
+  bootBase: string;
+  bootMid: string;
+  bootSole: string;
+  skinBase: string;
+  skinMid: string;
+  skinShadow: string;
+  skinDeep: string;
+  skinHi: string;
 }
 
-/**
- * v1.3.0 32×32 Dijital Kamuflaj & Operatöre Özel Asker Yüz/Uzuv Dokuları (DESIGN_SYSTEM.md §5.3):
- * - Kırmızı Takım: karbon-füme dijital kamuflaj + #DA463E / #FF6B63 yüksek görünürlüklü şeritler
- * - Mavi Takım: zeytin-çelik dijital kamuflaj + #3B82F6 / #60A5FA yüksek görünürlüklü şeritler
- */
-function generateTeamSkin(
+function getOperatorTeamPalette(
   team: TeamId,
-  operatorId: OperatorId = DEFAULT_OPERATOR_ID
-): CharacterSkinTextures {
+  operatorId: OperatorId
+): OperatorTeamPalette {
   const isRed = team === 'red';
+  const isOliveGroup = operatorId === 'kaplan' || operatorId === 'kurt';
+
   const camo: readonly [string, string, string, string] = isRed
-    ? ['#242933', '#333A47', '#1A1E26', '#454E5E']
-    : ['#2B383B', '#3A4C52', '#1F2A2E', '#4E626A'];
-  const vestBase = isRed ? '#363B38' : '#2E3B3E';
-  const vestDark = isRed ? '#252A28' : '#212B2E';
-  const vestHi = isRed ? '#4E5651' : '#45575B';
-  const accent = isRed ? '#DA463E' : '#3B82F6';
-  const accentBright = isRed ? '#FF6B63' : '#60A5FA';
+    ? isOliveGroup
+      ? ['#4E5A4C', '#616E5D', '#3C463B', '#6E7969']
+      : ['#4A525C', '#5D6773', '#394048', '#6F7B8A']
+    : isOliveGroup
+      ? ['#3C506B', '#506888', '#304057', '#627B9B']
+      : ['#384C68', '#4C6485', '#2D3D54', '#5E7696'];
 
-  // 1. Torso (32×32): dijital kamuflaj + yaka + hücum yeleği tabanı + yüksek kontrastlı takım şeridi + kemer
-  const [tc, tctx] = createCanvas(32);
-  drawDigitalCamo(tctx, 32, 32, camo, isRed ? 201 : 301);
-  // Omuz üstü parlak takım şeridi
-  px(tctx, 0, 0, 32, 3, accent);
-  px(tctx, 0, 0, 32, 1, accentBright);
-  // Yelek alt tabanı
-  px(tctx, 4, 5, 24, 19, vestBase);
-  px(tctx, 6, 7, 20, 15, vestDark);
-  // Yelek şeritleri ve MOLLE kayışları
-  for (let y = 8; y < 20; y += 3) {
-    px(tctx, 6, y, 20, 1, vestHi);
-  }
-  // Göğüs orta takım şeridi
-  px(tctx, 11, 7, 10, 3, accent);
-  px(tctx, 12, 7, 8, 1, accentBright);
-  // Kemer & metal toka
-  px(tctx, 0, 24, 32, 4, '#181B22');
-  px(tctx, 12, 24, 8, 4, '#8A96A8');
-  px(tctx, 14, 25, 4, 2, '#181B22');
+  const vestBase = isRed
+    ? isOliveGroup
+      ? '#4B554C'
+      : '#49515C'
+    : '#3F5166';
+  const vestMid = isRed
+    ? isOliveGroup
+      ? '#5E6A5E'
+      : '#5C6673'
+    : '#536982';
+  const vestDark = isRed
+    ? isOliveGroup
+      ? '#363E37'
+      : '#343B44'
+    : '#2E3C4D';
 
-  // 2. Head Front (32×32): belirgin piksel asker yüzü (kaş, göz, burun, çene) + operatör yüz detayları
-  const [hfc, hfctx] = createCanvas(32);
-  if (operatorId === 'kaplan') {
-    // Kaplan yumuşak 3D yüz: sıcak ten, hafif çatık kararlı kaşlar, net gözler, yumuşak yanak/çene gölgeleri
-    px(hfctx, 0, 0, 32, 32, '#E6A878');
-    // Üst miğfer gölge geçişi
-    px(hfctx, 0, 0, 32, 5, '#2B3238');
-    px(hfctx, 0, 5, 32, 2, '#1B2025');
-    px(hfctx, 0, 7, 32, 2, '#C8875B');
-    // Yumuşak yanak ve çene kontur gölgeleri
-    px(hfctx, 0, 7, 3, 25, '#BD7E53');
-    px(hfctx, 29, 7, 3, 25, '#BD7E53');
-    px(hfctx, 3, 18, 2, 11, '#D69567');
-    px(hfctx, 27, 18, 2, 11, '#D69567');
-    px(hfctx, 3, 25, 26, 4, '#CF9064');
-    px(hfctx, 11, 25, 10, 3, '#DCA072');
-    px(hfctx, 2, 28, 28, 4, '#B5764B');
-    // Hafif çatık kararlı kalın kaşlar ve kaş altı yumuşak gölge
-    px(hfctx, 6, 12, 7, 1, '#C9885C');
-    px(hfctx, 19, 12, 7, 1, '#C9885C');
-    px(hfctx, 5, 10, 5, 2, '#241712');
-    px(hfctx, 9, 11, 5, 2, '#241712');
-    px(hfctx, 22, 10, 5, 2, '#241712');
-    px(hfctx, 18, 11, 5, 2, '#241712');
-    // Net odaklanmış gözler
-    px(hfctx, 6, 13, 6, 3, '#FAF7F5');
-    px(hfctx, 20, 13, 6, 3, '#FAF7F5');
-    px(hfctx, 9, 13, 3, 3, '#171110');
-    px(hfctx, 20, 13, 3, 3, '#171110');
-    px(hfctx, 9, 13, 1, 1, '#3A2E2C');
-    px(hfctx, 22, 13, 1, 1, '#3A2E2C');
-    px(hfctx, 6, 16, 6, 1, '#D39264');
-    px(hfctx, 20, 16, 6, 1, '#D39264');
-    // Yumuşak burun köprüsü ve gölgesi
-    px(hfctx, 15, 14, 2, 4, '#D69466');
-    px(hfctx, 14, 18, 4, 2, '#C58154');
-    // Kararlı düz ağız ve alt dudak gölgesi
-    px(hfctx, 11, 22, 10, 2, '#8F5132');
-    px(hfctx, 11, 22, 1, 2, '#753E24');
-    px(hfctx, 20, 22, 1, 2, '#753E24');
-    px(hfctx, 13, 24, 6, 1, '#C28156');
-    // 3D çene kayışı temas gölgesi (dış kenarlarda ince)
-    px(hfctx, 0, 15, 2, 14, '#22272E');
-    px(hfctx, 30, 15, 2, 14, '#22272E');
-    px(hfctx, 2, 29, 28, 3, '#22272E');
-  } else if (operatorId === 'tilki') {
-    // Tilki yumuşak 3D yüz: sıcak keşif teni, 2 tonlu saç geçişi, çevik odaklanmış ifade
-    px(hfctx, 0, 0, 32, 32, '#E8AC7E');
-    // Üst 2 tonlu kısa dik saç ve alın geçiş gölgesi
-    px(hfctx, 0, 0, 32, 6, '#2A221E');
-    px(hfctx, 0, 6, 4, 6, '#2A221E');
-    px(hfctx, 28, 6, 4, 6, '#2A221E');
-    px(hfctx, 4, 6, 5, 2, '#2A221E');
-    px(hfctx, 11, 6, 6, 3, '#2A221E');
-    px(hfctx, 19, 6, 5, 2, '#2A221E');
-    px(hfctx, 5, 2, 6, 3, '#42352E');
-    px(hfctx, 14, 1, 6, 4, '#42352E');
-    px(hfctx, 22, 2, 5, 3, '#42352E');
-    px(hfctx, 15, 2, 3, 2, '#54443B');
-    px(hfctx, 3, 8, 26, 2, '#CB8C60');
-    // Yumuşak yanak ve çene kontur gölgeleri
-    px(hfctx, 0, 11, 3, 21, '#C2845A');
-    px(hfctx, 29, 11, 3, 21, '#C2845A');
-    px(hfctx, 3, 19, 2, 10, '#D9996C');
-    px(hfctx, 27, 19, 2, 10, '#D9996C');
-    px(hfctx, 5, 18, 3, 1, '#F0BA8F');
-    px(hfctx, 24, 18, 3, 1, '#F0BA8F');
-    px(hfctx, 3, 25, 26, 4, '#D29368');
-    px(hfctx, 12, 25, 8, 3, '#E0A376');
-    px(hfctx, 2, 28, 28, 4, '#B97B51');
-    // Keskin çevik kaşlar ve kaş altı yumuşak gölge
-    px(hfctx, 6, 12, 7, 1, '#CC8D62');
-    px(hfctx, 19, 12, 7, 1, '#CC8D62');
-    px(hfctx, 5, 10, 6, 2, '#2A1D17');
-    px(hfctx, 10, 11, 3, 2, '#2A1D17');
-    px(hfctx, 21, 10, 6, 2, '#2A1D17');
-    px(hfctx, 19, 11, 3, 2, '#2A1D17');
-    // Canlı, net gözler
-    px(hfctx, 6, 13, 6, 3, '#FAF7F5');
-    px(hfctx, 20, 13, 6, 3, '#FAF7F5');
-    px(hfctx, 8, 13, 3, 3, '#171110');
-    px(hfctx, 21, 13, 3, 3, '#171110');
-    px(hfctx, 8, 13, 1, 1, '#473A35');
-    px(hfctx, 21, 13, 1, 1, '#473A35');
-    px(hfctx, 6, 16, 6, 1, '#D5966A');
-    px(hfctx, 20, 16, 6, 1, '#D5966A');
-    // Yumuşak burun köprüsü ve gölgesi
-    px(hfctx, 15, 14, 2, 4, '#D9986B');
-    px(hfctx, 14, 18, 4, 2, '#C78559');
-    // Kendinden emin hafif tebessümlü ağız
-    px(hfctx, 11, 22, 10, 2, '#935536');
-    px(hfctx, 11, 22, 1, 2, '#7B4227');
-    px(hfctx, 20, 21, 2, 2, '#7B4227');
-    px(hfctx, 13, 24, 6, 1, '#C4845A');
-  } else if (operatorId === 'kurt') {
-    // Kurt yumuşak 3D yüz: bronz komando teni, bandana alın geçişi, yoğun çatık bakış
-    px(hfctx, 0, 0, 32, 32, '#DE9B6B');
-    // Üst dağınık koyu saç + takım bandanası + bandana altı gölge
-    px(hfctx, 0, 0, 32, 5, '#1F1916');
-    px(hfctx, 5, 1, 7, 2, '#332924');
-    px(hfctx, 18, 2, 8, 2, '#332924');
-    px(hfctx, 0, 5, 32, 5, accent);
-    px(hfctx, 0, 5, 32, 1, accentBright);
-    px(hfctx, 0, 10, 32, 2, '#B57449');
-    // Köşeli komando yanak ve hafif kirli sakal çene gölgeleri
-    px(hfctx, 0, 10, 3, 22, '#B47348');
-    px(hfctx, 29, 10, 3, 22, '#B47348');
-    px(hfctx, 3, 19, 3, 9, '#CC8A5C');
-    px(hfctx, 26, 19, 3, 9, '#CC8A5C');
-    px(hfctx, 4, 24, 24, 5, '#C28054');
-    px(hfctx, 11, 25, 10, 3, '#D29062');
-    px(hfctx, 2, 28, 28, 4, '#A86940');
-    // Sert çatık kalın kaşlar ve kaş altı gölge
-    px(hfctx, 6, 12, 7, 1, '#BE7C50');
-    px(hfctx, 19, 12, 7, 1, '#BE7C50');
-    px(hfctx, 5, 10, 5, 2, '#1D130E');
-    px(hfctx, 9, 11, 5, 2, '#1D130E');
-    px(hfctx, 22, 10, 5, 2, '#1D130E');
-    px(hfctx, 18, 11, 5, 2, '#1D130E');
-    // Odaklanmış sert gözler
-    px(hfctx, 6, 13, 6, 3, '#FAF7F5');
-    px(hfctx, 20, 13, 6, 3, '#FAF7F5');
-    px(hfctx, 9, 13, 3, 3, '#140F0E');
-    px(hfctx, 20, 13, 3, 3, '#140F0E');
-    px(hfctx, 9, 13, 1, 1, '#382D2B');
-    px(hfctx, 22, 13, 1, 1, '#382D2B');
-    px(hfctx, 6, 16, 6, 1, '#C48256');
-    px(hfctx, 20, 16, 6, 1, '#C48256');
-    // Belirgin burun köprüsü ve gölgesi
-    px(hfctx, 15, 14, 2, 4, '#CE8B5D');
-    px(hfctx, 14, 18, 4, 2, '#BA774B');
-    // Ciddi kararlı düz ağız
-    px(hfctx, 11, 22, 10, 2, '#86492B');
-    px(hfctx, 11, 22, 1, 2, '#6B361D');
-    px(hfctx, 20, 22, 1, 2, '#6B361D');
-    px(hfctx, 13, 24, 6, 1, '#B6754B');
-  } else {
-    // Şahin yumuşak 3D yüz: deneyimli komutan teni, bere geçişi, sert kaşlar, gür katmanlı sakal ve bıyık
-    px(hfctx, 0, 0, 32, 32, '#DFA071');
-    // Taktik bere & takım şeridi + alın gölgesi
-    px(hfctx, 0, 0, 32, 6, '#262B34');
-    px(hfctx, 4, 1, 12, 2, '#363E4A');
-    px(hfctx, 0, 6, 32, 2, accent);
-    px(hfctx, 0, 6, 32, 1, accentBright);
-    px(hfctx, 0, 8, 32, 2, '#BE7D52');
-    // Şakak ve yanak yumuşak gölgeleri
-    px(hfctx, 0, 8, 3, 24, '#B6774C');
-    px(hfctx, 29, 8, 3, 24, '#B6774C');
-    px(hfctx, 3, 14, 2, 7, '#CE8E60');
-    px(hfctx, 27, 14, 2, 7, '#CE8E60');
-    // Gür komutan kaşları ve kaş altı gölge
-    px(hfctx, 6, 12, 7, 1, '#C28156');
-    px(hfctx, 19, 12, 7, 1, '#C28156');
-    px(hfctx, 5, 10, 8, 2, '#2D2018');
-    px(hfctx, 19, 10, 8, 2, '#2D2018');
-    px(hfctx, 7, 10, 3, 1, '#4A3A2E');
-    px(hfctx, 22, 10, 3, 1, '#4A3A2E');
-    // Otoriter odaklanmış gözler
-    px(hfctx, 6, 13, 6, 3, '#FAF7F5');
-    px(hfctx, 20, 13, 6, 3, '#FAF7F5');
-    px(hfctx, 9, 13, 3, 3, '#16100F');
-    px(hfctx, 20, 13, 3, 3, '#16100F');
-    px(hfctx, 9, 13, 1, 1, '#3C302C');
-    px(hfctx, 22, 13, 1, 1, '#3C302C');
-    px(hfctx, 6, 16, 6, 1, '#C7865A');
-    px(hfctx, 20, 16, 6, 1, '#C7865A');
-    // Güçlü burun köprüsü ve gölgesi
-    px(hfctx, 15, 14, 2, 4, '#CE8D60');
-    px(hfctx, 14, 18, 4, 2, '#BB7A4E');
-    // 3D sakal & bıyıkla doğal birleşen katmanlı gür sakal
-    px(hfctx, 2, 17, 3, 4, '#4B392C');
-    px(hfctx, 27, 17, 3, 4, '#4B392C');
-    px(hfctx, 1, 20, 30, 12, '#3A2C22');
-    px(hfctx, 0, 20, 3, 12, '#261C15');
-    px(hfctx, 29, 20, 3, 12, '#261C15');
-    px(hfctx, 2, 29, 28, 3, '#261C15');
-    px(hfctx, 6, 20, 20, 3, '#544235');
-    px(hfctx, 8, 20, 16, 1, '#634F40');
-    px(hfctx, 11, 23, 10, 2, '#231912');
-    px(hfctx, 13, 24, 6, 1, '#7A4831');
-    px(hfctx, 6, 25, 20, 4, '#49382C');
-    px(hfctx, 11, 26, 10, 2, '#574437');
-  }
-
-  // 3. Head Side (32×32)
-  const [hsc, hsctx] = createCanvas(32);
-  if (operatorId === 'kaplan') {
-    px(hsctx, 0, 0, 32, 32, '#D9986A');
-    px(hsctx, 0, 0, 32, 16, '#2B3136');
-    px(hsctx, 0, 10, 32, 3, accent);
-    px(hsctx, 12, 16, 6, 16, '#181C20');
-  } else if (operatorId === 'tilki') {
-    px(hsctx, 0, 0, 32, 32, '#DCA072');
-    px(hsctx, 0, 26, 32, 6, '#C2845A');
-    px(hsctx, 0, 0, 32, 13, '#2A221E');
-    px(hsctx, 4, 2, 10, 4, '#42352E');
-    px(hsctx, 18, 4, 9, 4, '#42352E');
-    px(hsctx, 0, 13, 6, 9, '#2A221E');
-    px(hsctx, 0, 13, 32, 2, '#BE8056');
-    px(hsctx, 9, 12, 14, 12, '#1E242E');
-    px(hsctx, 10, 13, 12, 10, '#2D3542');
-    px(hsctx, 13, 15, 6, 6, accent);
-  } else if (operatorId === 'kurt') {
-    px(hsctx, 0, 0, 32, 32, '#D39162');
-    px(hsctx, 0, 26, 32, 6, '#B47348');
-    px(hsctx, 0, 0, 32, 6, '#1F1916');
-    px(hsctx, 6, 1, 10, 3, '#332924');
-    px(hsctx, 0, 6, 32, 5, accent);
-    px(hsctx, 0, 6, 32, 1, accentBright);
-    px(hsctx, 0, 11, 32, 2, '#A86940');
-    px(hsctx, 12, 11, 5, 5, '#1F1916');
-    px(hsctx, 11, 16, 8, 8, '#C28054');
-  } else if (operatorId === 'sahin') {
-    px(hsctx, 0, 0, 32, 32, '#D49466');
-    px(hsctx, 0, 0, 32, 9, '#262B34');
-    px(hsctx, 5, 2, 12, 3, '#353D49');
-    px(hsctx, 0, 9, 32, 2, accent);
-    px(hsctx, 0, 9, 32, 1, accentBright);
-    px(hsctx, 0, 11, 32, 2, '#B6774C');
-    px(hsctx, 0, 12, 9, 9, '#3A2C22');
-    px(hsctx, 12, 14, 8, 6, '#BE7E53');
-    px(hsctx, 0, 20, 32, 12, '#3A2C22');
-    px(hsctx, 0, 20, 32, 2, '#4D3B2E');
-    px(hsctx, 0, 28, 32, 4, '#291E16');
-  }
-
-  // 4. Arm/Limb (32×32): operatöre özel kol + pazubantı + eldiven
-  const [lc, lctx] = createCanvas(32);
-  if (operatorId === 'kurt') {
-    // Kurt: açık kaslı ten kol + üstte kısa kol bandı + bilek sargısı + parmaksız eldiven
-    px(lctx, 0, 0, 32, 32, '#E3A373');
-    px(lctx, 0, 0, 32, 6, camo[0]);
-    px(lctx, 0, 4, 32, 3, accent);
-    px(lctx, 0, 11, 32, 2, '#C78355');
-    // Kumaş bilek sargısı (takım rengi + siyah)
-    px(lctx, 0, 21, 32, 4, '#181C22');
-    px(lctx, 0, 22, 32, 2, accent);
-    // Parmaksız komando eldiveni
-    px(lctx, 0, 25, 32, 4, '#1E222A');
-    px(lctx, 0, 29, 32, 3, '#E3A373');
-  } else {
-    drawDigitalCamo(lctx, 32, 32, camo, isRed ? 204 : 304);
-    // Yüksek görünürlüklü takım kol pazubantı
-    px(lctx, 0, 5, 32, 5, accent);
-    px(lctx, 0, 5, 32, 1, accentBright);
-    if (operatorId === 'tilki') {
-      // Kıvrık kol + yarım parmak hafif eldiven
-      px(lctx, 0, 17, 32, 7, '#E3A373');
-      px(lctx, 0, 21, 32, 2, '#1F242D'); // saat
-      px(lctx, 0, 24, 32, 5, '#252B34');
-      px(lctx, 0, 29, 32, 3, '#E3A373');
-    } else if (operatorId === 'sahin') {
-      // Ağır zırhlı manşet + güçlendirilmiş eldiven
-      px(lctx, 0, 18, 32, 6, '#3B4250');
-      px(lctx, 0, 20, 32, 2, '#64748B');
-      px(lctx, 0, 24, 32, 8, '#171A21');
-    } else {
-      // Kaplan: taktik bileklik + siyah tam parmak eldiven
-      px(lctx, 0, 21, 32, 2, '#475569');
-      px(lctx, 0, 23, 32, 9, '#161920');
-      px(lctx, 4, 25, 24, 2, '#2B313D');
-    }
-  }
-
-  // 5. Pants & Boots (32×32): 32×32 dijital kamuflaj + dizlik + ağır taktik bot
-  const [pc, pctx] = createCanvas(32);
-  drawDigitalCamo(pctx, 32, 32, camo, isRed ? 205 : 305);
-  // Yan dikişte ince takım şeridi
-  px(pctx, 0, 2, 3, 18, accent);
-  // Koruyucu dizlik
-  px(pctx, 4, 10, 24, 6, '#232830');
-  px(pctx, 6, 11, 20, 4, '#39414E');
-  // Taktik bot (ağır tabanlı)
-  px(pctx, 0, 22, 32, 10, '#1B1E24');
-  px(pctx, 0, 22, 32, 2, '#343A46');
-  px(pctx, 0, 29, 32, 3, '#101216');
+  const skinMap: Record<
+    OperatorId,
+    { base: string; mid: string; shadow: string; deep: string; hi: string }
+  > = {
+    kaplan: {
+      base: '#ECA979',
+      mid: '#DC9768',
+      shadow: '#D18D60',
+      deep: '#C58054',
+      hi: '#F5BD92',
+    },
+    tilki: {
+      base: '#F0B082',
+      mid: '#DF9D70',
+      shadow: '#D29064',
+      deep: '#C68256',
+      hi: '#F8C49B',
+    },
+    kurt: {
+      base: '#E49E6E',
+      mid: '#D48E5F',
+      shadow: '#C88356',
+      deep: '#B97448',
+      hi: '#F0B388',
+    },
+    sahin: {
+      base: '#E8A577',
+      mid: '#D89365',
+      shadow: '#CC885B',
+      deep: '#BF7B4F',
+      hi: '#F2B98E',
+    },
+  };
+  const sk = skinMap[operatorId];
 
   return {
-    torso: configurePixelTexture(tc, false),
-    headFront: configurePixelTexture(hfc, false),
-    headSide: configurePixelTexture(hsc, false),
-    limb: configurePixelTexture(lc, false),
-    pants: configurePixelTexture(pc, false),
+    camo,
+    vestBase,
+    vestMid,
+    vestDark,
+    accent: isRed ? '#E03E36' : '#3B82F6',
+    accentBright: isRed ? '#FF756E' : '#7CC4FF',
+    accentShadow: isRed ? '#9C211C' : '#1D4ED8',
+    bootBase: isRed ? '#52473E' : '#4B443E',
+    bootMid: isRed ? '#63564B' : '#5B534C',
+    bootSole: '#272C33',
+    skinBase: sk.base,
+    skinMid: sk.mid,
+    skinShadow: sk.shadow,
+    skinDeep: sk.deep,
+    skinHi: sk.hi,
   };
 }
 
 /**
- * 64×64 mat ripstop taktik kumaş dokusu (VISUAL_STYLE_V1_5_0.md §3.2 & §3.4).
+ * Keskin dijital kamuflaj ızgarası (V1_8_5_SQUARE_CHARACTER_SPEC.md §2.2):
+ * - stylized (128×128): 8×8 px dijital piksel blokları (4 tonlu, bulanık olmayan)
+ * - classic (64×64): 4×4 px dijital piksel blokları
  */
-function drawRipstopFabric(
+function drawTacticalDigitalCamo(
   ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  base: string,
-  weaveLight: string,
-  seamShadow: string,
-  seed: number
+  size: number,
+  palette: readonly [string, string, string, string],
+  blockSize: number,
+  seed: number,
+  legacyTones?: readonly [string, string]
 ): void {
-  px(ctx, 0, 0, w, h, base);
-  for (let y = 0; y < h; y += 4) {
-    px(ctx, 0, y, w, 1, seamShadow);
-  }
-  for (let x = 0; x < w; x += 4) {
-    px(ctx, x, 0, 1, h, seamShadow);
-  }
-  for (let y = 1; y < h; y += 4) {
-    for (let x = 1; x < w; x += 4) {
-      const r = hash2(x, y, seed);
-      if (r > 0.56) {
-        px(ctx, x, y, 2, 2, weaveLight);
-      } else if (r < 0.16) {
-        px(ctx, x + 1, y + 1, 2, 1, seamShadow);
+  px(ctx, 0, 0, size, size, palette[0]);
+  for (let y = 0; y < size; y += blockSize) {
+    for (let x = 0; x < size; x += blockSize) {
+      const gx = x / blockSize;
+      const gy = y / blockSize;
+      const r = hash2(gx, gy, seed);
+      const rCluster = hash2(Math.floor(gx / 2), Math.floor(gy / 2), seed + 17);
+      if (r > 0.74 || (rCluster > 0.78 && r > 0.48)) {
+        px(ctx, x, y, blockSize, blockSize, palette[1]);
+      } else if (r < 0.25 || (rCluster < 0.22 && r < 0.55)) {
+        px(ctx, x, y, blockSize, blockSize, palette[2]);
+      } else if (r > 0.54 && r < 0.65) {
+        px(ctx, x, y, blockSize, blockSize, palette[3]);
       }
     }
+  }
+  // Snow Base v1.6 character-color contract: retain its two dark camouflage
+  // anchors as ordinary pixel blocks while keeping the brighter v1.8.5 palette.
+  if (legacyTones) {
+    px(ctx, 0, size - blockSize * 2, blockSize, blockSize, legacyTones[0]);
+    px(ctx, blockSize, size - blockSize * 2, blockSize, blockSize, legacyTones[1]);
   }
 }
 
 /**
- * v1.6.0 Stilize 64×64 4 Operatör Dokusu (SNOW_BASE_SPEC_V1_6_0.md §5.1):
- * - ACESFilmic altında karanlık sığınak, sıcak kumtaşı ve parlak kar önünde net seçilen
- *   aydınlık orta-ton ripstop kumaş + aydınlık ekipman (#3E4652/#525D6D/#677488)
- * - Genişletilmiş yüksek doygunluklu Al-Kırmızı (#F04438/#FF7A70) ve Kobalt Mavi (#3B82F6/#7CC4FF) takım şeritleri
+ * İç panel kenar çerçevesi (AO) — Seçenek 1 blok yüzeylerinin kenar ayrımını keskinleştirir:
+ * - stylized: 3 px koyu iç kenar gölgesi + üstte 2 px hafif kenar parlaması
+ * - classic: 1 px sade kenar gölgesi
  */
-function generateStylizedTeamSkin(
+function drawPanelFrameAO(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  isStylized: boolean
+): void {
+  if (isStylized) {
+    const b = 3;
+    const edge = 'rgba(18, 22, 29, 0.34)';
+    px(ctx, 0, 0, size, b, edge);
+    px(ctx, 0, size - b, size, b, edge);
+    px(ctx, 0, b, b, size - b * 2, edge);
+    px(ctx, size - b, b, b, size - b * 2, edge);
+    px(ctx, b, b, size - b * 2, 2, 'rgba(255, 255, 255, 0.11)');
+  } else {
+    const edge = 'rgba(18, 22, 29, 0.32)';
+    px(ctx, 0, 0, size, 1, edge);
+    px(ctx, 0, size - 1, size, 1, edge);
+    px(ctx, 0, 1, 1, size - 2, edge);
+    px(ctx, size - 1, 1, 1, size - 2, edge);
+  }
+}
+
+/**
+ * Breakshooter v1.8.5 — 10 Slotlu Segment Bazlı Karakter Doku Üreticisi
+ * (V1_8_5_SQUARE_CHARACTER_SPEC.md §2.1–§2.3 & §4.1):
+ * - stylized: 128×128, NearestFilter mag + LinearMipmapLinearFilter min + mipmaps + anisotropy
+ * - classic:  64×64, NearestFilter mag/min, mipmapsiz, sadeleştirilmiş 10 slot
+ */
+function generateCharacterSkin(
   team: TeamId,
   operatorId: OperatorId = DEFAULT_OPERATOR_ID,
+  style: VisualStyle = 'stylized',
   maxAnisotropy = 4
 ): CharacterSkinTextures {
-  const isRed = team === 'red';
-  const uniformBase = isRed ? '#58464B' : '#435F7D';
-  const uniformLight = isRed ? '#6E585E' : '#57789C';
-  const uniformShadow = isRed ? '#403236' : '#314760';
-  const vestBase = isRed ? '#6E484B' : '#486A90';
-  const vestPlate = isRed ? '#85575B' : '#5D84B0';
-  const vestPouchShadow = isRed ? '#4F3437' : '#354F6E';
-  const accent = isRed ? '#F04438' : '#3B82F6';
-  const accentBright = isRed ? '#FF7A70' : '#7CC4FF';
-  const accentShadow = isRed ? '#B52620' : '#1D4ED8';
-  const gearBase = '#3E4652';
-  const gearMid = '#525D6D';
-  const gearLight = '#677488';
+  const isStylized = style === 'stylized';
+  const size = isStylized ? 128 : 64;
+  const sc = size / 128; // 1.0 (stylized 128×128) | 0.5 (classic 64×64)
+  const blockSize = isStylized ? 8 : 4;
+  const pal = getOperatorTeamPalette(team, operatorId);
+  const seedBase =
+    (team === 'red' ? 1100 : 2100) +
+    (operatorId === 'kaplan'
+      ? 10
+      : operatorId === 'tilki'
+        ? 20
+        : operatorId === 'kurt'
+          ? 30
+          : 40);
 
-  // 1. Torso (64×64): mat ripstop kumaş + plaka taşıyıcı + 3'lü şarjör cebi + genişletilmiş Velcro & göğüs yaması
-  const [tc, tctx] = createCanvas(64);
-  drawRipstopFabric(tctx, 64, 64, uniformBase, uniformLight, uniformShadow, isRed ? 801 : 901);
-  // Omuz üstü Velcro takım bandı (8px: y 0..8)
-  px(tctx, 0, 0, 64, 8, accent);
-  px(tctx, 0, 0, 64, 2, accentBright);
-  px(tctx, 0, 7, 64, 1, accentShadow);
-  // Hücum yeleği tabanı ve plaka
-  px(tctx, 8, 10, 48, 38, vestBase);
-  px(tctx, 10, 12, 44, 34, vestPouchShadow);
-  px(tctx, 13, 13, 38, 19, vestPlate);
-  // Omuz askıları ve MOLLE yatay dikiş hatları
-  px(tctx, 12, 8, 8, 8, vestPouchShadow);
-  px(tctx, 44, 8, 8, 8, vestPouchShadow);
-  for (let y = 23; y <= 30; y += 4) {
-    px(tctx, 14, y, 36, 1, vestPouchShadow);
-    px(tctx, 14, y + 1, 36, 1, uniformLight);
-  }
-  // Göğüs orta yüksek kontrast takım yaması (28×8: x 18..46, y 14..22)
-  px(tctx, 18, 14, 28, 8, accent);
-  px(tctx, 19, 14, 26, 2, accentBright);
-  px(tctx, 18, 21, 28, 1, accentShadow);
-  // 3'lü şarjör cebi üst kapak ve dikiş çizgileri
-  for (let i = 0; i < 3; i += 1) {
-    const px0 = 13 + i * 13;
-    px(tctx, px0, 33, 11, 13, vestBase);
-    px(tctx, px0, 33, 11, 4, vestPlate);
-    px(tctx, px0, 37, 11, 1, vestPouchShadow);
-    px(tctx, px0 + 4, 36, 3, 3, accent);
-  }
-  // Operatöre özel yelek vurgusu
-  if (operatorId === 'sahin') {
-    // Ağır balistik göğüs perçinleri
-    px(tctx, 15, 14, 2, 2, '#94A3B8');
-    px(tctx, 47, 14, 2, 2, '#94A3B8');
-    px(tctx, 15, 30, 2, 2, '#94A3B8');
-    px(tctx, 47, 30, 2, 2, '#94A3B8');
-  } else if (operatorId === 'kurt') {
-    // Çapraz göğüs kayışı
-    for (let i = 0; i < 34; i += 1) {
-      px(tctx, 12 + i, 12 + Math.floor(i * 0.9), 4, 2, gearBase);
-    }
-  } else if (operatorId === 'tilki') {
-    // Göğüs telsiz cebi ve omuz kablo kılavuzu
-    px(tctx, 13, 14, 8, 12, gearBase);
-    px(tctx, 15, 10, 2, 6, gearLight);
-    px(tctx, 15, 16, 4, 2, accentBright);
-  }
-  // Bel kemeri + fırçalanmış çelik toka (#3E4652 / #525D6D / #677488)
-  px(tctx, 0, 48, 64, 8, gearBase);
-  px(tctx, 0, 48, 64, 1, gearLight);
-  px(tctx, 24, 48, 16, 8, '#94A3B8');
-  px(tctx, 25, 49, 14, 6, gearMid);
-  px(tctx, 28, 50, 8, 4, gearBase);
+  // 128×128 referans koordinatından hedef boyuta keskin dikdörtgen yardımcısı
+  const rect = (
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    color: string
+  ): void => {
+    px(
+      ctx,
+      Math.round(x * sc),
+      Math.round(y * sc),
+      Math.max(1, Math.round(w * sc)),
+      Math.max(1, Math.round(h * sc)),
+      color
+    );
+  };
 
-  // 2. Head Front (64×64): aydınlık stilize ten (#EBB082–#F4BD92) + operatör karakter detayları
-  const [hfc, hfctx] = createCanvas(64);
-  const f = (x: number, y: number, w: number, h: number, color: string) =>
-    px(hfctx, x * 2, y * 2, w * 2, h * 2, color);
+  const finalize = (canvas: HTMLCanvasElement): THREE.CanvasTexture =>
+    isStylized
+      ? configureStylizedTexture(canvas, false, maxAnisotropy)
+      : configurePixelTexture(canvas, false);
 
+  // =========================================================================
+  // 1. headFront (128×128 / 64×64) — Seçenek 1 keskin taktik asker yüzü
+  // =========================================================================
+  const [hfc, hfctx] = createCanvas(size);
+  px(hfctx, 0, 0, size, size, pal.skinBase);
+
+  // Kare yüz çerçeve gölgeleri (üst alın, sol/sağ yanak, alt çene)
+  rect(hfctx, 0, 0, 128, 22, pal.skinDeep);
+  rect(hfctx, 0, 22, 128, 10, pal.skinShadow);
+  rect(hfctx, 0, 20, 10, 108, pal.skinShadow);
+  rect(hfctx, 118, 20, 10, 108, pal.skinShadow);
+  rect(hfctx, 10, 104, 108, 14, pal.skinDeep);
+  rect(hfctx, 18, 110, 92, 6, pal.skinMid);
+  rect(hfctx, 0, 124, 128, 4, operatorId === 'kaplan' ? '#1E222A' : '#9B5E3A');
+  // Hafif elmacık parlaması (stylized)
+  if (isStylized) {
+    rect(hfctx, 16, 70, 18, 8, pal.skinHi);
+    rect(hfctx, 94, 70, 18, 8, pal.skinHi);
+  }
+
+  // Operatör üst alın çerçevesi (miğfer / saç / bandana / bere)
   if (operatorId === 'kaplan') {
-    px(hfctx, 0, 0, 64, 64, '#F1B98D');
-    // Aydınlık arduvaz miğfer kenarı + gölge geçişi
-    f(0, 0, 32, 5, gearMid);
-    px(hfctx, 0, 8, 64, 2, gearLight);
-    f(0, 5, 32, 2, gearBase);
-    f(0, 7, 32, 2, '#D89A6E');
-    // Yumuşak elmacık/yanak/çene düzlemleri
-    f(0, 7, 3, 25, '#CE9064');
-    f(29, 7, 3, 25, '#CE9064');
-    f(3, 17, 3, 11, '#E2A478');
-    f(26, 17, 3, 11, '#E2A478');
-    px(hfctx, 10, 34, 8, 4, '#F7CAA2');
-    px(hfctx, 46, 34, 8, 4, '#F7CAA2');
-    f(3, 25, 26, 4, '#DC9F73');
-    f(11, 25, 10, 3, '#EBB082');
-    f(2, 28, 28, 4, '#C6875C');
-    // Kararlı kaşlar + kaş altı gölge
-    f(6, 12, 7, 1, '#D6986C');
-    f(19, 12, 7, 1, '#D6986C');
-    f(5, 10, 5, 2, '#2B1D17');
-    f(9, 11, 5, 2, '#2B1D17');
-    f(22, 10, 5, 2, '#2B1D17');
-    f(18, 11, 5, 2, '#2B1D17');
-    // Net odaklanmış gözler + hafif iris parlaması
-    f(6, 13, 6, 3, '#FAF7F5');
-    f(20, 13, 6, 3, '#FAF7F5');
-    f(9, 13, 3, 3, '#171110');
-    f(20, 13, 3, 3, '#171110');
-    px(hfctx, 19, 27, 2, 2, '#64748B');
-    px(hfctx, 41, 27, 2, 2, '#64748B');
-    f(6, 16, 6, 1, '#DE9F72');
-    f(20, 16, 6, 1, '#DE9F72');
-    // Burun köprüsü ışık/gölge düzlemleri
-    px(hfctx, 30, 28, 4, 9, '#F7C9A1');
-    px(hfctx, 29, 36, 6, 3, '#D29064');
-    // Kararlı ağız
-    f(11, 22, 10, 2, '#9A5B3B');
-    f(11, 22, 1, 2, '#7D4428');
-    f(20, 22, 1, 2, '#7D4428');
-    f(13, 24, 6, 1, '#CE8E62');
-    // Çene kayışı temas gölgesi
-    f(0, 15, 2, 14, gearBase);
-    f(30, 15, 2, 14, gearBase);
-    f(2, 29, 28, 3, gearBase);
+    rect(hfctx, 0, 0, 128, 16, '#48544B');
+    rect(hfctx, 0, 16, 128, 4, '#2A312D');
+    rect(hfctx, 0, 20, 128, 10, pal.skinDeep);
+    // Dış çene kayışı temas gölgesi
+    rect(hfctx, 0, 48, 8, 80, '#363E48');
+    rect(hfctx, 120, 48, 8, 80, '#363E48');
+    rect(hfctx, 8, 116, 112, 12, '#363E48');
+    rect(hfctx, 8, 114, 112, 2, '#222830');
   } else if (operatorId === 'tilki') {
-    px(hfctx, 0, 0, 64, 64, '#F4BD92');
-    // 64×64 çok tonlu stilize saç tutamları
-    f(0, 0, 32, 6, '#322924');
-    f(0, 6, 4, 6, '#322924');
-    f(28, 6, 4, 6, '#322924');
-    f(4, 6, 5, 2, '#322924');
-    f(11, 6, 6, 3, '#322924');
-    f(19, 6, 5, 2, '#322924');
-    px(hfctx, 8, 2, 12, 7, '#483A32');
-    px(hfctx, 26, 1, 14, 9, '#483A32');
-    px(hfctx, 44, 3, 12, 7, '#483A32');
-    px(hfctx, 12, 3, 5, 4, '#5E4D42');
-    px(hfctx, 30, 2, 6, 5, '#5E4D42');
-    px(hfctx, 48, 4, 4, 4, '#5E4D42');
-    f(3, 8, 26, 2, '#DA9D72');
-    // Yanak / çene düzlemleri
-    f(0, 11, 3, 21, '#D2946A');
-    f(29, 11, 3, 21, '#D2946A');
-    f(3, 19, 2, 10, '#E4A87C');
-    f(27, 19, 2, 10, '#E4A87C');
-    px(hfctx, 10, 35, 8, 3, '#F9CEA8');
-    px(hfctx, 46, 35, 8, 3, '#F9CEA8');
-    f(3, 25, 26, 4, '#DEA278');
-    f(12, 25, 8, 3, '#ECB286');
-    f(2, 28, 28, 4, '#C98B62');
-    // Keskin çevik kaşlar
-    f(6, 12, 7, 1, '#DA9C72');
-    f(19, 12, 7, 1, '#DA9C72');
-    f(5, 10, 6, 2, '#33241D');
-    f(10, 11, 3, 2, '#33241D');
-    f(21, 10, 6, 2, '#33241D');
-    f(19, 11, 3, 2, '#33241D');
-    // Gözler
-    f(6, 13, 6, 3, '#FAF7F5');
-    f(20, 13, 6, 3, '#FAF7F5');
-    f(8, 13, 3, 3, '#171110');
-    f(21, 13, 3, 3, '#171110');
-    px(hfctx, 17, 27, 2, 2, '#64748B');
-    px(hfctx, 43, 27, 2, 2, '#64748B');
-    f(6, 16, 6, 1, '#E2A57A');
-    f(20, 16, 6, 1, '#E2A57A');
-    px(hfctx, 30, 28, 4, 9, '#F9CEA8');
-    px(hfctx, 29, 36, 6, 3, '#D59469');
-    f(11, 22, 10, 2, '#9E5E3F');
-    f(20, 21, 2, 2, '#86492D');
-    f(13, 24, 6, 1, '#D2946A');
+    // Sıcak kestane-kahve kâkül pikselleri (#4E3A2D / #664E3D)
+    rect(hfctx, 0, 0, 128, 18, '#4E3A2D');
+    rect(hfctx, 0, 18, 14, 24, '#4E3A2D');
+    rect(hfctx, 114, 18, 14, 24, '#4E3A2D');
+    rect(hfctx, 16, 18, 18, 8, '#4E3A2D');
+    rect(hfctx, 44, 18, 24, 10, '#4E3A2D');
+    rect(hfctx, 82, 18, 22, 8, '#4E3A2D');
+    rect(hfctx, 18, 4, 24, 10, '#664E3D');
+    rect(hfctx, 54, 4, 26, 10, '#664E3D');
+    rect(hfctx, 90, 6, 22, 8, '#664E3D');
+    rect(hfctx, 12, 28, 104, 8, pal.skinDeep);
   } else if (operatorId === 'kurt') {
-    px(hfctx, 0, 0, 64, 64, '#EBB082');
-    // Dağınık koyu saç + kırışıklıklı takım bandanası
-    f(0, 0, 32, 5, '#2C231E');
-    px(hfctx, 10, 2, 14, 5, '#42352E');
-    px(hfctx, 36, 3, 16, 5, '#42352E');
-    f(0, 5, 32, 5, accent);
-    px(hfctx, 0, 10, 64, 2, accentBright);
-    px(hfctx, 6, 14, 22, 1, accentShadow);
-    px(hfctx, 34, 16, 24, 1, accentShadow);
-    px(hfctx, 0, 19, 64, 1, accentShadow);
-    f(0, 10, 32, 2, '#CA895E');
-    // Köşeli yanak + hafif kirli sakal/çene gölgesi
-    f(0, 10, 3, 22, '#C7875C');
-    f(29, 10, 3, 22, '#C7875C');
-    f(3, 19, 3, 9, '#DC9C70');
-    f(26, 19, 3, 9, '#DC9C70');
-    f(4, 24, 24, 5, '#CC8C62');
-    for (let y = 46; y < 60; y += 2) {
-      for (let x = 8; x < 56; x += 3) {
-        if (hash2(x, y, 821) > 0.52) {
-          px(hfctx, x, y, 1, 1, '#6B4B37');
+    // Dağınık koyu kestane saç + üstte takım bandanası
+    rect(hfctx, 0, 0, 128, 12, '#3D2D24');
+    rect(hfctx, 18, 2, 28, 6, '#564134');
+    rect(hfctx, 74, 4, 30, 6, '#564134');
+    rect(hfctx, 0, 12, 128, 20, pal.accent);
+    rect(hfctx, 0, 12, 128, 3, pal.accentBright);
+    rect(hfctx, 0, 29, 128, 3, pal.accentShadow);
+    rect(hfctx, 0, 32, 128, 2, '#222830');
+    rect(hfctx, 0, 34, 128, 8, pal.skinDeep);
+  } else {
+    // Şahin: arduvaz-mavi bere kenarı + takım şeridi + alın gölgesi
+    rect(hfctx, 0, 0, 128, 16, '#3E4D60');
+    rect(hfctx, 14, 4, 42, 6, '#506278');
+    rect(hfctx, 0, 16, 128, 8, pal.accent);
+    rect(hfctx, 0, 16, 128, 2, pal.accentBright);
+    rect(hfctx, 0, 24, 128, 10, pal.skinDeep);
+  }
+
+  // Kaşlar (y: 40..50): keskin, kararlı, hafif içe çatık kalın dikdörtgen kaşlar
+  const browColor = operatorId === 'sahin' ? '#2D2018' : '#211713';
+  rect(hfctx, 20, 40, 30, 8, browColor);
+  rect(hfctx, 38, 44, 14, 7, browColor);
+  rect(hfctx, 78, 40, 30, 8, browColor);
+  rect(hfctx, 76, 44, 14, 7, browColor);
+  // Kaş altı 3 px gölge
+  rect(hfctx, 22, 49, 28, 3, pal.skinDeep);
+  rect(hfctx, 78, 49, 28, 3, pal.skinDeep);
+
+  // Gözler (y: 52..66): yüksek kontrastlı temiz dikdörtgen gözler
+  // Sol göz (x: 24..46)
+  rect(hfctx, 24, 52, 22, 14, '#F8F6F2');
+  rect(hfctx, 34, 52, 12, 14, '#141110');
+  if (isStylized) {
+    rect(hfctx, 35, 54, 3, 3, '#475569');
+  }
+  rect(hfctx, 24, 66, 22, 2, pal.skinShadow);
+  // Sağ göz (x: 82..104)
+  rect(hfctx, 82, 52, 22, 14, '#F8F6F2');
+  rect(hfctx, 82, 52, 12, 14, '#141110');
+  if (isStylized) {
+    rect(hfctx, 90, 54, 3, 3, '#475569');
+  }
+  rect(hfctx, 82, 66, 22, 2, pal.skinShadow);
+
+  // Burun (x: 58..70, y: 66..78): sade temiz küçük burun gölgesi
+  rect(hfctx, 60, 66, 8, 10, pal.skinMid);
+  rect(hfctx, 58, 74, 12, 4, pal.skinDeep);
+
+  // Ağız / Şahin Sakalı
+  if (operatorId === 'sahin') {
+    // Alt 46 px sıcak kahve (#4D3A2C / #634C3A) katmanlı kare sakal, belirgin bıyık & ağız ayrımı
+    rect(hfctx, 6, 70, 14, 16, '#4D3A2C');
+    rect(hfctx, 108, 70, 14, 16, '#4D3A2C');
+    rect(hfctx, 4, 82, 120, 46, '#4D3A2C');
+    rect(hfctx, 0, 82, 10, 46, '#3A2B20');
+    rect(hfctx, 118, 82, 10, 46, '#3A2B20');
+    rect(hfctx, 8, 118, 112, 10, '#3A2B20');
+    // Gür üst bıyık & elmacık/çene sıcak kahve vurguları
+    rect(hfctx, 26, 80, 76, 11, '#634C3A');
+    rect(hfctx, 34, 80, 60, 4, '#755B47');
+    // Belirgin ağız aralığı (bıyık ile çene sakalı arasında net ten & dudak ayrımı)
+    rect(hfctx, 42, 91, 44, 10, pal.skinMid);
+    rect(hfctx, 46, 94, 36, 5, '#8A4F34');
+    rect(hfctx, 46, 94, 36, 2, '#6A3822');
+    // Çene sakal hacmi
+    rect(hfctx, 24, 103, 80, 13, '#584333');
+    rect(hfctx, 42, 106, 44, 8, '#634C3A');
+    if (isStylized) {
+      for (let by = 86; by < 120; by += 8) {
+        for (let bx = 14; bx < 114; bx += 10) {
+          if (by >= 90 && by <= 101 && bx >= 38 && bx <= 88) continue;
+          const r = hash2(bx, by, seedBase + 5);
+          if (r > 0.7) rect(hfctx, bx, by, 4, 6, '#634C3A');
+          else if (r < 0.24) rect(hfctx, bx, by, 4, 6, '#3A2B20');
         }
       }
     }
-    f(2, 28, 28, 4, '#BC7E54');
-    // Sert odaklanmış kaşlar & gözler
-    f(6, 12, 7, 1, '#D09064');
-    f(19, 12, 7, 1, '#D09064');
-    f(5, 10, 5, 2, '#271B15');
-    f(9, 11, 5, 2, '#271B15');
-    f(22, 10, 5, 2, '#271B15');
-    f(18, 11, 5, 2, '#271B15');
-    f(6, 13, 6, 3, '#FAF7F5');
-    f(20, 13, 6, 3, '#FAF7F5');
-    f(9, 13, 3, 3, '#140F0E');
-    f(20, 13, 3, 3, '#140F0E');
-    px(hfctx, 19, 27, 2, 2, '#525B68');
-    px(hfctx, 41, 27, 2, 2, '#525B68');
-    f(6, 16, 6, 1, '#D59468');
-    f(20, 16, 6, 1, '#D59468');
-    px(hfctx, 30, 28, 4, 9, '#F3BE92');
-    px(hfctx, 29, 36, 6, 3, '#C9895D');
-    f(11, 22, 10, 2, '#915233');
-    f(13, 24, 6, 1, '#C7865B');
   } else {
-    // Şahin: mat yün bere + takım bandı + çok katmanlı gür sakal/bıyık
-    px(hfctx, 0, 0, 64, 64, '#EEB385');
-    f(0, 0, 32, 6, gearBase);
-    for (let y = 0; y < 12; y += 2) {
-      for (let x = 0; x < 64; x += 4) {
-        if (hash2(x, y, 831) > 0.6) px(hfctx, x, y, 2, 1, gearMid);
-      }
-    }
-    f(0, 6, 32, 2, accent);
-    px(hfctx, 0, 12, 64, 2, accentBright);
-    f(0, 8, 32, 2, '#CF8F64');
-    f(0, 8, 3, 24, '#C8895E');
-    f(29, 8, 3, 24, '#C8895E');
-    // Kaşlar ve gözler
-    f(6, 12, 7, 1, '#D39368');
-    f(19, 12, 7, 1, '#D39368');
-    f(5, 10, 8, 2, '#3A2A20');
-    f(19, 10, 8, 2, '#3A2A20');
-    px(hfctx, 14, 20, 6, 2, '#735A47');
-    px(hfctx, 44, 20, 6, 2, '#735A47');
-    f(6, 13, 6, 3, '#FAF7F5');
-    f(20, 13, 6, 3, '#FAF7F5');
-    f(9, 13, 3, 3, '#16100F');
-    f(20, 13, 3, 3, '#16100F');
-    f(6, 16, 6, 1, '#D8976B');
-    f(20, 16, 6, 1, '#D8976B');
-    px(hfctx, 30, 28, 4, 9, '#F5C296');
-    px(hfctx, 29, 36, 6, 3, '#CC8B60');
-    // Çok katmanlı 64×64 sakal ve bıyık tel gölgeleri
-    f(2, 17, 3, 4, '#594435');
-    f(27, 17, 3, 4, '#594435');
-    f(1, 20, 30, 12, '#433226');
-    f(0, 20, 3, 12, '#31231A');
-    f(29, 20, 3, 12, '#31231A');
-    f(2, 29, 28, 3, '#31231A');
-    for (let y = 40; y < 62; y += 2) {
-      for (let x = 4; x < 60; x += 2) {
-        const r = hash2(x, y, 832);
-        if (r > 0.78) px(hfctx, x, y, 1, 3, '#755C49');
-        else if (r > 0.48) px(hfctx, x, y, 1, 3, '#594435');
-      }
-    }
-    f(11, 23, 10, 2, '#2B1F17');
-    f(13, 24, 6, 1, '#8A543B');
-  }
-
-  // 3. Head Side (64×64)
-  const [hsc, hsctx] = createCanvas(64);
-  const hs = (x: number, y: number, w: number, h: number, color: string) =>
-    px(hsctx, x * 2, y * 2, w * 2, h * 2, color);
-  if (operatorId === 'kaplan') {
-    px(hsctx, 0, 0, 64, 64, '#ECB184');
-    hs(0, 0, 32, 16, gearMid);
-    hs(0, 10, 32, 3, accent);
-    px(hsctx, 0, 20, 64, 2, accentBright);
-    hs(12, 16, 6, 16, gearBase);
-  } else if (operatorId === 'tilki') {
-    px(hsctx, 0, 0, 64, 64, '#F1B98E');
-    hs(0, 26, 32, 6, '#D2946A');
-    hs(0, 0, 32, 13, '#322924');
-    hs(4, 2, 10, 4, '#483A32');
-    hs(18, 4, 9, 4, '#5E4D42');
-    hs(0, 13, 6, 9, '#322924');
-    hs(0, 13, 32, 2, '#CE9066');
-    hs(9, 12, 14, 12, gearBase);
-    hs(10, 13, 12, 10, gearMid);
-    hs(13, 15, 6, 6, accent);
-    px(hsctx, 26, 30, 12, 2, accentBright);
-  } else if (operatorId === 'kurt') {
-    px(hsctx, 0, 0, 64, 64, '#EBB082');
-    hs(0, 26, 32, 6, '#C7875C');
-    hs(0, 0, 32, 6, '#2C231E');
-    hs(6, 1, 10, 3, '#42352E');
-    hs(0, 6, 32, 5, accent);
-    px(hsctx, 0, 12, 64, 2, accentBright);
-    px(hsctx, 0, 20, 64, 2, accentShadow);
-    hs(0, 11, 32, 2, '#BC7E54');
-    hs(12, 11, 5, 5, '#2C231E');
-    hs(11, 16, 8, 8, '#D59568');
-  } else {
-    px(hsctx, 0, 0, 64, 64, '#EDB284');
-    hs(0, 0, 32, 9, gearBase);
-    hs(5, 2, 12, 3, gearMid);
-    hs(0, 9, 32, 2, accent);
-    px(hsctx, 0, 18, 64, 2, accentBright);
-    hs(0, 11, 32, 2, '#C8895E');
-    hs(0, 12, 9, 9, '#433226');
-    hs(12, 14, 8, 6, '#D09064');
-    hs(0, 20, 32, 12, '#433226');
-    hs(0, 20, 32, 2, '#594435');
-    hs(0, 28, 32, 4, '#31231A');
-  }
-
-  // 4. Arm / Limb (64×64): ripstop kol / açık kol + genişletilmiş 13px pazubantı (y: 9..22) + aydınlık eldiven
-  const [lc, lctx] = createCanvas(64);
-  if (operatorId === 'kurt') {
-    px(lctx, 0, 0, 64, 64, '#F0B78A');
-    px(lctx, 0, 0, 64, 12, uniformBase);
-    px(lctx, 0, 9, 64, 13, accent);
-    px(lctx, 0, 9, 64, 3, accentBright);
-    px(lctx, 0, 21, 64, 1, accentShadow);
-    // Kaslı kol hacim gölgesi
-    px(lctx, 0, 24, 64, 4, '#D39367');
-    px(lctx, 8, 28, 48, 3, '#F6C59C');
-    // Kumaş bilek sargısı
-    px(lctx, 0, 42, 64, 8, gearBase);
-    px(lctx, 0, 44, 64, 4, accent);
-    // Parmaksız komando eldiveni
-    px(lctx, 0, 50, 64, 8, gearBase);
-    px(lctx, 8, 52, 48, 3, gearMid);
-    px(lctx, 0, 58, 64, 6, '#F0B78A');
-  } else {
-    drawRipstopFabric(lctx, 64, 64, uniformBase, uniformLight, uniformShadow, isRed ? 804 : 904);
-    // Genişletilmiş yüksek görünürlüklü takım kol pazubantı (13px: y 9..22, üst 3px accentBright)
-    px(lctx, 0, 9, 64, 13, accent);
-    px(lctx, 0, 9, 64, 3, accentBright);
-    px(lctx, 0, 21, 64, 1, accentShadow);
+    // Sade kararlı düz ağız (x: 46..82, y: 88..94)
+    rect(hfctx, 46, 88, 36, 6, '#8E4F32');
+    rect(hfctx, 46, 88, 4, 6, '#6F3A22');
     if (operatorId === 'tilki') {
-      // Kıvrık kol manşet gölgesi + açık önkol + saat + yarım parmak eldiven
-      px(lctx, 0, 32, 64, 4, uniformShadow);
-      px(lctx, 0, 36, 64, 12, '#F2BA8E');
-      px(lctx, 0, 42, 64, 4, gearBase);
-      px(lctx, 22, 41, 14, 6, '#38BDF8');
-      px(lctx, 0, 48, 64, 10, gearBase);
-      px(lctx, 8, 50, 48, 3, gearMid);
-      px(lctx, 0, 58, 64, 6, '#F2BA8E');
-    } else if (operatorId === 'sahin') {
-      // Ağır zırhlı bileklik manşeti + güçlendirilmiş eldiven
-      px(lctx, 0, 36, 64, 12, gearMid);
-      px(lctx, 0, 40, 64, 4, gearLight);
-      px(lctx, 0, 48, 64, 16, gearBase);
-      px(lctx, 8, 52, 48, 4, gearMid);
+      // Tilki sağ köşede hafif özgüvenli yükseliş
+      rect(hfctx, 78, 86, 6, 6, '#6F3A22');
     } else {
-      // Kaplan: taktik bileklik + tam parmak eldiven boğumları
-      px(lctx, 0, 42, 64, 4, gearLight);
-      px(lctx, 0, 46, 64, 18, gearBase);
-      for (let kx = 8; kx <= 48; kx += 12) {
-        px(lctx, kx, 50, 8, 4, gearMid);
+      rect(hfctx, 78, 88, 4, 6, '#6F3A22');
+    }
+    rect(hfctx, 52, 95, 24, 3, pal.skinDeep);
+  }
+
+  // =========================================================================
+  // 2. headSide (128×128 / 64×64) — Yan kafa, şakak/kulak & operatör üst bandı
+  // =========================================================================
+  const [hsc, hsctx] = createCanvas(size);
+  px(hsctx, 0, 0, size, size, pal.skinBase);
+  rect(hsctx, 0, 106, 128, 22, pal.skinDeep);
+  rect(hsctx, 46, 56, 32, 32, pal.skinShadow);
+  rect(hsctx, 54, 62, 16, 20, pal.skinDeep);
+
+  if (operatorId === 'kaplan') {
+    rect(hsctx, 0, 0, 128, 56, '#4D5B50');
+    rect(hsctx, 0, 48, 128, 8, '#38433B');
+    rect(hsctx, 0, 56, 128, 6, pal.skinDeep);
+    // Dikey çene kayışı
+    rect(hsctx, 48, 56, 22, 72, '#343C46');
+    rect(hsctx, 52, 56, 4, 72, '#4B5563');
+  } else if (operatorId === 'tilki') {
+    rect(hsctx, 0, 0, 128, 48, '#4E3A2D');
+    rect(hsctx, 14, 8, 38, 16, '#664E3D');
+    rect(hsctx, 70, 14, 36, 14, '#664E3D');
+    rect(hsctx, 0, 48, 26, 34, '#4E3A2D');
+    rect(hsctx, 0, 48, 128, 6, pal.skinDeep);
+    // Kulaklık temas gölgesi
+    rect(hsctx, 38, 48, 52, 48, '#3B4554');
+    rect(hsctx, 46, 56, 36, 32, '#4F5C6E');
+  } else if (operatorId === 'kurt') {
+    rect(hsctx, 0, 0, 128, 20, '#3D2D24');
+    rect(hsctx, 20, 4, 42, 10, '#564134');
+    rect(hsctx, 0, 20, 128, 20, pal.accent);
+    rect(hsctx, 0, 20, 128, 3, pal.accentBright);
+    rect(hsctx, 0, 37, 128, 3, pal.accentShadow);
+    rect(hsctx, 0, 40, 128, 6, pal.skinDeep);
+    rect(hsctx, 0, 44, 20, 26, '#3D2D24');
+  } else {
+    rect(hsctx, 0, 0, 128, 32, '#3E4D60');
+    rect(hsctx, 18, 8, 46, 10, '#506278');
+    rect(hsctx, 0, 32, 128, 10, pal.accent);
+    rect(hsctx, 0, 32, 128, 2, pal.accentBright);
+    rect(hsctx, 0, 42, 128, 6, pal.skinDeep);
+    rect(hsctx, 0, 46, 34, 38, '#4D3A2C');
+    rect(hsctx, 0, 82, 128, 46, '#4D3A2C');
+    rect(hsctx, 0, 82, 128, 6, '#634C3A');
+    rect(hsctx, 0, 114, 128, 14, '#3A2B20');
+  }
+  drawPanelFrameAO(hsctx, size, isStylized);
+
+  // =========================================================================
+  // 3. torso (128×128 / 64×64) — Keskin dijital kamuflaj + yaka/dikiş/kemer AO
+  // =========================================================================
+  const [tc, tctx] = createCanvas(size);
+  drawTacticalDigitalCamo(
+    tctx,
+    size,
+    pal.camo,
+    blockSize,
+    seedBase + 101,
+    team === 'red' ? ['#3C463E', '#3B433D'] : ['#2B3E54', '#324050']
+  );
+  // Yaka gölgesi
+  rect(tctx, 0, 0, 128, 12, 'rgba(16, 20, 26, 0.45)');
+  // Yan dikiş çizgileri
+  rect(tctx, 6, 8, 3, 112, 'rgba(16, 20, 26, 0.35)');
+  rect(tctx, 119, 8, 3, 112, 'rgba(16, 20, 26, 0.35)');
+  // Alt kemer temas gölgesi
+  rect(tctx, 0, 112, 128, 16, 'rgba(14, 18, 24, 0.55)');
+  drawPanelFrameAO(tctx, size, isStylized);
+
+  // =========================================================================
+  // 4. vest (128×128 / 64×64) — YENİ! Mat Cordura + MOLLE + Velcro + dikişler
+  // =========================================================================
+  const [vc, vctx] = createCanvas(size);
+  px(vctx, 0, 0, size, size, pal.vestBase);
+  // İnce mat Cordura dokuma pikselleri
+  const corduraStep = isStylized ? 4 : 4;
+  for (let y = 0; y < size; y += corduraStep) {
+    for (let x = 0; x < size; x += corduraStep) {
+      const r = hash2(x, y, seedBase + 202);
+      if (r > 0.72) px(vctx, x, y, corduraStep, corduraStep, pal.vestMid);
+      else if (r < 0.24) px(vctx, x, y, corduraStep, corduraStep, pal.vestDark);
+    }
+  }
+  // Üstte Velcro yama çerçevesi
+  rect(vctx, 20, 10, 88, 24, pal.vestDark);
+  rect(vctx, 23, 13, 82, 18, pal.vestBase);
+  rect(vctx, 20, 10, 88, 2, '#222830');
+  rect(vctx, 20, 32, 88, 2, '#222830');
+
+  // Yatay MOLLE kayış hatları (y: 24, 42, 60, 78, 96) + dikey dikiş bağlantıları
+  for (const my of [24, 42, 60, 78, 96]) {
+    rect(vctx, 6, my, 116, 4, pal.vestDark);
+    rect(vctx, 6, my - 2, 116, 2, pal.vestMid);
+    rect(vctx, 6, my + 4, 116, 2, '#222830');
+    if (isStylized) {
+      for (let mx = 16; mx <= 112; mx += 16) {
+        rect(vctx, mx, my - 2, 2, 8, '#222830');
+        rect(vctx, mx + 2, my, 2, 3, '#7C8A98');
       }
     }
   }
+  // Şarjör cebi kapak dikişi & plastik toka pikselleri
+  rect(vctx, 18, 106, 92, 3, '#222830');
+  rect(vctx, 56, 102, 16, 10, '#222830');
+  rect(vctx, 59, 104, 10, 6, '#6E7B8C');
 
-  // 5. Pants & Boots (64×64): ripstop pantolon + her iki yan kenarda 10px takım şeridi + aydınlık dizlik & bot
-  const [pc, pctx] = createCanvas(64);
-  drawRipstopFabric(pctx, 64, 64, uniformBase, uniformLight, uniformShadow, isRed ? 805 : 905);
-  // Sol yan kenar takım şeridi (10px: x 0..10, y 4..42)
-  px(pctx, 0, 4, 10, 38, accent);
-  px(pctx, 0, 4, 3, 38, accentBright);
-  px(pctx, 9, 4, 1, 38, accentShadow);
-  // Sağ yan kenar takım şeridi (10px: x 54..64, y 4..42)
-  px(pctx, 54, 4, 10, 38, accent);
-  px(pctx, 61, 4, 3, 38, accentBright);
-  px(pctx, 54, 4, 1, 38, accentShadow);
-  // Koruyucu dizlik (#3E4652 / #525D6D / #677488)
-  px(pctx, 10, 20, 44, 12, gearBase);
-  px(pctx, 14, 22, 36, 8, gearMid);
-  px(pctx, 14, 22, 36, 2, gearLight);
-  // Taktik bot + bağcık + kalın kauçuk dış taban
-  px(pctx, 0, 44, 64, 20, gearBase);
-  px(pctx, 0, 44, 64, 4, gearMid);
-  for (let ly = 49; ly <= 55; ly += 3) {
-    px(pctx, 22, ly, 20, 1, gearLight);
+  // Operatör yelek detayları
+  if (operatorId === 'sahin') {
+    for (const [rx, ry] of [
+      [12, 12],
+      [110, 12],
+      [12, 110],
+      [110, 110],
+    ] as const) {
+      rect(vctx, rx - 1, ry - 1, 7, 7, '#222830');
+      rect(vctx, rx, ry, 5, 5, '#A6B5C7');
+      if (isStylized) rect(vctx, rx, ry, 2, 2, '#DCE6F2');
+    }
+  } else if (operatorId === 'kurt') {
+    for (let i = 0; i < 88; i += 4) {
+      rect(vctx, 14 + i, 12 + Math.floor(i * 0.95), 10, 6, '#333A44');
+    }
   }
-  px(pctx, 0, 58, 64, 6, '#2F3640');
+  // Dış 3 px koyu dikiş çerçevesi
+  rect(vctx, 0, 0, 128, 3, '#222830');
+  rect(vctx, 0, 125, 128, 3, '#222830');
+  rect(vctx, 0, 0, 3, 128, '#222830');
+  rect(vctx, 125, 0, 3, 128, '#222830');
+  drawPanelFrameAO(vctx, size, isStylized);
+
+  // =========================================================================
+  // 5. upperArm (128×128 / 64×64) — AYRILDI! Yalnızca üst kol + pazubantı
+  // =========================================================================
+  const [uac, uactx] = createCanvas(size);
+  if (operatorId === 'kurt') {
+    // Kaslı açık ten + hacim gölgesi + orta takım pazubantı (y: 54..78)
+    px(uactx, 0, 0, size, size, '#E6A274');
+    rect(uactx, 0, 0, 18, 128, '#D08C5E');
+    rect(uactx, 110, 0, 18, 128, '#D08C5E');
+    rect(uactx, 38, 10, 48, 38, '#F3BC93');
+    rect(uactx, 38, 84, 48, 34, '#F3BC93');
+    rect(uactx, 0, 52, 128, 2, '#181D24');
+    rect(uactx, 0, 54, 128, 24, pal.accent);
+    rect(uactx, 0, 54, 128, 3, pal.accentBright);
+    rect(uactx, 0, 75, 128, 3, pal.accentShadow);
+    rect(uactx, 0, 78, 128, 2, '#181D24');
+  } else {
+    drawTacticalDigitalCamo(uactx, size, pal.camo, blockSize, seedBase + 303);
+    // Omuz üstü dikiş gölgesi
+    rect(uactx, 0, 0, 128, 12, 'rgba(16, 20, 26, 0.42)');
+    rect(uactx, 62, 0, 4, 128, 'rgba(16, 20, 26, 0.25)');
+    // Yüksek görünürlüklü takım pazubantı (y: 66..90, 24 px) — ELDİVEN YOK!
+    rect(uactx, 0, 64, 128, 2, '#181D24');
+    rect(uactx, 0, 66, 128, 24, pal.accent);
+    rect(uactx, 0, 66, 128, 3, pal.accentBright);
+    rect(uactx, 0, 87, 128, 3, pal.accentShadow);
+    rect(uactx, 0, 90, 128, 2, '#181D24');
+  }
+  drawPanelFrameAO(uactx, size, isStylized);
+
+  // =========================================================================
+  // 6. forearm (128×128 / 64×64) — AYRILDI! İkinci pazubantı YOK!
+  // =========================================================================
+  const [fac, factx] = createCanvas(size);
+  if (operatorId === 'tilki') {
+    // Üst 18 px kıvrılmış koyu kol manşeti + açık önkol teni + alt 16 px eldiven bileği
+    rect(factx, 0, 0, 128, 18, pal.camo[2]);
+    rect(factx, 0, 12, 128, 4, pal.camo[0]);
+    rect(factx, 0, 16, 128, 3, '#181D24');
+    rect(factx, 0, 19, 128, 93, '#F0B082');
+    rect(factx, 0, 19, 16, 93, '#D69468');
+    rect(factx, 112, 19, 16, 93, '#D69468');
+    rect(factx, 42, 28, 40, 72, '#F7C49B');
+    rect(factx, 0, 112, 128, 16, '#262C35');
+    rect(factx, 0, 112, 128, 3, '#3D4654');
+  } else if (operatorId === 'kurt') {
+    // Açık kaslı önkol teni + alt bölgede (y: 82..112, 30 px) takım bilekliği
+    px(factx, 0, 0, size, size, '#E6A274');
+    rect(factx, 0, 0, 16, 128, '#CF8B5E');
+    rect(factx, 112, 0, 16, 128, '#CF8B5E');
+    rect(factx, 40, 12, 44, 62, '#F2BA91');
+    rect(factx, 0, 79, 128, 3, '#1A1F27');
+    rect(factx, 0, 82, 128, 30, pal.accent);
+    rect(factx, 0, 82, 128, 4, pal.accentBright);
+    rect(factx, 0, 96, 128, 3, pal.accentShadow);
+    rect(factx, 0, 108, 128, 4, pal.accentShadow);
+    rect(factx, 0, 112, 128, 3, '#1A1F27');
+  } else if (operatorId === 'sahin') {
+    // Dijital kamuflaj + alt yarıda (y: 62..128) ağır zırhlı önkol manşeti
+    drawTacticalDigitalCamo(factx, size, pal.camo, blockSize, seedBase + 404);
+    rect(factx, 0, 60, 128, 3, '#222830');
+    rect(factx, 0, 62, 128, 66, '#536275');
+    rect(factx, 0, 62, 128, 2, '#8CA0B5');
+    // İnce takım şeridi (6 px)
+    rect(factx, 0, 72, 128, 6, pal.accent);
+    rect(factx, 0, 72, 128, 2, pal.accentBright);
+    // Yatay zırh plakası dikişleri & parlak metal kenarlar
+    rect(factx, 0, 92, 128, 3, '#28303B');
+    rect(factx, 0, 95, 128, 2, '#8CA0B5');
+    rect(factx, 0, 114, 128, 3, '#28303B');
+    rect(factx, 0, 117, 128, 2, '#738599');
+  } else {
+    // Kaplan: dijital kamuflaj + dirsek/bilek kıvrım gölgesi + alt 18 px koyu bilek manşeti
+    drawTacticalDigitalCamo(factx, size, pal.camo, blockSize, seedBase + 404);
+    rect(factx, 0, 0, 128, 10, 'rgba(16, 20, 26, 0.34)');
+    rect(factx, 0, 52, 128, 4, 'rgba(16, 20, 26, 0.22)');
+    rect(factx, 0, 108, 128, 3, '#222830');
+    rect(factx, 0, 110, 128, 18, '#3B4450');
+    rect(factx, 0, 114, 128, 5, '#525E6E');
+    rect(factx, 48, 113, 32, 7, '#2A313C');
+  }
+  drawPanelFrameAO(factx, size, isStylized);
+
+  // =========================================================================
+  // 7. thigh (128×128 / 64×64) — AYRILDI! Kargo cebi + kılıf kayış izi (dizlik/bot YOK!)
+  // =========================================================================
+  const [thc, thctx] = createCanvas(size);
+  drawTacticalDigitalCamo(thctx, size, pal.camo, blockSize, seedBase + 505);
+  // Büyük kargo cebi dikiş dikdörtgeni
+  rect(thctx, 22, 24, 84, 54, 'rgba(20, 25, 32, 0.22)');
+  rect(thctx, 22, 24, 84, 3, '#1C222A');
+  rect(thctx, 22, 75, 84, 3, '#1C222A');
+  rect(thctx, 22, 24, 3, 54, '#1C222A');
+  rect(thctx, 103, 24, 3, 54, '#1C222A');
+  // Cep kapağı gölgesi
+  rect(thctx, 22, 38, 84, 3, '#1C222A');
+  rect(thctx, 25, 41, 78, 4, 'rgba(14, 18, 24, 0.35)');
+  // Yatay bacak kılıfı kayış izi (y: 52..64)
+  rect(thctx, 0, 52, 128, 12, '#222831');
+  rect(thctx, 0, 52, 128, 2, '#3A4350');
+  rect(thctx, 0, 62, 128, 2, '#14181E');
+  // Dikey pantolon yan dikişi
+  rect(thctx, 62, 0, 3, 128, 'rgba(16, 20, 26, 0.3)');
+  drawPanelFrameAO(thctx, size, isStylized);
+
+  // =========================================================================
+  // 8. shin (128×128 / 64×64) — AYRILDI! Dizlik kayışı + bot üstü paça kıvrımı
+  // =========================================================================
+  const [shc, shctx] = createCanvas(size);
+  drawTacticalDigitalCamo(shctx, size, pal.camo, blockSize, seedBase + 606);
+  // Üstte dizlik arka bağlama kayışı (y: 8..24)
+  rect(shctx, 0, 8, 128, 16, '#232932');
+  rect(shctx, 0, 8, 128, 2, '#3B4452');
+  rect(shctx, 0, 22, 128, 2, '#14181E');
+  // Pantolon yan dikişi
+  rect(shctx, 62, 24, 4, 78, 'rgba(16, 20, 26, 0.32)');
+  // Altta bot üstü paça kıvrımı & lastik büzgü gölgesi (y: 100..128)
+  rect(shctx, 0, 100, 128, 4, 'rgba(16, 20, 26, 0.45)');
+  rect(shctx, 0, 108, 128, 4, 'rgba(255, 255, 255, 0.07)');
+  rect(shctx, 0, 114, 128, 5, 'rgba(14, 18, 24, 0.5)');
+  rect(shctx, 0, 121, 128, 7, 'rgba(12, 15, 20, 0.62)');
+  drawPanelFrameAO(shctx, size, isStylized);
+
+  // =========================================================================
+  // 9. gear (128×128 / 64×64) — Aydınlık nötr #D4DCE3 kompozit + pah gölgesi + perçin
+  //    (sRGB vertexColors çarpımında zırh/dizlik/miğfer tonlarını ezmeden net okunur)
+  // =========================================================================
+  const [gc, gctx] = createCanvas(size);
+  px(gctx, 0, 0, size, size, '#D4DCE3');
+  const grainStep = isStylized ? 4 : 4;
+  for (let y = 0; y < size; y += grainStep) {
+    for (let x = 0; x < size; x += grainStep) {
+      const r = hash2(x, y, seedBase + 707);
+      if (r > 0.78) px(gctx, x, y, grainStep, grainStep, '#E0E7EE');
+      else if (r < 0.2) px(gctx, x, y, grainStep, grainStep, '#B8C0C8');
+    }
+  }
+  // Yatay hafif taktik oluk/kaburga çizgileri
+  for (const gy of [36, 64, 92]) {
+    rect(gctx, 8, gy, 112, 2, '#9EA8B3');
+    rect(gctx, 8, gy + 2, 112, 2, '#E6EDF3');
+  }
+  // Dış kenarlarda 4 px pah/panel gölgesi (#85909C) + 2 px iç üst ışık
+  const gb = isStylized ? 4 : 2;
+  px(gctx, 0, 0, size, gb, '#85909C');
+  px(gctx, 0, size - gb, size, gb, '#85909C');
+  px(gctx, 0, gb, gb, size - gb * 2, '#85909C');
+  px(gctx, size - gb, gb, gb, size - gb * 2, '#85909C');
+  rect(gctx, 4, 4, 120, 2, '#EDF2F7');
+  rect(gctx, 4, 4, 2, 120, '#EDF2F7');
+  // Köşe cıvata/perçin detayları
+  if (isStylized) {
+    for (const [bx, by] of [
+      [10, 10],
+      [114, 10],
+      [10, 114],
+      [114, 114],
+    ] as const) {
+      rect(gctx, bx, by, 4, 4, '#929DAA');
+      rect(gctx, bx, by, 2, 2, '#F1F5F9');
+    }
+  }
+
+  // =========================================================================
+  // 10. boot (128×128 / 64×64) — Sıcak taktik kahve-arduvaz üst + görünür bağcık + dişli taban
+  // =========================================================================
+  const [bc, bctx] = createCanvas(size);
+  // Üst 26 px: bot boğazı & yumuşak yaka
+  rect(bctx, 0, 0, 128, 26, '#4A423B');
+  rect(bctx, 0, 0, 128, 4, '#322C27');
+  rect(bctx, 0, 12, 128, 2, '#3B342E');
+  rect(bctx, 0, 23, 128, 3, '#2B2622');
+
+  // Orta 64 px (y: 26..90): sıcak koyu taktik kahve-arduvaz üst + yan dikiş panelleri
+  rect(bctx, 0, 26, 128, 64, pal.bootBase);
+  rect(bctx, 6, 30, 32, 54, pal.bootMid);
+  rect(bctx, 90, 30, 32, 54, pal.bootMid);
+  rect(bctx, 38, 26, 3, 64, '#2C2621');
+  rect(bctx, 87, 26, 3, 64, '#2C2621');
+  // Dil & 4 sıralı net kontrastlı bağcık + metal kancalar
+  rect(bctx, 41, 26, 46, 64, '#38312B');
+  for (const ly of [34, 48, 62, 76]) {
+    // Metal bağcık kancaları / delikleri
+    rect(bctx, 42, ly, 6, 6, '#9AA3AE');
+    rect(bctx, 80, ly, 6, 6, '#9AA3AE');
+    // Bağcık şeridi + gölge
+    rect(bctx, 48, ly + 1, 32, 5, '#8A7E71');
+    rect(bctx, 48, ly + 6, 32, 2, '#221E1B');
+  }
+
+  // Alt 38 px (y: 90..128): kalın kauçuk orta taban + dişli tırtıklı dış taban (#272C33)
+  rect(bctx, 0, 90, 128, 18, '#343A43');
+  rect(bctx, 0, 90, 128, 3, '#4B5360');
+  rect(bctx, 0, 108, 128, 20, pal.bootSole);
+  for (let tx = 4; tx < 124; tx += 12) {
+    rect(bctx, tx, 112, 6, 14, '#3E4652');
+    rect(bctx, tx, 112, 6, 2, '#545F6E');
+  }
+  drawPanelFrameAO(bctx, size, isStylized);
 
   return {
-    torso: configureStylizedTexture(tc, false, maxAnisotropy),
-    headFront: configureStylizedTexture(hfc, false, maxAnisotropy),
-    headSide: configureStylizedTexture(hsc, false, maxAnisotropy),
-    limb: configureStylizedTexture(lc, false, maxAnisotropy),
-    pants: configureStylizedTexture(pc, false, maxAnisotropy),
+    headFront: finalize(hfc),
+    headSide: finalize(hsc),
+    torso: finalize(tc),
+    vest: finalize(vc),
+    upperArm: finalize(uac),
+    forearm: finalize(fac),
+    thigh: finalize(thc),
+    shin: finalize(shc),
+    gear: finalize(gc),
+    boot: finalize(bc),
   };
 }
 
@@ -2846,11 +2772,16 @@ export class TextureAtlas {
     }
     for (const [key, skin] of this.teamSkins.entries()) {
       if (key.startsWith('stylized:')) {
-        skin.torso.anisotropy = clamped;
         skin.headFront.anisotropy = clamped;
         skin.headSide.anisotropy = clamped;
-        skin.limb.anisotropy = clamped;
-        skin.pants.anisotropy = clamped;
+        skin.torso.anisotropy = clamped;
+        skin.vest.anisotropy = clamped;
+        skin.upperArm.anisotropy = clamped;
+        skin.forearm.anisotropy = clamped;
+        skin.thigh.anisotropy = clamped;
+        skin.shin.anisotropy = clamped;
+        skin.gear.anisotropy = clamped;
+        skin.boot.anisotropy = clamped;
       }
     }
   }
@@ -2876,10 +2807,7 @@ export class TextureAtlas {
     const key = `${style}:${team}:${operatorId}`;
     let skin = this.teamSkins.get(key);
     if (!skin) {
-      skin =
-        style === 'classic'
-          ? generateTeamSkin(team, operatorId)
-          : generateStylizedTeamSkin(team, operatorId, this.maxAnisotropy);
+      skin = generateCharacterSkin(team, operatorId, style, this.maxAnisotropy);
       this.teamSkins.set(key, skin);
     }
     return skin;
@@ -2906,11 +2834,16 @@ export class TextureAtlas {
     this.mapTextures.clear();
 
     for (const skin of this.teamSkins.values()) {
-      skin.torso.dispose();
       skin.headFront.dispose();
       skin.headSide.dispose();
-      skin.limb.dispose();
-      skin.pants.dispose();
+      skin.torso.dispose();
+      skin.vest.dispose();
+      skin.upperArm.dispose();
+      skin.forearm.dispose();
+      skin.thigh.dispose();
+      skin.shin.dispose();
+      skin.gear.dispose();
+      skin.boot.dispose();
     }
     this.teamSkins.clear();
 

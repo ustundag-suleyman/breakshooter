@@ -256,11 +256,16 @@ function makeMockAtlas(): TextureAtlas {
   return {
     getMapTexture: (_id: MapMaterialId) => canvasTex,
     getTeamSkin: () => ({
-      torso: canvasTex,
-      pants: canvasTex,
-      limb: canvasTex,
-      headSide: canvasTex,
       headFront: canvasTex,
+      headSide: canvasTex,
+      torso: canvasTex,
+      vest: canvasTex,
+      upperArm: canvasTex,
+      forearm: canvasTex,
+      thigh: canvasTex,
+      shin: canvasTex,
+      gear: canvasTex,
+      boot: canvasTex,
     }),
     getDummyTextures: () => {
       throw new Error('not needed');
@@ -930,21 +935,28 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     atlas.dispose();
   });
 
-  it('Tüm 4 operatör (Kaplan, Tilki, Kurt, Şahin) önbellekli yumuşak 3D (16 karakter <=420 body dc, <=120k üçgen, <4 MB buffer, güvenli dispose) ve 1.79-1.805m / 1.24-1.255m kalibrasyonuna uyar', () => {
+  it('v1.8.5 Tüm 4 operatör (Kaplan, Tilki, Kurt, Şahin) sıfır-oval ince pahlı taktik blok, inverted-hull kontur, bütçe (stylized <=34 dc / <=9k tris, classic <=22 dc / <=4.8k tris) ve 1.79-1.805m / 1.24-1.255m kalibrasyonuna uyar', () => {
     const rigSource = readFileSync(
       new URL('../CharacterRig.ts', import.meta.url),
       'utf8'
     );
+    const bodyBuilderSource = rigSource.slice(
+      0,
+      rigSource.indexOf('export class CharacterRig')
+    );
     expect(rigSource).not.toContain('MeshLambertMaterial');
-    expect(rigSource).toContain('RoundedBoxGeometry');
-    expect(rigSource).toContain('mergeGeometries');
-    expect(rigSource).toContain('mergeVertices');
-    expect(rigSource).toContain('operatorBodyGeometryCache');
-    expect(rigSource).toContain('sharedRigGeometry');
-    expect(rigSource).toContain('SphereGeometry');
-    expect(rigSource).toContain('CylinderGeometry');
-    expect(rigSource).toContain('CapsuleGeometry');
-    expect(rigSource).toContain('TorusGeometry');
+    expect(bodyBuilderSource).toContain('RoundedBoxGeometry');
+    expect(bodyBuilderSource).toContain('mergeGeometries');
+    expect(bodyBuilderSource).toContain('mergeVertices');
+    expect(bodyBuilderSource).toContain('operatorBodyGeometryCache');
+    expect(bodyBuilderSource).toContain('sharedRigGeometry');
+    expect(bodyBuilderSource).toContain('sharedOutlineMaterial');
+    expect(bodyBuilderSource).toContain('createInvertedHullOutlineGeometry');
+    // v1.8.5 §1.1 & §5.3: Gövde, kafa, uzuv, mafsal ve operatör aksesuarlarında sıfır oval
+    expect(bodyBuilderSource).not.toContain('SphereGeometry');
+    expect(bodyBuilderSource).not.toContain('CylinderGeometry');
+    expect(bodyBuilderSource).not.toContain('CapsuleGeometry');
+    expect(bodyBuilderSource).not.toContain('TorusGeometry');
 
     const atlasSource = readFileSync(
       new URL('../TextureAtlas.ts', import.meta.url),
@@ -1006,6 +1018,9 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         for (const mat of mats) {
           if (mat.side === THREE.BackSide) {
             outlineCount += 1;
+            expect(obj.userData.isRigOutline).toBe(true);
+            expect(obj.castShadow).toBe(false);
+            expect(obj.receiveShadow).toBe(false);
           }
           if (mat instanceof THREE.MeshStandardMaterial) {
             if (mat.roughness <= 0.2 && mat.metalness >= 0.4) {
@@ -1069,12 +1084,13 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
       };
     };
 
-    const measureMaxY = (rig: CharacterRig): number => {
+    const measureBoundsY = (rig: CharacterRig, includeOutlines = true): { minY: number; maxY: number } => {
       rig.root.updateMatrixWorld(true);
       const box = new THREE.Box3();
       const v = new THREE.Vector3();
       rig.root.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh) || !isVisibleInHierarchy(obj)) return;
+        if (!includeOutlines && obj.userData?.isRigOutline) return;
         const pos = obj.geometry.getAttribute('position');
         if (!pos) return;
         for (let i = 0; i < pos.count; i += 1) {
@@ -1082,25 +1098,26 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
           box.expandByPoint(v);
         }
       });
-      return box.max.y;
+      return { minY: box.min.y, maxY: box.max.y };
     };
 
     const operators = ['kaplan', 'tilki', 'kurt', 'sahin'] as const;
     for (const opId of operators) {
       const team = opId === 'kaplan' || opId === 'kurt' ? 'red' : 'blue';
-      const rig = new CharacterRig(atlas, team, opId, false, false, opId);
+      const rig = new CharacterRig(atlas, team, opId, false, false, opId, 'stylized', true);
       const metrics = inspectRig(rig);
 
-      // P1: Karakter başı düşük gövde draw call (<= 26) ve düşük üçgen bütçesi (<= 7.500)
-      expect(metrics.visibleBodyDrawCalls).toBeGreaterThanOrEqual(14);
-      expect(metrics.visibleBodyDrawCalls).toBeLessThanOrEqual(26);
-      expect(metrics.visibleDrawCalls).toBeLessThanOrEqual(27);
-      expect(metrics.visibleTriangles).toBeLessThanOrEqual(7500);
+      // P1: v1.8.5 §5.2 stylized bütçesi (<=34 body dc, <=35 total dc, <=9.000 üçgen, 8..10 kontur)
+      expect(metrics.visibleBodyDrawCalls).toBeGreaterThanOrEqual(24);
+      expect(metrics.visibleBodyDrawCalls).toBeLessThanOrEqual(34);
+      expect(metrics.visibleDrawCalls).toBeLessThanOrEqual(35);
+      expect(metrics.visibleTriangles).toBeLessThanOrEqual(9000);
       expect(metrics.indexedMeshCount).toBe(metrics.totalVisibleMeshes);
-      expect(metrics.outlineCount).toBe(0);
+      expect(metrics.outlineCount).toBeGreaterThanOrEqual(8);
+      expect(metrics.outlineCount).toBeLessThanOrEqual(10);
       expect(metrics.nanVertexCount).toBe(0);
 
-      // P2: Ayakta 1.79-1.805m ve eğik sabit 1.24-1.255m kalibrasyonu
+      // P2: Ayakta 1.79-1.805m, bot tabanı Y=0.00m ve eğik sabit 1.24-1.255m kalibrasyonu
       rig.update(0.016, {
         x: 0,
         y: 0,
@@ -1114,9 +1131,11 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         awaitingDeploy: false,
         spawnProtected: false,
       });
-      const standingMaxY = measureMaxY(rig);
-      expect(standingMaxY).toBeGreaterThanOrEqual(1.79);
-      expect(standingMaxY).toBeLessThanOrEqual(1.805);
+      const standingBounds = measureBoundsY(rig, true);
+      const standingBodyBounds = measureBoundsY(rig, false);
+      expect(standingBodyBounds.minY).toBeCloseTo(0, 2);
+      expect(standingBounds.maxY).toBeGreaterThanOrEqual(1.79);
+      expect(standingBounds.maxY).toBeLessThanOrEqual(1.805);
 
       // Tam eğilme (crouchBlend -> 1, durgun poz)
       rig.update(0.5, {
@@ -1132,7 +1151,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         awaitingDeploy: false,
         spawnProtected: false,
       });
-      const crouchStaticMaxY = measureMaxY(rig);
+      const crouchStaticMaxY = measureBoundsY(rig, true).maxY;
       expect(crouchStaticMaxY).toBeGreaterThanOrEqual(1.24);
       expect(crouchStaticMaxY).toBeLessThanOrEqual(1.255);
 
@@ -1151,7 +1170,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
           awaitingDeploy: false,
           spawnProtected: false,
         });
-        crouchWalkMaxY = Math.max(crouchWalkMaxY, measureMaxY(rig));
+        crouchWalkMaxY = Math.max(crouchWalkMaxY, measureBoundsY(rig, true).maxY);
       }
       expect(crouchWalkMaxY).toBeLessThanOrEqual(1.265);
 
@@ -1187,13 +1206,16 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         expect(metrics.goldBadgeCount).toBeGreaterThanOrEqual(1); // parlak metalik altın rozet
       }
 
-      // Hit flash gövdedeki tüm MeshStandardMaterial'lerde parlayıp 90 ms sonra baz değere döner
+      // Hit flash gövdedeki tüm MeshStandardMaterial'lerde parlar (kontur muaf!) ve 90 ms sonra baz değere döner
       rig.triggerHitFlash();
       const flashedMaterials = new Set<THREE.MeshStandardMaterial>();
       rig.root.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh)) return;
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const mat of mats) {
+          if (obj.userData?.isRigOutline) {
+            expect((mat as THREE.MeshBasicMaterial).color.getHex()).toBe(0x151921);
+          }
           if (mat instanceof THREE.MeshStandardMaterial && mat.emissive.getHex() === 0xffffff) {
             flashedMaterials.add(mat);
           }
@@ -1225,6 +1247,15 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
         }
       });
       expect(remainingFlashCount).toBe(0);
+
+      // Klasik mod doğrulaması: kontur kapalı (0), <=22 gövde dc, <=4.800 üçgen
+      rig.setVisualStyle('classic', atlas, true);
+      const classicMetrics = inspectRig(rig);
+      expect(classicMetrics.outlineCount).toBe(0);
+      expect(classicMetrics.visibleBodyDrawCalls).toBeLessThanOrEqual(22);
+      expect(classicMetrics.visibleDrawCalls).toBeLessThanOrEqual(23);
+      expect(classicMetrics.visibleTriangles).toBeLessThanOrEqual(4800);
+
       rig.dispose();
     }
 
@@ -1251,14 +1282,14 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     }
 
     expect(squadRigs).toHaveLength(16);
-    expect(totalBodyDrawCalls16).toBeLessThanOrEqual(420);
-    expect(totalTriangles16).toBeLessThanOrEqual(120000);
+    expect(totalBodyDrawCalls16).toBeLessThanOrEqual(544);
+    expect(totalTriangles16).toBeLessThanOrEqual(144000);
 
     let totalUniqueBodyBufferBytes = 0;
     for (const geo of uniqueBodyGeometries) {
       totalUniqueBodyBufferBytes += getGeometryByteLength(geo);
     }
-    expect(totalUniqueBodyBufferBytes).toBeLessThanOrEqual(4 * 1024 * 1024);
+    expect(totalUniqueBodyBufferBytes).toBeLessThanOrEqual(6 * 1024 * 1024);
 
     // Aynı operatör+takım çiftleri aynı paylaşılan gövde geometrilerini kullanır ve birinin dispose() edilmesi ötekini bozmaz
     const kaplanA = squadRigs[0];
@@ -1731,13 +1762,13 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v1.8.4 Paylaşımlı sözleşme uyumu (Çoklu Harita, Bayrak Taşıma, AVM 1v1/2v2, Liman/Kasaba/Karlı Üs 4v4/6v6, Bitiş koşulları, Pompalı/Sniper Modu, Bot Sistemi & Silah dengesi)', () => {
-  it('v1.8.4 sürümünü, çoklu harita/mod/format/bitiş sabitlerini, varyant sözleşmesini, bot ve silah sabitlerini doğrular', () => {
+describe('v1.8.5 Paylaşımlı sözleşme uyumu (Çoklu Harita, Bayrak Taşıma, AVM 1v1/2v2, Liman/Kasaba/Karlı Üs 4v4/6v6, Bitiş koşulları, Pompalı/Sniper Modu, Bot Sistemi & Silah dengesi)', () => {
+  it('v1.8.5 sürümünü, çoklu harita/mod/format/bitiş sabitlerini, varyant sözleşmesini, bot ve silah sabitlerini doğrular', () => {
     const frontendPkg = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
-    expect(APP_VERSION).toBe('v1.8.4');
-    expect(frontendPkg.version).toBe('1.8.4');
+    expect(APP_VERSION).toBe('v1.8.5');
+    expect(frontendPkg.version).toBe('1.8.5');
     expect(MAP_IDS).toEqual([
       'avm_food_court',
       'abandoned_port',
@@ -2558,7 +2589,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v1.8.4');
+    expect(escPoligonMarkup).toContain('v1.8.5');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/150');
     expect(escPoligonMarkup).toContain('Q iğne');
     expect(escPoligonMarkup).not.toContain('/sn');
@@ -3302,7 +3333,7 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
   });
 });
 
-describe('v1.1.0 / v1.8.4 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Pompalı & Sniper Modu UI & Ana Sayfa Ayarlar Modalı', () => {
+describe('v1.1.0 / v1.8.5 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Pompalı & Sniper Modu UI & Ana Sayfa Ayarlar Modalı', () => {
   it('CreateLobbyModal oyun modu seçicisini, AVM için pasif 4v4/6v6 formatlarını ve Maç Varyantı + bitiş koşullarını sunar', () => {
     const markup = renderToStaticMarkup(
       createElement(CreateLobbyModal, {
@@ -3546,7 +3577,7 @@ describe('v1.1.0 / v1.8.4 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, P
 
     const markup = renderToStaticMarkup(homeEl);
     expect(markup).toContain('AYARLAR');
-    expect(markup).toContain('v1.8.4');
+    expect(markup).toContain('v1.8.5');
     expect(markup).toContain('Fare / Dokunmatik Hassasiyeti');
     expect(markup).toContain('Ses Düzeyi');
     expect(markup).toContain('Ana Sayfa Müziği');
@@ -3604,7 +3635,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(roomBg).toContain('src="/avm-hero-bg.webp"');
   });
 
-  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.8.4 rozeti çizer', () => {
+  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.8.5 rozeti çizer', () => {
     const markup = renderToStaticMarkup(
       createElement(BrandMark, { variant: 'tactical' })
     );
@@ -3613,7 +3644,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('brand-crosshair-plus');
     expect(markup).toContain('width="18"');
     expect(markup).toContain('height="18"');
-    expect(markup).toContain('v1.8.4');
+    expect(markup).toContain('v1.8.5');
   });
 
   it('PixelOperatorAvatar 44×44 crispEdges ve RankChevronGlyph çelik rütbe şeridini çizer', () => {
@@ -3679,7 +3710,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       '| Piksel-Art Temalı Online FPS Oyunu | Tarayıcı Tabanlı, İndirme Yok |'
     );
     expect(markup).toContain('home-subnav');
-    expect(markup).toContain('v1.8.4');
+    expect(markup).toContain('v1.8.5');
     expect(markup).toContain('NASIL OYNANIR');
 
     const subnavHtml = markup.match(/<nav[^>]*class="home-subnav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
@@ -6079,7 +6110,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 Terk Edilmiş Liman helikopterle iple iniş sekansı: 3D sahne, pistler, kesintisiz intro müziği, 3D pervane/ip sesleri ve sinematik HUD', async () => {
-    expect(APP_VERSION).toBe('v1.8.4');
+    expect(APP_VERSION).toBe('v1.8.5');
     expect(MENU_MUSIC_INTRO_GAIN).toBe(0.12);
     expect(ALL_SFX_KEYS).toContain('heli-rotor');
     expect(ALL_SFX_KEYS).toContain('heli-rope-deploy');
@@ -6561,7 +6592,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 yeni ölüm sesi önceliği/tetikleme gecikmeleri (0.04 / 0.0), 0.66 kazancı ve gerçekçi mod %20 kısılmış ayak sesi seviyeleri (0.208 / 0.24 / 0.272 / 0.32)', async () => {
-    expect(APP_VERSION).toBe('v1.8.4');
+    expect(APP_VERSION).toBe('v1.8.5');
     expect(PRIORITY_SFX_KEYS).toContain('death-fall');
     expect(SECONDARY_SFX_KEYS).not.toContain('death-fall');
     expect(PRIORITY_SFX_KEYS).toHaveLength(30);
@@ -6862,19 +6893,48 @@ describe('v1.5.0 ÇÖL KARAKOLU (desert), Stilize Görsel Motor (ACES/Gölge/Ver
         expect(clsRec.height).toBe(32);
       }
 
-      // 4 Operatör stylized 64×64 vs classic 32×32
+      // v1.8.5 4 Operatör 10 segment slotu: stylized 128×128 vs classic 64×64
+      const skinSlots = [
+        'headFront',
+        'headSide',
+        'torso',
+        'vest',
+        'upperArm',
+        'forearm',
+        'thigh',
+        'shin',
+        'gear',
+        'boot',
+      ] as const;
       for (const opId of ['kaplan', 'tilki', 'kurt', 'sahin'] as const) {
         const beforeSty = canvasRecords.length;
         const stySkin = atlas.getTeamSkin('red', opId, 'stylized');
-        expect(stySkin.torso.minFilter).toBe(THREE.LinearMipmapLinearFilter);
-        expect(stySkin.torso.generateMipmaps).toBe(true);
-        expect(canvasRecords[beforeSty].width).toBe(64);
+        expect(canvasRecords.length - beforeSty).toBe(10);
+        expect(stySkin.upperArm).not.toBe(stySkin.forearm);
+        expect(stySkin.thigh).not.toBe(stySkin.shin);
+        for (let i = 0; i < skinSlots.length; i += 1) {
+          const tex = stySkin[skinSlots[i]];
+          expect(tex.magFilter).toBe(THREE.NearestFilter);
+          expect(tex.minFilter).toBe(THREE.LinearMipmapLinearFilter);
+          expect(tex.generateMipmaps).toBe(true);
+          expect(tex.anisotropy).toBe(4);
+          expect(canvasRecords[beforeSty + i].width).toBe(128);
+          expect(canvasRecords[beforeSty + i].height).toBe(128);
+        }
 
         const beforeCls = canvasRecords.length;
         const clsSkin = atlas.getTeamSkin('blue', opId, 'classic');
-        expect(clsSkin.torso.minFilter).toBe(THREE.NearestFilter);
-        expect(clsSkin.torso.generateMipmaps).toBe(false);
-        expect(canvasRecords[beforeCls].width).toBe(32);
+        expect(canvasRecords.length - beforeCls).toBe(10);
+        expect(clsSkin.upperArm).not.toBe(clsSkin.forearm);
+        expect(clsSkin.thigh).not.toBe(clsSkin.shin);
+        for (let i = 0; i < skinSlots.length; i += 1) {
+          const tex = clsSkin[skinSlots[i]];
+          expect(tex.magFilter).toBe(THREE.NearestFilter);
+          expect(tex.minFilter).toBe(THREE.NearestFilter);
+          expect(tex.generateMipmaps).toBe(false);
+          expect(canvasRecords[beforeCls + i].width).toBe(64);
+          expect(canvasRecords[beforeCls + i].height).toBe(64);
+        }
       }
 
       atlas.dispose();
@@ -7026,6 +7086,7 @@ describe('v1.5.0 ÇÖL KARAKOLU (desert), Stilize Görsel Motor (ACES/Gölge/Ver
       expect(rig.getShadowsEnabled()).toBe(true);
 
       let shadowMeshCount = 0;
+      let outlineMeshCount = 0;
       let spriteCount = 0;
       rig.root.traverse((obj) => {
         if (obj instanceof THREE.Sprite) {
@@ -7033,12 +7094,16 @@ describe('v1.5.0 ÇÖL KARAKOLU (desert), Stilize Görsel Motor (ACES/Gölge/Ver
           expect(obj.castShadow).toBe(false);
           expect(obj.receiveShadow).toBe(false);
         } else if (obj instanceof THREE.Mesh) {
-          if (obj.material instanceof THREE.MeshBasicMaterial && obj.material.transparent) {
+          if (obj.userData?.isRigOutline) {
+            outlineMeshCount += 1;
+            expect(obj.castShadow).toBe(false);
+            expect(obj.receiveShadow).toBe(false);
+          } else if (obj.material instanceof THREE.MeshBasicMaterial && obj.material.transparent) {
             // Spawn shield mesh
             expect(obj.castShadow).toBe(false);
             expect(obj.receiveShadow).toBe(false);
           } else {
-            // v1.6.0 §5.2: stilize karakter gölgede kararmamak için receiveShadow=false, zemine castShadow=true
+            // Stilize karakter gölgede kararmamak için receiveShadow=false, zemine castShadow=true
             expect(obj.receiveShadow).toBe(false);
             if (obj.castShadow) {
               shadowMeshCount += 1;
@@ -7048,27 +7113,35 @@ describe('v1.5.0 ÇÖL KARAKOLU (desert), Stilize Görsel Motor (ACES/Gölge/Ver
       });
       expect(spriteCount).toBe(1);
       expect(shadowMeshCount).toBeGreaterThan(0);
+      expect(outlineMeshCount).toBeGreaterThanOrEqual(8);
+      expect(outlineMeshCount).toBeLessThanOrEqual(10);
 
-      // Canlı olarak klasik stile geç -> tüm gölgeler kapanır, stil classic olur
+      // Canlı olarak klasik stile geç -> tüm gölgeler ve konturlar kapanır, stil classic olur
       rig.setVisualStyle('classic', atlas, true);
       expect(rig.getVisualStyle()).toBe('classic');
       expect(rig.getShadowsEnabled()).toBe(false);
+      let classicOutlines = 0;
       rig.root.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
           expect(obj.castShadow).toBe(false);
           expect(obj.receiveShadow).toBe(false);
+          if (obj.userData?.isRigOutline) classicOutlines += 1;
         }
       });
+      expect(classicOutlines).toBe(0);
 
-      // Performans modunda stylized + shadowsEnabled=false
+      // Performans modunda stylized + shadowsEnabled=false (konturlar geri döner, gölge kapalı)
       rig.setVisualStyle('stylized', atlas, false);
       expect(rig.getVisualStyle()).toBe('stylized');
       expect(rig.getShadowsEnabled()).toBe(false);
+      let restoredOutlines = 0;
       rig.root.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
           expect(obj.castShadow).toBe(false);
+          if (obj.userData?.isRigOutline) restoredOutlines += 1;
         }
       });
+      expect(restoredOutlines).toBe(outlineMeshCount);
     } finally {
       rig?.dispose();
       atlas.dispose();
@@ -7280,11 +7353,16 @@ describe('v1.6.0 KARLI ASKERİ ÜS (snow_base), Stilize Karakter Kalibrasyonu & 
     };
     vi.spyOn(atlas, 'getMapTexture').mockImplementation(() => dummyTex());
     vi.spyOn(atlas, 'getTeamSkin').mockImplementation(() => ({
-      torso: dummyTex(),
       headFront: dummyTex(),
       headSide: dummyTex(),
-      limb: dummyTex(),
-      pants: dummyTex(),
+      torso: dummyTex(),
+      vest: dummyTex(),
+      upperArm: dummyTex(),
+      forearm: dummyTex(),
+      thigh: dummyTex(),
+      shin: dummyTex(),
+      gear: dummyTex(),
+      boot: dummyTex(),
     }));
     return atlas;
   };
@@ -7355,20 +7433,26 @@ describe('v1.6.0 KARLI ASKERİ ÜS (snow_base), Stilize Karakter Kalibrasyonu & 
         expect(clsTex.generateMipmaps).toBe(false);
       }
 
-      // §5.1 Stilize karakter paleti: aydınlık orta-ton üniforma ve ekipman, klasik mod değişmez
+      // v1.8.5 §4.1 Stilize 10-slot 128×128 karakter paleti (Kırmızı/Mavi taktik kamuflaj + nötr gear tabanı)
       const idxRedSty = createdCanvases.length;
       atlas.getTeamSkin('red', 'kaplan', 'stylized');
-      const redStyFills = createdCanvases.slice(idxRedSty).flatMap((c) => c.fills);
-      expect(redStyFills).toContain('#58464B');
-      expect(redStyFills).toContain('#F04438');
-      expect(redStyFills).toContain('#3E4652');
+      const redStyCanvases = createdCanvases.slice(idxRedSty);
+      expect(redStyCanvases).toHaveLength(10);
+      const redStyFills = redStyCanvases.flatMap((c) => c.fills);
+      expect(redStyFills).toContain('#3C463E');
+      expect(redStyFills).toContain('#E03E36');
+      expect(redStyFills).toContain('#B8C0C8');
+      expect(redStyFills).toContain('#3B433D');
 
       const idxBlueSty = createdCanvases.length;
       atlas.getTeamSkin('blue', 'tilki', 'stylized');
-      const blueStyFills = createdCanvases.slice(idxBlueSty).flatMap((c) => c.fills);
-      expect(blueStyFills).toContain('#435F7D');
+      const blueStyCanvases = createdCanvases.slice(idxBlueSty);
+      expect(blueStyCanvases).toHaveLength(10);
+      const blueStyFills = blueStyCanvases.flatMap((c) => c.fills);
+      expect(blueStyFills).toContain('#2B3E54');
       expect(blueStyFills).toContain('#3B82F6');
-      expect(blueStyFills).toContain('#525D6D');
+      expect(blueStyFills).toContain('#B8C0C8');
+      expect(blueStyFills).toContain('#324050');
     } finally {
       atlas.dispose();
       vi.unstubAllGlobals();
@@ -7545,7 +7629,7 @@ describe('v1.6.0 KARLI ASKERİ ÜS (snow_base), Stilize Karakter Kalibrasyonu & 
 
 describe('v1.6.1 & v1.7.0 Çoklu Harita Helikopterle İple İniş (abandoned_port, desert, snow_base)', () => {
   it('HELI_INTRO_MAP_IDS, hasHeliIntro, getHeliIntroPads ve getHeliDropSlots sözleşmesini doğrular', () => {
-    expect(APP_VERSION).toBe('v1.8.4');
+    expect(APP_VERSION).toBe('v1.8.5');
     expect(HELI_INTRO_MAP_IDS).toEqual(['abandoned_port', 'desert', 'snow_base']);
     expect(hasHeliIntro('abandoned_port')).toBe(true);
     expect(hasHeliIntro('desert')).toBe(true);
@@ -7708,8 +7792,8 @@ describe('v1.6.1 & v1.7.0 Çoklu Harita Helikopterle İple İniş (abandoned_por
   });
 });
 
-describe('v1.7.0 11 Eklemli Oval/Klasik CharacterRig, Pürüzsüz Rampalar (smoothRamps) & Köşe Üs Minimap (spawnZones)', () => {
-  it('CharacterRig 11 eklem hiyerarşisini, canlı stilize oval <-> klasik blok geometri takasını ve diz/dirsek/bel esnek animasyonlarını uygular', () => {
+describe('v1.8.5 11 Eklemli Taktik Kare CharacterRig, Pürüzsüz Rampalar (smoothRamps) & Köşe Üs Minimap (spawnZones)', () => {
+  it('CharacterRig 11 eklem hiyerarşisini, canlı stilize pah+kontur <-> klasik blok geometri takasını ve diz/dirsek/bel esnek animasyonlarını uygular', () => {
     const atlas = makeMockAtlas();
     const rig = new CharacterRig(atlas, 'red', 'Kaplan', false, false, 'kaplan', 'stylized', true);
 
@@ -7949,9 +8033,9 @@ describe('v1.7.0 11 Eklemli Oval/Klasik CharacterRig, Pürüzsüz Rampalar (smoo
   });
 });
 
-describe('v1.8.4 Bayrak Taşıma (CTF), Ortogonal Oyun Modu × Maç Varyantı & Sniper Modu', () => {
-  it('paylaşımlı v1.8.4 sözleşmesi, 4 harita CTF koordinatları ve Sniper Modu ekipman kilidi doğru çalışır', () => {
-    expect(APP_VERSION).toBe('v1.8.4');
+describe('v1.8.5 Bayrak Taşıma (CTF), Ortogonal Oyun Modu × Maç Varyantı & Sniper Modu', () => {
+  it('paylaşımlı v1.8.5 sözleşmesi, 4 harita CTF koordinatları ve Sniper Modu ekipman kilidi doğru çalışır', () => {
+    expect(APP_VERSION).toBe('v1.8.5');
     expect(MATCH_MODES).toEqual(['team_deathmatch', 'capture_the_flag']);
     expect(DEFAULT_MATCH_MODE).toBe('team_deathmatch');
     expect(MATCH_MODE_LABELS.capture_the_flag).toBe('Bayrak Taşıma');

@@ -159,9 +159,9 @@ function connectClient(
   });
 }
 
-describe('v1.8.4 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 4 Harita CTF Geometrisi', () => {
+describe('v1.8.5 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 4 Harita CTF Geometrisi', () => {
   it('sürüm, MatchMode, GameMode, CTF_CONFIG, yardımcılar ve MVP formülü şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.8.4');
+    expect(APP_VERSION).toBe('v1.8.5');
     expect(MATCH_MODES).toEqual(['team_deathmatch', 'capture_the_flag']);
     expect(DEFAULT_MATCH_MODE).toBe('team_deathmatch');
     expect(MATCH_MODE_LABELS).toEqual({
@@ -922,7 +922,7 @@ describe('v1.8.4 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
   });
 });
 
-describe('v1.8.4 RoomManager — Ortogonal MatchMode × GameMode & Sniper Modu Kilidi', () => {
+describe('v1.8.5 RoomManager — Ortogonal MatchMode × GameMode & Sniper Modu Kilidi', () => {
   it('TDM ve CTF odaları Standart, Pompalı Modu ve Sniper Modu ile kurulur; matchMode değişince endCondition otomatik uyarlanır', () => {
     const rm = new RoomManager({ enableGameLoop: false });
 
@@ -1029,7 +1029,7 @@ describe('v1.8.4 RoomManager — Ortogonal MatchMode × GameMode & Sniper Modu K
   });
 });
 
-describe('v1.8.4 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Makinesi', () => {
+describe('v1.8.5 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Makinesi', () => {
   it('Sniper Modu (sniper_only) sunucu otoritesi: yalnızca Barrett M82, Bıçak ve Q İğne açık; Tabanca ve Bomba kilitli', () => {
     let now = 20_000;
     const engine = new MatchEngine({
@@ -1569,7 +1569,7 @@ describe('v1.8.4 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
   });
 });
 
-describe('v1.8.4 BotController CTF Rolleri & Sniper Modu + Socket.IO match:ctf_event', () => {
+describe('v1.8.5 BotController CTF Rolleri & Sniper Modu + Socket.IO match:ctf_event', () => {
   let server: BreakshooterServerInstance | null = null;
   const sockets: Array<Socket<ServerToClientEvents, ClientToServerEvents>> = [];
 

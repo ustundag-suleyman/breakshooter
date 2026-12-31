@@ -177,17 +177,35 @@ interface TrackedMaterial {
   baseEmissiveIntensity: number;
 }
 
-const SOFT_HERO_SEGMENTS = 2;
-const SOFT_DETAIL_SEGMENTS = 1;
+const HERO_BEVEL_SEGMENTS = 2;
+const LIMB_BEVEL_SEGMENTS = 1;
+const OUTLINE_THICKNESS_M = 0.0085;
+
+/**
+ * V1_8_5_SQUARE_CHARACTER_SPEC.md §3.1:
+ * Modül düzeyinde paylaşımlı koyu kömür inverted-hull siluet kontur malzemesi
+ * (dispose sırasında paylaşımlı olduğu için silinmez).
+ */
+const sharedOutlineMaterial = new THREE.MeshBasicMaterial({
+  color: 0x151921,
+  side: THREE.BackSide,
+  depthWrite: true,
+  fog: true,
+});
+sharedOutlineMaterial.userData.sharedRigMaterial = true;
 
 type BodyMaterialSlot =
-  | 'pants'
-  | 'torso'
-  | 'limb'
-  | 'headSide'
   | 'headFront'
-  | 'fabric'
+  | 'headSide'
+  | 'torso'
+  | 'vest'
+  | 'upperArm'
+  | 'forearm'
+  | 'thigh'
+  | 'shin'
   | 'gear'
+  | 'boot'
+  | 'fabric'
   | 'accent'
   | 'goggleLens'
   | 'watchGlass'
@@ -205,17 +223,22 @@ interface CachedBandanaTailSpec {
   rotation: readonly [number, number, number];
 }
 
+interface CachedPivotBundle {
+  entries: CachedPivotMeshEntry[];
+  outline: THREE.BufferGeometry | null;
+}
+
 interface CachedOperatorBodyGeometries {
-  leftHip: CachedPivotMeshEntry[];
-  leftKnee: CachedPivotMeshEntry[];
-  rightHip: CachedPivotMeshEntry[];
-  rightKnee: CachedPivotMeshEntry[];
-  upperRoot: CachedPivotMeshEntry[];
-  head: CachedPivotMeshEntry[];
-  leftShoulder: CachedPivotMeshEntry[];
-  leftElbow: CachedPivotMeshEntry[];
-  rightShoulder: CachedPivotMeshEntry[];
-  rightElbow: CachedPivotMeshEntry[];
+  leftHip: CachedPivotBundle;
+  leftKnee: CachedPivotBundle;
+  rightHip: CachedPivotBundle;
+  rightKnee: CachedPivotBundle;
+  upperRoot: CachedPivotBundle;
+  head: CachedPivotBundle;
+  leftShoulder: CachedPivotBundle;
+  leftElbow: CachedPivotBundle;
+  rightShoulder: CachedPivotBundle;
+  rightElbow: CachedPivotBundle;
   bandanaTails: CachedBandanaTailSpec[];
 }
 
@@ -230,6 +253,22 @@ const _mergeColor = new THREE.Color();
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
+}
+
+function remapGeometryUvV(
+  geometry: THREE.BufferGeometry,
+  vMin: number,
+  vMax: number
+): THREE.BufferGeometry {
+  const uv = geometry.getAttribute('uv');
+  if (uv) {
+    const span = vMax - vMin;
+    for (let i = 0; i < uv.count; i += 1) {
+      uv.setY(i, vMin + uv.getY(i) * span);
+    }
+    uv.needsUpdate = true;
+  }
+  return geometry;
 }
 
 function normalizeGeometryForMerge(
@@ -299,10 +338,88 @@ function finalizeMergedGeometry(
 }
 
 /**
- * Klasik mod için 6 yüzlü yuvarlatılmış küp kafayı 5 yan/arka yüz (headSide) ve
- * -Z ön yüz (headFront) olarak ayırır.
+ * V1_8_5_SQUARE_CHARACTER_SPEC.md §3.1:
+ * Bir pivotun kontur alacak hero geometrilerini birleştirir, eş-konumlu vertex'ler
+ * için pürüzsüz ortalama normal hesaplar, `thickness` kadar dışa şişirir ve yalnızca
+ * `position` + `index` ile minimum VRAM'li paylaşımlı kontur geometrisi üretir.
  */
-function createSplitRoundedHeadGeometries(
+function createInvertedHullOutlineGeometry(
+  geoms: THREE.BufferGeometry[],
+  thickness = OUTLINE_THICKNESS_M
+): THREE.BufferGeometry | null {
+  if (geoms.length === 0) return null;
+  const merged = geoms.length === 1 ? geoms[0] : mergeGeometries(geoms, false);
+  if (geoms.length > 1) {
+    for (let i = 0; i < geoms.length; i += 1) {
+      geoms[i].dispose();
+    }
+  }
+  if (!merged) return null;
+
+  if (!merged.attributes.normal) {
+    merged.computeVertexNormals();
+  }
+
+  const posAttr = merged.attributes.position as THREE.BufferAttribute;
+  const normAttr = merged.attributes.normal as THREE.BufferAttribute;
+  const smoothMap = new Map<string, [number, number, number]>();
+
+  for (let i = 0; i < posAttr.count; i += 1) {
+    const key = `${Math.round(posAttr.getX(i) * 1e4)},${Math.round(
+      posAttr.getY(i) * 1e4
+    )},${Math.round(posAttr.getZ(i) * 1e4)}`;
+    let acc = smoothMap.get(key);
+    if (!acc) {
+      acc = [0, 0, 0];
+      smoothMap.set(key, acc);
+    }
+    acc[0] += normAttr.getX(i);
+    acc[1] += normAttr.getY(i);
+    acc[2] += normAttr.getZ(i);
+  }
+
+  for (const acc of smoothMap.values()) {
+    const len = Math.hypot(acc[0], acc[1], acc[2]);
+    if (len > 1e-6) {
+      acc[0] /= len;
+      acc[1] /= len;
+      acc[2] /= len;
+    }
+  }
+
+  for (let i = 0; i < posAttr.count; i += 1) {
+    const x = posAttr.getX(i);
+    const y = posAttr.getY(i);
+    const z = posAttr.getZ(i);
+    const key = `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
+    const sn = smoothMap.get(key)!;
+    posAttr.setXYZ(
+      i,
+      x + sn[0] * thickness,
+      y + sn[1] * thickness,
+      z + sn[2] * thickness
+    );
+  }
+  posAttr.needsUpdate = true;
+
+  for (const attrKey of Object.keys(merged.attributes)) {
+    if (attrKey !== 'position') {
+      merged.deleteAttribute(attrKey);
+    }
+  }
+
+  const indexed = mergeVertices(merged, 1e-4);
+  merged.dispose();
+  indexed.clearGroups();
+  return markSharedRigGeometry(indexed);
+}
+
+/**
+ * V1_8_5_SQUARE_CHARACTER_SPEC.md §1.4:
+ * İnce pahlı kare kafayı (0.340 × 0.336 × 0.340 m) 5 yan/arka yüz (headSide)
+ * ve -Z ön yüz (headFront) olarak böler; -Z yüzü ters/aynalı olmadan dik oturur.
+ */
+function createSplitBeveledHeadGeometries(
   w: number,
   h: number,
   d: number,
@@ -355,94 +472,58 @@ function createSplitRoundedHeadGeometries(
   return { sideGeo, frontGeo };
 }
 
-/**
- * Stilize (v1.7.0) mod için elipsoid oval kafa (SphereGeometry(0.178, 14, 10), ölçek 0.90/1.04/0.94):
- * -Z yüz yarımküresini headFront dokusuna düzlemsel UV ile, yan/arka/tepeyi headSide dokusuna ayırır.
- */
-function createSplitOvalHeadGeometries(
-  radius: number,
-  widthSegs: number,
-  heightSegs: number,
-  scaleX: number,
-  scaleY: number,
-  scaleZ: number,
-  offsetY: number
-): { sideGeo: THREE.BufferGeometry; frontGeo: THREE.BufferGeometry } {
-  const sphere = new THREE.SphereGeometry(radius, widthSegs, heightSegs);
-  sphere.scale(scaleX, scaleY, scaleZ);
-  sphere.translate(0, offsetY, 0);
-  const nonIdx = sphere.toNonIndexed();
-  sphere.dispose();
-
-  const pos = nonIdx.attributes.position as THREE.BufferAttribute;
-  const norm = nonIdx.attributes.normal as THREE.BufferAttribute;
-  const uv = nonIdx.attributes.uv as THREE.BufferAttribute;
-
-  const frontPos: number[] = [];
-  const frontNorm: number[] = [];
-  const frontUv: number[] = [];
-  const sidePos: number[] = [];
-  const sideNorm: number[] = [];
-  const sideUv: number[] = [];
-
-  const rx = radius * scaleX;
-  const ry = radius * scaleY;
-  const rz = radius * scaleZ;
-
-  for (let i = 0; i < pos.count; i += 3) {
-    const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
-    const cy = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
-    const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
-
-    const isFrontFace =
-      cz < -rz * 0.34 &&
-      Math.abs(cx) < rx * 0.88 &&
-      cy > offsetY - ry * 0.82 &&
-      cy < offsetY + ry * 0.72;
-
-    if (isFrontFace) {
-      for (let k = 0; k < 3; k += 1) {
-        const vx = pos.getX(i + k);
-        const vy = pos.getY(i + k);
-        const vz = pos.getZ(i + k);
-        frontPos.push(vx, vy, vz);
-        frontNorm.push(norm.getX(i + k), norm.getY(i + k), norm.getZ(i + k));
-        const fu = clamp(0.5 + vx / (rx * 1.72), 0.02, 0.98);
-        const fv = clamp((vy - (offsetY - ry * 0.85)) / (ry * 1.62), 0.02, 0.98);
-        frontUv.push(fu, fv);
-      }
-    } else {
-      for (let k = 0; k < 3; k += 1) {
-        sidePos.push(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k));
-        sideNorm.push(norm.getX(i + k), norm.getY(i + k), norm.getZ(i + k));
-        sideUv.push(uv.getX(i + k), uv.getY(i + k));
-      }
-    }
-  }
-  nonIdx.dispose();
-
-  const buildIndexed = (
-    p: number[],
-    n: number[],
-    u: number[]
-  ): THREE.BufferGeometry => {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
-    const indexed = mergeVertices(g, 1e-4);
-    g.dispose();
-    return markSharedRigGeometry(indexed);
-  };
-
-  return {
-    sideGeo: buildIndexed(sidePos, sideNorm, sideUv),
-    frontGeo: buildIndexed(frontPos, frontNorm, frontUv),
-  };
-}
-
 class PivotMeshBatcher {
   private readonly buckets = new Map<BodyMaterialSlot, THREE.BufferGeometry[]>();
+  private readonly outlineGeoms: THREE.BufferGeometry[] = [];
+  private readonly collectOutline: boolean;
+
+  constructor(collectOutline: boolean) {
+    this.collectOutline = collectOutline;
+  }
+
+  private pushOutlineShell(
+    outlineSource: THREE.BufferGeometry,
+    matrix: THREE.Matrix4
+  ): void {
+    const nonIdx = outlineSource.index ? outlineSource.toNonIndexed() : outlineSource.clone();
+    outlineSource.dispose();
+    nonIdx.clearGroups();
+    nonIdx.applyMatrix4(matrix);
+    for (const key of Object.keys(nonIdx.attributes)) {
+      if (key !== 'position' && key !== 'normal') {
+        nonIdx.deleteAttribute(key);
+      }
+    }
+    if (!nonIdx.attributes.normal) {
+      nonIdx.computeVertexNormals();
+    }
+    this.outlineGeoms.push(nonIdx);
+  }
+
+  public addOutlineOnlyRoundedBox(
+    w: number,
+    h: number,
+    d: number,
+    radius: number,
+    x: number,
+    y: number,
+    z: number,
+    rotX = 0,
+    rotY = 0,
+    rotZ = 0
+  ): void {
+    if (!this.collectOutline) return;
+    _mergePos.set(x, y, z);
+    _mergeEuler.set(rotX, rotY, rotZ);
+    _mergeQuat.setFromEuler(_mergeEuler);
+    _mergeScale.set(1, 1, 1);
+    _mergeMatrix.compose(_mergePos, _mergeQuat, _mergeScale);
+    const shell =
+      radius > 0
+        ? new RoundedBoxGeometry(w, h, d, LIMB_BEVEL_SEGMENTS, radius)
+        : new THREE.BoxGeometry(w, h, d);
+    this.pushOutlineShell(shell, _mergeMatrix);
+  }
 
   public addGeometry(
     geometry: THREE.BufferGeometry,
@@ -454,19 +535,13 @@ class PivotMeshBatcher {
     rotX = 0,
     rotY = 0,
     rotZ = 0,
-    scaleX = 1,
-    scaleY = 1,
-    scaleZ = 1,
-    parentMatrix?: THREE.Matrix4
+    outlineShell?: THREE.BufferGeometry | null
   ): void {
     _mergePos.set(x, y, z);
     _mergeEuler.set(rotX, rotY, rotZ);
     _mergeQuat.setFromEuler(_mergeEuler);
-    _mergeScale.set(scaleX, scaleY, scaleZ);
+    _mergeScale.set(1, 1, 1);
     _mergeMatrix.compose(_mergePos, _mergeQuat, _mergeScale);
-    if (parentMatrix) {
-      _mergeMatrix.premultiply(parentMatrix);
-    }
 
     const effectiveColor = slot === 'fabric' || slot === 'gear' ? colorHex : null;
     const prepared = normalizeGeometryForMerge(geometry, effectiveColor, _mergeMatrix);
@@ -476,9 +551,15 @@ class PivotMeshBatcher {
       this.buckets.set(slot, list);
     }
     list.push(prepared);
+
+    if (this.collectOutline && outlineShell) {
+      this.pushOutlineShell(outlineShell, _mergeMatrix);
+    } else if (outlineShell) {
+      outlineShell.dispose();
+    }
   }
 
-  public addRoundedBox(
+  public addBeveledBlock(
     w: number,
     h: number,
     d: number,
@@ -491,19 +572,21 @@ class PivotMeshBatcher {
     z: number,
     rotX = 0,
     rotY = 0,
-    rotZ = 0
+    rotZ = 0,
+    includeOutline = true,
+    outlineUseBox = false
   ): void {
-    this.addGeometry(
-      new RoundedBoxGeometry(w, h, d, segments, radius),
-      slot,
-      colorHex,
-      x,
-      y,
-      z,
-      rotX,
-      rotY,
-      rotZ
-    );
+    const geo =
+      radius > 0 && segments > 0
+        ? new RoundedBoxGeometry(w, h, d, segments, radius)
+        : new THREE.BoxGeometry(w, h, d);
+    const shell =
+      this.collectOutline && includeOutline
+        ? outlineUseBox || radius <= 0
+          ? new THREE.BoxGeometry(w, h, d)
+          : new RoundedBoxGeometry(w, h, d, LIMB_BEVEL_SEGMENTS, radius)
+        : null;
+    this.addGeometry(geo, slot, colorHex, x, y, z, rotX, rotY, rotZ, shell);
   }
 
   public addBox(
@@ -517,8 +600,11 @@ class PivotMeshBatcher {
     z: number,
     rotX = 0,
     rotY = 0,
-    rotZ = 0
+    rotZ = 0,
+    includeOutline = false
   ): void {
+    const shell =
+      this.collectOutline && includeOutline ? new THREE.BoxGeometry(w, h, d) : null;
     this.addGeometry(
       new THREE.BoxGeometry(w, h, d),
       slot,
@@ -528,46 +614,45 @@ class PivotMeshBatcher {
       z,
       rotX,
       rotY,
-      rotZ
+      rotZ,
+      shell
     );
   }
 
-  public buildEntries(): CachedPivotMeshEntry[] {
-    const entries: CachedPivotMeshEntry[] = [];
+  public buildBundle(extraEntries: CachedPivotMeshEntry[] = []): CachedPivotBundle {
+    const entries: CachedPivotMeshEntry[] = [...extraEntries];
     for (const [slot, geoms] of this.buckets) {
       const indexed = finalizeMergedGeometry(geoms, true);
       if (!indexed) continue;
       entries.push({ slot, geometry: indexed });
     }
     this.buckets.clear();
-    return entries;
+    const outline = this.collectOutline
+      ? createInvertedHullOutlineGeometry(this.outlineGeoms, OUTLINE_THICKNESS_M)
+      : null;
+    this.outlineGeoms.length = 0;
+    return { entries, outline };
   }
 }
 
-function getOperatorSkinHex(operatorId: OperatorId, visualStyle: VisualStyle): number {
-  if (visualStyle === 'stylized') {
-    return operatorId === 'tilki'
-      ? 0xf4bd92
-      : operatorId === 'kurt'
-        ? 0xebb082
-        : operatorId === 'sahin'
-          ? 0xedb386
-          : 0xf0b78b;
-  }
+function getOperatorSkinHex(operatorId: OperatorId): number {
   return operatorId === 'tilki'
-    ? 0xdca072
+    ? 0xf0b082
     : operatorId === 'kurt'
-      ? 0xd39162
+      ? 0xe49e6e
       : operatorId === 'sahin'
-        ? 0xd49466
-        : 0xd6966a;
+        ? 0xe8a577
+        : 0xeca979;
 }
 
 /**
- * V1_7_0_HELI_AND_CHARACTER_SPEC.md §B.1–B.3:
+ * Breakshooter v1.8.5 — Seçenek 1: Hafif Pahlı Taktik Kare (Sıfır Oval):
  * Önbellek anahtarı `${visualStyle}:${operatorId}:${team}`:
- * - `stylized`: CapsuleGeometry, konik CylinderGeometry ve elipsoid SphereGeometry ile oval/organik 11-eklemli gövde
- * - `classic`: Mevcut küp/blok siluet kimliğini koruyan 11-eklemli gövde
+ * - Gövde, kafa, uzuv, mafsal ve 4 operatör aksesuarında yalnızca ince pahlı
+ *   `RoundedBoxGeometry` ve `BoxGeometry` kullanılır (oval/küre/kapsül/silindir/torus YOK).
+ * - `stylized`: ince kenar pahı (`0.010–0.022 m`) + 10 pivotta pürüzsüz ortalama normalli
+ *   koyu kömür (`#151921`, `0.0085 m`) inverted-hull siluet konturu.
+ * - `classic`: aynı sıfır-oval taktik kare siluet, sade pah (`0.008–0.010 m`), kontur kapalı.
  */
 function getOrCreateOperatorBodyGeometries(
   visualStyle: VisualStyle,
@@ -580,704 +665,1073 @@ function getOrCreateOperatorBodyGeometries(
 
   const isStylized = visualStyle === 'stylized';
   const isRed = team === 'red';
-  const vestHex = isStylized
-    ? isRed
-      ? 0x6e484b
-      : 0x486a90
-    : isRed
-      ? 0x363b38
-      : 0x2e3b3e;
-  const vestDarkHex = isStylized
-    ? isRed
-      ? 0x4f3437
-      : 0x354f6e
-    : isRed
-      ? 0x232826
-      : 0x1e282b;
-  const vestHiHex = isStylized
-    ? isRed
-      ? 0x85575b
-      : 0x5d84b0
-    : isRed
-      ? 0x434a46
-      : 0x39494d;
-  const gearDarkHex = isStylized ? 0x3e4652 : 0x1b2028;
-  const gearMidHex = isStylized ? 0x525d6d : 0x373f4d;
-  const bootSoleHex = isStylized ? 0x282f38 : 0x12161c;
-  const buckleMetalHex = 0x8b97a8;
-  const gloveHex = isStylized ? 0x343c47 : 0x1a1f27;
-  const skinHex = getOperatorSkinHex(operatorId, visualStyle);
+  const heroSeg = isStylized ? HERO_BEVEL_SEGMENTS : LIMB_BEVEL_SEGMENTS;
+  const limbSeg = LIMB_BEVEL_SEGMENTS;
+  const detailSeg = isStylized ? LIMB_BEVEL_SEGMENTS : 0;
+
+  const rHero = (sty: number) => (isStylized ? sty : 0.01);
+  const rLimb = (sty: number) => (isStylized ? sty : 0.008);
+  const rDetail = (sty: number) => (isStylized ? sty : 0);
+
+  // §4.1 Takım & Ekipman Paleti (gear: skin.gear #D4DCE3 ile çarpıldığı için net #54606E/#647282 taktik tonlar)
+  const gearMidHex = isRed ? 0x7b8999 : 0x7588a1;
+  const gearDarkHex = isRed ? 0x647180 : 0x5d7087;
+  const gearStrapHex = 0x4b5461;
+  const gloveHex = 0x545f6e;
+  const buckleMetalHex = 0xc5d1df;
+  const teamBrightHex = isRed ? 0xe03e36 : 0x3b82f6;
+  const teamGearStripeHex = isRed ? 0xff5a52 : 0x5ca4ff;
+  const skinHex = getOperatorSkinHex(operatorId);
 
   // =========================================================================
   // 1. UYLUKLAR (leftHipPivot / rightHipPivot, Y: 0 .. -0.39)
   // =========================================================================
-  const buildHipEntries = (side: -1 | 1): CachedPivotMeshEntry[] => {
-    const batch = new PivotMeshBatcher();
-    if (isStylized) {
-      // Kalça başı + konik kaslı uyluk
-      batch.addGeometry(new THREE.SphereGeometry(0.104, 8, 6), 'pants', null, 0, -0.015, 0);
-      batch.addGeometry(
-        new THREE.CylinderGeometry(0.104, 0.082, 0.38, 10),
-        'pants',
-        null,
-        0,
-        -0.195,
-        0
-      );
-      // Operatöre özel uyluk kılıfı / yan cep (gear slotu — tek draw call)
-      if (side === 1) {
-        batch.addGeometry(
-          new THREE.CylinderGeometry(0.106, 0.102, 0.036, 10),
+  const buildHipBundle = (side: -1 | 1): CachedPivotBundle => {
+    const batch = new PivotMeshBatcher(isStylized);
+    // İçe gömülü bindirmeli kare-pahlı uyluk bloğu (üst +0.0125, alt -0.4025 -> boşluksuz)
+    batch.addBeveledBlock(
+      0.21,
+      0.415,
+      0.22,
+      rLimb(0.016),
+      limbSeg,
+      'thigh',
+      null,
+      0,
+      -0.195,
+      0,
+      0,
+      0,
+      0,
+      true
+    );
+
+    if (side === 1) {
+      // Sağ uyluk: Kaplan & Tilki için koyu 3D tabanca kılıfı (stylized); Kurt & Şahin'de kamuflaj taktik cep
+      const useGearHolster =
+        isStylized && (operatorId === 'kaplan' || operatorId === 'tilki');
+      if (useGearHolster) {
+        batch.addBeveledBlock(
+          0.06,
+          0.17,
+          0.112,
+          rDetail(0.012),
+          detailSeg,
           'gear',
           gearDarkHex,
+          0.118,
+          -0.195,
+          -0.008,
           0,
-          -0.19,
-          0
+          0,
+          0,
+          true,
+          true
         );
-        batch.addGeometry(
-          new THREE.CapsuleGeometry(0.038, 0.095, 3, 6),
-          'gear',
-          vestDarkHex,
-          0.108,
-          -0.2,
-          -0.01,
-          0,
-          0,
-          -0.05
-        );
+        batch.addBox(0.224, 0.034, 0.232, 'gear', gearStrapHex, 0, -0.175, 0, 0, 0, 0, false);
       } else {
-        batch.addGeometry(
-          new THREE.CapsuleGeometry(0.032, 0.075, 3, 6),
-          'gear',
-          vestDarkHex,
-          -0.104,
-          -0.22,
-          0.01
+        batch.addBeveledBlock(
+          0.056,
+          0.162,
+          0.112,
+          rDetail(0.012),
+          detailSeg,
+          'thigh',
+          null,
+          0.116,
+          -0.195,
+          -0.006,
+          0,
+          0,
+          0,
+          true,
+          true
         );
       }
     } else {
-      batch.addRoundedBox(0.215, 0.39, 0.23, 0.036, SOFT_DETAIL_SEGMENTS, 'pants', null, 0, -0.195, 0);
-      if (side === 1) {
-        batch.addBox(0.232, 0.036, 0.244, 'gear', gearDarkHex, 0, -0.19, 0);
-        batch.addRoundedBox(0.056, 0.16, 0.105, 0.016, SOFT_DETAIL_SEGMENTS, 'gear', vestDarkHex, 0.118, -0.2, -0.01, 0, 0, -0.04);
-      } else {
-        batch.addRoundedBox(0.046, 0.125, 0.108, 0.014, SOFT_DETAIL_SEGMENTS, 'gear', vestDarkHex, -0.114, -0.22, 0.01);
-      }
-    }
-    return batch.buildEntries();
-  };
-
-  // =========================================================================
-  // 2. DİZ + BALDIR + BOT (leftKneePivot / rightKneePivot, Y: 0 .. -0.41)
-  // =========================================================================
-  const buildKneeEntries = (): CachedPivotMeshEntry[] => {
-    const batch = new PivotMeshBatcher();
-    if (isStylized) {
-      // Diz eklemi küresi + konik baldır
-      batch.addGeometry(new THREE.SphereGeometry(0.08, 8, 6), 'pants', null, 0, 0, 0);
-      batch.addGeometry(
-        new THREE.CylinderGeometry(0.08, 0.06, 0.29, 10),
-        'pants',
+      // Sol uyluk: yan kamuflaj kargo cebi
+      batch.addBeveledBlock(
+        0.046,
+        0.134,
+        0.11,
+        rDetail(0.012),
+        detailSeg,
+        'thigh',
         null,
-        0,
-        -0.155,
-        0
-      );
-      // Ön kavisli dizlik + kayış
-      batch.addGeometry(
-        new THREE.CapsuleGeometry(0.046, 0.045, 3, 6),
-        'gear',
-        operatorId === 'sahin' ? gearMidHex : gearDarkHex,
-        0,
-        0.005,
-        -0.072,
-        0,
-        0,
-        0,
-        1.18,
-        1.0,
-        0.58
-      );
-      batch.addGeometry(
-        new THREE.CylinderGeometry(0.084, 0.082, 0.028, 10),
-        'gear',
-        gearDarkHex,
-        0,
-        -0.005,
-        0
-      );
-      // Yatay burunlu oval taktik bot (taban tam -0.41 m -> ayakta Y_world = 0.00 m!)
-      batch.addGeometry(
-        new THREE.CylinderGeometry(0.068, 0.074, 0.11, 8),
-        'gear',
-        gearDarkHex,
-        0,
-        -0.315,
-        -0.005
-      );
-      batch.addGeometry(
-        new THREE.CapsuleGeometry(0.072, 0.13, 4, 8),
-        'gear',
-        gearDarkHex,
-        0,
-        -0.338,
-        -0.032,
-        Math.PI / 2,
-        0,
-        0
-      );
-      batch.addBox(0.15, 0.03, 0.265, 'gear', bootSoleHex, 0, -0.395, -0.032);
-    } else {
-      // Klasik blok diz + baldır + bot (taban tam -0.41 m)
-      batch.addRoundedBox(0.195, 0.27, 0.21, 0.03, SOFT_DETAIL_SEGMENTS, 'pants', null, 0, -0.135, 0.004);
-      batch.addRoundedBox(0.155, 0.125, 0.052, 0.02, SOFT_DETAIL_SEGMENTS, 'gear', gearDarkHex, 0, 0.01, -0.108);
-      batch.addBox(0.124, 0.088, 0.024, 'gear', gearMidHex, 0, 0.01, -0.126);
-      batch.addBox(0.202, 0.03, 0.218, 'gear', gearDarkHex, 0, 0.01, 0);
-      batch.addRoundedBox(0.21, 0.135, 0.25, 0.03, SOFT_HERO_SEGMENTS, 'gear', gearDarkHex, 0, -0.32, -0.015);
-      batch.addBox(0.224, 0.044, 0.288, 'gear', bootSoleHex, 0, -0.388, -0.022);
-    }
-    return batch.buildEntries();
-  };
-
-  // =========================================================================
-  // 3. BEL / GÖVDE / HÜCUM YELEĞİ / BOYUN (upperRoot, Y: 0 .. +0.62)
-  // =========================================================================
-  const upperBatch = new PivotMeshBatcher();
-  if (isStylized) {
-    // Pelvis geçiş elipsoidi (bacak bükülünce boşluk bırakmaz)
-    upperBatch.addGeometry(
-      new THREE.SphereGeometry(0.22, 10, 8),
-      'fabric',
-      vestDarkHex,
-      0,
-      0.02,
-      0,
-      0,
-      0,
-      0,
-      1.06,
-      0.52,
-      0.72
-    );
-    // V-Taper atletik gövde (geniş omuz, ince bel)
-    const torsoScaleX = operatorId === 'sahin' ? 1.07 : operatorId === 'tilki' ? 0.94 : 1.0;
-    upperBatch.addGeometry(
-      new THREE.CylinderGeometry(0.235, 0.185, 0.56, 12),
-      'torso',
-      null,
-      0,
-      0.32,
-      0,
-      0,
-      0,
-      0,
-      torsoScaleX,
-      1.0,
-      0.64
-    );
-    // Oval hücum yeleği + göğüs/sırt plakası
-    upperBatch.addGeometry(
-      new THREE.CylinderGeometry(0.255, 0.215, 0.42, 12),
-      'fabric',
-      vestHex,
-      0,
-      0.34,
-      0,
-      0,
-      0,
-      0,
-      torsoScaleX,
-      1.0,
-      0.72
-    );
-    upperBatch.addGeometry(
-      new THREE.CapsuleGeometry(0.11, 0.15, 3, 8),
-      'fabric',
-      vestHiHex,
-      0,
-      0.405,
-      -0.142,
-      0,
-      0,
-      Math.PI / 2,
-      0.95,
-      1.05,
-      0.38
-    );
-    upperBatch.addGeometry(
-      new THREE.CapsuleGeometry(0.12, 0.16, 3, 8),
-      'fabric',
-      vestDarkHex,
-      0,
-      0.385,
-      0.142,
-      0,
-      0,
-      Math.PI / 2,
-      0.95,
-      1.05,
-      0.38
-    );
-    // 3 kapsül şarjör cebi (ön)
-    for (let i = -1; i <= 1; i += 1) {
-      upperBatch.addGeometry(
-        new THREE.CapsuleGeometry(0.036, 0.088, 3, 6),
-        'fabric',
-        vestDarkHex,
-        i * 0.108 * torsoScaleX,
-        0.235,
-        -0.172,
-        0,
-        0,
-        0,
-        1.12,
-        1.0,
-        0.72
-      );
-    }
-    // Göğüs ve sırt takım şeritleri (accent)
-    upperBatch.addGeometry(
-      new THREE.CapsuleGeometry(0.024, 0.25 * torsoScaleX, 2, 6),
-      'accent',
-      null,
-      0,
-      0.485,
-      -0.174,
-      0,
-      0,
-      Math.PI / 2,
-      1.0,
-      1.0,
-      0.55
-    );
-    upperBatch.addGeometry(
-      new THREE.CapsuleGeometry(0.024, 0.24 * torsoScaleX, 2, 6),
-      'accent',
-      null,
-      0,
-      0.475,
-      0.174,
-      0,
-      0,
-      Math.PI / 2,
-      1.0,
-      1.0,
-      0.55
-    );
-    // Oval bel kemeri (TorusGeometry) + metal toka + yan cepler
-    upperBatch.addGeometry(
-      new THREE.TorusGeometry(0.21, 0.032, 6, 14),
-      'gear',
-      gearDarkHex,
-      0,
-      0.065,
-      0,
-      Math.PI / 2,
-      0,
-      0,
-      1.08 * torsoScaleX,
-      0.74,
-      1.0
-    );
-    upperBatch.addBox(0.095, 0.066, 0.032, 'gear', buckleMetalHex, 0, 0.065, -0.168);
-    upperBatch.addGeometry(
-      new THREE.CapsuleGeometry(0.036, 0.068, 3, 6),
-      'fabric',
-      vestDarkHex,
-      -0.245 * torsoScaleX,
-      0.11,
-      0.01
-    );
-    upperBatch.addGeometry(
-      new THREE.CapsuleGeometry(0.032, 0.058, 3, 6),
-      'fabric',
-      vestDarkHex,
-      0.242 * torsoScaleX,
-      0.11,
-      0.02
-    );
-    // Şahin ağır göğüs zırhı + yaka
-    if (operatorId === 'sahin') {
-      upperBatch.addGeometry(
-        new THREE.CylinderGeometry(0.145, 0.165, 0.08, 10, 1, true),
-        'gear',
-        gearDarkHex,
-        0,
-        0.61,
-        0
-      );
-      upperBatch.addBox(0.2, 0.052, 0.036, 'gear', gearMidHex, 0, 0.615, -0.135);
-    } else {
-      upperBatch.addGeometry(
-        new THREE.CylinderGeometry(0.122, 0.142, 0.052, 10, 1, true),
-        'gear',
-        gearDarkHex,
-        0,
-        0.602,
-        0
-      );
-    }
-    // Boyun
-    upperBatch.addGeometry(
-      new THREE.CylinderGeometry(0.088, 0.105, 0.1, 10),
-      'fabric',
-      skinHex,
-      0,
-      0.62,
-      0
-    );
-  } else {
-    // Klasik blok gövde (pelvisPivot'a göre Y: 0..+0.62)
-    const vestW = operatorId === 'sahin' ? 0.555 : operatorId === 'tilki' ? 0.482 : 0.52;
-    const vestD = operatorId === 'sahin' ? 0.355 : operatorId === 'tilki' ? 0.312 : 0.335;
-    upperBatch.addRoundedBox(0.5, 0.62, 0.28, 0.048, SOFT_DETAIL_SEGMENTS, 'torso', null, 0, 0.31, 0);
-    upperBatch.addRoundedBox(vestW, 0.45, vestD, 0.046, SOFT_HERO_SEGMENTS, 'fabric', vestHex, 0, 0.34, 0);
-    upperBatch.addBox(0.35, 0.23, 0.044, 'fabric', vestHiHex, 0, 0.41, -(vestD * 0.5));
-    upperBatch.addBox(0.35, 0.29, 0.044, 'fabric', vestDarkHex, 0, 0.385, vestD * 0.5);
-    upperBatch.addBox(0.092, 0.14, vestD - 0.005, 'fabric', vestDarkHex, -0.162, 0.575, 0);
-    upperBatch.addBox(0.092, 0.14, vestD - 0.005, 'fabric', vestDarkHex, 0.162, 0.575, 0);
-    upperBatch.addBox(0.305, 0.052, 0.026, 'accent', null, 0, 0.49, -(vestD * 0.5 + 0.02));
-    upperBatch.addBox(0.295, 0.052, 0.026, 'accent', null, 0, 0.48, vestD * 0.5 + 0.02);
-    for (let i = -1; i <= 1; i += 1) {
-      upperBatch.addRoundedBox(0.098, 0.144, 0.058, 0.016, SOFT_DETAIL_SEGMENTS, 'fabric', vestDarkHex, i * 0.124, 0.235, -(vestD * 0.5 + 0.02));
-    }
-    upperBatch.addBox(vestW + 0.015, 0.068, vestD - 0.02, 'gear', gearDarkHex, 0, 0.055, 0);
-    upperBatch.addBox(0.108, 0.074, 0.036, 'gear', buckleMetalHex, 0, 0.055, -(vestD * 0.5 - 0.005));
-    upperBatch.addGeometry(new THREE.CylinderGeometry(0.124, 0.144, 0.052, 10, 1, true), 'gear', gearDarkHex, 0, 0.625, 0);
-    upperBatch.addGeometry(new THREE.CylinderGeometry(0.092, 0.102, 0.09, 10, 1, true), 'fabric', skinHex, 0, 0.645, 0);
-  }
-
-  // =========================================================================
-  // 4. KAFA + 4 OPERATÖR AKSESUARI (headPivot @ Y = +0.62 -> tepe 0.375..0.377 m)
-  // =========================================================================
-  const { sideGeo, frontGeo } = isStylized
-    ? createSplitOvalHeadGeometries(0.178, 14, 10, 0.9, 1.04, 0.94, 0.185)
-    : createSplitRoundedHeadGeometries(0.34, 0.34, 0.34, SOFT_HERO_SEGMENTS, 0.058, 0.17);
-
-  const headEntries: CachedPivotMeshEntry[] = [
-    { slot: 'headSide', geometry: sideGeo },
-    { slot: 'headFront', geometry: frontGeo },
-  ];
-  const headBatch = new PivotMeshBatcher();
-  const bandanaTails: CachedBandanaTailSpec[] = [];
-
-  if (operatorId === 'kaplan') {
-    const helmetHex = isStylized ? 0x3b4652 : 0x2f383f;
-    const helmetHiHex = isStylized ? 0x52606e : 0x45515c;
-
-    if (isStylized) {
-      // Oval balistik miğfer kubbesi (tepe 0.216 + 0.205*0.78 = 0.376 m -> ayakta 1.796 m)
-      headBatch.addGeometry(
-        new THREE.SphereGeometry(0.205, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
-        'gear',
-        helmetHex,
-        0,
-        0.216,
+        -0.113,
+        -0.21,
         0.008,
         0,
         0,
         0,
-        0.94,
-        0.78,
-        1.0
+        true,
+        true
       );
-      headBatch.addGeometry(
-        new THREE.CylinderGeometry(0.185, 0.192, 0.052, 12),
+    }
+
+    return batch.buildBundle();
+  };
+
+  // =========================================================================
+  // 2. DİZ MAFSALI + BALDIR + KARE DİZLİK + BOT (left/rightKneePivot, Y: 0 .. -0.41)
+  // =========================================================================
+  const buildKneeBundle = (): CachedPivotBundle => {
+    const batch = new PivotMeshBatcher(isStylized);
+
+    // Baldır üst bindirmesi (üst +0.0225 uyluğa gömülür, alt -0.2725 bota bindirilir)
+    batch.addBeveledBlock(
+      0.192,
+      0.295,
+      0.202,
+      rLimb(0.015),
+      limbSeg,
+      'shin',
+      null,
+      0,
+      -0.125,
+      0,
+      0,
+      0,
+      0,
+      true
+    );
+
+    // §1.3 Gömülü kare blok diz mafsalı çekirdeği + ön kare pahlı dizlik
+    const kneePadW = operatorId === 'sahin' ? 0.174 : 0.16;
+    const kneePadH = operatorId === 'sahin' ? 0.148 : 0.138;
+    const kneePadD = operatorId === 'sahin' ? 0.056 : 0.044;
+
+    if (isStylized) {
+      batch.addBeveledBlock(
+        0.172,
+        0.112,
+        0.184,
+        rLimb(0.014),
+        limbSeg,
         'gear',
-        helmetHex,
-        0,
-        0.238,
-        0.01,
+        gearStrapHex,
         0,
         0,
+        0.004,
         0,
-        0.95,
-        1.0,
-        1.0
+        0,
+        0,
+        true,
+        true
       );
-      // Yan kulak zırhı + arka ense siperi + tepe rayı
-      headBatch.addGeometry(new THREE.CapsuleGeometry(0.048, 0.065, 3, 6), 'gear', helmetHex, -0.168, 0.185, 0.025, 0, 0, 0, 0.65, 1.0, 1.25);
-      headBatch.addGeometry(new THREE.CapsuleGeometry(0.048, 0.065, 3, 6), 'gear', helmetHex, 0.168, 0.185, 0.025, 0, 0, 0, 0.65, 1.0, 1.25);
-      headBatch.addBox(0.1, 0.022, 0.2, 'gear', helmetHiHex, 0, 0.365, 0.008);
-      // Takım aksan miğfer bandı
-      headBatch.addGeometry(
-        new THREE.TorusGeometry(0.186, 0.014, 6, 14),
-        'accent',
-        null,
-        0,
-        0.268,
-        0.008,
-        Math.PI / 2,
-        0,
-        0,
-        0.96,
-        1.02,
-        1.0
-      );
-      // Oval taktik gözlük çerçevesi + goggleLens vizör + boom mikrofon
-      headBatch.addGeometry(
-        new THREE.CapsuleGeometry(0.046, 0.19, 3, 8),
+      batch.addBeveledBlock(
+        kneePadW,
+        kneePadH,
+        kneePadD,
+        rDetail(0.012),
+        detailSeg,
         'gear',
         gearDarkHex,
         0,
-        0.292,
-        -0.168,
-        -0.14,
-        0,
-        Math.PI / 2,
-        1.0,
-        1.0,
-        0.65
-      );
-      headBatch.addGeometry(
-        new THREE.CapsuleGeometry(0.032, 0.165, 3, 8),
-        'goggleLens',
-        null,
-        0,
-        0.294,
-        -0.188,
-        -0.14,
-        0,
-        Math.PI / 2,
-        1.0,
-        1.0,
-        0.48
-      );
-    } else {
-      headBatch.addGeometry(
-        new THREE.SphereGeometry(0.228, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
-        'gear',
-        helmetHex,
-        0,
-        0.216,
-        0.012,
-        0,
-        0,
-        0,
-        0.96,
-        0.7,
-        1.03
-      );
-      headBatch.addRoundedBox(0.39, 0.056, 0.395, 0.024, SOFT_DETAIL_SEGMENTS, 'gear', helmetHex, 0, 0.252, 0.012);
-      headBatch.addRoundedBox(0.048, 0.132, 0.24, 0.02, SOFT_DETAIL_SEGMENTS, 'gear', helmetHex, -0.186, 0.22, 0.04);
-      headBatch.addRoundedBox(0.048, 0.132, 0.24, 0.02, SOFT_DETAIL_SEGMENTS, 'gear', helmetHex, 0.186, 0.22, 0.04);
-      headBatch.addBox(0.115, 0.024, 0.23, 'gear', helmetHiHex, 0, 0.361, 0.012);
-      headBatch.addBox(0.404, 0.032, 0.408, 'accent', null, 0, 0.278, 0.012);
-      headBatch.addRoundedBox(0.325, 0.1, 0.072, 0.024, SOFT_DETAIL_SEGMENTS, 'gear', gearDarkHex, 0, 0.305, -0.182, -0.14);
-      headBatch.addBox(0.282, 0.07, 0.042, 'goggleLens', null, 0, 0.307, -0.204, -0.14);
-      headBatch.addRoundedBox(0.068, 0.135, 0.115, 0.026, SOFT_DETAIL_SEGMENTS, 'gear', gearDarkHex, -0.194, 0.165, 0.02);
-      headBatch.addRoundedBox(0.068, 0.135, 0.115, 0.026, SOFT_DETAIL_SEGMENTS, 'gear', gearDarkHex, 0.194, 0.165, 0.02);
-    }
-
-    // Boom mikrofon (her iki modda)
-    headBatch.addGeometry(
-      new THREE.CylinderGeometry(0.008, 0.008, 0.15, 6, 1, true),
-      'gear',
-      gearDarkHex,
-      -0.172,
-      0.095,
-      -0.072,
-      Math.PI / 2 - 0.28,
-      0,
-      -0.1
-    );
-    headBatch.addGeometry(
-      new THREE.CapsuleGeometry(0.013, 0.018, 2, 6),
-      'gear',
-      gearMidHex,
-      -0.072,
-      0.072,
-      -0.168,
-      0,
-      0,
-      Math.PI / 2
-    );
-  } else if (operatorId === 'tilki') {
-    const hairDarkHex = 0x2a221e;
-    const hairHiHex = 0x42352e;
-
-    if (isStylized) {
-      // Kavisli şekilli saç tutamları + oval kafa bandı + aktif kulaklıklar (tepe 0.376 m)
-      headBatch.addGeometry(
-        new THREE.SphereGeometry(0.174, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
-        'fabric',
-        hairDarkHex,
-        0,
-        0.215,
-        0.012,
-        0,
-        0,
-        0,
-        0.92,
-        0.88,
-        0.96
-      );
-      headBatch.addGeometry(
-        new THREE.CapsuleGeometry(0.03, 0.105, 3, 6),
-        'fabric',
-        hairHiHex,
-        -0.068,
-        0.326,
-        -0.018,
-        Math.PI / 2 + 0.12,
-        0.08,
-        0.06
-      );
-      headBatch.addGeometry(
-        new THREE.CapsuleGeometry(0.032, 0.115, 3, 6),
-        'fabric',
-        hairDarkHex,
         0.006,
-        0.335,
-        -0.014,
-        Math.PI / 2 + 0.1,
+        -0.106,
         0,
-        -0.04
+        0,
+        0,
+        true,
+        true
       );
-      headBatch.addGeometry(
-        new THREE.CapsuleGeometry(0.029, 0.1, 3, 6),
-        'fabric',
-        hairHiHex,
-        0.072,
-        0.328,
-        -0.018,
-        Math.PI / 2 + 0.11,
-        -0.08,
-        -0.06
-      );
-
-      headBatch.addGeometry(
-        new THREE.TorusGeometry(0.182, 0.011, 6, 14, Math.PI),
+      batch.addBox(
+        0.124,
+        0.102,
+        0.024,
         'gear',
         gearMidHex,
         0,
-        0.183,
-        0.016
+        0.006,
+        -0.122,
+        0,
+        0,
+        0,
+        false
       );
-      headBatch.addBox(0.12, 0.018, 0.036, 'gear', gearDarkHex, 0, 0.367, 0.016);
-
-      for (const side of [-1, 1] as const) {
-        headBatch.addGeometry(
-          new THREE.CylinderGeometry(0.056, 0.056, 0.052, 10),
-          'gear',
-          gearDarkHex,
-          side * 0.175,
-          0.182,
-          0.016,
-          0,
-          0,
-          Math.PI / 2
-        );
-        headBatch.addGeometry(
-          new THREE.CylinderGeometry(0.038, 0.038, 0.022, 8),
-          'accent',
-          null,
-          side * 0.204,
-          0.182,
-          0.016,
-          0,
-          0,
-          Math.PI / 2
-        );
-      }
+      batch.addBox(0.204, 0.032, 0.212, 'gear', gearStrapHex, 0, 0.004, 0, 0, 0, 0, false);
     } else {
-      headBatch.addRoundedBox(0.35, 0.064, 0.35, 0.024, SOFT_DETAIL_SEGMENTS, 'fabric', hairDarkHex, 0, 0.318, 0.008);
-      headBatch.addRoundedBox(0.33, 0.12, 0.06, 0.022, SOFT_DETAIL_SEGMENTS, 'fabric', hairDarkHex, 0, 0.26, 0.158);
-      headBatch.addRoundedBox(0.092, 0.048, 0.175, 0.02, SOFT_DETAIL_SEGMENTS, 'fabric', hairHiHex, -0.088, 0.334, -0.018, 0.11, 0.06, 0.06);
-      headBatch.addRoundedBox(0.102, 0.052, 0.185, 0.022, SOFT_DETAIL_SEGMENTS, 'fabric', hairDarkHex, 0.005, 0.338, -0.012, 0.09, 0, -0.03);
-      headBatch.addRoundedBox(0.09, 0.048, 0.17, 0.02, SOFT_DETAIL_SEGMENTS, 'fabric', hairHiHex, 0.095, 0.332, -0.016, 0.1, -0.06, -0.06);
-      headBatch.addGeometry(new THREE.TorusGeometry(0.19, 0.011, 6, 14, Math.PI), 'gear', gearMidHex, 0, 0.174, 0.02);
-      headBatch.addBox(0.135, 0.02, 0.04, 'gear', gearDarkHex, 0, 0.366, 0.02);
-      for (const side of [-1, 1] as const) {
-        headBatch.addRoundedBox(0.066, 0.138, 0.118, 0.028, SOFT_DETAIL_SEGMENTS, 'gear', gearDarkHex, side * 0.194, 0.174, 0.02);
-        headBatch.addBox(0.024, 0.082, 0.072, 'accent', null, side * 0.222, 0.174, 0.02);
-      }
+      // Classic mod: sıfır-oval gömülü mafsal + sade kare dizlik (draw call bütçesi <= 22 için boot/shin'e entegre)
+      batch.addBox(0.172, 0.11, 0.184, 'shin', null, 0, 0, 0.004);
+      batch.addBox(kneePadW, kneePadH, kneePadD, 'boot', null, 0, 0.006, -0.106);
     }
 
-    headBatch.addGeometry(
-      new THREE.CylinderGeometry(0.008, 0.008, 0.15, 6, 1, true),
-      'gear',
-      gearDarkHex,
-      -0.174,
-      0.106,
-      -0.07,
-      Math.PI / 2 - 0.25,
+    // §1.4 Bot gövdesi + kalın dişli taban (taban alt ucu -0.385 - 0.023 = -0.408 m -> atletik duruşta Y_world = 0.000 ± 0.001 m!)
+    batch.addBeveledBlock(
+      0.204,
+      0.135,
+      0.244,
+      rLimb(0.015),
+      limbSeg,
+      'boot',
+      null,
       0,
-      -0.1
+      -0.318,
+      -0.014,
+      0,
+      0,
+      0,
+      true
     );
-    headBatch.addGeometry(
-      new THREE.CapsuleGeometry(0.012, 0.018, 2, 6),
+    batch.addBeveledBlock(
+      0.218,
+      0.046,
+      0.284,
+      rLimb(0.008),
+      limbSeg,
+      'boot',
+      null,
+      0,
+      -0.385,
+      -0.022,
+      0,
+      0,
+      0,
+      true,
+      true
+    );
+
+    return batch.buildBundle();
+  };
+
+  // =========================================================================
+  // 3. BEL / GÖVDE / HÜCUM YELEĞİ / ŞARJÖR CEPLERİ / KEMER (upperRoot)
+  // =========================================================================
+  const upperBatch = new PivotMeshBatcher(isStylized);
+  const vestW =
+    operatorId === 'sahin'
+      ? 0.556
+      : operatorId === 'tilki'
+        ? 0.488
+        : operatorId === 'kurt'
+          ? 0.506
+          : 0.52;
+  const vestH = operatorId === 'sahin' ? 0.46 : operatorId === 'tilki' ? 0.435 : 0.45;
+  const vestD =
+    operatorId === 'sahin'
+      ? 0.354
+      : operatorId === 'tilki'
+        ? 0.314
+        : operatorId === 'kurt'
+          ? 0.326
+          : 0.334;
+
+  // §1.3 Pelvis kapatma bloğu + ana gövde (torso dijital kamuflaj)
+  upperBatch.addBeveledBlock(
+    0.47,
+    0.13,
+    0.268,
+    rLimb(0.016),
+    limbSeg,
+    'torso',
+    null,
+    0,
+    0.025,
+    0,
+    0,
+    0,
+    0,
+    true,
+    true
+  );
+  upperBatch.addBeveledBlock(
+    0.486,
+    0.61,
+    0.276,
+    rHero(0.02),
+    heroSeg,
+    'torso',
+    null,
+    0,
+    0.31,
+    0,
+    0,
+    0,
+    0,
+    true
+  );
+
+  // §1.4 Hücum yeleği + ön/arka balistik plaka + omuz askıları + 3'lü şarjör cebi (vest MOLLE dokulu!)
+  upperBatch.addBeveledBlock(
+    vestW,
+    vestH,
+    vestD,
+    rHero(0.02),
+    heroSeg,
+    'vest',
+    null,
+    0,
+    0.34,
+    0,
+    0,
+    0,
+    0,
+    true
+  );
+  upperBatch.addBeveledBlock(
+    0.348,
+    0.24,
+    0.04,
+    rDetail(0.012),
+    detailSeg,
+    'vest',
+    null,
+    0,
+    0.405,
+    -(vestD * 0.5 + 0.006),
+    0,
+    0,
+    0,
+    true,
+    true
+  );
+  upperBatch.addBeveledBlock(
+    0.348,
+    0.28,
+    0.04,
+    rDetail(0.012),
+    detailSeg,
+    'vest',
+    null,
+    0,
+    0.39,
+    vestD * 0.5 + 0.006,
+    0,
+    0,
+    0,
+    true,
+    true
+  );
+  // Omuz askıları
+  upperBatch.addBox(0.092, 0.13, vestD - 0.01, 'vest', null, -0.16, 0.57, 0);
+  upperBatch.addBox(0.092, 0.13, vestD - 0.01, 'vest', null, 0.16, 0.57, 0);
+  // 3'lü kare pahlı şarjör cebi
+  for (let i = -1; i <= 1; i += 1) {
+    upperBatch.addBeveledBlock(
+      0.098,
+      0.146,
+      0.058,
+      rDetail(0.012),
+      detailSeg,
+      'vest',
+      null,
+      i * 0.122,
+      0.232,
+      -(vestD * 0.5 + 0.022),
+      0,
+      0,
+      0,
+      true,
+      true
+    );
+  }
+
+  // Göğüs & sırt yüksek görünürlüklü takım barları (accent, kontur hariç)
+  upperBatch.addBox(
+    0.296,
+    0.056,
+    0.024,
+    'accent',
+    null,
+    0,
+    0.468,
+    -(vestD * 0.5 + 0.024),
+    0,
+    0,
+    0,
+    false
+  );
+  upperBatch.addBox(
+    0.296,
+    0.056,
+    0.024,
+    'accent',
+    null,
+    0,
+    0.468,
+    vestD * 0.5 + 0.024,
+    0,
+    0,
+    0,
+    false
+  );
+
+  // Bel kemeri + metal toka + yan cepler + kare yaka
+  const beltSlot: BodyMaterialSlot = isStylized ? 'gear' : 'vest';
+  upperBatch.addBeveledBlock(
+    vestW + 0.018,
+    0.07,
+    vestD - 0.014,
+    rDetail(0.01),
+    detailSeg,
+    beltSlot,
+    gearDarkHex,
+    0,
+    0.058,
+    0,
+    0,
+    0,
+    0,
+    true,
+    true
+  );
+  upperBatch.addBox(
+    0.104,
+    0.076,
+    0.032,
+    beltSlot,
+    buckleMetalHex,
+    0,
+    0.058,
+    -(vestD * 0.5),
+    0,
+    0,
+    0,
+    false
+  );
+  upperBatch.addBox(
+    0.056,
+    0.11,
+    0.102,
+    beltSlot,
+    gearDarkHex,
+    -(vestW * 0.5 + 0.022),
+    0.095,
+    0.01,
+    0,
+    0,
+    0,
+    false
+  );
+  upperBatch.addBox(
+    0.052,
+    0.1,
+    0.094,
+    beltSlot,
+    gearDarkHex,
+    vestW * 0.5 + 0.02,
+    0.095,
+    0.02,
+    0,
+    0,
+    0,
+    false
+  );
+
+  if (operatorId === 'sahin') {
+    // §4.5 Şahin yüksek zırhlı boyun yakası
+    upperBatch.addBeveledBlock(
+      0.268,
+      0.078,
+      0.258,
+      rDetail(0.013),
+      detailSeg,
+      beltSlot,
+      gearMidHex,
+      0,
+      0.612,
+      0,
+      0,
+      0,
+      0,
+      true,
+      true
+    );
+  } else {
+    upperBatch.addBeveledBlock(
+      0.22,
+      0.058,
+      0.22,
+      rDetail(0.012),
+      detailSeg,
+      beltSlot,
+      gearDarkHex,
+      0,
+      0.606,
+      0,
+      0,
+      0,
+      0,
+      true,
+      true
+    );
+  }
+
+  // =========================================================================
+  // 4. KAFA + 4 OPERATÖR AKSESUARI (headPivot @ Y = +0.62 -> tepe ~0.372 m)
+  //    Ayakta: 0.80 + 0.62 + 0.372 (+0.0085 outline) = 1.792..1.8005 m
+  //    Çömelme: 0.872 + 0.372 (+0.0085 outline) = 1.244..1.2525 m
+  // =========================================================================
+  const { sideGeo, frontGeo } = createSplitBeveledHeadGeometries(
+    0.34,
+    0.336,
+    0.34,
+    heroSeg,
+    rHero(0.018),
+    0.168
+  );
+  const headBaseEntries: CachedPivotMeshEntry[] = [
+    { slot: 'headSide', geometry: sideGeo },
+    { slot: 'headFront', geometry: frontGeo },
+  ];
+  const headBatch = new PivotMeshBatcher(isStylized);
+  headBatch.addOutlineOnlyRoundedBox(0.34, 0.336, 0.34, rHero(0.018), 0, 0.168, 0);
+
+  // Kare boyun bloğu (headPivot tabanında, çene altı)
+  if (operatorId === 'kaplan') {
+    headBatch.addBox(0.168, 0.088, 0.168, 'gear', 0xffc69c, 0, 0.016, 0, 0, 0, 0, false);
+  } else {
+    headBatch.addBox(0.168, 0.088, 0.168, 'fabric', skinHex, 0, 0.016, 0, 0, 0, 0, false);
+  }
+
+  const bandanaTails: CachedBandanaTailSpec[] = [];
+
+  if (operatorId === 'kaplan') {
+    // §4.2 KAPLAN — Miğferli Ağır Piyade (okunaklı zeytin-arduvaz miğfer + açık çerçeveli parlak vizör gözlüğü)
+    const helmetHex = isRed ? 0x768576 : 0x627c9c;
+    const helmetHiHex = isRed ? 0x8a9a89 : 0x7692b3;
+    const goggleFrameHex = 0x72808e;
+
+    // Ana kare-pahlı balistik miğfer kabuğu (top: 0.285 + 0.0725 = 0.3575)
+    headBatch.addBeveledBlock(
+      0.392,
+      0.145,
+      0.402,
+      rHero(0.018),
+      heroSeg,
+      'gear',
+      helmetHex,
+      0,
+      0.285,
+      0.01,
+      0,
+      0,
+      0,
+      true
+    );
+    // Üst miğfer tepe tablası (top: 0.348 + 0.022 = 0.370 m -> stylized +outline = 1.7987 m)
+    headBatch.addBeveledBlock(
+      0.312,
+      0.044,
+      0.33,
+      rLimb(0.014),
+      limbSeg,
+      'gear',
+      helmetHiHex,
+      0,
+      0.348,
+      0.01,
+      0,
+      0,
+      0,
+      true,
+      true
+    );
+    // Merkez tepe takım şeridi + ön/arka alın düşüş şeridi (referanstaki en ayırt edici detay!)
+    const stripeSlot: BodyMaterialSlot = isStylized ? 'accent' : 'gear';
+    headBatch.addBox(
+      0.064,
+      0.02,
+      0.365,
+      stripeSlot,
+      teamGearStripeHex,
+      0,
+      0.361,
+      0.008,
+      0,
+      0,
+      0,
+      false
+    );
+    headBatch.addBox(
+      0.064,
+      0.066,
+      0.02,
+      stripeSlot,
+      teamGearStripeHex,
+      0,
+      0.332,
+      -0.194,
+      0,
+      0,
+      0,
+      false
+    );
+    headBatch.addBox(
+      0.064,
+      0.066,
+      0.02,
+      stripeSlot,
+      teamGearStripeHex,
+      0,
+      0.332,
+      0.21,
+      0,
+      0,
+      0,
+      false
+    );
+
+    // Yan kulak koruma zırh blokları + alt kulaklık çıkıntısı
+    for (const side of [-1, 1] as const) {
+      headBatch.addBeveledBlock(
+        0.056,
+        0.155,
+        0.242,
+        rDetail(0.013),
+        detailSeg,
+        'gear',
+        helmetHex,
+        side * 0.194,
+        0.205,
+        0.036,
+        0,
+        0,
+        0,
+        true,
+        true
+      );
+      headBatch.addBeveledBlock(
+        0.046,
+        0.095,
+        0.11,
+        rDetail(0.011),
+        detailSeg,
+        'gear',
+        gearDarkHex,
+        side * 0.212,
+        0.16,
+        0.024,
+        0,
+        0,
+        0,
+        true,
+        true
+      );
+    }
+
+    // Ön çıkıntılı açık arduvaz-gri (#586470) kare gözlük çerçevesi + gömülü mavi-gri vizör camı + çapraz parlama şeritleri
+    headBatch.addBeveledBlock(
+      0.336,
+      0.112,
+      0.072,
+      rDetail(0.013),
+      detailSeg,
+      'gear',
+      goggleFrameHex,
+      0,
+      0.29,
+      -0.184,
+      -0.05,
+      0,
+      0,
+      true,
+      true
+    );
+    // Üst/alt/yan çıkıntılı çerçeve kenarlıkları + burun köprüsü (düz tuğla görünümünü kırar)
+    headBatch.addBox(0.324, 0.018, 0.024, 'gear', 0x8796a6, 0, 0.336, -0.214, -0.05, 0, 0, false);
+    headBatch.addBox(0.324, 0.016, 0.024, 'gear', goggleFrameHex, 0, 0.244, -0.21, -0.05, 0, 0, false);
+    headBatch.addBox(0.022, 0.088, 0.024, 'gear', goggleFrameHex, -0.154, 0.29, -0.212, -0.05, 0, 0, false);
+    headBatch.addBox(0.022, 0.088, 0.024, 'gear', goggleFrameHex, 0.154, 0.29, -0.212, -0.05, 0, 0, false);
+    headBatch.addBox(0.024, 0.028, 0.02, 'gear', gearDarkHex, 0, 0.256, -0.218, -0.05, 0, 0, false);
+    // Koyu yansımalı mavi-gri vizör camı
+    headBatch.addBox(
+      0.284,
+      0.072,
+      0.032,
+      'goggleLens',
+      null,
+      0,
+      0.29,
+      -0.21,
+      -0.05,
+      0,
+      0,
+      false
+    );
+    // Vizör camı üzerinde iki keskin çapraz parlama şeridi (ek draw call olmadan)
+    headBatch.addBox(0.022, 0.058, 0.006, 'gear', 0xdcebf9, -0.064, 0.292, -0.228, -0.05, 0, -0.52, false);
+    headBatch.addBox(0.011, 0.054, 0.006, 'gear', 0xb8d4ee, -0.032, 0.29, -0.228, -0.05, 0, -0.52, false);
+    headBatch.addBox(0.016, 0.048, 0.006, 'gear', 0xc9e0f5, 0.072, 0.292, -0.228, -0.05, 0, -0.52, false);
+    headBatch.addBox(0.408, 0.038, 0.388, 'gear', gearStrapHex, 0, 0.286, 0.01, 0, 0, 0, false);
+
+    // Kare çene kayışı + kare boom mikrofon (kontur hariç)
+    headBatch.addBox(0.022, 0.15, 0.032, 'gear', gearStrapHex, -0.172, 0.088, -0.045);
+    headBatch.addBox(0.022, 0.15, 0.032, 'gear', gearStrapHex, 0.172, 0.088, -0.045);
+    headBatch.addBox(0.352, 0.024, 0.04, 'gear', gearStrapHex, 0, 0.008, -0.065);
+    headBatch.addBox(0.011, 0.14, 0.011, 'gear', gearStrapHex, -0.168, 0.092, -0.082, 1.28, 0, -0.14);
+    headBatch.addBox(0.024, 0.02, 0.022, 'gear', gearMidHex, -0.074, 0.072, -0.178);
+  } else if (operatorId === 'tilki') {
+    // §4.3 TİLKİ — Kulaklıklı Keşif Uzmanı (alın ve kulaklık üstünden yükselen sıcak kestane-kahve dikenli saç)
+    const hairDarkHex = 0x4e3a2d;
+    const hairBackHex = 0x423025;
+    const hairMidHex = 0x5f4737;
+    const hairHiHex = 0x735744;
+
+    // Saç tabanı & arka ense saç bloğu
+    headBatch.addBeveledBlock(
+      0.354,
+      0.064,
+      0.356,
+      rDetail(0.013),
+      detailSeg,
+      'fabric',
+      hairDarkHex,
+      0,
+      0.308,
+      0.008,
+      0,
+      0,
+      0,
+      true,
+      true
+    );
+    headBatch.addBeveledBlock(
+      0.34,
+      0.158,
+      0.066,
+      rDetail(0.012),
+      detailSeg,
+      'fabric',
+      hairBackHex,
+      0,
+      0.236,
+      0.162,
+      0,
+      0,
+      0,
+      true,
+      true
+    );
+    // 6 katmanlı, alın ve kulaklık köprüsünün üstünden belirgin yükselen dikenli/taranmış blok saç tutamları (tepe = 0.3702 m)
+    headBatch.addBeveledBlock(
+      0.09,
+      0.082,
+      0.136,
+      rDetail(0.011),
+      detailSeg,
+      'fabric',
+      hairHiHex,
+      -0.096,
+      0.306,
+      -0.042,
+      0.18,
+      0.1,
+      0.22,
+      true,
+      true
+    );
+    headBatch.addBeveledBlock(
+      0.1,
+      0.088,
+      0.144,
+      rDetail(0.012),
+      detailSeg,
+      'fabric',
+      hairMidHex,
+      -0.012,
+      0.306,
+      -0.05,
+      0.2,
+      0.04,
+      0.14,
+      true,
+      true
+    );
+    headBatch.addBeveledBlock(
+      0.094,
+      0.084,
+      0.138,
+      rDetail(0.011),
+      detailSeg,
+      'fabric',
+      hairHiHex,
+      0.082,
+      0.304,
+      -0.042,
+      0.18,
+      -0.1,
+      -0.14,
+      true,
+      true
+    );
+    headBatch.addBeveledBlock(
+      0.084,
+      0.074,
+      0.118,
+      rDetail(0.01),
+      detailSeg,
+      'fabric',
+      hairMidHex,
+      -0.064,
+      0.306,
+      -0.114,
+      0.24,
+      0.08,
+      0.16,
+      true,
+      true
+    );
+    headBatch.addBeveledBlock(
+      0.088,
+      0.078,
+      0.12,
+      rDetail(0.01),
+      detailSeg,
+      'fabric',
+      hairHiHex,
+      0.048,
+      0.306,
+      -0.112,
+      0.24,
+      -0.06,
+      -0.12,
+      true,
+      true
+    );
+    headBatch.addBeveledBlock(
+      0.106,
+      0.066,
+      0.14,
+      rDetail(0.011),
+      detailSeg,
+      'fabric',
+      hairDarkHex,
+      0,
+      0.316,
+      0.045,
+      -0.14,
+      0,
+      0.06,
+      true,
+      true
+    );
+
+    // Kare-pahlı aktif kulaklık & köprü kafa bandı (dikenli saç tutamlarının hemen arkasında oturur)
+    headBatch.addBeveledBlock(
+      0.398,
+      0.024,
+      0.048,
+      rLimb(0.008),
+      limbSeg,
       'gear',
       gearMidHex,
-      -0.068,
-      0.084,
-      -0.17,
+      0,
+      0.332,
+      0.058,
       0,
       0,
-      Math.PI / 2
+      0,
+      true,
+      true
     );
-  } else if (operatorId === 'kurt') {
-    const hairDarkHex = 0x1f1916;
-    const hairHiHex = 0x332924;
-
-    if (isStylized) {
-      headBatch.addGeometry(
-        new THREE.SphereGeometry(0.172, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.48),
+    for (const side of [-1, 1] as const) {
+      headBatch.addBeveledBlock(
+        0.028,
+        0.162,
+        0.046,
+        rLimb(0.008),
+        limbSeg,
+        'gear',
+        gearMidHex,
+        side * 0.194,
+        0.252,
+        0.04,
+        0,
+        0,
+        0,
+        true,
+        true
+      );
+      headBatch.addBeveledBlock(
+        0.072,
+        0.148,
+        0.124,
+        rDetail(0.013),
+        detailSeg,
+        'gear',
+        gearDarkHex,
+        side * 0.198,
+        0.168,
+        0.024,
+        0,
+        0,
+        0,
+        true,
+        true
+      );
+      // Kulaklık dış takım rengi belirgin kare vurgusu (fabric saf canlı renk -> ek draw call yok, bütçe <= 34 korunur)
+      headBatch.addBox(
+        0.024,
+        0.098,
+        0.082,
         'fabric',
-        hairDarkHex,
+        isRed ? 0xf24840 : 0x4594ff,
+        side * 0.23,
+        0.168,
+        0.024,
         0,
-        0.225,
-        0.006,
         0,
         0,
-        0,
-        0.92,
-        0.84,
-        0.96
+        false
       );
-      headBatch.addGeometry(new THREE.CapsuleGeometry(0.024, 0.1, 3, 6), 'fabric', hairHiHex, -0.055, 0.352, -0.018, Math.PI / 2, 0.1, 0.08);
-      headBatch.addGeometry(new THREE.CapsuleGeometry(0.024, 0.11, 3, 6), 'fabric', hairDarkHex, 0.048, 0.352, -0.01, Math.PI / 2, -0.1, -0.08);
-      // Oval kafayı saran takım rengi bandana + ense düğümü
-      headBatch.addGeometry(
-        new THREE.TorusGeometry(0.165, 0.026, 6, 14),
-        'accent',
-        null,
-        0,
-        0.272,
-        0,
-        Math.PI / 2,
-        0,
-        0,
-        0.98,
-        1.04,
-        1.18
-      );
-      headBatch.addGeometry(
-        new THREE.SphereGeometry(0.046, 8, 6),
-        'accent',
-        null,
-        0,
-        0.268,
-        0.184,
-        0,
-        0,
-        0,
-        1.12,
-        0.9,
-        0.88
-      );
-    } else {
-      headBatch.addRoundedBox(0.348, 0.058, 0.348, 0.024, SOFT_DETAIL_SEGMENTS, 'fabric', hairDarkHex, 0, 0.32, 0.006);
-      headBatch.addRoundedBox(0.12, 0.048, 0.15, 0.02, SOFT_DETAIL_SEGMENTS, 'fabric', hairDarkHex, -0.082, 0.352, -0.028, 0.08, 0.08, 0.08);
-      headBatch.addRoundedBox(0.13, 0.048, 0.16, 0.02, SOFT_DETAIL_SEGMENTS, 'fabric', hairHiHex, 0.072, 0.352, -0.01, 0.06, -0.1, -0.08);
-      headBatch.addRoundedBox(0.376, 0.074, 0.376, 0.026, SOFT_DETAIL_SEGMENTS, 'accent', null, 0, 0.275, 0);
-      headBatch.addGeometry(new THREE.SphereGeometry(0.048, 8, 6), 'accent', null, 0, 0.268, 0.192, 0, 0, 0, 1.15, 0.92, 0.88);
     }
+    // Kare boom mikrofon
+    headBatch.addBox(0.011, 0.14, 0.011, 'gear', gearStrapHex, -0.17, 0.102, -0.078, 1.32, 0, -0.12);
+    headBatch.addBox(0.024, 0.02, 0.022, 'gear', gearMidHex, -0.072, 0.082, -0.178);
+  } else if (operatorId === 'kurt') {
+    // §4.4 KURT — Bandanalı Komando (hacimli kestane-kahve dağınık saç + yana savrulan 2 kırmızı bandana kurdelesi)
+    const hairDarkHex = 0x3d2d24;
+    const hairMidHex = 0x523e32;
+    const hairHiHex = 0x644c3d;
 
-    const makeTailGeometry = (h: number): THREE.BufferGeometry => {
+    // Dağınık açılı blok saç tabanı + 5 hacimli üst tutam (tepe = 0.3681 m)
+    headBatch.addBeveledBlock(
+      0.348,
+      0.056,
+      0.348,
+      rDetail(0.012),
+      detailSeg,
+      'fabric',
+      hairDarkHex,
+      0,
+      0.31,
+      0.006,
+      0,
+      0,
+      0,
+      true,
+      true
+    );
+    headBatch.addBeveledBlock(
+      0.106,
+      0.068,
+      0.14,
+      rDetail(0.011),
+      detailSeg,
+      'fabric',
+      hairMidHex,
+      0,
+      0.32,
+      -0.02,
+      0.14,
+      0,
+      0.04,
+      true,
+      true
+    );
+    headBatch.addBeveledBlock(
+      0.112,
+      0.066,
+      0.144,
+      rDetail(0.011),
+      detailSeg,
+      'fabric',
+      hairHiHex,
+      -0.084,
+      0.314,
+      -0.028,
+      0.16,
+      0.1,
+      0.18,
+      true,
+      true
+    );
+    headBatch.addBeveledBlock(
+      0.112,
+      0.066,
+      0.144,
+      rDetail(0.011),
+      detailSeg,
+      'fabric',
+      hairMidHex,
+      0.082,
+      0.314,
+      -0.018,
+      0.16,
+      -0.1,
+      -0.16,
+      true,
+      true
+    );
+    headBatch.addBeveledBlock(
+      0.102,
+      0.056,
+      0.122,
+      rDetail(0.01),
+      detailSeg,
+      'fabric',
+      hairHiHex,
+      -0.078,
+      0.316,
+      0.066,
+      -0.14,
+      0.06,
+      0.14,
+      true,
+      true
+    );
+    headBatch.addBeveledBlock(
+      0.102,
+      0.056,
+      0.122,
+      rDetail(0.01),
+      detailSeg,
+      'fabric',
+      hairDarkHex,
+      0.078,
+      0.316,
+      0.066,
+      -0.14,
+      -0.06,
+      -0.14,
+      true,
+      true
+    );
+
+    // Alnı saran kare-pahlı takım bandanası + sağ-arka (izleyici sağında görünen -X) kare düğüm
+    headBatch.addBeveledBlock(
+      0.378,
+      0.076,
+      0.378,
+      rLimb(0.014),
+      limbSeg,
+      'accent',
+      null,
+      0,
+      0.266,
+      0,
+      0,
+      0,
+      0,
+      true,
+      true
+    );
+    headBatch.addBeveledBlock(
+      0.078,
+      0.076,
+      0.076,
+      rDetail(0.012),
+      detailSeg,
+      'accent',
+      null,
+      -0.186,
+      0.26,
+      0.108,
+      0,
+      0.35,
+      0,
+      true,
+      true
+    );
+
+    // 2 adet önden ve 3/4 açıdan açıkça görünen, yana savrulan animasyonlu kırmızı blok bandana kurdelesi
+    const makeSideTailGeometry = (lengthX: number, heightY: number): THREE.BufferGeometry => {
       const raw = isStylized
-        ? new THREE.CapsuleGeometry(0.022, Math.max(0.04, h - 0.044), 3, 6)
-        : new RoundedBoxGeometry(0.048, h, 0.032, SOFT_DETAIL_SEGMENTS, 0.013);
+        ? new RoundedBoxGeometry(lengthX, heightY, 0.028, LIMB_BEVEL_SEGMENTS, 0.008)
+        : new THREE.BoxGeometry(lengthX, heightY, 0.028);
+      raw.translate(-lengthX * 0.5, 0, 0);
       raw.clearGroups();
       const indexed = mergeVertices(raw, 1e-4);
       indexed.clearGroups();
@@ -1288,268 +1742,502 @@ function getOrCreateOperatorBodyGeometries(
     bandanaTails.push(
       {
         name: 'kurt-bandana-tail-left',
-        geometry: makeTailGeometry(0.24),
-        position: [-0.052, 0.162, 0.205],
-        rotation: [0.26, 0, -0.12],
+        geometry: makeSideTailGeometry(0.22, 0.048),
+        position: [-0.188, 0.268, 0.102],
+        rotation: [0.12, 0.28, -0.14],
       },
       {
         name: 'kurt-bandana-tail-right',
-        geometry: makeTailGeometry(0.28),
-        position: [0.052, 0.142, 0.205],
-        rotation: [0.32, 0, 0.14],
+        geometry: makeSideTailGeometry(0.24, 0.046),
+        position: [-0.188, 0.246, 0.118],
+        rotation: [0.18, 0.22, 0.56],
       }
     );
   } else {
-    // Şahin: yana yatık oval bere + metalik altın rozet + 3D sakal/bıyık (tepe ~0.376 m)
-    const beretHex = 0x262b34;
-    const beardHex = 0x3a2c22;
-    const beardHiHex = 0x524034;
+    // §4.5 ŞAHİN — Bereli Ağır Zırhlı Komutan (okunaklı arduvaz-mavi bere + altın rozet + katmanlı sıcak kahve sakal)
+    const beretTrimHex = 0x2c3746;
+    const beretMainHex = 0x3e4d60;
+    const beretCrownHex = 0x506278;
+    const beretDroopHex = 0x364456;
+    const beardHex = 0x4d3a2c;
+    const beardDarkHex = 0x3d2d21;
+    const mustacheHex = 0x634c3a;
 
-    if (isStylized) {
-      headBatch.addGeometry(
-        new THREE.TorusGeometry(0.162, 0.018, 6, 14),
-        'accent',
-        null,
-        0,
-        0.296,
-        0.004,
-        Math.PI / 2,
-        0,
-        0,
-        0.96,
-        1.02,
-        1.0
-      );
-      headBatch.addGeometry(
-        new THREE.SphereGeometry(0.198, 12, 8),
-        'fabric',
-        beretHex,
-        0.024,
-        0.324,
-        0.008,
-        0.02,
-        0,
-        -0.1,
-        1.02,
-        0.26,
-        0.96
-      );
-      headBatch.addGeometry(
-        new THREE.SphereGeometry(0.072, 8, 6),
-        'fabric',
-        beretHex,
-        0.156,
-        0.312,
-        0.01,
-        0,
-        0,
-        -0.28,
-        0.84,
-        0.54,
-        1.32
-      );
-      headBatch.addBox(0.058, 0.058, 0.02, 'gear', gearDarkHex, -0.056, 0.326, -0.172, -0.1, 0.12, -0.06);
-      headBatch.addBox(0.046, 0.046, 0.02, 'badge', null, -0.056, 0.326, -0.181, -0.1, 0.12, -0.06);
+    // Alt bere kenar şeridi + takım rengi bere bandı
+    headBatch.addBox(0.366, 0.022, 0.366, 'fabric', beretTrimHex, 0, 0.28, 0);
+    headBatch.addBox(0.372, 0.04, 0.372, 'fabric', teamBrightHex, 0, 0.3, 0);
+    // Ana yana yatık bere gövdesi + üst taç + sağ sarkma kıvrımı (tepe = 0.3712 m)
+    headBatch.addBeveledBlock(
+      0.39,
+      0.068,
+      0.378,
+      rHero(0.018),
+      heroSeg,
+      'fabric',
+      beretMainHex,
+      0.022,
+      0.316,
+      0.008,
+      0.02,
+      0,
+      -0.09,
+      true
+    );
+    headBatch.addBeveledBlock(
+      0.31,
+      0.028,
+      0.305,
+      rLimb(0.014),
+      limbSeg,
+      'fabric',
+      beretCrownHex,
+      0.016,
+      0.339,
+      0.008,
+      0.02,
+      0,
+      -0.09,
+      true,
+      true
+    );
+    headBatch.addBeveledBlock(
+      0.114,
+      0.098,
+      0.278,
+      rLimb(0.016),
+      limbSeg,
+      'fabric',
+      beretDroopHex,
+      0.184,
+      0.294,
+      0.014,
+      0,
+      0,
+      -0.24,
+      true,
+      true
+    );
+    // Ön parlak altın kalkan rozet (koyu taban + metalik altın kalkan, kontur hariç)
+    headBatch.addBox(0.066, 0.07, 0.024, 'fabric', beretTrimHex, -0.068, 0.328, -0.184, -0.08, 0.1, -0.06);
+    headBatch.addBox(0.05, 0.054, 0.024, 'badge', null, -0.068, 0.328, -0.196, -0.08, 0.1, -0.06);
 
-      // Oval çeneyi saran kavisli 3D gür sakal ve bıyık
-      headBatch.addGeometry(
-        new THREE.SphereGeometry(0.152, 10, 8),
+    // Katmanlı 3D sıcak kahve sakal (#4D3A2C / #634C3A): bıyık/ağız/çene/yanak ayrımı açıkça okunur
+    // Alt çene sakal bloğu (ağız aralığının altında)
+    headBatch.addBeveledBlock(
+      0.296,
+      0.066,
+      0.072,
+      rLimb(0.013),
+      limbSeg,
+      'fabric',
+      beardHex,
+      0,
+      0.036,
+      -0.156,
+      0,
+      0,
+      0,
+      true,
+      true
+    );
+    headBatch.addBeveledBlock(
+      0.224,
+      0.036,
+      0.068,
+      rDetail(0.011),
+      detailSeg,
+      'fabric',
+      beardDarkHex,
+      0,
+      0.002,
+      -0.15,
+      0,
+      0,
+      0,
+      true,
+      true
+    );
+    // Sol & sağ yanak/favori sakal katmanları (ağız bölgesini açık bırakarak yanak konturu oluşturur)
+    for (const side of [-1, 1] as const) {
+      headBatch.addBeveledBlock(
+        0.072,
+        0.122,
+        0.168,
+        rDetail(0.012),
+        detailSeg,
         'fabric',
         beardHex,
-        0,
+        side * 0.15,
         0.068,
-        -0.065,
+        -0.088,
         0,
         0,
         0,
-        0.96,
-        0.58,
-        0.82
+        true,
+        true
       );
-      headBatch.addGeometry(
-        new THREE.CapsuleGeometry(0.032, 0.13, 3, 6),
+      headBatch.addBox(
+        0.048,
+        0.074,
+        0.04,
         'fabric',
-        beardHiHex,
+        mustacheHex,
+        side * 0.132,
+        0.078,
+        -0.164,
         0,
-        0.118,
-        -0.162,
         0,
         0,
-        Math.PI / 2,
-        0.82,
-        1.0,
-        0.65
+        false
       );
-    } else {
-      headBatch.addBox(0.362, 0.022, 0.362, 'gear', gearDarkHex, 0, 0.284, 0);
-      headBatch.addBox(0.368, 0.042, 0.368, 'accent', null, 0, 0.302, 0);
-      headBatch.addGeometry(
-        new THREE.SphereGeometry(0.212, 12, 8),
-        'fabric',
-        beretHex,
-        0.03,
-        0.32,
-        0.012,
-        0.03,
-        0,
-        -0.12,
-        1.04,
-        0.24,
-        0.96
-      );
-      headBatch.addGeometry(
-        new THREE.SphereGeometry(0.08, 8, 6),
-        'fabric',
-        beretHex,
-        0.168,
-        0.312,
-        0.014,
-        0,
-        0,
-        -0.32,
-        0.84,
-        0.54,
-        1.38
-      );
-      headBatch.addBox(0.062, 0.062, 0.022, 'gear', gearDarkHex, -0.062, 0.334, -0.184, -0.1, 0.12, -0.06);
-      headBatch.addBox(0.048, 0.048, 0.022, 'badge', null, -0.062, 0.334, -0.193, -0.1, 0.12, -0.06);
-      headBatch.addRoundedBox(0.356, 0.122, 0.088, 0.034, SOFT_DETAIL_SEGMENTS, 'fabric', beardHex, 0, 0.058, -0.156);
-      headBatch.addRoundedBox(0.056, 0.115, 0.145, 0.022, SOFT_DETAIL_SEGMENTS, 'fabric', beardHex, -0.162, 0.072, -0.078);
-      headBatch.addRoundedBox(0.056, 0.115, 0.145, 0.022, SOFT_DETAIL_SEGMENTS, 'fabric', beardHex, 0.162, 0.072, -0.078);
-      headBatch.addRoundedBox(0.235, 0.072, 0.076, 0.028, SOFT_DETAIL_SEGMENTS, 'fabric', beardHex, 0, -0.004, -0.152);
-      headBatch.addBox(0.228, 0.046, 0.042, 'fabric', beardHiHex, 0, 0.112, -0.182);
     }
+    // Üst gür bıyık bloğu (ağız aralığının hemen üstünde sıcak vurgu tonuyla)
+    headBatch.addBeveledBlock(
+      0.214,
+      0.034,
+      0.046,
+      rDetail(0.009),
+      detailSeg,
+      'fabric',
+      mustacheHex,
+      0,
+      0.108,
+      -0.178,
+      0,
+      0,
+      0,
+      false
+    );
+    // Alt dudak altı hafif çene vurgusu
+    headBatch.addBox(0.112, 0.022, 0.02, 'fabric', mustacheHex, 0, 0.048, -0.188, 0, 0, 0, false);
   }
-
-  headEntries.push(...headBatch.buildEntries());
 
   // =========================================================================
   // 5. OMUZ & ÜST KOL (leftShoulderPivot / rightShoulderPivot, Y: 0 .. -0.27)
   // =========================================================================
-  const buildShoulderEntries = (side: -1 | 1): CachedPivotMeshEntry[] => {
-    const batch = new PivotMeshBatcher();
-    if (isStylized) {
-      if (operatorId === 'kurt') {
-        // Açık kaslı oval omuz + üst kol + takım pazubantı
-        batch.addGeometry(
-          new THREE.SphereGeometry(0.098, 10, 8),
-          'fabric',
-          skinHex,
-          side * 0.006,
-          -0.02,
-          0,
-          0,
-          0,
-          0,
-          1.02,
-          1.08,
-          0.96
-        );
-        batch.addGeometry(new THREE.CylinderGeometry(0.08, 0.064, 0.26, 10), 'fabric', skinHex, 0, -0.145, 0);
-        batch.addGeometry(new THREE.CylinderGeometry(0.082, 0.076, 0.052, 10), 'accent', null, 0, -0.115, 0);
-      } else {
-        // Omuz deltoidi + konik üst kol (limb dokusu takım şeridi içerir) + zırhlı omuzluk
-        const padScale = operatorId === 'sahin' ? 1.18 : operatorId === 'tilki' ? 0.92 : 1.04;
-        batch.addGeometry(
-          new THREE.SphereGeometry(0.098, 10, 8),
-          'gear',
-          gearMidHex,
-          side * 0.012,
-          -0.02,
-          0,
-          0,
-          0,
-          0,
-          1.02 * padScale,
-          1.08 * padScale,
-          0.96 * padScale
-        );
-        batch.addGeometry(new THREE.CylinderGeometry(0.078, 0.062, 0.26, 10), 'limb', null, 0, -0.145, 0);
-      }
+  const buildShoulderBundle = (side: -1 | 1): CachedPivotBundle => {
+    const batch = new PivotMeshBatcher(isStylized);
+
+    // §1.3 İçe gömülü üst kol bindirmesi (alt -0.2775 dirseği örter)
+    batch.addBeveledBlock(
+      0.166,
+      0.285,
+      0.168,
+      rLimb(0.015),
+      limbSeg,
+      'upperArm',
+      null,
+      0,
+      -0.135,
+      0,
+      0,
+      0,
+      0,
+      true
+    );
+
+    if (operatorId === 'sahin') {
+      // §4.5 Şahin ekstra iri pahlı zırhlı omuzluklar + üst zırh + takım şeridi
+      const pauldronHex = isRed ? 0x768392 : 0x6f86a3;
+      const pauldronHiHex = isRed ? 0x8c9bad : 0x88a2c2;
+      batch.addBeveledBlock(
+        0.254,
+        0.188,
+        0.254,
+        rLimb(0.016),
+        limbSeg,
+        'gear',
+        pauldronHex,
+        side * 0.018,
+        -0.022,
+        0,
+        0,
+        0,
+        0,
+        true
+      );
+      batch.addBeveledBlock(
+        0.22,
+        0.044,
+        0.22,
+        rDetail(0.012),
+        detailSeg,
+        'gear',
+        pauldronHiHex,
+        side * 0.018,
+        0.066,
+        0,
+        0,
+        0,
+        0,
+        true,
+        true
+      );
+      batch.addBox(
+        0.266,
+        0.044,
+        0.266,
+        'gear',
+        teamGearStripeHex,
+        side * 0.018,
+        -0.068,
+        0,
+        0,
+        0,
+        0,
+        false
+      );
+    } else if (operatorId === 'kurt') {
+      // §4.4 Kurt: omuzluk yok, 3D çıkıntılı takım pazubantı (upperArm pazubantı UV bandından)
+      const bandGeo = remapGeometryUvV(
+        new THREE.BoxGeometry(0.184, 0.056, 0.184),
+        0.41,
+        0.56
+      );
+      batch.addGeometry(bandGeo, 'upperArm', null, 0, -0.135, 0, 0, 0, 0, null);
     } else {
-      if (operatorId === 'kurt') {
-        batch.addRoundedBox(0.174, 0.26, 0.174, 0.036, SOFT_DETAIL_SEGMENTS, 'fabric', skinHex, 0, -0.135, 0);
-        batch.addBox(0.188, 0.05, 0.188, 'accent', null, 0, -0.115, 0);
-      } else {
-        const padW = operatorId === 'sahin' ? 0.24 : operatorId === 'tilki' ? 0.188 : 0.21;
-        batch.addRoundedBox(padW, 0.165, padW, 0.038, SOFT_DETAIL_SEGMENTS, 'gear', gearMidHex, side * 0.012, -0.025, 0);
-        batch.addRoundedBox(0.172, 0.255, 0.172, 0.036, SOFT_DETAIL_SEGMENTS, 'limb', null, 0, -0.14, 0);
-      }
+      // Kaplan & Tilki: üniforma omuz kapağı (referansla birebir kamuflaj / lacivert omuz)
+      const capW = operatorId === 'tilki' ? 0.184 : 0.196;
+      const capGeo = remapGeometryUvV(
+        new RoundedBoxGeometry(capW, 0.115, capW, limbSeg, rLimb(0.014)),
+        0.68,
+        0.96
+      );
+      const capShell = isStylized
+        ? new RoundedBoxGeometry(capW, 0.115, capW, LIMB_BEVEL_SEGMENTS, 0.014)
+        : null;
+      batch.addGeometry(
+        capGeo,
+        'upperArm',
+        null,
+        side * 0.008,
+        -0.032,
+        0,
+        0,
+        0,
+        0,
+        capShell
+      );
     }
-    return batch.buildEntries();
+
+    return batch.buildBundle();
   };
 
   // =========================================================================
-  // 6. DİRSEK + ÖNKOL + ELDİVEN (leftElbowPivot / rightElbowPivot, Y: 0 .. -0.28)
+  // 6. DİRSEK MAFSALI + ÖNKOL + ELDİVEN (left/rightElbowPivot, Y: 0 .. -0.28)
   // =========================================================================
-  const buildElbowEntries = (side: -1 | 1): CachedPivotMeshEntry[] => {
-    const batch = new PivotMeshBatcher();
-    if (isStylized) {
-      if (operatorId === 'tilki') {
-        // Açık önkol + sol bilekte taktik saat (watchGlass) + parmaksız eldiven
-        batch.addGeometry(new THREE.SphereGeometry(0.063, 8, 6), 'fabric', skinHex, 0, 0, 0);
-        batch.addGeometry(new THREE.CylinderGeometry(0.062, 0.048, 0.21, 10), 'fabric', skinHex, 0, -0.11, 0);
-        batch.addGeometry(new THREE.CapsuleGeometry(0.05, 0.058, 4, 8), 'fabric', gloveHex, 0, -0.236, -0.006);
-        if (side === -1) {
-          batch.addGeometry(new THREE.CylinderGeometry(0.055, 0.055, 0.032, 8), 'gear', gearDarkHex, 0, -0.172, 0);
-          batch.addBox(0.036, 0.026, 0.014, 'watchGlass', null, -0.058, -0.172, -0.016);
-        } else {
-          batch.addGeometry(new THREE.CylinderGeometry(0.054, 0.054, 0.026, 8), 'gear', gearDarkHex, 0, -0.174, 0);
-        }
-      } else if (operatorId === 'kurt') {
-        // Açık kaslı önkol + takım bileklik + eldiven
-        batch.addGeometry(new THREE.SphereGeometry(0.065, 8, 6), 'fabric', skinHex, 0, 0, 0);
-        batch.addGeometry(new THREE.CylinderGeometry(0.064, 0.05, 0.21, 10), 'fabric', skinHex, 0, -0.11, 0);
-        batch.addGeometry(new THREE.CylinderGeometry(0.058, 0.056, 0.042, 8), 'accent', null, 0, -0.176, 0);
-        batch.addGeometry(new THREE.CapsuleGeometry(0.052, 0.058, 4, 8), 'fabric', gloveHex, 0, -0.238, -0.006);
+  const buildElbowBundle = (side: -1 | 1): CachedPivotBundle => {
+    const batch = new PivotMeshBatcher(isStylized);
+
+    // §1.3 Önkol üst bindirmesi (+0.021 üst kola gömülür)
+    batch.addBeveledBlock(
+      0.15,
+      0.218,
+      0.152,
+      rLimb(0.014),
+      limbSeg,
+      'forearm',
+      null,
+      0,
+      -0.088,
+      0,
+      0,
+      0,
+      0,
+      true
+    );
+
+    if (operatorId === 'tilki') {
+      // Gömülü blok dirsek çekirdeği (kıvrık kol/ten geçişi)
+      const elbowCore = remapGeometryUvV(
+        new RoundedBoxGeometry(0.136, 0.092, 0.14, limbSeg, rLimb(0.013)),
+        0.52,
+        0.78
+      );
+      batch.addGeometry(
+        elbowCore,
+        'forearm',
+        null,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        isStylized ? new THREE.BoxGeometry(0.136, 0.092, 0.14) : null
+      );
+      // Parmaksız eldiven + sol bilekte 3D kare taktik saat
+      batch.addBeveledBlock(
+        0.14,
+        0.084,
+        0.142,
+        rDetail(0.012),
+        detailSeg,
+        'gear',
+        gloveHex,
+        0,
+        -0.228,
+        -0.004,
+        0,
+        0,
+        0,
+        true,
+        true
+      );
+      // Parmaksız uç ten bloğu (forearm ten UV bölgesinden)
+      const fingers = remapGeometryUvV(
+        new THREE.BoxGeometry(0.128, 0.03, 0.13),
+        0.35,
+        0.65
+      );
+      batch.addGeometry(fingers, 'forearm', null, 0, -0.274, -0.004, 0, 0, 0, null);
+      if (side === -1) {
+        // Sol bilekte dış/ön-yan açılardan net okunan 3D taktik saat (çerçeve + parlak kadran)
+        batch.addBox(0.166, 0.042, 0.166, 'gear', gearDarkHex, 0, -0.17, 0, 0, 0, 0, false);
+        batch.addBox(0.022, 0.048, 0.058, 'gear', buckleMetalHex, -0.084, -0.17, -0.018, 0, 0, 0, false);
+        batch.addBox(0.016, 0.036, 0.044, 'watchGlass', null, -0.092, -0.17, -0.018);
+        batch.addBox(0.052, 0.046, 0.02, 'gear', buckleMetalHex, -0.018, -0.17, -0.084, 0, 0, 0, false);
+        batch.addBox(0.038, 0.034, 0.014, 'watchGlass', null, -0.018, -0.17, -0.092);
       } else {
-        // Kaplan & Şahin: dirsek mafsalı + üniformalı konik önkol + taktik eldiven
-        batch.addGeometry(new THREE.SphereGeometry(0.063, 8, 6), 'gear', gearDarkHex, 0, 0, 0);
-        batch.addGeometry(new THREE.CylinderGeometry(0.062, 0.048, 0.21, 10), 'limb', null, 0, -0.11, 0);
-        if (operatorId === 'sahin') {
-          batch.addGeometry(new THREE.CylinderGeometry(0.064, 0.058, 0.068, 8), 'gear', gearMidHex, 0, -0.165, 0);
-        }
-        batch.addGeometry(new THREE.CapsuleGeometry(0.052, 0.06, 4, 8), 'gear', gloveHex, 0, -0.24, -0.006);
+        batch.addBox(0.156, 0.028, 0.156, 'gear', gearDarkHex, 0, -0.174, 0, 0, 0, 0, false);
       }
+    } else if (operatorId === 'kurt') {
+      // Ten tonunda gömülü kare dirsek bloğu + 3D takım bileklik + parmaksız komando eldiveni
+      const elbowCore = remapGeometryUvV(
+        new RoundedBoxGeometry(0.136, 0.092, 0.14, limbSeg, rLimb(0.013)),
+        0.55,
+        0.85
+      );
+      batch.addGeometry(
+        elbowCore,
+        'forearm',
+        null,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        isStylized ? new THREE.BoxGeometry(0.136, 0.092, 0.14) : null
+      );
+      const wristWrap = remapGeometryUvV(
+        new THREE.BoxGeometry(0.166, 0.048, 0.166),
+        0.13,
+        0.34
+      );
+      batch.addGeometry(wristWrap, 'forearm', null, 0, -0.168, 0, 0, 0, 0, null);
+      batch.addBeveledBlock(
+        0.14,
+        0.084,
+        0.142,
+        rDetail(0.012),
+        detailSeg,
+        'gear',
+        gloveHex,
+        0,
+        -0.23,
+        -0.004,
+        0,
+        0,
+        0,
+        true,
+        true
+      );
+      const fingers = remapGeometryUvV(
+        new THREE.BoxGeometry(0.128, 0.028, 0.13),
+        0.55,
+        0.82
+      );
+      batch.addGeometry(fingers, 'forearm', null, 0, -0.275, -0.004, 0, 0, 0, null);
     } else {
-      if (operatorId === 'tilki') {
-        batch.addGeometry(new THREE.SphereGeometry(0.072, 8, 6), 'fabric', skinHex, 0, 0, 0);
-        batch.addRoundedBox(0.146, 0.195, 0.146, 0.032, SOFT_DETAIL_SEGMENTS, 'fabric', skinHex, 0, -0.102, 0);
-        batch.addRoundedBox(0.138, 0.095, 0.14, 0.026, SOFT_DETAIL_SEGMENTS, 'fabric', gloveHex, 0, -0.232, -0.004);
-        if (side === -1) {
-          batch.addBox(0.158, 0.034, 0.158, 'gear', gearDarkHex, 0, -0.172, 0);
-          batch.addBox(0.036, 0.026, 0.012, 'watchGlass', null, -0.084, -0.172, -0.02);
-        } else {
-          batch.addBox(0.154, 0.028, 0.154, 'gear', gearDarkHex, 0, -0.174, 0);
-        }
-      } else if (operatorId === 'kurt') {
-        batch.addGeometry(new THREE.SphereGeometry(0.076, 8, 6), 'fabric', skinHex, 0, 0, 0);
-        batch.addRoundedBox(0.154, 0.185, 0.154, 0.034, SOFT_DETAIL_SEGMENTS, 'fabric', skinHex, 0, -0.098, 0);
-        batch.addBox(0.166, 0.044, 0.166, 'accent', null, 0, -0.176, 0);
-        batch.addRoundedBox(0.142, 0.095, 0.144, 0.026, SOFT_DETAIL_SEGMENTS, 'fabric', gloveHex, 0, -0.236, -0.004);
-      } else {
-        batch.addGeometry(new THREE.SphereGeometry(0.078, 8, 6), 'gear', gearDarkHex, 0, 0, 0);
-        batch.addRoundedBox(0.156, 0.2, 0.156, 0.032, SOFT_DETAIL_SEGMENTS, 'limb', null, 0, -0.105, 0);
-        if (operatorId === 'sahin') {
-          batch.addBox(0.176, 0.074, 0.176, 'gear', gearMidHex, 0, -0.172, 0);
-        }
-        batch.addRoundedBox(0.144, 0.11, 0.146, 0.03, SOFT_DETAIL_SEGMENTS, 'gear', gloveHex, 0, -0.242, -0.004);
+      // Kaplan & Şahin: koyu gömülü blok dirsek + arka kare pahlı dirseklik + eldiven
+      batch.addBeveledBlock(
+        0.136,
+        0.092,
+        0.14,
+        rDetail(0.013),
+        detailSeg,
+        'gear',
+        gearDarkHex,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        true,
+        true
+      );
+      batch.addBeveledBlock(
+        0.118,
+        0.096,
+        0.038,
+        rDetail(0.01),
+        detailSeg,
+        'gear',
+        gearMidHex,
+        0,
+        0,
+        0.072,
+        0,
+        0,
+        0,
+        true,
+        true
+      );
+      if (operatorId === 'sahin') {
+        // §4.5 Şahin ağır zırhlı önkol manşet bloğu
+        batch.addBeveledBlock(
+          0.178,
+          0.088,
+          0.178,
+          rDetail(0.012),
+          detailSeg,
+          'gear',
+          gearMidHex,
+          0,
+          -0.16,
+          0,
+          0,
+          0,
+          0,
+          true,
+          true
+        );
       }
+      batch.addBeveledBlock(
+        0.14,
+        0.104,
+        0.142,
+        rDetail(0.013),
+        detailSeg,
+        'gear',
+        gloveHex,
+        0,
+        -0.236,
+        -0.004,
+        0,
+        0,
+        0,
+        true,
+        true
+      );
     }
-    return batch.buildEntries();
+
+    return batch.buildBundle();
   };
 
   const built: CachedOperatorBodyGeometries = {
-    leftHip: buildHipEntries(-1),
-    leftKnee: buildKneeEntries(),
-    rightHip: buildHipEntries(1),
-    rightKnee: buildKneeEntries(),
-    upperRoot: upperBatch.buildEntries(),
-    head: headEntries,
-    leftShoulder: buildShoulderEntries(-1),
-    leftElbow: buildElbowEntries(-1),
-    rightShoulder: buildShoulderEntries(1),
-    rightElbow: buildElbowEntries(1),
+    leftHip: buildHipBundle(-1),
+    leftKnee: buildKneeBundle(),
+    rightHip: buildHipBundle(1),
+    rightKnee: buildKneeBundle(),
+    upperRoot: upperBatch.buildBundle(),
+    head: headBatch.buildBundle(headBaseEntries),
+    leftShoulder: buildShoulderBundle(-1),
+    leftElbow: buildElbowBundle(-1),
+    rightShoulder: buildShoulderBundle(1),
+    rightElbow: buildElbowBundle(1),
     bandanaTails,
   };
   operatorBodyGeometryCache.set(cacheKey, built);
@@ -1622,9 +2310,9 @@ function flattenStaticEquipmentGroup(
 }
 
 /**
- * Gerçek insan oranlı (1.80 m ayakta / 1.25 m eğilirken) 11 eklemli operatör rig'i (v1.7.0).
- * - `stylized` mod: oval/organik kapsül + konik silindir + elipsoid gövde & 4 operatör aksesuarı
- * - `classic` mod: korunan küp/blok siluet (setVisualStyle ile canlı geometri takası)
+ * Gerçek insan oranlı (1.80 m ayakta / 1.25 m eğilirken) 11 eklemli operatör rig'i (v1.8.5).
+ * - `stylized` mod: Seçenek 1 hafif pahlı taktik kare bloklar (sıfır oval) + 10 slotlu 128×128 doku + koyu kömür inverted-hull siluet konturu
+ * - `classic` mod: aynı sıfır-oval taktik kare siluet, sade pah, 64×64 doku, kontursuz (setVisualStyle ile canlı geometri takası)
  * - Her iki modda da diz, dirsek, bel (nefes/torsiyon/strafe yatışı), gerçek çömelme,
  *   zıplama, 180 ms iniş süspansiyonu, geri tepme, bıçak savurma ve helikopter halat tutuşu animasyonları
  */
@@ -1688,26 +2376,26 @@ export class CharacterRig {
   private meleeSwingRemaining = 0;
   private shieldPulse = 0;
 
-  // Yumuşatılmış eklem açıları (ani poz atlamasını önler)
+  // Yumuşatılmış eklem açıları (iki elli taktik silah tutuşu + ayakta düz bot tabanı)
   private curPelvisY = PELVIS_STANDING_Y;
   private curUpperY = 0;
   private curUpperRotX = 0;
   private curUpperRotY = 0;
   private curUpperRotZ = 0;
-  private curLHipX = 0.04;
-  private curLHipZ = 0;
-  private curRHipX = -0.03;
-  private curRHipZ = 0;
-  private curLKneeX = -0.08;
-  private curRKneeX = -0.06;
-  private curLShX = 0.62;
-  private curLShY = 0.28;
-  private curLShZ = -0.22;
-  private curRShX = 0.68;
-  private curRShY = 0;
-  private curRShZ = 0.06;
-  private curLElbX = 0.82;
-  private curRElbX = 0.68;
+  private curLHipX = 0.03;
+  private curLHipZ = -0.025;
+  private curRHipX = 0.01;
+  private curRHipZ = 0.025;
+  private curLKneeX = -0.03;
+  private curRKneeX = -0.01;
+  private curLShX = 0.68;
+  private curLShY = -0.76;
+  private curLShZ = 0.14;
+  private curRShX = 0.34;
+  private curRShY = 0.88;
+  private curRShZ = -0.08;
+  private curLElbX = 0.94;
+  private curRElbX = 1.24;
 
   // 3P ölüm devrilme durumu
   private prevAlive: boolean | null = null;
@@ -1746,13 +2434,13 @@ export class CharacterRig {
     this.pelvisPivot.position.set(0, PELVIS_STANDING_Y, 0);
 
     this.leftHipPivot.name = 'left-hip-pivot';
-    this.leftHipPivot.position.set(-0.125, 0, 0);
+    this.leftHipPivot.position.set(-0.135, 0, 0);
     this.leftKneePivot.name = 'left-knee-pivot';
     this.leftKneePivot.position.set(0, -0.39, 0);
     this.leftHipPivot.add(this.leftKneePivot);
 
     this.rightHipPivot.name = 'right-hip-pivot';
-    this.rightHipPivot.position.set(0.125, 0, 0);
+    this.rightHipPivot.position.set(0.135, 0, 0);
     this.rightKneePivot.name = 'right-knee-pivot';
     this.rightKneePivot.position.set(0, -0.39, 0);
     this.rightHipPivot.add(this.rightKneePivot);
@@ -1776,7 +2464,7 @@ export class CharacterRig {
     this.rightShoulderPivot.add(this.rightElbowPivot);
 
     this.weaponSocket.name = 'weapon-socket';
-    this.weaponSocket.position.set(0.2, 0.37, -0.34);
+    this.weaponSocket.position.set(0.02, 0.31, -0.26);
 
     // v1.8.0 CTF Taşıyıcı Sırt Bayrağı Soketi (V1_8_0_CTF_AND_VARIANTS_SPEC.md §4.3)
     this.flagSocket.name = 'flag-socket';
@@ -1845,25 +2533,9 @@ export class CharacterRig {
     this.root.add(this.pelvisPivot);
 
     const skin = atlas.getTeamSkin(team, operatorId, visualStyle);
-    const isRed = team === 'red';
-    const accentHex =
-      visualStyle === 'stylized'
-        ? isRed
-          ? 0xf04438
-          : 0x3b82f6
-        : isRed
-          ? 0xda463e
-          : 0x3b82f6;
-    const rimEmissiveHex =
-      visualStyle === 'stylized'
-        ? isRed
-          ? 0x662220
-          : 0x1d4378
-        : isRed
-          ? 0x351414
-          : 0x12223c;
+    const accentHex = team === 'red' ? 0xe03e36 : 0x3b82f6;
 
-    this.initBodyMaterials(operatorId, skin, { accentHex, rimEmissiveHex });
+    this.initBodyMaterials(operatorId, skin, accentHex);
     this.attachBodyGeometries(visualStyle);
 
     // 3P Silah & Ekipman Yuvası (statik parçalar tek draw call'da birleştirilir)
@@ -1878,9 +2550,10 @@ export class CharacterRig {
       flattenStaticEquipmentGroup(this.weaponMeshes[id].group, this.weaponMeshes[id].muzzleFlash);
     }
     this.weaponMeshes.pistol.group.scale.setScalar(1.15);
-    this.weaponMeshes.pistol.group.position.set(0.04, 0.01, -0.02);
-    this.weaponMeshes.sniper.group.scale.setScalar(0.95);
-    this.weaponMeshes.sniper.group.position.set(0, 0.01, -0.04);
+    this.weaponMeshes.pistol.group.position.set(0.0, 0.0, -0.02);
+    this.weaponMeshes.smg.group.position.set(0.0, 0.01, 0.06);
+    this.weaponMeshes.sniper.group.scale.setScalar(0.92);
+    this.weaponMeshes.sniper.group.position.set(0, -0.01, -0.02);
 
     for (const id of ALL_FIREARM_IDS) {
       this.weaponMeshes[id].group.visible = id === this.currentWeapon;
@@ -1964,19 +2637,20 @@ export class CharacterRig {
   private initBodyMaterials(
     operatorId: OperatorId,
     skin: CharacterSkinTextures,
-    palette: { accentHex: number; rimEmissiveHex: number }
+    accentHex: number
   ): void {
-    const { accentHex, rimEmissiveHex } = palette;
-
     const makeTexturedStdMat = (
       map: THREE.CanvasTexture,
-      roughness = 0.82,
-      metalness = 0.06,
-      emissiveHex = rimEmissiveHex,
-      emissiveIntensity = 0.09
+      roughness: number,
+      metalness: number,
+      emissiveHex: number,
+      emissiveIntensity: number,
+      vertexColors = false
     ): THREE.MeshStandardMaterial => {
       const mat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
         map,
+        vertexColors,
         roughness,
         metalness,
         emissive: emissiveHex,
@@ -1993,8 +2667,8 @@ export class CharacterRig {
     const makeVertexColorStdMat = (
       roughness: number,
       metalness: number,
-      emissiveHex = rimEmissiveHex,
-      emissiveIntensity = 0.08
+      emissiveHex: number,
+      emissiveIntensity: number
     ): THREE.MeshStandardMaterial => {
       const mat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
@@ -2016,8 +2690,8 @@ export class CharacterRig {
       colorHex: number,
       roughness: number,
       metalness: number,
-      emissiveHex = rimEmissiveHex,
-      emissiveIntensity = 0.08
+      emissiveHex: number,
+      emissiveIntensity: number
     ): THREE.MeshStandardMaterial => {
       const mat = new THREE.MeshStandardMaterial({
         color: colorHex,
@@ -2034,24 +2708,29 @@ export class CharacterRig {
       return mat;
     };
 
+    // §2.4 PBR Malzeme & Aydınlatma Kalibrasyonu (gölgede kararmayan okunaklı taktik tonlar)
     const materials: Partial<Record<BodyMaterialSlot, THREE.MeshStandardMaterial>> = {
-      pants: makeTexturedStdMat(skin.pants, 0.82, 0.06),
-      torso: makeTexturedStdMat(skin.torso, 0.82, 0.06),
-      headSide: makeTexturedStdMat(skin.headSide, 0.82, 0.06, 0x1a1412, 0.08),
-      headFront: makeTexturedStdMat(skin.headFront, 0.82, 0.06, 0x1f1713, 0.1),
-      fabric: makeVertexColorStdMat(0.82, 0.06),
-      gear: makeVertexColorStdMat(0.58, 0.18),
-      accent: makeColorStdMat(accentHex, 0.48, 0.12, accentHex, 0.24),
+      headFront: makeTexturedStdMat(skin.headFront, 0.8, 0.02, 0x261b15, 0.1),
+      headSide: makeTexturedStdMat(skin.headSide, 0.8, 0.02, 0x261b15, 0.1),
+      torso: makeTexturedStdMat(skin.torso, 0.84, 0.03, 0x22272f, 0.1),
+      vest: makeTexturedStdMat(skin.vest, 0.8, 0.05, 0x20262e, 0.1),
+      upperArm: makeTexturedStdMat(skin.upperArm, 0.84, 0.03, 0x22272f, 0.1),
+      forearm: makeTexturedStdMat(skin.forearm, 0.84, 0.03, 0x22272f, 0.1),
+      thigh: makeTexturedStdMat(skin.thigh, 0.84, 0.03, 0x22272f, 0.1),
+      shin: makeTexturedStdMat(skin.shin, 0.84, 0.03, 0x22272f, 0.1),
+      gear: makeTexturedStdMat(skin.gear, 0.6, 0.15, 0x20262f, 0.1, true),
+      boot: makeTexturedStdMat(skin.boot, 0.72, 0.08, 0x1f1c1a, 0.09),
+      accent: makeColorStdMat(accentHex, 0.46, 0.06, accentHex, 0.22),
     };
-    if (operatorId !== 'kurt') {
-      materials.limb = makeTexturedStdMat(skin.limb, 0.82, 0.06);
+    if (operatorId !== 'kaplan') {
+      materials.fabric = makeVertexColorStdMat(0.82, 0.03, 0x201a17, 0.09);
     }
     if (operatorId === 'kaplan') {
-      materials.goggleLens = makeColorStdMat(0x2c3846, 0.18, 0.45, 0x0f1824, 0.1);
+      materials.goggleLens = makeColorStdMat(0x2d4156, 0.14, 0.55, 0x1b2d42, 0.16);
     } else if (operatorId === 'tilki') {
-      materials.watchGlass = makeColorStdMat(0x2c3846, 0.18, 0.45, 0x0f1824, 0.1);
+      materials.watchGlass = makeColorStdMat(0x36526d, 0.14, 0.55, 0x223b54, 0.2);
     } else if (operatorId === 'sahin') {
-      materials.badge = makeColorStdMat(0xfbbf24, 0.24, 0.78, 0xfbbf24, 0.18);
+      materials.badge = makeColorStdMat(0xf7be36, 0.24, 0.8, 0xf5b82e, 0.22);
     }
     Object.assign(this.bodyMaterials, materials);
   }
@@ -2072,30 +2751,39 @@ export class CharacterRig {
 
     const cached = getOrCreateOperatorBodyGeometries(style, this.operatorId, this.team);
 
-    const attachEntries = (
+    const attachBundle = (
       pivot: THREE.Group,
-      entries: CachedPivotMeshEntry[]
+      bundle: CachedPivotBundle
     ): void => {
-      for (let i = 0; i < entries.length; i += 1) {
-        const entry = entries[i];
+      for (let i = 0; i < bundle.entries.length; i += 1) {
+        const entry = bundle.entries[i];
         const mat = this.bodyMaterials[entry.slot];
         if (!mat) continue;
         const mesh = new THREE.Mesh(entry.geometry, mat);
         pivot.add(mesh);
         this.bodyMeshes.push(mesh);
       }
+      if (bundle.outline) {
+        const outlineMesh = new THREE.Mesh(bundle.outline, sharedOutlineMaterial);
+        outlineMesh.name = `${pivot.name}-outline`;
+        outlineMesh.userData.isRigOutline = true;
+        outlineMesh.castShadow = false;
+        outlineMesh.receiveShadow = false;
+        pivot.add(outlineMesh);
+        this.bodyMeshes.push(outlineMesh);
+      }
     };
 
-    attachEntries(this.leftHipPivot, cached.leftHip);
-    attachEntries(this.leftKneePivot, cached.leftKnee);
-    attachEntries(this.rightHipPivot, cached.rightHip);
-    attachEntries(this.rightKneePivot, cached.rightKnee);
-    attachEntries(this.upperRoot, cached.upperRoot);
-    attachEntries(this.headPivot, cached.head);
-    attachEntries(this.leftShoulderPivot, cached.leftShoulder);
-    attachEntries(this.leftElbowPivot, cached.leftElbow);
-    attachEntries(this.rightShoulderPivot, cached.rightShoulder);
-    attachEntries(this.rightElbowPivot, cached.rightElbow);
+    attachBundle(this.leftHipPivot, cached.leftHip);
+    attachBundle(this.leftKneePivot, cached.leftKnee);
+    attachBundle(this.rightHipPivot, cached.rightHip);
+    attachBundle(this.rightKneePivot, cached.rightKnee);
+    attachBundle(this.upperRoot, cached.upperRoot);
+    attachBundle(this.headPivot, cached.head);
+    attachBundle(this.leftShoulderPivot, cached.leftShoulder);
+    attachBundle(this.leftElbowPivot, cached.leftElbow);
+    attachBundle(this.rightShoulderPivot, cached.rightShoulder);
+    attachBundle(this.rightElbowPivot, cached.rightElbow);
 
     const accentMat = this.bodyMaterials.accent!;
     for (let i = 0; i < cached.bandanaTails.length; i += 1) {
@@ -2115,9 +2803,9 @@ export class CharacterRig {
   }
 
   /**
-   * V1_7_0_HELI_AND_CHARACTER_SPEC.md §B.1:
-   * Maç veya Poligon sırasında pozisyon/animasyon sıfırlamadan `'stylized'` (oval/organik)
-   * <-> `'classic'` (küp/blok) geometri takasını, dokuları, malzemeleri ve gölge bayraklarını canlı günceller.
+   * V1_8_5_SQUARE_CHARACTER_SPEC.md §5.1:
+   * Maç veya Poligon sırasında pozisyon/animasyon sıfırlamadan `'stylized'` (Seçenek 1 ince pah + kontur)
+   * <-> `'classic'` (kontursuz sade pah) geometri takasını, 10 segment dokusunu ve gölge bayraklarını canlı günceller.
    */
   public setVisualStyle(
     style: VisualStyle,
@@ -2133,23 +2821,8 @@ export class CharacterRig {
     }
 
     const skin = atlas.getTeamSkin(this.team, this.operatorId, style);
-    const isRed = this.team === 'red';
     const isStylized = style === 'stylized';
-
-    const accentHex = isStylized
-      ? isRed
-        ? 0xf04438
-        : 0x3b82f6
-      : isRed
-        ? 0xda463e
-        : 0x3b82f6;
-    const rimEmissiveHex = isStylized
-      ? isRed
-        ? 0x662220
-        : 0x1d4378
-      : isRed
-        ? 0x351414
-        : 0x12223c;
+    const accentHex = this.team === 'red' ? 0xe03e36 : 0x3b82f6;
 
     const applyMat = (
       slot: BodyMaterialSlot,
@@ -2186,82 +2859,113 @@ export class CharacterRig {
       }
     };
 
-    const clothRoughness = 0.82;
-    const clothMetalness = isStylized ? 0.02 : 0.06;
-    const clothEmissiveInt = isStylized ? 0.22 : 0.09;
+    // §2.4 PBR Malzeme Kalibrasyonu
+    const clothRough = isStylized ? 0.84 : 0.88;
+    const clothEmissiveInt = isStylized ? 0.1 : 0.06;
 
-    applyMat('pants', {
-      map: skin.pants,
-      roughness: clothRoughness,
-      metalness: clothMetalness,
-      emissiveHex: rimEmissiveHex,
-      emissiveIntensity: clothEmissiveInt,
-    });
     applyMat('torso', {
       map: skin.torso,
-      roughness: clothRoughness,
-      metalness: clothMetalness,
-      emissiveHex: rimEmissiveHex,
+      roughness: clothRough,
+      metalness: 0.03,
+      emissiveHex: 0x22272f,
       emissiveIntensity: clothEmissiveInt,
     });
-    applyMat('limb', {
-      map: skin.limb,
-      roughness: clothRoughness,
-      metalness: clothMetalness,
-      emissiveHex: rimEmissiveHex,
+    applyMat('upperArm', {
+      map: skin.upperArm,
+      roughness: clothRough,
+      metalness: 0.03,
+      emissiveHex: 0x22272f,
       emissiveIntensity: clothEmissiveInt,
     });
-    applyMat('fabric', {
-      roughness: clothRoughness,
-      metalness: clothMetalness,
-      emissiveHex: rimEmissiveHex,
-      emissiveIntensity: isStylized ? 0.2 : 0.08,
+    applyMat('forearm', {
+      map: skin.forearm,
+      roughness: clothRough,
+      metalness: 0.03,
+      emissiveHex: 0x22272f,
+      emissiveIntensity: clothEmissiveInt,
     });
-    applyMat('headSide', {
-      map: skin.headSide,
-      roughness: isStylized ? 0.8 : 0.82,
-      metalness: isStylized ? 0.01 : 0.06,
-      emissiveHex: isStylized ? 0x3d2a20 : 0x1a1412,
-      emissiveIntensity: isStylized ? 0.16 : 0.08,
+    applyMat('thigh', {
+      map: skin.thigh,
+      roughness: clothRough,
+      metalness: 0.03,
+      emissiveHex: 0x22272f,
+      emissiveIntensity: clothEmissiveInt,
+    });
+    applyMat('shin', {
+      map: skin.shin,
+      roughness: clothRough,
+      metalness: 0.03,
+      emissiveHex: 0x22272f,
+      emissiveIntensity: clothEmissiveInt,
+    });
+    applyMat('vest', {
+      map: skin.vest,
+      roughness: isStylized ? 0.8 : 0.86,
+      metalness: 0.05,
+      emissiveHex: 0x20262e,
+      emissiveIntensity: isStylized ? 0.1 : 0.06,
+    });
+    applyMat('gear', {
+      map: skin.gear,
+      roughness: isStylized ? 0.6 : 0.68,
+      metalness: 0.15,
+      emissiveHex: 0x20262f,
+      emissiveIntensity: isStylized ? 0.1 : 0.05,
+    });
+    applyMat('boot', {
+      map: skin.boot,
+      roughness: isStylized ? 0.72 : 0.8,
+      metalness: 0.08,
+      emissiveHex: 0x1f1c1a,
+      emissiveIntensity: isStylized ? 0.09 : 0.05,
     });
     applyMat('headFront', {
       map: skin.headFront,
-      roughness: isStylized ? 0.8 : 0.82,
-      metalness: isStylized ? 0.01 : 0.06,
-      emissiveHex: isStylized ? 0x3d2a20 : 0x1f1713,
-      emissiveIntensity: isStylized ? 0.16 : 0.1,
+      roughness: isStylized ? 0.8 : 0.84,
+      metalness: 0.02,
+      emissiveHex: 0x261b15,
+      emissiveIntensity: isStylized ? 0.1 : 0.06,
     });
-    applyMat('gear', {
-      roughness: 0.58,
-      metalness: isStylized ? 0.12 : 0.18,
-      emissiveHex: rimEmissiveHex,
-      emissiveIntensity: isStylized ? 0.16 : 0.08,
+    applyMat('headSide', {
+      map: skin.headSide,
+      roughness: isStylized ? 0.8 : 0.84,
+      metalness: 0.02,
+      emissiveHex: 0x261b15,
+      emissiveIntensity: isStylized ? 0.1 : 0.06,
+    });
+    applyMat('fabric', {
+      roughness: isStylized ? 0.82 : 0.86,
+      metalness: 0.03,
+      emissiveHex: 0x201a17,
+      emissiveIntensity: isStylized ? 0.09 : 0.05,
     });
     applyMat('accent', {
       colorHex: accentHex,
-      roughness: isStylized ? 0.44 : 0.48,
-      metalness: isStylized ? 0.04 : 0.12,
+      roughness: isStylized ? 0.46 : 0.5,
+      metalness: 0.06,
       emissiveHex: accentHex,
-      emissiveIntensity: isStylized ? 0.34 : 0.24,
+      emissiveIntensity: isStylized ? 0.22 : 0.18,
     });
     applyMat('goggleLens', {
-      roughness: isStylized ? 0.16 : 0.18,
-      metalness: isStylized ? 0.52 : 0.45,
-      emissiveHex: 0x0f1824,
-      emissiveIntensity: isStylized ? 0.08 : 0.1,
+      colorHex: 0x2d4156,
+      roughness: isStylized ? 0.14 : 0.18,
+      metalness: 0.55,
+      emissiveHex: 0x1b2d42,
+      emissiveIntensity: 0.16,
     });
     applyMat('watchGlass', {
-      roughness: isStylized ? 0.16 : 0.18,
-      metalness: isStylized ? 0.52 : 0.45,
-      emissiveHex: 0x0f1824,
-      emissiveIntensity: isStylized ? 0.08 : 0.1,
+      colorHex: 0x36526d,
+      roughness: isStylized ? 0.14 : 0.18,
+      metalness: 0.55,
+      emissiveHex: 0x223b54,
+      emissiveIntensity: 0.2,
     });
     applyMat('badge', {
-      colorHex: isStylized ? 0xf8c33a : 0xfbbf24,
-      roughness: isStylized ? 0.26 : 0.24,
-      metalness: 0.78,
-      emissiveHex: isStylized ? 0xf8c33a : 0xfbbf24,
-      emissiveIntensity: isStylized ? 0.24 : 0.18,
+      colorHex: 0xf7be36,
+      roughness: isStylized ? 0.24 : 0.26,
+      metalness: 0.8,
+      emissiveHex: 0xf5b82e,
+      emissiveIntensity: isStylized ? 0.22 : 0.16,
     });
 
     const muzzleFlashSet = new Set<THREE.Object3D>();
@@ -2279,7 +2983,10 @@ export class CharacterRig {
 
     this.pelvisPivot.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
-      const allowShadow = effectiveShadows && !isInsideMuzzleFlash(obj);
+      const allowShadow =
+        effectiveShadows &&
+        !obj.userData?.isRigOutline &&
+        !isInsideMuzzleFlash(obj);
       obj.castShadow = allowShadow;
       obj.receiveShadow = false;
     });
@@ -2328,20 +3035,20 @@ export class CharacterRig {
     this.curUpperRotX = 0;
     this.curUpperRotY = 0;
     this.curUpperRotZ = 0;
-    this.curLHipX = 0.04;
-    this.curLHipZ = 0;
-    this.curRHipX = -0.03;
-    this.curRHipZ = 0;
-    this.curLKneeX = -0.08;
-    this.curRKneeX = -0.06;
-    this.curLShX = 0.62;
-    this.curLShY = 0.28;
-    this.curLShZ = -0.22;
-    this.curRShX = 0.68;
-    this.curRShY = 0;
-    this.curRShZ = 0.06;
-    this.curLElbX = 0.82;
-    this.curRElbX = 0.68;
+    this.curLHipX = 0.03;
+    this.curLHipZ = -0.025;
+    this.curRHipX = 0.01;
+    this.curRHipZ = 0.025;
+    this.curLKneeX = -0.03;
+    this.curRKneeX = -0.01;
+    this.curLShX = 0.68;
+    this.curLShY = -0.76;
+    this.curLShZ = 0.14;
+    this.curRShX = 0.34;
+    this.curRShY = 0.88;
+    this.curRShZ = -0.08;
+    this.curLElbX = 0.94;
+    this.curRElbX = 1.24;
     this.applyCurrentJointTransforms(0, 0);
     this.weaponSocket.visible = true;
     if (this.nameplate) {
@@ -2416,7 +3123,36 @@ export class CharacterRig {
     this.leftElbowPivot.rotation.set(clamp(this.curLElbX, 0.05, 1.85), 0, 0);
     this.rightElbowPivot.rotation.set(clamp(this.curRElbX, 0.05, 1.85), 0, 0);
 
-    this.weaponSocket.rotation.set(-this.curUpperRotX * 0.55 + headPitch * 0.65, socketRotY, 0);
+    // Ekipman yuvasını iki elli taktik kavrama noktasına hizala
+    if (this.currentSlot === 'primary') {
+      this.weaponSocket.position.set(0.02, 0.31, -0.26);
+      this.weaponSocket.rotation.set(
+        -0.42 - this.curUpperRotX * 0.55 + headPitch * 0.65,
+        0.58 + socketRotY,
+        0
+      );
+    } else if (this.currentSlot === 'pistol') {
+      this.weaponSocket.position.set(0.02, 0.32, -0.36);
+      this.weaponSocket.rotation.set(
+        -this.curUpperRotX * 0.55 + headPitch * 0.65,
+        0.04 + socketRotY,
+        0
+      );
+    } else if (this.currentSlot === 'knife') {
+      this.weaponSocket.position.set(0.2, 0.32, -0.34);
+      this.weaponSocket.rotation.set(
+        -this.curUpperRotX * 0.55 + headPitch * 0.65,
+        socketRotY,
+        0
+      );
+    } else {
+      this.weaponSocket.position.set(0.2, 0.38, -0.3);
+      this.weaponSocket.rotation.set(
+        -this.curUpperRotX * 0.55 + headPitch * 0.65,
+        socketRotY,
+        0
+      );
+    }
   }
 
   public update(dt: number, pose: CharacterRigPoseInput): void {
@@ -2548,45 +3284,49 @@ export class CharacterRig {
     let tUpperRotY = 0;
     let tUpperRotZ = -strafeRatio * 0.085;
 
-    let tLHipX = 0.04;
-    let tLHipZ = 0;
-    let tRHipX = -0.03;
-    let tRHipZ = 0;
-    let tLKneeX = -0.08;
-    let tRKneeX = -0.06;
+    // Ayakta durgun kalça/diz açıları: baldırlar dik (hipX + kneeX = 0 -> bot tabanı tam Y=0.000m) + hafif atletik aralık
+    let tLHipX = 0.03;
+    let tLHipZ = -0.012;
+    let tRHipX = 0.01;
+    let tRHipZ = 0.012;
+    let tLKneeX = -0.03;
+    let tRKneeX = -0.01;
 
-    // Silah sınıfına göre baz omuz & dirsek tutuşu
-    let tLShX = 0.62 + clampedHeadPitch * 0.42;
-    let tLShY = 0.28;
-    let tLShZ = -0.22;
-    let tRShX = 0.68 + clampedHeadPitch * 0.42;
-    let tRShY = 0;
-    let tRShZ = 0.06;
-    let tLElbX = 0.82;
-    let tRElbX = 0.68;
+    // Silah sınıfına göre iki elli taktik omuz & dirsek tutuşu (sağ el kabzada, sol el ön kundakta)
+    let tLShX = 0.68 + clampedHeadPitch * 0.4;
+    let tLShY = -0.76;
+    let tLShZ = 0.14;
+    let tRShX = 0.34 + clampedHeadPitch * 0.4;
+    let tRShY = 0.88;
+    let tRShZ = -0.08;
+    let tLElbX = 0.94;
+    let tRElbX = 1.24;
 
     if (this.currentSlot === 'pistol') {
-      tLShX = 0.88 + clampedHeadPitch * 0.48;
-      tLShY = 0.22;
-      tLShZ = -0.18;
-      tRShX = 0.88 + clampedHeadPitch * 0.48;
-      tRShZ = 0.08;
-      tLElbX = 0.42;
-      tRElbX = 0.42;
+      tLShX = 0.85 + clampedHeadPitch * 0.48;
+      tLShY = -0.58;
+      tLShZ = 0.22;
+      tRShX = 0.85 + clampedHeadPitch * 0.48;
+      tRShY = 0.42;
+      tRShZ = -0.14;
+      tLElbX = 0.58;
+      tRElbX = 0.58;
     } else if (this.currentSlot === 'knife') {
       tLShX = 0.28;
-      tLShY = 0.08;
-      tLShZ = -0.14;
+      tLShY = -0.18;
+      tLShZ = 0.08;
       tRShX = 0.72 + clampedHeadPitch * 0.45;
-      tRShZ = 0.08;
-      tLElbX = 0.35;
+      tRShY = 0.16;
+      tRShZ = -0.08;
+      tLElbX = 0.42;
       tRElbX = 0.58;
     } else if (this.currentSlot === 'grenade') {
       tLShX = 0.45;
-      tLShY = 0.14;
-      tLShZ = -0.16;
+      tLShY = -0.22;
+      tLShZ = 0.1;
       tRShX = 1.05 + clampedHeadPitch * 0.45;
-      tRShZ = 0.12;
+      tRShY = 0.18;
+      tRShZ = -0.1;
       tLElbX = 0.52;
       tRElbX = 0.85;
     }
@@ -2605,15 +3345,17 @@ export class CharacterRig {
         tUpperRotY = 0;
         tUpperRotZ = 0;
         tLHipX = 0.46;
+        tLHipZ = -0.02;
         tRHipX = 0.38;
+        tRHipZ = 0.02;
         tLKneeX = -0.78 - 0.24 * landImpact;
         tRKneeX = -0.72 - 0.24 * landImpact;
         tLShX = 1.65;
-        tLShY = 0.18;
-        tLShZ = -0.15;
+        tLShY = -0.18;
+        tLShZ = 0.15;
         tRShX = 1.65;
-        tRShY = -0.18;
-        tRShZ = 0.15;
+        tRShY = 0.18;
+        tRShZ = -0.15;
         tLElbX = 1.15;
         tRElbX = 1.15;
       } else if (heli.phase === 'approach' || heli.phase === 'rope_deploy' || heli.phase === 'step_out') {
@@ -2785,13 +3527,22 @@ export class CharacterRig {
 
     this.applyCurrentJointTransforms(clampedHeadPitch, socketRotY);
 
-    // Kurt bandana bağcıkları hareketle hafif salınır
+    // Kurt yana savrulan bandana kurdeleleri hareketle rüzgârda canlı dalgalanır
     if (this.bandanaTailLeft && this.bandanaTailRight) {
       const moveRatio = clamp(pose.speedHoriz / 5.5, 0, 1);
-      const sway = Math.sin(this.walkPhase * 1.1) * 0.16 * moveRatio;
-      const lift = 0.26 + 0.28 * moveRatio;
-      this.bandanaTailLeft.rotation.set(lift + sway, 0, -0.12 - sway * 0.4);
-      this.bandanaTailRight.rotation.set(lift + 0.06 - sway, 0, 0.14 + sway * 0.4);
+      const sway = Math.sin(this.walkPhase * 1.15) * 0.16 * moveRatio;
+      const idleWave = Math.sin(this.idleClockSec * 2.6) * 0.03;
+      const liftX = 0.12 + 0.24 * moveRatio;
+      this.bandanaTailLeft.rotation.set(
+        liftX + sway,
+        0.28 + 0.22 * moveRatio + idleWave,
+        -0.14 - 0.14 * moveRatio - sway * 0.45
+      );
+      this.bandanaTailRight.rotation.set(
+        liftX + 0.06 - sway,
+        0.22 + 0.26 * moveRatio - idleWave,
+        0.56 - 0.22 * moveRatio + sway * 0.45
+      );
     }
 
     // CTF taşıyıcı sırt bayrağı hızla senkron dalgalanır
@@ -2843,7 +3594,7 @@ export class CharacterRig {
       }
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const mat of mats) {
-        if (!disposedMaterials.has(mat)) {
+        if (!disposedMaterials.has(mat) && !mat.userData?.sharedRigMaterial) {
           mat.dispose();
           disposedMaterials.add(mat);
         }
