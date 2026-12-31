@@ -101,7 +101,7 @@ function makeStandingState(
 
 describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
   it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.9.1 sabitleri içerir', () => {
-    expect(APP_VERSION).toBe('v1.7.0');
+    expect(APP_VERSION).toBe('v1.7.1');
     expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '4v4', '6v6']);
     expect(AVM_MATCH_FORMATS).toEqual(['1v1', '2v2']);
     expect(FORMAT_TEAM_CAPACITY).toEqual({
@@ -338,6 +338,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(WEAPONS.sniper.zoneDamage).toEqual({ head: 100, upper: 70, lower: 60 });
     expect(WEAPONS.sniper.magazineSize).toBe(5);
     expect(WEAPONS.sniper.reserveAmmo).toBe(30);
+    expect(WEAPONS.sniper.moveSpeedMultiplier).toBe(0.72);
 
     expect(PISTOL_CONFIG).toEqual({
       id: 'pistol',
@@ -937,6 +938,52 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
         PLAYER_PHYSICS.adsMoveSpeedMultiplier,
       4
     );
+
+    // 5. v1.7.1 Barrett M82 (sniper) hız çarpanı (0.72) -> normal yürüyüş 3.96 m/s, ADS 3.168 m/s
+    const sniperWalk = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0, {
+        moveSpeedMultiplier: WEAPONS.sniper.moveSpeedMultiplier,
+      }),
+      {
+        forward: 1,
+        strafe: 0,
+        sprint: false,
+        crouch: false,
+        jump: false,
+        ads: false,
+        yaw: 0,
+        pitch: 0,
+      },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(Math.abs(sniperWalk.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed * 0.72, 4);
+    expect(Math.abs(sniperWalk.vz)).toBeCloseTo(3.96, 4);
+
+    const sniperAds = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0, {
+        moveSpeedMultiplier: WEAPONS.sniper.moveSpeedMultiplier,
+      }),
+      {
+        forward: 1,
+        strafe: 0,
+        sprint: false,
+        crouch: false,
+        jump: false,
+        ads: true,
+        yaw: 0,
+        pitch: 0,
+      },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(Math.abs(sniperAds.vz)).toBeCloseTo(
+      PLAYER_PHYSICS.walkSpeed *
+        WEAPONS.sniper.moveSpeedMultiplier *
+        PLAYER_PHYSICS.adsMoveSpeedMultiplier,
+      4
+    );
+    expect(Math.abs(sniperAds.vz)).toBeCloseTo(3.168, 4);
   });
 
   it('v0.6 Shift yavaş yürüme (walk: true): tüm yönlerde %70 hız (3.85 m/s), ADS ile 3.08 m/s ve eğilmede crouchSpeed (3.0 m/s) önceliği', () => {

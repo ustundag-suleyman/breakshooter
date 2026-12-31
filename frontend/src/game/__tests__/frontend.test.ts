@@ -561,6 +561,10 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.5 Shift -%30 
 
     controller.reconcile(makeNetPlayer({ activeSlot: 'primary', weaponId: 'smg' }));
     expect(controller.getState().moveSpeedMultiplier).toBe(WEAPONS.smg.moveSpeedMultiplier);
+
+    controller.reconcile(makeNetPlayer({ activeSlot: 'primary', weaponId: 'sniper' }));
+    expect(controller.getState().moveSpeedMultiplier).toBe(0.72);
+    expect(controller.getState().moveSpeedMultiplier).toBe(WEAPONS.sniper.moveSpeedMultiplier);
   });
 
   it('diğer oyuncuları iki snapshot arasında pürüzsüz interpole eder ve doğuş sıçramasını anında uygular', () => {
@@ -1286,6 +1290,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     expect(getSlotMoveSpeedMultiplier('rifle', 'knife')).toBe(1.12);
     expect(getSlotMoveSpeedMultiplier('smg', 'grenade')).toBe(1.0);
     expect(getSlotMoveSpeedMultiplier('smg', 'primary')).toBe(1.1);
+    expect(getSlotMoveSpeedMultiplier('sniper', 'primary')).toBe(0.72);
 
     // v0.7 #4: Belirginleştirilmiş 4 köşe kırmızı hasar eğrisi
     expect(computeDamageCornerPeak(0)).toBeCloseTo(0.58, 4);
@@ -1700,13 +1705,13 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v1.7.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Liman/Kasaba/Karlı Üs 4v4/6v6, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi & Silah dengesi)', () => {
-  it('v1.7.0 sürümünü, çoklu harita/format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
+describe('v1.7.1 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Liman/Kasaba/Karlı Üs 4v4/6v6, Bitiş koşulları, Yıkıcı Mod, Bot Sistemi & Silah dengesi)', () => {
+  it('v1.7.1 sürümünü, çoklu harita/format/bitiş sabitlerini, Yıkıcı Mod sözleşmesini, bot ve silah sabitlerini doğrular', () => {
     const frontendPkg = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
-    expect(APP_VERSION).toBe('v1.7.0');
-    expect(frontendPkg.version).toBe('1.7.0');
+    expect(APP_VERSION).toBe('v1.7.1');
+    expect(frontendPkg.version).toBe('1.7.1');
     expect(MAP_IDS).toEqual([
       'avm_food_court',
       'abandoned_port',
@@ -1861,11 +1866,13 @@ describe('v1.7.0 Paylaşımlı sözleşme uyumu (Çoklu Harita, AVM 1v1/2v2, Lim
     expect(calculateWeaponDamage(WEAPONS.smg, 5, 'upper')).toBe(12);
     expect(calculateWeaponDamage(WEAPONS.smg, 5, 'lower')).toBe(10);
 
-    // v1.4.0 silah dengesi: Barrett M82 100/70/60 & 5/30
+    // v1.7.1 silah dengesi: Barrett M82 100/70/60, 5/30 & moveSpeedMultiplier 0.72 (-%20)
     expect(WEAPONS.sniper.damagePerPellet).toBe(70);
     expect(WEAPONS.sniper.zoneDamage).toEqual({ head: 100, upper: 70, lower: 60 });
     expect(WEAPONS.sniper.magazineSize).toBe(5);
     expect(WEAPONS.sniper.reserveAmmo).toBe(30);
+    expect(WEAPONS.sniper.moveSpeedMultiplier).toBe(0.72);
+    expect(getSlotMoveSpeedMultiplier('sniper', 'primary')).toBe(0.72);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'head')).toBe(100);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'upper')).toBe(70);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'lower')).toBe(60);
@@ -2519,7 +2526,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v1.7.0');
+    expect(escPoligonMarkup).toContain('v1.7.1');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/150');
     expect(escPoligonMarkup).toContain('Q iğne');
     expect(escPoligonMarkup).not.toContain('/sn');
@@ -3492,7 +3499,7 @@ describe('v1.1.0 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Yıkıcı 
 
     const markup = renderToStaticMarkup(homeEl);
     expect(markup).toContain('AYARLAR');
-    expect(markup).toContain('v1.7.0');
+    expect(markup).toContain('v1.7.1');
     expect(markup).toContain('Fare / Dokunmatik Hassasiyeti');
     expect(markup).toContain('Ses Düzeyi');
     expect(markup).toContain('Ana Sayfa Müziği');
@@ -3550,7 +3557,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(roomBg).toContain('src="/avm-hero-bg.webp"');
   });
 
-  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.7.0 rozeti çizer', () => {
+  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.7.1 rozeti çizer', () => {
     const markup = renderToStaticMarkup(
       createElement(BrandMark, { variant: 'tactical' })
     );
@@ -3559,7 +3566,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('brand-crosshair-plus');
     expect(markup).toContain('width="18"');
     expect(markup).toContain('height="18"');
-    expect(markup).toContain('v1.7.0');
+    expect(markup).toContain('v1.7.1');
   });
 
   it('PixelOperatorAvatar 44×44 crispEdges ve RankChevronGlyph çelik rütbe şeridini çizer', () => {
@@ -3625,7 +3632,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       '| Piksel-Art Temalı Online FPS Oyunu | Tarayıcı Tabanlı, İndirme Yok |'
     );
     expect(markup).toContain('home-subnav');
-    expect(markup).toContain('v1.7.0');
+    expect(markup).toContain('v1.7.1');
     expect(markup).toContain('NASIL OYNANIR');
 
     const subnavHtml = markup.match(/<nav[^>]*class="home-subnav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
@@ -6015,7 +6022,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 Terk Edilmiş Liman helikopterle iple iniş sekansı: 3D sahne, pistler, kesintisiz intro müziği, 3D pervane/ip sesleri ve sinematik HUD', async () => {
-    expect(APP_VERSION).toBe('v1.7.0');
+    expect(APP_VERSION).toBe('v1.7.1');
     expect(MENU_MUSIC_INTRO_GAIN).toBe(0.12);
     expect(ALL_SFX_KEYS).toContain('heli-rotor');
     expect(ALL_SFX_KEYS).toContain('heli-rope-deploy');
@@ -6497,7 +6504,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 yeni ölüm sesi önceliği/tetikleme gecikmeleri (0.04 / 0.0), 0.66 kazancı ve gerçekçi mod %20 kısılmış ayak sesi seviyeleri (0.208 / 0.24 / 0.272 / 0.32)', async () => {
-    expect(APP_VERSION).toBe('v1.7.0');
+    expect(APP_VERSION).toBe('v1.7.1');
     expect(PRIORITY_SFX_KEYS).toContain('death-fall');
     expect(SECONDARY_SFX_KEYS).not.toContain('death-fall');
     expect(PRIORITY_SFX_KEYS).toHaveLength(30);
@@ -7474,7 +7481,7 @@ describe('v1.6.0 KARLI ASKERİ ÜS (snow_base), Stilize Karakter Kalibrasyonu & 
 
 describe('v1.6.1 & v1.7.0 Çoklu Harita Helikopterle İple İniş (abandoned_port, desert, snow_base)', () => {
   it('HELI_INTRO_MAP_IDS, hasHeliIntro, getHeliIntroPads ve getHeliDropSlots sözleşmesini doğrular', () => {
-    expect(APP_VERSION).toBe('v1.7.0');
+    expect(APP_VERSION).toBe('v1.7.1');
     expect(HELI_INTRO_MAP_IDS).toEqual(['abandoned_port', 'desert', 'snow_base']);
     expect(hasHeliIntro('abandoned_port')).toBe(true);
     expect(hasHeliIntro('desert')).toBe(true);

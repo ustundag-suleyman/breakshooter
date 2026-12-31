@@ -117,11 +117,12 @@ describe('Silah Dengesi (Bölgesel Hasar, 6/36 Beretta DT11, 25/150 MPT-76 @ 9.0
     expect(calculateWeaponDamage(WEAPONS.smg, 10, 'lower')).toBe(10);
     expect(calculateWeaponDamage(WEAPONS.smg, 34, 'upper')).toBe(9);
 
-    // Keskin Nişancı Tüfeği — Barrett M82: kafa 100 / üst 70 / alt 60, 5/30
+    // Keskin Nişancı Tüfeği — Barrett M82: kafa 100 / üst 70 / alt 60, 5/30, 0.72x hız
     expect(WEAPONS.sniper.damagePerPellet).toBe(70);
     expect(WEAPONS.sniper.zoneDamage).toEqual({ head: 100, upper: 70, lower: 60 });
     expect(WEAPONS.sniper.magazineSize).toBe(5);
     expect(WEAPONS.sniper.reserveAmmo).toBe(30);
+    expect(WEAPONS.sniper.moveSpeedMultiplier).toBe(0.72);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'head')).toBe(100);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'upper')).toBe(70);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'lower')).toBe(60);
@@ -2268,6 +2269,75 @@ describe('v0.4/v0.9.1 Tisaş M1911 Tabanca (7/21), Makro Koruması ve Sunucu Oto
       PLAYER_PHYSICS.walkSpeed * PISTOL_CONFIG.moveSpeedMultiplier,
       2
     );
+  });
+
+  it('v1.7.1 Barrett M82 (sniper) yürüme hızı 3.96 m/s (0.72x) ve ADS hızı 3.168 m/s olarak uygulanır', () => {
+    expect(WEAPONS.sniper.moveSpeedMultiplier).toBe(0.72);
+
+    let now = 35_000;
+    const engine = new MatchEngine({
+      format: '1v1',
+      endCondition: 'kills_10',
+      players: [
+        { id: 'r1', nickname: 'SniperWalk', team: 'red', weaponId: 'sniper' },
+        { id: 'b1', nickname: 'RifleRef', team: 'blue', weaponId: 'rifle' },
+      ],
+      colliders: OPEN_ARENA_COLLIDERS,
+      spawnPoints: makeFaceToFaceSpawns(25),
+      nowMs: now,
+      rng: () => 0,
+    });
+
+    engine.deploy('r1');
+    engine.deploy('b1');
+    now = stepSeconds(engine, 0.1, now);
+
+    // 1. Normal yürüyüş (ads: false) -> walkSpeed * 0.72 = 3.96 m/s
+    engine.enqueueInput('r1', {
+      seq: 1,
+      dt: SERVER_TICK_DT,
+      forward: 1,
+      strafe: 0,
+      sprint: false,
+      crouch: false,
+      jump: false,
+      ads: false,
+      yaw: Math.PI,
+      pitch: 0,
+    });
+    now += Math.round(SERVER_TICK_DT * 1000);
+    engine.step(SERVER_TICK_DT, now);
+
+    const walkState = engine.getPlayerState('r1')!;
+    expect(walkState.isAds).toBe(false);
+    expect(Math.abs(walkState.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed * 0.72, 4);
+    expect(Math.abs(walkState.vz)).toBeCloseTo(3.96, 4);
+
+    // 2. ADS yürüyüşü (ads: true) -> walkSpeed * 0.72 * 0.80 = 3.168 m/s
+    engine.enqueueInput('r1', {
+      seq: 2,
+      dt: SERVER_TICK_DT,
+      forward: 1,
+      strafe: 0,
+      sprint: false,
+      crouch: false,
+      jump: false,
+      ads: true,
+      yaw: Math.PI,
+      pitch: 0,
+    });
+    now += Math.round(SERVER_TICK_DT * 1000);
+    engine.step(SERVER_TICK_DT, now);
+
+    const adsState = engine.getPlayerState('r1')!;
+    expect(adsState.isAds).toBe(true);
+    expect(Math.abs(adsState.vz)).toBeCloseTo(
+      PLAYER_PHYSICS.walkSpeed *
+        WEAPONS.sniper.moveSpeedMultiplier *
+        PLAYER_PHYSICS.adsMoveSpeedMultiplier,
+      4
+    );
+    expect(Math.abs(adsState.vz)).toBeCloseTo(3.168, 4);
   });
 });
 

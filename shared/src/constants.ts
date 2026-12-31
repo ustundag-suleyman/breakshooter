@@ -26,7 +26,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v1.7.0' as const;
+export const APP_VERSION = 'v1.7.1' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -444,7 +444,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     magazineSize: 5,
     reserveAmmo: 30,
     reloadSeconds: 2.6,
-    moveSpeedMultiplier: 0.9,
+    moveSpeedMultiplier: 0.72,
     adsZoomFactor: 3.2,
     adsSpreadRad: 0.0006,
     baseSpreadRad: 0.045,
