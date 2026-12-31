@@ -3,6 +3,7 @@ import {
   AFK_HOST_TIMEOUT_SECONDS,
   DEFAULT_GAME_MODE,
   DEFAULT_MAP_ID,
+  DEFAULT_MATCH_MODE,
   DEFAULT_OPERATOR_ID,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
@@ -11,16 +12,21 @@ import {
   PORT_HELI_INTRO_CONFIG,
   WEAPONS,
   getFirearmAdsZoomFactor,
+  getLockedWeaponForGameMode,
   hasHeliIntro,
+  isRestrictedGameMode,
   type EquipmentSlot,
   type GameMode,
   type MapId,
+  type MatchCtfEvent,
   type MatchEndedEvent,
   type MatchKillFeedEvent,
+  type MatchMode,
   type MatchSnapshot,
   type OperatorId,
   type PlayerMatchStat,
   type RoomState,
+  type TeamId,
   type WeaponId,
 } from '@breakshooter/shared';
 import { useSettings } from '../context/SettingsContext.tsx';
@@ -37,7 +43,7 @@ import { useDeviceInputMode } from '../utils/device.ts';
 import { DeathOverlay } from './DeathOverlay.tsx';
 import { EscSettingsModal } from './EscSettingsModal.tsx';
 import { MatchEndOverlay } from './MatchEndOverlay.tsx';
-import { MatchHud } from './MatchHud.tsx';
+import { MatchHud, type CtfAnnouncementToast } from './MatchHud.tsx';
 import { ScoreboardOverlay } from './ScoreboardOverlay.tsx';
 import { TabletTouchControls } from './TabletTouchControls.tsx';
 
@@ -54,6 +60,72 @@ const MAX_FLOATING_DAMAGES = 6;
 const FLOATING_DAMAGE_TTL_MS = 680;
 const HEAL_TOAST_TTL_MS = 760;
 const COMBAT_START_BANNER_TTL_MS = 1100;
+const CTF_ANNOUNCEMENT_TTL_MS = 2400;
+
+export function formatCtfAnnouncement(
+  event: MatchCtfEvent,
+  localTeam: TeamId | null
+): CtfAnnouncementToast {
+  const flagLabel = event.flagTeam === 'red' ? 'KIRMIZI BAYRAĞI' : 'MAVİ BAYRAĞI';
+  const flagSubject = event.flagTeam === 'red' ? 'KIRMIZI BAYRAK' : 'MAVİ BAYRAK';
+  const flagOwn = event.flagTeam === 'red' ? 'KIRMIZI BAYRAĞINI' : 'MAVİ BAYRAĞINI';
+  const actorName = event.actorName ?? 'Oyuncu';
+  const isFriendly = localTeam !== null && event.actorTeam === localTeam;
+
+  if (event.kind === 'pickup') {
+    if (isFriendly) {
+      return {
+        id: event.id,
+        text: `${actorName} ${flagLabel} ALDI!`,
+        tone: 'friendly',
+      };
+    }
+    return {
+      id: event.id,
+      text: `DİKKAT: ${actorName} ${flagOwn} ÇALDI!`,
+      tone: 'danger',
+    };
+  }
+
+  if (event.kind === 'capture') {
+    const teamName = event.actorTeam === 'red' ? 'KIRMIZI TAKIM' : 'MAVİ TAKIM';
+    const scorePair = `(${event.scoreRed} – ${event.scoreBlue})`;
+    if (isFriendly) {
+      return {
+        id: event.id,
+        text: `★ ${teamName} BAYRAK TESLİM ETTİ! ${scorePair}`,
+        tone: 'gold',
+      };
+    }
+    return {
+      id: event.id,
+      text: `${teamName} BAYRAK TESLİM ETTİ! ${scorePair}`,
+      tone: 'danger',
+    };
+  }
+
+  if (event.kind === 'drop') {
+    return {
+      id: event.id,
+      text: `${actorName} ${flagLabel} DÜŞÜRDÜ! (20s)`,
+      tone: 'warning',
+    };
+  }
+
+  // kind === 'return'
+  if (event.autoReturn || !event.actorId) {
+    return {
+      id: event.id,
+      text: `${flagSubject} OTOMATİK OLARAK ÜSSE DÖNDÜ`,
+      tone: 'neutral',
+    };
+  }
+  return {
+    id: event.id,
+    text: `${actorName} ${flagLabel} ÜSSE İADE ETTİ!`,
+    tone: 'success',
+  };
+}
 
 export function resolveGameEscapeAction(state: {
   isMatchEnded: boolean;
@@ -71,10 +143,12 @@ function createInitialHud(
   mode: EngineSessionMode,
   weaponId: WeaponId,
   gameMode: GameMode = DEFAULT_GAME_MODE,
+  matchMode: MatchMode = DEFAULT_MATCH_MODE,
   initialSnapshot: MatchSnapshot | null = null
 ): HudTelemetry {
-  const effectiveWeaponId: WeaponId =
-    mode === 'multiplayer' && gameMode === 'shotgun_only' ? 'shotgun' : weaponId;
+  const lockedWeapon = mode === 'multiplayer' ? getLockedWeaponForGameMode(gameMode) : null;
+  const effectiveWeaponId: WeaponId = lockedWeapon ?? weaponId;
+  const restricted = mode === 'multiplayer' && isRestrictedGameMode(gameMode);
   const cfg = WEAPONS[effectiveWeaponId];
   const initialIntroRemainingMs =
     mode === 'multiplayer' &&
@@ -90,6 +164,7 @@ function createInitialHud(
     : 0;
   return {
     mode,
+    matchMode: mode === 'multiplayer' ? (initialSnapshot?.matchMode ?? matchMode) : 'team_deathmatch',
     gameMode: mode === 'multiplayer' ? gameMode : 'standard',
     fps: 60,
     hp: PLAYER_PHYSICS.maxHp,
@@ -104,7 +179,7 @@ function createInitialHud(
     weaponId: effectiveWeaponId,
     pendingWeaponId: effectiveWeaponId,
     activeSlot: 'primary',
-    grenades: mode === 'multiplayer' && gameMode === 'shotgun_only' ? 0 : GRENADE_CONFIG.maxCarry,
+    grenades: restricted ? 0 : GRENADE_CONFIG.maxCarry,
     healCharges: HEAL_INJECTOR_CONFIG.maxCarry,
     isHealing: false,
     healProgress: 0,
@@ -144,6 +219,12 @@ function createInitialHud(
     elapsedSeconds: 0,
     isOvertime: false,
     targetKills: null,
+    targetFlags: initialSnapshot?.targetFlags ?? initialSnapshot?.ctf?.targetFlags ?? null,
+    localTeam: null,
+    carryingFlag: null,
+    ctf: initialSnapshot?.ctf ?? null,
+    localBaseDistanceMeters: null,
+    ctfDeliveryBlocked: false,
     introActive: initialIntroActive,
     introRemainingMs: initialIntroRemainingMs,
     introTotalMs: initialIntroTotalMs,
@@ -183,6 +264,8 @@ export function GameView({
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const ctfMarkerRedRef = useRef<HTMLDivElement | null>(null);
+  const ctfMarkerBlueRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const pointerLockedRef = useRef(false);
   const programmaticUnlockRef = useRef(false);
@@ -192,23 +275,36 @@ export function GameView({
     engineRef.current?.setMinimapCanvas(el);
   }, []);
 
+  const handleCtfMarkerRef = useCallback((team: TeamId, el: HTMLDivElement | null) => {
+    if (team === 'red') {
+      ctfMarkerRedRef.current = el;
+    } else {
+      ctfMarkerBlueRef.current = el;
+    }
+    engineRef.current?.setCtfMarkerRefs(ctfMarkerRedRef.current, ctfMarkerBlueRef.current);
+  }, []);
+
   const activeTimersRef = useRef<Set<number>>(new Set());
   const lastHealToastSeqRef = useRef(0);
   const prevIntroActiveRef = useRef(false);
 
   const initialGameMode: GameMode =
     mode === 'multiplayer' ? (room?.gameMode ?? DEFAULT_GAME_MODE) : 'standard';
+  const initialMatchMode: MatchMode =
+    mode === 'multiplayer' ? (room?.matchMode ?? DEFAULT_MATCH_MODE) : 'team_deathmatch';
 
   const [hud, setHud] = useState<HudTelemetry>(() =>
     createInitialHud(
       mode,
       initialWeaponId,
       initialGameMode,
+      initialMatchMode,
       mode === 'multiplayer' ? latestSnapshotRef.current : null
     )
   );
   const [combatStartBanner, setCombatStartBanner] = useState(false);
   const [healToast, setHealToast] = useState<{ id: number; amount: number } | null>(null);
+  const [ctfAnnouncement, setCtfAnnouncement] = useState<CtfAnnouncementToast | null>(null);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [escOpen, setEscOpen] = useState(false);
   const [tabHeld, setTabHeld] = useState(false);
@@ -291,6 +387,8 @@ export function GameView({
       const scoreRed = snap?.scoreRed ?? 0;
       const scoreBlue = snap?.scoreBlue ?? 0;
       const winnerTeam = scoreRed >= scoreBlue ? 'red' : 'blue';
+      const resolvedMatchMode: MatchMode =
+        room.matchMode ?? snap?.matchMode ?? DEFAULT_MATCH_MODE;
       const rawStats: PlayerMatchStat[] = (snap?.players ?? []).map((p) => ({
         id: p.id,
         nickname: p.nickname,
@@ -301,10 +399,17 @@ export function GameView({
         damageDealt: Math.round(p.damageDealt ?? 0),
         kdRatio: computeKdRatio(p.kills, p.deaths),
         ping: p.ping,
+        flagCaptures: p.flagCaptures ?? 0,
+        flagReturns: p.flagReturns ?? 0,
       }));
-      const { sorted, mvp } = sortMatchStatsAndPickMvp(rawStats, winnerTeam);
+      const { sorted, mvp } = sortMatchStatsAndPickMvp(
+        rawStats,
+        winnerTeam,
+        resolvedMatchMode
+      );
       return {
         mapId: room.mapId ?? DEFAULT_MAP_ID,
+        matchMode: resolvedMatchMode,
         winnerTeam,
         isOvertimeWin: Boolean(snap?.isOvertime),
         scoreRed,
@@ -358,12 +463,12 @@ export function GameView({
       container: host,
       mode,
       mapId: resolvedMapId,
+      matchMode: initialMatchMode,
       gameMode: initialGameMode,
       localPlayerId,
       initialWeaponId:
-        initialGameMode === 'shotgun_only' && mode === 'multiplayer'
-          ? 'shotgun'
-          : initialWeaponId,
+        (mode === 'multiplayer' ? getLockedWeaponForGameMode(initialGameMode) : null) ??
+        initialWeaponId,
       initialOperatorId,
       settings,
       audio: audioEngine,
@@ -427,6 +532,7 @@ export function GameView({
 
     engineRef.current = engine;
     engine.setMinimapCanvas(minimapCanvasRef.current);
+    engine.setCtfMarkerRefs(ctfMarkerRedRef.current, ctfMarkerBlueRef.current);
 
     return () => {
       engine.dispose();
@@ -509,10 +615,33 @@ export function GameView({
           setKillFeed((prev) => prev.filter((item) => item.id !== event.id));
         }, 5000);
       },
-      onOvertime: () => {
-        engineRef.current?.handleOvertime();
+      onCtfEvent: (event) => {
+        engineRef.current?.handleCtfEvent(event);
+        const myRole = room?.players.find((p) => p.id === localPlayerId)?.role;
+        const localTeam: TeamId | null =
+          myRole === 'red' || myRole === 'blue' ? myRole : null;
+        const toast = formatCtfAnnouncement(event, localTeam);
+        setCtfAnnouncement(toast);
+        scheduleTimeout(() => {
+          setCtfAnnouncement((cur) => (cur?.id === toast.id ? null : cur));
+        }, CTF_ANNOUNCEMENT_TTL_MS);
+      },
+      onOvertime: (event) => {
+        const otMatchMode = event.matchMode ?? room?.matchMode ?? DEFAULT_MATCH_MODE;
+        engineRef.current?.handleOvertime(otMatchMode);
         setOvertimeBanner(true);
         scheduleTimeout(() => setOvertimeBanner(false), 1800);
+        if (otMatchMode === 'capture_the_flag') {
+          const otId = `ctf-ot-${Date.now()}`;
+          setCtfAnnouncement({
+            id: otId,
+            text: '★ ALTIN BAYRAK — İLK TESLİM KAZANIR! ★',
+            tone: 'gold',
+          });
+          scheduleTimeout(() => {
+            setCtfAnnouncement((cur) => (cur?.id === otId ? null : cur));
+          }, CTF_ANNOUNCEMENT_TTL_MS);
+        }
       },
       onEnded: (ended) => {
         const myTeam = room?.players.find((p) => p.id === localPlayerId)?.role;
@@ -544,7 +673,8 @@ export function GameView({
         engineRef.current?.setPoligonWeapon(weaponId);
         return;
       }
-      if (effectiveGameMode === 'shotgun_only' && weaponId !== 'shotgun') {
+      const lockedWeapon = getLockedWeaponForGameMode(effectiveGameMode);
+      if (lockedWeapon !== null && weaponId !== lockedWeapon) {
         return;
       }
       const res = await selectMatchWeapon(weaponId);
@@ -600,13 +730,14 @@ export function GameView({
       }
 
       if (showDeathOverlay && !escOpen) {
-        if (e.code === 'Digit1' || e.key === '1') {
+        const lockedWeapon = getLockedWeaponForGameMode(effectiveGameMode);
+        if ((e.code === 'Digit1' || e.key === '1') && (!lockedWeapon || lockedWeapon === 'shotgun')) {
           void handleSelectWeapon('shotgun');
-        } else if ((e.code === 'Digit2' || e.key === '2') && effectiveGameMode !== 'shotgun_only') {
+        } else if ((e.code === 'Digit2' || e.key === '2') && (!lockedWeapon || lockedWeapon === 'rifle')) {
           void handleSelectWeapon('rifle');
-        } else if ((e.code === 'Digit3' || e.key === '3') && effectiveGameMode !== 'shotgun_only') {
+        } else if ((e.code === 'Digit3' || e.key === '3') && (!lockedWeapon || lockedWeapon === 'smg')) {
           void handleSelectWeapon('smg');
-        } else if ((e.code === 'Digit4' || e.key === '4') && effectiveGameMode !== 'shotgun_only') {
+        } else if ((e.code === 'Digit4' || e.key === '4') && (!lockedWeapon || lockedWeapon === 'sniper')) {
           void handleSelectWeapon('sniper');
         }
       }
@@ -728,6 +859,7 @@ export function GameView({
         killFeed={killFeed}
         floatingDamages={floatingDamages}
         healToast={healToast}
+        ctfAnnouncement={ctfAnnouncement}
         localPlayerId={localPlayerId}
         overtimeBannerVisible={overtimeBanner}
         combatStartBannerVisible={combatStartBanner && !isMatchEnded}
@@ -738,6 +870,7 @@ export function GameView({
         minimapVisible={showMinimap}
         mapId={resolvedMapId}
         onMinimapCanvasRef={handleMinimapCanvasRef}
+        onCtfMarkerRef={handleCtfMarkerRef}
         onToggleFullscreen={toggleFullscreen}
         onOpenMenu={handleOpenMenu}
         onToggleScoreboard={handleToggleScoreboard}

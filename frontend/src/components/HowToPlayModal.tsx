@@ -151,6 +151,12 @@ export function HowToPlayModal({ open, onClose }: HowToPlayModalProps) {
             <span>Menü</span>
           </span>
         </div>
+
+        <div className="how-to-play-modes-note" aria-label="Oyun modları ve maç varyantları">
+          <strong>Modlar:</strong> Takımlı Ölüm Maçı · Bayrak Taşıma (3/5 Bayrak · 10 dk tavan · Altın Bayrak)
+          {' · '}
+          <strong>Varyantlar:</strong> Standart · Pompalı Modu · Sniper Modu
+        </div>
       </div>
     </Modal>
   );

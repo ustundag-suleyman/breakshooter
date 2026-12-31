@@ -204,6 +204,9 @@ export function createBreakshooterServer(
       onMatchOvertime: (roomCode, event) => {
         io.to(socketRoomKey(roomCode)).emit('match:overtime', event);
       },
+      onMatchCtfEvent: (roomCode, event) => {
+        io.to(socketRoomKey(roomCode)).emit('match:ctf_event', event);
+      },
       onMatchEnded: (roomCode, event) => {
         io.to(socketRoomKey(roomCode)).emit('match:ended', event);
       },

@@ -2,7 +2,7 @@
 
 ## Proje Adı ve Sürüm
 - **Proje / Oyun Adı**: `breakshooter` (arayüzde, sayfa başlığında, dokümantasyonda ve paket meta verilerinde `breakshooter` adı kullanılır)
-- **Aktif Sürüm Hedefi**: `v1.0.0` (`package.json` sürümü `1.0.0`, uygulamada görünen `APP_VERSION = 'v1.0.0'`)
+- **Aktif Sürüm Hedefi**: `v1.8.0` (`package.json` sürümü `1.8.0`, uygulamada görünen `APP_VERSION = 'v1.8.0'`)
 
 ## Ortak Kök Klasör ve Depo
 - **Kök Klasör**: `/Users/suleymanustundag/OpenBot/Shared/breakshooter`
@@ -35,3 +35,6 @@
 - Tip kontrolü: `npm run typecheck`
 - Otomatik testler: `npm test`
 - Tam derleme: `npm run build`
+
+## Kalıcı Release Onayı
+- Kullanıcı 2026-12-31 tarihinde, QA PASS alan Breakshooter geliştirmelerinde commit, sürüm etiketi, GitHub push ve production dağıtımı için kalıcı ön onay verdi. Release/DevOps bu adımları kullanıcıdan yeniden onay istemeden yürütebilir; QA PASS, güvenlik ve sağlık kontrolleri zorunludur.

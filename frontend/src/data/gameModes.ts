@@ -1,4 +1,9 @@
-import { MATCH_FORMATS, type MatchFormat } from '@breakshooter/shared';
+import {
+  DEFAULT_MATCH_MODE,
+  MATCH_FORMATS,
+  type MatchFormat,
+  type MatchMode,
+} from '@breakshooter/shared';
 
 export interface GameModeSpecItem {
   label: string;
@@ -6,7 +11,7 @@ export interface GameModeSpecItem {
 }
 
 export interface ActiveGameModeCatalogItem {
-  id: string;
+  id: MatchMode;
   name: string;
   statusLabel: string;
   formats: readonly MatchFormat[];
@@ -50,19 +55,36 @@ export const ACTIVE_GAME_MODES: readonly ActiveGameModeCatalogItem[] = [
       },
       {
         label: 'VARYANTLAR',
-        value: 'Standart Mod ve Yıkıcı Mod (Sadece Pompalı)',
+        value: 'Standart, Pompalı Modu ve Sniper Modu',
+      },
+    ],
+  },
+  {
+    id: 'capture_the_flag',
+    name: 'Bayrak Taşıma',
+    statusLabel: 'AKTİF MOD',
+    formats: MATCH_FORMATS,
+    formatNote:
+      'AVM Food Court: 1v1 ve 2v2 · Terk Edilmiş Liman, Tarihi Kasaba ve Karlı Askeri Üs: 4v4 ve 6v6',
+    summary: 'Kırmızı vs Mavi · Rakip bayrağını üssüne taşıyarak skor yap',
+    specs: [
+      {
+        label: 'HEDEF',
+        value: 'Rakip bayrağını kap ve kendi bayrağın üssündeyken kaidene teslim et',
+      },
+      {
+        label: 'MAÇ BİTİŞİ',
+        value: '3 Bayrak veya 5 Bayrak · 10 dk tavan süre · Eşitlikte Altın Bayrak',
+      },
+      {
+        label: 'VARYANTLAR',
+        value: 'Standart, Pompalı Modu ve Sniper Modu',
       },
     ],
   },
 ];
 
 export const UPCOMING_GAME_MODES: readonly UpcomingGameModeCatalogItem[] = [
-  {
-    id: 'capture_the_flag',
-    badge: 'Çok yakında',
-    name: 'Bayrak Taşıma',
-    description: 'Rakip bayrağını ele geçirip kendi üssüne taşı.',
-  },
   {
     id: 'bomb_defusal',
     badge: 'Çok yakında',
@@ -71,7 +93,7 @@ export const UPCOMING_GAME_MODES: readonly UpcomingGameModeCatalogItem[] = [
   },
 ];
 
-export const DEFAULT_PLAYABLE_MODE_ID = ACTIVE_GAME_MODES[0].id;
+export const DEFAULT_PLAYABLE_MODE_ID: MatchMode = DEFAULT_MATCH_MODE;
 
 export const GAME_MODE_CHOICES: readonly GameModeChoiceItem[] = [
   ...ACTIVE_GAME_MODES.map((mode) => ({

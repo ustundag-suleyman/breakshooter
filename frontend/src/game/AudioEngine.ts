@@ -2885,6 +2885,104 @@ export class AudioEngine {
     }
   }
 
+  /** v1.8.0 CTF Bayrak alındı (dost: yükselen taktik bip; düşman çaldı: alçalan alarm çift tonu) */
+  public playCtfPickup(isFriendly: boolean): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    if (isFriendly) {
+      this.scheduleTone(ctx, now, 0.12, 'triangle', 523.25, 587.33, 0.22);
+      this.scheduleTone(ctx, now + 0.1, 0.16, 'triangle', 783.99, 880, 0.24);
+      this.scheduleTone(ctx, now, 0.2, 'sine', 261.63, 392, 0.11);
+    } else {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(620, now);
+      osc.frequency.setValueAtTime(440, now + 0.12);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1600, now);
+      gain.gain.setValueAtTime(0.2, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.27);
+    }
+  }
+
+  /** v1.8.0 CTF Bayrak düştü (metalik direk düşüş + tok zemin tınısı, 220 ms) */
+  public playCtfDrop(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    this.scheduleTone(ctx, now, 0.18, 'triangle', 220, 110, 0.24);
+    this.scheduleTone(ctx, now + 0.02, 0.12, 'sine', 960, 480, 0.09);
+    if (this.noiseBuffer) {
+      this.scheduleNoiseBurst(ctx, now, 0.14, 'bandpass', 1200, 420, 0.18, 1.4);
+    }
+  }
+
+  /** v1.8.0 CTF Bayrak üsse iade edildi (temiz teyit akoru 587 -> 880 Hz, 280 ms) */
+  public playCtfReturn(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    this.scheduleTone(ctx, now, 0.15, 'sine', 587.33, 587.33, 0.18);
+    this.scheduleTone(ctx, now + 0.09, 0.19, 'triangle', 880, 880, 0.2);
+  }
+
+  /** v1.8.0 CTF Bayrak teslim edildi (dost: 3 notalı zafer fanfarı; düşman: düşük pirinç düşüşü, 520 ms) */
+  public playCtfCapture(isFriendly: boolean): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    if (isFriendly) {
+      const notes = [523.25, 659.25, 1046.5];
+      for (let i = 0; i < notes.length; i += 1) {
+        this.scheduleTone(ctx, now + i * 0.11, 0.28, 'triangle', notes[i], notes[i], 0.25);
+        this.scheduleTone(ctx, now + i * 0.11, 0.28, 'sine', notes[i] * 0.5, notes[i] * 0.5, 0.12);
+      }
+    } else {
+      const notes = [329.63, 261.63, 196.0];
+      for (let i = 0; i < notes.length; i += 1) {
+        this.scheduleTone(ctx, now + i * 0.13, 0.26, 'sawtooth', notes[i], notes[i] * 0.96, 0.16);
+      }
+    }
+  }
+
+  /** v1.8.0 CTF Düşman taşıyıcı 2 sn sonar ping tıkı (1180 Hz, gain 0.08, 60 ms) */
+  public playCtfCarrierPing(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    this.scheduleTone(ctx, now, 0.06, 'sine', 1180, 1180, 0.08);
+  }
+
+  /** v1.8.0 CTF ALTIN BAYRAK uzatma başlangıç tonu (650 ms) */
+  public playCtfOvertime(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    this.scheduleTone(ctx, now, 0.35, 'sawtooth', 220, 220, 0.18);
+    this.scheduleTone(ctx, now + 0.1, 0.42, 'triangle', 440, 440, 0.22);
+    this.scheduleTone(ctx, now + 0.22, 0.43, 'triangle', 659.25, 880, 0.24);
+  }
+
   /** Maç sonu bitiş tonu */
   public playMatchEnd(didWin: boolean): void {
     if (!this.canPlay()) return;

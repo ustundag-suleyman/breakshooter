@@ -4,6 +4,7 @@ import type {
   HeliIntroPose,
   MapBounds,
   MapCollider,
+  MapFutureObjectives,
   MapId,
   MapPatrolWaypoint,
   SpawnPoint,
@@ -851,3 +852,16 @@ export function evaluateHeliIntroPose(
     },
   };
 }
+
+/**
+ * TERK EDİLMİŞ LİMAN — Bayrak Taşıma (CTF) hedef koordinatları.
+ * Kaynak: design/V1_8_0_CTF_AND_VARIANTS_SPEC.md §3.2
+ */
+export const PORT_FUTURE_OBJECTIVES: Readonly<MapFutureObjectives> = {
+  ctf: {
+    flagRed: { id: 'ctf_flag_red', x: 0.0, y: 0.0, z: -54.25, radiusMeters: 2.0 },
+    flagBlue: { id: 'ctf_flag_blue', x: 0.0, y: 0.0, z: 54.25, radiusMeters: 2.0 },
+    escapeNorth: { id: 'ctf_escape_north', x: 0.0, y: 0.0, z: -48.5, widthMeters: 3.4, lengthMeters: 32.0 },
+    escapeSouth: { id: 'ctf_escape_south', x: 0.0, y: 0.0, z: 48.5, widthMeters: 3.4, lengthMeters: 32.0 },
+  },
+} as const;

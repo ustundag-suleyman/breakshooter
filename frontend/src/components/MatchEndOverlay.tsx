@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   AFK_HOST_TIMEOUT_SECONDS,
+  GAME_MODE_DESCRIPTIONS,
+  GAME_MODE_LABELS,
+  MATCH_MODE_LABELS,
   type MatchEndedEvent,
   type MatchMvpInfo,
   type PlayerMatchStat,
@@ -46,6 +49,7 @@ function TeamMatchEndPanel({
   title,
   score,
   isWinner,
+  isCtf,
   rows,
   mvp,
   localPlayerId,
@@ -55,11 +59,13 @@ function TeamMatchEndPanel({
   title: string;
   score: number;
   isWinner: boolean;
+  isCtf: boolean;
   rows: readonly PlayerMatchStat[];
   mvp: MatchMvpInfo | null;
   localPlayerId: string;
   hostId: string;
 }) {
+  const colSpan = isCtf ? 9 : 7;
   return (
     <section
       className={`match-end-team-panel ${team}`}
@@ -80,6 +86,12 @@ function TeamMatchEndPanel({
             <tr>
               <th className="num">#</th>
               <th>Oyuncu</th>
+              {isCtf && (
+                <>
+                  <th className="num">Bayrak</th>
+                  <th className="num">İade</th>
+                </>
+              )}
               <th className="num">Öld.</th>
               <th className="num">Ölm.</th>
               <th className="num">K/D</th>
@@ -90,7 +102,7 @@ function TeamMatchEndPanel({
           <tbody>
             {rows.length === 0 ? (
               <tr className="match-end-empty-row">
-                <td colSpan={7}>Oyuncu yok</td>
+                <td colSpan={colSpan}>Oyuncu yok</td>
               </tr>
             ) : (
               rows.map((row, idx) => {
@@ -105,6 +117,8 @@ function TeamMatchEndPanel({
                 ]
                   .filter(Boolean)
                   .join(' ');
+                const captures = row.flagCaptures ?? 0;
+                const returns = row.flagReturns ?? 0;
 
                 return (
                   <tr key={row.id} className={rowClass || undefined}>
@@ -124,6 +138,30 @@ function TeamMatchEndPanel({
                         {isSelf && <span className="self-tag">(Sen)</span>}
                       </span>
                     </td>
+                    {isCtf && (
+                      <>
+                        <td
+                          className="num tabular-nums"
+                          style={
+                            captures > 0
+                              ? { color: '#FDE68A', fontWeight: 700 }
+                              : undefined
+                          }
+                        >
+                          {captures}
+                        </td>
+                        <td
+                          className="num tabular-nums"
+                          style={
+                            returns > 0
+                              ? { color: '#86EFAC', fontWeight: 700 }
+                              : undefined
+                          }
+                        >
+                          {returns}
+                        </td>
+                      </>
+                    )}
                     <td className="num tabular-nums">{row.kills}</td>
                     <td className="num tabular-nums">{row.deaths}</td>
                     <td
@@ -184,6 +222,7 @@ export function MatchEndOverlay({
     };
   }, [hostId, totalAfkSeconds]);
 
+  const isCtf = ended.matchMode === 'capture_the_flag';
   const mvp = ended.mvp ?? null;
   const redStats = ended.stats.filter((row) => row.team === 'red');
   const blueStats = ended.stats.filter((row) => row.team === 'blue');
@@ -203,7 +242,9 @@ export function MatchEndOverlay({
               ★ {winnerLabel} ★
             </h2>
             {ended.isOvertimeWin && (
-              <span className="pixel-ot-badge">SON VURUŞ İLE ZAFER</span>
+              <span className="pixel-ot-badge">
+                {isCtf ? 'ALTIN BAYRAK İLE ZAFER' : 'SON VURUŞ İLE ZAFER'}
+              </span>
             )}
             <div className="match-end-scoreline tabular-nums">
               <span className="kf-red">{ended.scoreRed}</span>
@@ -213,13 +254,30 @@ export function MatchEndOverlay({
             <div className="field-hint tabular-nums match-end-meta-line">
               <span>
                 Maç Süresi: {formatClock(ended.durationSeconds)} · {ended.format}
+                {isCtf ? ` · ${MATCH_MODE_LABELS.capture_the_flag}` : ''}
               </span>
+              {isCtf && (
+                <span
+                  className="badge-mode-ctf is-compact"
+                  title="Bayrak Taşıma"
+                >
+                  ⚑ BAYRAK
+                </span>
+              )}
               {ended.gameMode === 'shotgun_only' && (
                 <span
-                  className="badge-destructive-mode is-compact"
-                  title="Yıkıcı Mod · Sadece Pompalı"
+                  className="badge-variant-shotgun is-compact"
+                  title={GAME_MODE_DESCRIPTIONS.shotgun_only}
                 >
-                  Yıkıcı Mod
+                  {GAME_MODE_LABELS.shotgun_only}
+                </span>
+              )}
+              {ended.gameMode === 'sniper_only' && (
+                <span
+                  className="badge-variant-sniper is-compact"
+                  title={GAME_MODE_DESCRIPTIONS.sniper_only}
+                >
+                  {GAME_MODE_LABELS.sniper_only}
                 </span>
               )}
             </div>
@@ -247,39 +305,77 @@ export function MatchEndOverlay({
               </div>
 
               <div className="mvp-metrics">
-                <div className="mvp-metric">
-                  <span className="mvp-metric-label">ÖLDÜRME</span>
-                  <span className="mvp-metric-val gold tabular-nums">{mvp.kills}</span>
-                </div>
-                <div className="mvp-metric">
-                  <span className="mvp-metric-label">ÖLME</span>
-                  <span className="mvp-metric-val tabular-nums">{mvp.deaths}</span>
-                </div>
-                <div className="mvp-metric">
-                  <span className="mvp-metric-label">K/D</span>
-                  <span
-                    className={`mvp-metric-val tabular-nums${mvp.kdRatio >= 1 ? ' positive' : ''}`}
-                  >
-                    {mvp.kdRatio.toFixed(2)}
-                  </span>
-                </div>
-                <div className="mvp-metric">
-                  <span className="mvp-metric-label">HASAR</span>
-                  <span className="mvp-metric-val damage tabular-nums">
-                    {Math.round(mvp.damageDealt)}
-                  </span>
-                </div>
+                {isCtf ? (
+                  <>
+                    <div className="mvp-metric">
+                      <span className="mvp-metric-label">BAYRAK</span>
+                      <span className="mvp-metric-val gold tabular-nums">
+                        {mvp.flagCaptures ?? 0}
+                      </span>
+                    </div>
+                    <div className="mvp-metric">
+                      <span className="mvp-metric-label">İADE</span>
+                      <span className="mvp-metric-val positive tabular-nums">
+                        {mvp.flagReturns ?? 0}
+                      </span>
+                    </div>
+                    <div className="mvp-metric">
+                      <span className="mvp-metric-label">ÖLDÜRME</span>
+                      <span className="mvp-metric-val tabular-nums">{mvp.kills}</span>
+                    </div>
+                    <div className="mvp-metric">
+                      <span className="mvp-metric-label">K/D</span>
+                      <span
+                        className={`mvp-metric-val tabular-nums${mvp.kdRatio >= 1 ? ' positive' : ''}`}
+                      >
+                        {mvp.kdRatio.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="mvp-metric">
+                      <span className="mvp-metric-label">HASAR</span>
+                      <span className="mvp-metric-val damage tabular-nums">
+                        {Math.round(mvp.damageDealt)}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="mvp-metric">
+                      <span className="mvp-metric-label">ÖLDÜRME</span>
+                      <span className="mvp-metric-val gold tabular-nums">{mvp.kills}</span>
+                    </div>
+                    <div className="mvp-metric">
+                      <span className="mvp-metric-label">ÖLME</span>
+                      <span className="mvp-metric-val tabular-nums">{mvp.deaths}</span>
+                    </div>
+                    <div className="mvp-metric">
+                      <span className="mvp-metric-label">K/D</span>
+                      <span
+                        className={`mvp-metric-val tabular-nums${mvp.kdRatio >= 1 ? ' positive' : ''}`}
+                      >
+                        {mvp.kdRatio.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="mvp-metric">
+                      <span className="mvp-metric-label">HASAR</span>
+                      <span className="mvp-metric-val damage tabular-nums">
+                        {Math.round(mvp.damageDealt)}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
             </section>
           )}
 
-          {/* v0.7 #5: Yan Yana Ayrı Kırmızı & Mavi Takım Pixel-Art Tabloları (7 Sütun) */}
+          {/* Yan Yana Ayrı Kırmızı & Mavi Takım Pixel-Art Tabloları (TDM 7 / CTF 9 Sütun) */}
           <div className="match-end-teams">
             <TeamMatchEndPanel
               team="red"
               title="KIRMIZI TAKIM"
               score={ended.scoreRed}
               isWinner={ended.winnerTeam === 'red'}
+              isCtf={isCtf}
               rows={redStats}
               mvp={mvp}
               localPlayerId={localPlayerId}
@@ -290,6 +386,7 @@ export function MatchEndOverlay({
               title="MAVİ TAKIM"
               score={ended.scoreBlue}
               isWinner={ended.winnerTeam === 'blue'}
+              isCtf={isCtf}
               rows={blueStats}
               mvp={mvp}
               localPlayerId={localPlayerId}

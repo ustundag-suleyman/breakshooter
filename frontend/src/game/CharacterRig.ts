@@ -14,6 +14,10 @@ import {
   type WeaponId,
 } from '@breakshooter/shared';
 import { evaluateDeathFall3P } from './equipment.ts';
+import {
+  animateFlagClothGeometry,
+  createCtfFlagClothTexture,
+} from './CtfFlagVisuals.ts';
 import type { VisualStyle } from './settings.ts';
 import type { CharacterSkinTextures, TextureAtlas } from './TextureAtlas.ts';
 import {
@@ -26,11 +30,32 @@ function createNameplateSprite(
   nickname: string,
   team: TeamId,
   isBot = false
-): THREE.Sprite {
+): THREE.Sprite | null {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    return null;
+  }
   const canvas = document.createElement('canvas');
+  if (!canvas || typeof canvas.getContext !== 'function') {
+    return null;
+  }
   canvas.width = 256;
   canvas.height = 56;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (
+    !ctx ||
+    typeof ctx.clearRect !== 'function' ||
+    typeof ctx.beginPath !== 'function' ||
+    typeof ctx.roundRect !== 'function' ||
+    typeof ctx.moveTo !== 'function' ||
+    typeof ctx.lineTo !== 'function' ||
+    typeof ctx.closePath !== 'function' ||
+    typeof ctx.fill !== 'function' ||
+    typeof ctx.stroke !== 'function' ||
+    typeof ctx.measureText !== 'function' ||
+    typeof ctx.fillText !== 'function'
+  ) {
+    return null;
+  }
 
   ctx.clearRect(0, 0, 256, 56);
   ctx.fillStyle = 'rgba(14, 17, 24, 0.84)';
@@ -1623,6 +1648,15 @@ export class CharacterRig {
   private readonly rightShoulderPivot = new THREE.Group();
   private readonly rightElbowPivot = new THREE.Group();
   private readonly weaponSocket = new THREE.Group();
+  private readonly flagSocket = new THREE.Group();
+  private readonly flagClothGeo: THREE.PlaneGeometry;
+  private readonly flagClothMesh: THREE.Mesh;
+  private readonly flagClothMatRed: THREE.MeshStandardMaterial;
+  private readonly flagClothMatBlue: THREE.MeshStandardMaterial;
+  private readonly flagClothTexRed: THREE.CanvasTexture | null;
+  private readonly flagClothTexBlue: THREE.CanvasTexture | null;
+  private carriedFlagTeam: TeamId | null = null;
+  private flagWavePhase = 0;
 
   private readonly shieldMesh: THREE.Mesh;
   private readonly shieldMaterial: THREE.MeshBasicMaterial;
@@ -1744,11 +1778,68 @@ export class CharacterRig {
     this.weaponSocket.name = 'weapon-socket';
     this.weaponSocket.position.set(0.2, 0.37, -0.34);
 
+    // v1.8.0 CTF Taşıyıcı Sırt Bayrağı Soketi (V1_8_0_CTF_AND_VARIANTS_SPEC.md §4.3)
+    this.flagSocket.name = 'flag-socket';
+    this.flagSocket.position.set(0, 0.42, 0.2);
+    this.flagSocket.rotation.set(-0.24, 0, 0);
+    this.flagSocket.visible = false;
+
+    const backPole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.022, 0.026, 1.55, 8),
+      new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        metalness: 0.55,
+        roughness: 0.35,
+      })
+    );
+    backPole.position.y = 0.52;
+    this.flagSocket.add(backPole);
+
+    const backFinial = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 8, 6),
+      new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        metalness: 0.72,
+        roughness: 0.24,
+        emissive: 0x78350f,
+        emissiveIntensity: 0.25,
+      })
+    );
+    backFinial.position.y = 1.32;
+    this.flagSocket.add(backFinial);
+
+    this.flagClothTexRed = createCtfFlagClothTexture('red');
+    this.flagClothTexBlue = createCtfFlagClothTexture('blue');
+    this.flagClothMatRed = new THREE.MeshStandardMaterial({
+      color: this.flagClothTexRed ? 0xffffff : 0xef4444,
+      map: this.flagClothTexRed ?? undefined,
+      emissive: 0xef4444,
+      emissiveIntensity: 0.24,
+      roughness: 0.65,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+    });
+    this.flagClothMatBlue = new THREE.MeshStandardMaterial({
+      color: this.flagClothTexBlue ? 0xffffff : 0x3b82f6,
+      map: this.flagClothTexBlue ?? undefined,
+      emissive: 0x3b82f6,
+      emissiveIntensity: 0.24,
+      roughness: 0.65,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+    });
+    this.flagClothGeo = new THREE.PlaneGeometry(0.74, 0.46, 8, 3);
+    this.flagClothMesh = new THREE.Mesh(this.flagClothGeo, this.flagClothMatRed);
+    this.flagClothMesh.name = 'carried-flag-cloth';
+    this.flagClothMesh.position.set(0.39, 1.04, 0);
+    this.flagSocket.add(this.flagClothMesh);
+
     this.upperRoot.add(
       this.headPivot,
       this.leftShoulderPivot,
       this.rightShoulderPivot,
-      this.weaponSocket
+      this.weaponSocket,
+      this.flagSocket
     );
     this.pelvisPivot.add(this.leftHipPivot, this.rightHipPivot, this.upperRoot);
     this.root.add(this.pelvisPivot);
@@ -1834,10 +1925,12 @@ export class CharacterRig {
 
     if (isTeammate) {
       this.nameplate = createNameplateSprite(nickname, team, isBot);
-      this.nameplate.position.set(0, 2.1, 0);
-      this.nameplate.castShadow = false;
-      this.nameplate.receiveShadow = false;
-      this.root.add(this.nameplate);
+      if (this.nameplate) {
+        this.nameplate.position.set(0, 2.1, 0);
+        this.nameplate.castShadow = false;
+        this.nameplate.receiveShadow = false;
+        this.root.add(this.nameplate);
+      }
     } else {
       this.nameplate = null;
     }
@@ -1847,6 +1940,21 @@ export class CharacterRig {
 
   public getVisualStyle(): VisualStyle {
     return this.visualStyle;
+  }
+
+  public setCarriedFlag(team: TeamId | null): void {
+    this.carriedFlagTeam = team;
+    if (team === null) {
+      this.flagSocket.visible = false;
+      return;
+    }
+    this.flagClothMesh.material =
+      team === 'red' ? this.flagClothMatRed : this.flagClothMatBlue;
+    this.flagSocket.visible = true;
+  }
+
+  public getCarriedFlag(): TeamId | null {
+    return this.carriedFlagTeam;
   }
 
   public getShadowsEnabled(): boolean {
@@ -2686,6 +2794,21 @@ export class CharacterRig {
       this.bandanaTailRight.rotation.set(lift + 0.06 - sway, 0, 0.14 + sway * 0.4);
     }
 
+    // CTF taşıyıcı sırt bayrağı hızla senkron dalgalanır
+    if (this.carriedFlagTeam !== null && this.flagSocket.visible) {
+      const speedNorm = clamp(pose.speedHoriz / 6, 0, 1);
+      this.flagWavePhase += safeDt * (4.6 + speedNorm * 4.4);
+      animateFlagClothGeometry(
+        this.flagClothGeo,
+        0.74,
+        this.flagWavePhase,
+        1.0,
+        0.03,
+        0.075 * speedNorm + 0.03,
+        false
+      );
+    }
+
     if (this.nameplate) {
       this.nameplate.position.y = 2.1 - NAMEPLATE_CROUCH_DROP_Y * cb;
     }
@@ -2737,6 +2860,16 @@ export class CharacterRig {
       this.shieldMaterial.dispose();
       disposedMaterials.add(this.shieldMaterial);
     }
+    if (!disposedMaterials.has(this.flagClothMatRed)) {
+      this.flagClothMatRed.dispose();
+      disposedMaterials.add(this.flagClothMatRed);
+    }
+    if (!disposedMaterials.has(this.flagClothMatBlue)) {
+      this.flagClothMatBlue.dispose();
+      disposedMaterials.add(this.flagClothMatBlue);
+    }
+    this.flagClothTexRed?.dispose();
+    this.flagClothTexBlue?.dispose();
     if (this.nameplate) {
       this.nameplate.material.map?.dispose();
       this.nameplate.material.dispose();

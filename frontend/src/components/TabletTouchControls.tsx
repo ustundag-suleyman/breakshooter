@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { PISTOL_CONFIG, type EquipmentSlot, type GameMode } from '@breakshooter/shared';
+import {
+  PISTOL_CONFIG,
+  isRestrictedGameMode,
+  type EquipmentSlot,
+  type GameMode,
+} from '@breakshooter/shared';
 import type { EngineSessionMode } from '../game/GameEngine.ts';
 import { PixelSyringeGlyph } from './Icons.tsx';
 
@@ -99,7 +104,7 @@ export function TabletTouchControls({
   const [adsActive, setAdsActive] = useState(false);
   const [jumpActive, setJumpActive] = useState(false);
 
-  const isShotgunOnly = mode === 'multiplayer' && gameMode === 'shotgun_only';
+  const isRestrictedMode = mode === 'multiplayer' && isRestrictedGameMode(gameMode);
   const isFirearmSlot = activeSlot === 'primary' || activeSlot === 'pistol';
   const canAds = isFirearmSlot && !isReloading;
 
@@ -443,7 +448,7 @@ export function TabletTouchControls({
         </div>
       </div>
 
-      {/* Sağ alt keskin piksel dokunmatik ekipman slot şeridi (Yıkıcı Mod'da yalnızca Silah + Bıçak) */}
+      {/* Sağ alt keskin piksel dokunmatik ekipman slot şeridi (Pompalı/Sniper Modunda yalnızca Silah + Bıçak) */}
       <div className="touch-slot-strip" role="group" aria-label="Dokunmatik ekipman seçici">
         <button
           type="button"
@@ -456,7 +461,7 @@ export function TabletTouchControls({
         >
           Silah
         </button>
-        {!isShotgunOnly && (
+        {!isRestrictedMode && (
           <button
             type="button"
             className={`touch-slot-btn${activeSlot === 'pistol' ? ' active' : ''}`}
@@ -480,7 +485,7 @@ export function TabletTouchControls({
         >
           Bıçak
         </button>
-        {!isShotgunOnly && (
+        {!isRestrictedMode && (
           <button
             type="button"
             className={`touch-slot-btn${activeSlot === 'grenade' ? ' active' : ''}${

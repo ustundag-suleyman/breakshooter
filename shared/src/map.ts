@@ -16,12 +16,14 @@ import {
   DESERT_SPAWN_ZONES,
 } from './maps/desertMap.js';
 import {
+  PORT_FUTURE_OBJECTIVES,
   PORT_MAP_BOUNDS,
   PORT_MAP_COLLIDERS,
   PORT_PATROL_WAYPOINTS,
   PORT_SPAWN_POINTS,
 } from './maps/portMap.js';
 import {
+  SNOW_BASE_FUTURE_OBJECTIVES,
   SNOW_BASE_MAP_BOUNDS,
   SNOW_BASE_MAP_COLLIDERS,
   SNOW_BASE_PATROL_WAYPOINTS,
@@ -32,6 +34,7 @@ import {
 import type {
   MapCollider,
   MapDefinition,
+  MapFutureObjectives,
   MapId,
   MapPatrolWaypoint,
   MatchFormat,
@@ -211,7 +214,20 @@ export const AVM_PATROL_WAYPOINTS: readonly MapPatrolWaypoint[] = [
 ] as const;
 
 /**
- * Çoklu Harita Kayıt Defteri (MapRegistry) — v1.6.0.
+ * AVM FOOD COURT — Bayrak Taşıma (CTF) hedef koordinatları.
+ * Kaynak: design/V1_8_0_CTF_AND_VARIANTS_SPEC.md §3.2
+ */
+export const AVM_FUTURE_OBJECTIVES: Readonly<MapFutureObjectives> = {
+  ctf: {
+    flagRed: { id: 'ctf_flag_red', x: 0.0, y: 0.0, z: -22.75, radiusMeters: 2.0 },
+    flagBlue: { id: 'ctf_flag_blue', x: 0.0, y: 0.0, z: 22.75, radiusMeters: 2.0 },
+    escapeNorth: { id: 'ctf_escape_north', x: 0.0, y: 0.0, z: -17.5, widthMeters: 3.6, lengthMeters: 3.0 },
+    escapeSouth: { id: 'ctf_escape_south', x: 0.0, y: 0.0, z: 17.5, widthMeters: 3.6, lengthMeters: 3.0 },
+  },
+} as const;
+
+/**
+ * Çoklu Harita Kayıt Defteri (MapRegistry) — v1.8.0.
  */
 export const MAP_REGISTRY: Readonly<Record<MapId, MapDefinition>> = {
   avm_food_court: {
@@ -229,6 +245,7 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDefinition>> = {
     colliders: AVM_MAP_COLLIDERS,
     spawnPoints: SPAWN_POINTS,
     patrolWaypoints: AVM_PATROL_WAYPOINTS,
+    futureObjectives: AVM_FUTURE_OBJECTIVES,
   },
   abandoned_port: {
     id: 'abandoned_port',
@@ -245,6 +262,7 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDefinition>> = {
     colliders: PORT_MAP_COLLIDERS,
     spawnPoints: PORT_SPAWN_POINTS,
     patrolWaypoints: PORT_PATROL_WAYPOINTS,
+    futureObjectives: PORT_FUTURE_OBJECTIVES,
   },
   desert: {
     id: 'desert',
@@ -282,6 +300,7 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDefinition>> = {
     smoothRamps: SNOW_BASE_SMOOTH_RAMPS,
     spawnPoints: SNOW_BASE_SPAWN_POINTS,
     patrolWaypoints: SNOW_BASE_PATROL_WAYPOINTS,
+    futureObjectives: SNOW_BASE_FUTURE_OBJECTIVES,
   },
 } as const;
 

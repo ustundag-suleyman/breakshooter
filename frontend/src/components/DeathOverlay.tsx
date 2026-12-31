@@ -1,6 +1,8 @@
 import { getWeaponDisplayName } from '../game/equipment.ts';
 import {
+  GAME_MODE_LABELS,
   getCombatSourceMeta,
+  getLockedWeaponForGameMode,
   type GameMode,
   type PlayerDeathInfo,
   type WeaponId,
@@ -25,7 +27,8 @@ export function DeathOverlay({
   onSelectWeapon,
 }: DeathOverlayProps) {
   const killerSource = lastDeath ? getCombatSourceMeta(lastDeath.weaponId) : null;
-  const isShotgunOnly = gameMode === 'shotgun_only';
+  const lockedWeapon = getLockedWeaponForGameMode(gameMode);
+  const lockedWeaponName = lockedWeapon ? getWeaponDisplayName(lockedWeapon) : null;
 
   return (
     <div className="combat-overlay" role="dialog" aria-label="Yeniden doğuş ve silah seçimi">
@@ -62,8 +65,8 @@ export function DeathOverlay({
 
         <div className="field">
           <span className="section-eyebrow">
-            {isShotgunOnly
-              ? 'Yıkıcı Mod · Yalnızca Beretta DT11 aktif'
+            {lockedWeaponName
+              ? `${GAME_MODE_LABELS[gameMode]} · Yalnızca ${lockedWeaponName} aktif`
               : 'Bir sonraki yaşam için silahını seç ([1] [2] [3] [4] veya tıkla)'}
           </span>
           <WeaponCardGrid
@@ -75,8 +78,8 @@ export function DeathOverlay({
         </div>
 
         <div className="combat-info-bar">
-          {isShotgunOnly
-            ? 'Yeniden doğuşta 3 saniye hasar koruması, Beretta DT11 cephanesi ve 1 can iğnesi ([Q] +50 HP) yenilenir.'
+          {lockedWeaponName
+            ? `Yeniden doğuşta 3 saniye hasar koruması, ${lockedWeaponName} cephanesi ve 1 can iğnesi ([Q] +50 HP) yenilenir.`
             : 'Yeniden doğuşta 3 saniye hasar koruması aktif olur; ana silah, Tisaş M1911 cephanesi, el bombası (1 adet) ve 1 can iğnesi ([Q] +50 HP) yenilenir.'}
         </div>
       </div>

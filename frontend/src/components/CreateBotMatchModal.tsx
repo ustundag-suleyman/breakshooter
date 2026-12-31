@@ -2,9 +2,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   BOT_DIFFICULTIES,
   BOT_DIFFICULTY_CONFIG,
+  CTF_END_CONDITIONS,
   DEFAULT_BOT_DIFFICULTY,
   DEFAULT_GAME_MODE,
   DEFAULT_MAP_ID,
+  DEFAULT_MATCH_MODE,
   FORMAT_TEAM_CAPACITY,
   GAME_MODES,
   GAME_MODE_DESCRIPTIONS,
@@ -12,18 +14,17 @@ import {
   MATCH_END_CONDITIONS,
   MATCH_END_CONFIG,
   MATCH_FORMATS,
-  getDefaultEndConditionForFormat,
-  isFormatSupportedEndCondition,
+  getDefaultEndConditionForMode,
+  isModeSupportedEndCondition,
+  isRestrictedGameMode,
   type BotDifficulty,
   type GameMode,
   type MapId,
   type MatchEndCondition,
   type MatchFormat,
+  type MatchMode,
 } from '@breakshooter/shared';
-import {
-  DEFAULT_PLAYABLE_MODE_ID,
-  GAME_MODE_CHOICES,
-} from '../data/gameModes.ts';
+import { GAME_MODE_CHOICES } from '../data/gameModes.ts';
 import {
   MAP_CATALOG,
   MAP_CHOICES,
@@ -38,9 +39,11 @@ import { SegmentedControl } from './SegmentedControl.tsx';
 interface CreateBotMatchModalProps {
   open: boolean;
   initialMapId?: MapId;
+  initialMatchMode?: MatchMode;
   onClose: () => void;
   onSubmit: (payload: {
     mapId: MapId;
+    matchMode: MatchMode;
     format: MatchFormat;
     endCondition: MatchEndCondition;
     gameMode: GameMode;
@@ -53,6 +56,10 @@ const GAME_MODE_OPTIONS = GAME_MODES.map((m) => ({
   label: GAME_MODE_LABELS[m],
   title: GAME_MODE_DESCRIPTIONS[m],
 }));
+
+const TDM_END_CONDITIONS = MATCH_END_CONDITIONS.filter(
+  (id) => MATCH_END_CONFIG[id].mode !== 'flags'
+);
 
 const BOT_DIFFICULTY_OPTIONS = BOT_DIFFICULTIES.map((diff) => ({
   value: diff,
@@ -67,26 +74,21 @@ const BOT_DIFFICULTY_HINTS: Readonly<Record<BotDifficulty, string>> = {
 
 const UPCOMING_MAP_CHOICES = MAP_CHOICES.filter((item) => !item.available);
 
-const DEFAULT_PLAYABLE_MODE =
-  GAME_MODE_CHOICES.find((item) => item.id === DEFAULT_PLAYABLE_MODE_ID && item.available) ??
-  GAME_MODE_CHOICES[0];
-
 export function CreateBotMatchModal({
   open,
   initialMapId = DEFAULT_MAP_ID,
+  initialMatchMode = DEFAULT_MATCH_MODE,
   onClose,
   onSubmit,
 }: CreateBotMatchModalProps) {
   const initialMap = getMapCatalogItem(initialMapId);
   const [selectedMapId, setSelectedMapId] = useState<MapId>(initialMap.id);
-  const [selectedPlayableModeId, setSelectedPlayableModeId] = useState<string>(
-    DEFAULT_PLAYABLE_MODE.id
-  );
+  const [matchMode, setMatchMode] = useState<MatchMode>(initialMatchMode);
   const [format, setFormat] = useState<MatchFormat>(initialMap.defaultFormat);
   const [gameMode, setGameMode] = useState<GameMode>(DEFAULT_GAME_MODE);
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>(DEFAULT_BOT_DIFFICULTY);
-  const [endCondition, setEndCondition] = useState<MatchEndCondition>(
-    initialMap.defaultEndCondition
+  const [endCondition, setEndCondition] = useState<MatchEndCondition>(() =>
+    getDefaultEndConditionForMode(initialMatchMode, initialMap.defaultFormat)
   );
   const [endConditionCustomized, setEndConditionCustomized] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -96,28 +98,32 @@ export function CreateBotMatchModal({
     if (open) {
       const startMap = getMapCatalogItem(initialMapId);
       setSelectedMapId(startMap.id);
-      setSelectedPlayableModeId(DEFAULT_PLAYABLE_MODE.id);
+      setMatchMode(initialMatchMode);
       setFormat(startMap.defaultFormat);
       setGameMode(DEFAULT_GAME_MODE);
       setBotDifficulty(DEFAULT_BOT_DIFFICULTY);
-      setEndCondition(startMap.defaultEndCondition);
+      setEndCondition(getDefaultEndConditionForMode(initialMatchMode, startMap.defaultFormat));
       setEndConditionCustomized(false);
       setError(null);
       setSubmitting(false);
     }
-  }, [open, initialMapId]);
+  }, [open, initialMapId, initialMatchMode]);
 
   const selectedMap = getMapCatalogItem(selectedMapId);
+  const isCtfMode = matchMode === 'capture_the_flag';
   const activePlayableMode =
-    GAME_MODE_CHOICES.find(
-      (item) => item.id === selectedPlayableModeId && item.available
-    ) ?? DEFAULT_PLAYABLE_MODE;
+    GAME_MODE_CHOICES.find((item) => item.id === matchMode && item.available) ??
+    GAME_MODE_CHOICES[0];
   const activeFormat = selectedMap.formats.includes(format)
     ? format
     : selectedMap.defaultFormat;
-  const activeEndCondition = isFormatSupportedEndCondition(activeFormat, endCondition)
+  const activeEndCondition = isModeSupportedEndCondition(
+    matchMode,
+    activeFormat,
+    endCondition
+  )
     ? endCondition
-    : getDefaultEndConditionForFormat(activeFormat);
+    : getDefaultEndConditionForMode(matchMode, activeFormat);
   const isLargeFormat = FORMAT_TEAM_CAPACITY[activeFormat] >= 4;
   const totalPlayers = FORMAT_TEAM_CAPACITY[activeFormat] * 2;
   const unsupportedFormats = MATCH_FORMATS.filter(
@@ -127,9 +133,11 @@ export function CreateBotMatchModal({
   const unsupportedEndTitle = isLargeFormat
     ? '1v1 ve 2v2 maçlarda geçerli'
     : '4v4 ve 6v6 maçlarda geçerli';
-  const endConditionFormatHint = isLargeFormat
-    ? '4v4 ve 6v6 maçlarda 50–100 öldürme veya 10–30 dakika seçilebilir.'
-    : '1v1 ve 2v2 maçlarda 10–25 öldürme veya 5–10 dakika seçilebilir.';
+  const endConditionFormatHint = isCtfMode
+    ? '10 dakika tavan süre · Süre dolduğunda skor eşitse Altın Bayrak uzatması başlar (ilk bayrak teslimi kazanır).'
+    : isLargeFormat
+      ? '4v4 ve 6v6 maçlarda 50–100 öldürme veya 10–30 dakika seçilebilir.'
+      : '1v1 ve 2v2 maçlarda 10–25 öldürme veya 5–10 dakika seçilebilir.';
   const formatOptions = MATCH_FORMATS.map((fmt) => {
     const supported = selectedMap.formats.includes(fmt);
     return {
@@ -141,16 +149,18 @@ export function CreateBotMatchModal({
         : unsupportedFormatTitle,
     };
   });
-  const endConditionOptions = MATCH_END_CONDITIONS.map((id) => {
-    const supported = isFormatSupportedEndCondition(activeFormat, id);
-    const cfg = MATCH_END_CONFIG[id];
-    return {
-      value: id,
-      label: cfg.label,
-      disabled: !supported,
-      title: supported ? cfg.label : unsupportedEndTitle,
-    };
-  });
+  const endConditionOptions = (isCtfMode ? CTF_END_CONDITIONS : TDM_END_CONDITIONS).map(
+    (id) => {
+      const supported = isModeSupportedEndCondition(matchMode, activeFormat, id);
+      const cfg = MATCH_END_CONFIG[id];
+      return {
+        value: id,
+        label: cfg.label,
+        disabled: !supported,
+        title: supported ? cfg.label : unsupportedEndTitle,
+      };
+    }
+  );
 
   const handleSelectMap = (nextMapId: MapId) => {
     const nextMap = getMapCatalogItem(nextMapId);
@@ -162,9 +172,9 @@ export function CreateBotMatchModal({
     if (nextFormat !== format) {
       setFormat(nextFormat);
     }
-    if (!isFormatSupportedEndCondition(nextFormat, endCondition)) {
-      setEndCondition(getDefaultEndConditionForFormat(nextFormat));
-    } else if (!endConditionCustomized) {
+    if (!isModeSupportedEndCondition(matchMode, nextFormat, endCondition)) {
+      setEndCondition(getDefaultEndConditionForMode(matchMode, nextFormat));
+    } else if (!endConditionCustomized && !isCtfMode) {
       setEndCondition(nextMap.defaultEndCondition);
     }
     if (error) setError(null);
@@ -173,25 +183,27 @@ export function CreateBotMatchModal({
   const handleFormatChange = (nextFormat: MatchFormat) => {
     if (!selectedMap.formats.includes(nextFormat)) return;
     setFormat(nextFormat);
-    if (!isFormatSupportedEndCondition(nextFormat, endCondition)) {
-      setEndCondition(getDefaultEndConditionForFormat(nextFormat));
+    if (!isModeSupportedEndCondition(matchMode, nextFormat, endCondition)) {
+      setEndCondition(getDefaultEndConditionForMode(matchMode, nextFormat));
     }
     if (error) setError(null);
   };
 
   const handleEndConditionChange = (nextEnd: MatchEndCondition) => {
-    if (!isFormatSupportedEndCondition(activeFormat, nextEnd)) return;
+    if (!isModeSupportedEndCondition(matchMode, activeFormat, nextEnd)) return;
     setEndCondition(nextEnd);
     setEndConditionCustomized(true);
     if (error) setError(null);
   };
 
   const handleSelectPlayableMode = (modeId: string) => {
-    const candidate = GAME_MODE_CHOICES.find(
-      (item) => item.id === modeId && item.available
-    );
-    if (!candidate) return;
-    setSelectedPlayableModeId(candidate.id);
+    if (modeId !== 'team_deathmatch' && modeId !== 'capture_the_flag') return;
+    if (modeId === matchMode) return;
+    setMatchMode(modeId);
+    if (!isModeSupportedEndCondition(modeId, activeFormat, endCondition)) {
+      setEndCondition(getDefaultEndConditionForMode(modeId, activeFormat));
+      setEndConditionCustomized(false);
+    }
     if (error) setError(null);
   };
 
@@ -204,8 +216,8 @@ export function CreateBotMatchModal({
       return;
     }
 
-    if (!isFormatSupportedEndCondition(activeFormat, activeEndCondition)) {
-      setError('Seçili maç bitiş koşulu bu maç formatında desteklenmiyor.');
+    if (!isModeSupportedEndCondition(matchMode, activeFormat, activeEndCondition)) {
+      setError('Seçili maç bitiş koşulu bu oyun modunda desteklenmiyor.');
       return;
     }
 
@@ -213,6 +225,7 @@ export function CreateBotMatchModal({
     setSubmitting(true);
     const res = await onSubmit({
       mapId: selectedMap.id,
+      matchMode,
       format: activeFormat,
       endCondition: activeEndCondition,
       gameMode,
@@ -337,7 +350,7 @@ export function CreateBotMatchModal({
             aria-label="Oyun Modu"
           >
             {GAME_MODE_CHOICES.map((mode) => {
-              const selected = mode.available && mode.id === activePlayableMode.id;
+              const selected = mode.available && mode.id === matchMode;
               const isDisabled = submitting || !mode.available;
               return (
                 <button
@@ -395,12 +408,15 @@ export function CreateBotMatchModal({
             <span className="field-label">Maç Varyantı</span>
             <SegmentedControl
               ariaLabel="Maç Varyantı"
+              className="create-lobby-variant-segmented"
               options={GAME_MODE_OPTIONS}
               value={gameMode}
               onChange={setGameMode}
               disabled={submitting}
             />
-            <span className={`field-hint${gameMode === 'shotgun_only' ? ' mode-desc-hint' : ''}`}>
+            <span
+              className={`field-hint${isRestrictedGameMode(gameMode) ? ' mode-desc-hint' : ''}`}
+            >
               {GAME_MODE_DESCRIPTIONS[gameMode]}
             </span>
           </div>
@@ -424,7 +440,9 @@ export function CreateBotMatchModal({
           <span className="field-label">Maç Bitiş Koşulu</span>
           <SegmentedControl
             ariaLabel="Maç Bitiş Koşulu"
-            className="create-lobby-end-segmented"
+            className={
+              isCtfMode ? 'create-lobby-ctf-end-segmented' : 'create-lobby-end-segmented'
+            }
             options={endConditionOptions}
             value={activeEndCondition}
             onChange={handleEndConditionChange}
@@ -433,9 +451,11 @@ export function CreateBotMatchModal({
           <span className="field-hint create-lobby-format-note">
             {endConditionFormatHint}
           </span>
-          <span className="field-hint">
-            Süre bazlı maçlarda eşitlik olursa Son Vuruş başlar.
-          </span>
+          {!isCtfMode && (
+            <span className="field-hint">
+              Süre bazlı maçlarda eşitlik olursa Son Vuruş başlar.
+            </span>
+          )}
         </div>
 
         {error && (

@@ -89,7 +89,8 @@ export class LocalPredictionController {
   public reconcile(serverPlayer: PlayerNetState): void {
     const moveSpeedMultiplier = getSlotMoveSpeedMultiplier(
       serverPlayer.weaponId,
-      serverPlayer.activeSlot
+      serverPlayer.activeSlot,
+      Boolean(serverPlayer.carryingFlag)
     );
 
     if (!this.initialized || !serverPlayer.isAlive) {

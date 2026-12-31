@@ -882,7 +882,10 @@ describe('Maç Bitiş Koşulları (10/25 Öldürme, 3/5 Dakika ve Son Vuruş Uza
     }
 
     expect(engine.getStatus()).toBe('overtime');
-    expect(overtimeEvent).toEqual({ message: 'SON VURUŞ' });
+    expect(overtimeEvent).toEqual({
+      message: 'SON VURUŞ',
+      matchMode: 'team_deathmatch',
+    });
     expect(ended).toBeNull();
 
     // Uzatmada Mavi 2 atışla ilk öldürmeyi alır -> maç anında biter!
@@ -1014,7 +1017,10 @@ describe('Maç Bitiş Koşulları (10/25 Öldürme, 3/5 Dakika ve Son Vuruş Uza
     }
 
     expect(engine900.getStatus()).toBe('overtime');
-    expect(overtime900).toEqual({ message: 'SON VURUŞ' });
+    expect(overtime900).toEqual({
+      message: 'SON VURUŞ',
+      matchMode: 'team_deathmatch',
+    });
     expect(ended900).toBeNull();
 
     engine900.handleShoot('b1', { seq: 1, clientTimeMs: now900, yaw: 0, pitch: -0.12 }, now900);

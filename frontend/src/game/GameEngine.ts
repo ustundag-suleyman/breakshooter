@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import {
+  CTF_CONFIG,
   DEFAULT_GAME_MODE,
   DEFAULT_MAP_ID,
+  DEFAULT_MATCH_MODE,
   DEFAULT_OPERATOR_ID,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
@@ -27,6 +29,7 @@ import {
   getMapDefinition,
   getPlayerEyeHeight,
   hasHeliIntro,
+  isSlotAllowedInGameMode,
   normalizeYaw,
   raycastAABB,
   raycastMap,
@@ -34,6 +37,8 @@ import {
   stepGrenadePhysics,
   stepPlayerPhysics,
   type AABB,
+  type CtfFlagNetState,
+  type CtfStateNet,
   type EquipmentSlot,
   type FirearmId,
   type GameMode,
@@ -44,11 +49,13 @@ import {
   type MapCollider,
   type MapDefinition,
   type MapId,
+  type MatchCtfEvent,
   type MatchDamageTakenEvent,
   type MatchGrenadeExplodeEvent,
   type MatchHealEvent,
   type MatchHitConfirmEvent,
   type MatchMeleeEvent,
+  type MatchMode,
   type MatchShotEvent,
   type MatchSnapshot,
   type OperatorId,
@@ -99,10 +106,12 @@ import {
   type WalkCameraBobStance,
 } from './equipment.ts';
 import { buildMapScene, type BuiltMapScene } from './MapBuilder.ts';
+import { CtfFlagVisuals } from './CtfFlagVisuals.ts';
 import { HeliIntroScene } from './HeliIntroScene.ts';
 import {
   MinimapRenderer,
   type MinimapAllyBlip,
+  type MinimapCtfState,
   type MinimapDummyBlip,
   type MinimapEnemyPing,
   type MinimapFrameState,
@@ -137,6 +146,7 @@ export interface FloatingDamageEvent {
 
 export interface HudTelemetry {
   mode: EngineSessionMode;
+  matchMode: MatchMode;
   gameMode: GameMode;
   fps: number;
   hp: number;
@@ -193,6 +203,12 @@ export interface HudTelemetry {
   elapsedSeconds: number;
   isOvertime: boolean;
   targetKills: number | null;
+  targetFlags: number | null;
+  localTeam: TeamId | null;
+  carryingFlag: TeamId | null;
+  ctf: CtfStateNet | null;
+  localBaseDistanceMeters: number | null;
+  ctfDeliveryBlocked: boolean;
   // Terk Edilmiş Liman helikopterle iple iniş sekansı telemetrisi
   introActive: boolean;
   introRemainingMs: number;
@@ -218,6 +234,7 @@ export interface GameEngineOptions {
   container: HTMLElement;
   mode: EngineSessionMode;
   mapId?: MapId;
+  matchMode?: MatchMode;
   gameMode?: GameMode;
   localPlayerId: string;
   initialWeaponId: WeaponId;
@@ -514,6 +531,45 @@ export class GameEngine {
   private readonly tmpCamPos = new THREE.Vector3();
   private readonly tmpListenerForward = new THREE.Vector3();
   private readonly tmpListenerUp = new THREE.Vector3();
+  private readonly tmpProjectVec = new THREE.Vector3();
+  private readonly tmpCamDir = new THREE.Vector3();
+  private readonly tmpToMarker = new THREE.Vector3();
+
+  // v1.8.0 CTF 3D sahne, ses ve ekran-içi işaretçi durumları
+  private mpMatchMode: MatchMode = DEFAULT_MATCH_MODE;
+  private ctfVisuals: CtfFlagVisuals | null = null;
+  private ctfMarkerEls: Record<TeamId, HTMLDivElement | null> = {
+    red: null,
+    blue: null,
+  };
+  private lastEnemyCarrierPingAtMs = 0;
+  private readonly mmCtfState: MinimapCtfState = {
+    localTeam: null,
+    localCarryingFlag: null,
+    clockMs: 0,
+    redFlag: {
+      team: 'red',
+      status: 'at_base',
+      baseX: 0,
+      baseZ: 0,
+      x: 0,
+      z: 0,
+      isFriendlyCarrier: false,
+      isLocalCarrier: false,
+      dropReturnRemainingMs: 0,
+    },
+    blueFlag: {
+      team: 'blue',
+      status: 'at_base',
+      baseX: 0,
+      baseZ: 0,
+      x: 0,
+      z: 0,
+      isFriendlyCarrier: false,
+      isLocalCarrier: false,
+      dropReturnRemainingMs: 0,
+    },
+  };
   private readonly tmpPose: InterpolatedRemotePose = {
     x: 0,
     y: 0,
@@ -563,6 +619,8 @@ export class GameEngine {
       this.colliderById.set(this.mapDef.colliders[i].id, this.mapDef.colliders[i]);
     }
     this.minimapRenderer = new MinimapRenderer(this.mapDef);
+    this.mpMatchMode =
+      options.matchMode ?? options.initialSnapshot?.matchMode ?? DEFAULT_MATCH_MODE;
     this.mpGameMode =
       options.gameMode ?? options.initialSnapshot?.gameMode ?? DEFAULT_GAME_MODE;
     this.localPlayerId = options.localPlayerId;
@@ -625,6 +683,9 @@ export class GameEngine {
     this.atlas.setMaxAnisotropy(maxAniso);
     this.mapScene = buildMapScene(this.mapDef.id, this.atlas, this.settings.visualStyle);
     this.scene.add(this.mapScene.group);
+    if (this.mode === 'multiplayer' && this.mpMatchMode === 'capture_the_flag') {
+      this.ensureCtfVisuals();
+    }
     this.applyVisualConfig(false);
 
     // 5. 1P Viewmodel (asla gölge atmaz/almaz), Pooled Efektler & Dünya El Bombası Havuzu
@@ -715,6 +776,20 @@ export class GameEngine {
     if (canvas && !this.disposed) {
       this.renderMinimap(performance.now());
     }
+  }
+
+  public setCtfMarkerRefs(
+    redEl: HTMLDivElement | null,
+    blueEl: HTMLDivElement | null
+  ): void {
+    this.ctfMarkerEls.red = redEl;
+    this.ctfMarkerEls.blue = blueEl;
+  }
+
+  private ensureCtfVisuals(): void {
+    if (this.ctfVisuals || this.disposed) return;
+    this.ctfVisuals = new CtfFlagVisuals(this.mapDef);
+    this.scene.add(this.ctfVisuals.group);
   }
 
   public updateSettings(next: GameSettings): void {
@@ -945,7 +1020,7 @@ export class GameEngine {
       return;
     }
 
-    if (this.mpGameMode === 'shotgun_only' && (slot === 'pistol' || slot === 'grenade')) {
+    if (!isSlotAllowedInGameMode(this.mpGameMode, slot)) {
       return;
     }
 
@@ -1180,8 +1255,31 @@ export class GameEngine {
     if (this.mode !== 'multiplayer' || this.disposed) return;
 
     this.latestSnapshot = snapshot;
+    if (snapshot.matchMode) {
+      this.mpMatchMode = snapshot.matchMode;
+      if (snapshot.matchMode === 'capture_the_flag') {
+        this.ensureCtfVisuals();
+      }
+    }
     if (snapshot.gameMode) {
       this.mpGameMode = snapshot.gameMode;
+    }
+    // Düşman taşıyıcı 2 sn ping güncellemesinde hafif sonar tıkı
+    if (snapshot.ctf && this.localTeam !== null) {
+      const ownFlag =
+        this.localTeam === 'red' ? snapshot.ctf.redFlag : snapshot.ctf.blueFlag;
+      if (
+        ownFlag.status === 'carried' &&
+        typeof ownFlag.carrierPingAtMs === 'number' &&
+        ownFlag.carrierPingAtMs > this.lastEnemyCarrierPingAtMs
+      ) {
+        if (this.lastEnemyCarrierPingAtMs > 0) {
+          this.audio.playCtfCarrierPing();
+        }
+        this.lastEnemyCarrierPingAtMs = ownFlag.carrierPingAtMs;
+      } else if (ownFlag.status !== 'carried') {
+        this.lastEnemyCarrierPingAtMs = 0;
+      }
     }
     this.interpolator.pushSnapshot(snapshot.serverTimeMs, snapshot.players);
     this.syncRemoteGrenadesFromSnapshot(snapshot.grenades ?? []);
@@ -1302,7 +1400,8 @@ export class GameEngine {
             isGrounded: localNet.isGrounded,
             moveSpeedMultiplier: getSlotMoveSpeedMultiplier(
               localNet.weaponId,
-              this.mpLocalActiveSlot
+              this.mpLocalActiveSlot,
+              Boolean(localNet.carryingFlag)
             ),
             stamina: localNet.stamina ?? PLAYER_PHYSICS.maxStamina,
             sprintExhausted: Boolean(localNet.sprintExhausted),
@@ -1328,7 +1427,8 @@ export class GameEngine {
             isGrounded: true,
             moveSpeedMultiplier: getSlotMoveSpeedMultiplier(
               localNet.weaponId,
-              this.mpLocalActiveSlot
+              this.mpLocalActiveSlot,
+              Boolean(localNet.carryingFlag)
             ),
             stamina: localNet.stamina ?? PLAYER_PHYSICS.maxStamina,
             sprintExhausted: false,
@@ -1412,9 +1512,14 @@ export class GameEngine {
         this.scene.add(rig.root);
       }
       rig.setEquipment(p.weaponId, p.activeSlot ?? 'primary');
+      rig.setCarriedFlag(p.isAlive && !p.awaitingDeploy ? (p.carryingFlag ?? null) : null);
       this.remoteMoveMults.set(
         p.id,
-        getSlotMoveSpeedMultiplier(p.weaponId, p.activeSlot ?? 'primary')
+        getSlotMoveSpeedMultiplier(
+          p.weaponId,
+          p.activeSlot ?? 'primary',
+          Boolean(p.carryingFlag)
+        )
       );
     }
 
@@ -1575,6 +1680,11 @@ export class GameEngine {
       this.scene.remove(this.heliIntroScene.group);
       this.heliIntroScene.dispose();
       this.heliIntroScene = null;
+    }
+    if (this.ctfVisuals) {
+      this.scene.remove(this.ctfVisuals.group);
+      this.ctfVisuals.dispose();
+      this.ctfVisuals = null;
     }
     this.heliIntroExfilRunning = false;
     this.audio.stopHeliRotorLoop(false);
@@ -1858,9 +1968,28 @@ export class GameEngine {
     this.pushHudTelemetry();
   }
 
-  public handleOvertime(): void {
+  public handleOvertime(matchMode?: MatchMode): void {
     if (this.disposed) return;
-    this.audio.playOvertime();
+    if ((matchMode ?? this.mpMatchMode) === 'capture_the_flag') {
+      this.audio.playCtfOvertime();
+    } else {
+      this.audio.playOvertime();
+    }
+  }
+
+  public handleCtfEvent(event: MatchCtfEvent): void {
+    if (this.disposed) return;
+    const isFriendlyActor =
+      this.localTeam !== null && event.actorTeam === this.localTeam;
+    if (event.kind === 'pickup') {
+      this.audio.playCtfPickup(isFriendlyActor);
+    } else if (event.kind === 'drop') {
+      this.audio.playCtfDrop();
+    } else if (event.kind === 'return') {
+      this.audio.playCtfReturn();
+    } else if (event.kind === 'capture') {
+      this.audio.playCtfCapture(isFriendlyActor);
+    }
   }
 
   private emitFloatingDamage(
@@ -2281,7 +2410,7 @@ export class GameEngine {
           return;
         }
         if (e.code === 'Digit2' || e.key === '2') {
-          if (this.mpGameMode !== 'shotgun_only') {
+          if (isSlotAllowedInGameMode(this.mpGameMode, 'pistol')) {
             this.switchSlot('pistol');
           }
           return;
@@ -2291,7 +2420,7 @@ export class GameEngine {
           return;
         }
         if (e.code === 'Digit4' || e.key === '4') {
-          if (this.mpGameMode !== 'shotgun_only') {
+          if (isSlotAllowedInGameMode(this.mpGameMode, 'grenade')) {
             this.switchSlot('grenade');
           }
           return;
@@ -3700,7 +3829,11 @@ export class GameEngine {
         });
         activeZoomFactor = getFirearmAdsZoomFactor(localNet.weaponId, effectiveSlot);
 
-        const speedMult = getSlotMoveSpeedMultiplier(localNet.weaponId, effectiveSlot);
+        const speedMult = getSlotMoveSpeedMultiplier(
+          localNet.weaponId,
+          effectiveSlot,
+          Boolean(localNet.carryingFlag)
+        );
         while (this.physicsAccumSec >= SERVER_TICK_DT) {
           this.physicsAccumSec -= SERVER_TICK_DT;
           const packet = this.prediction.applyLocalStep(
@@ -3851,6 +3984,11 @@ export class GameEngine {
           this.heliIntroScene = null;
           this.heliIntroExfilRunning = false;
         }
+      }
+
+      // v1.8.0 CTF 3D bayrak kaidesi, dalgalanma ve düşmüş bayrak halkası güncellemesi
+      if (this.ctfVisuals && this.latestSnapshot?.ctf) {
+        this.ctfVisuals.update(this.latestSnapshot.ctf, dt, this.reducedMotion);
       }
 
       // Diğer oyuncuların pürüzsüz interpolasyonu, 3P ölüm devrilmesi ve 3D ayak sesleri
@@ -4090,6 +4228,11 @@ export class GameEngine {
     // 3D Çizim
     this.renderer.render(this.scene, this.camera);
 
+    // v1.8.0 CTF 3D ekran-içi işaretçi projeksiyonu (sıfır React re-render)
+    if (this.mode === 'multiplayer' && this.mpMatchMode === 'capture_the_flag') {
+      this.updateCtfWorldMarkers();
+    }
+
     // Sol Üst Kare Taktik Mini Harita (saf Canvas 2D, sıfır React re-render)
     this.renderMinimap(performance.now());
 
@@ -4277,6 +4420,7 @@ export class GameEngine {
 
       this.callbacks.onHudUpdate({
         mode: 'poligon',
+        matchMode: 'team_deathmatch',
         gameMode: 'standard',
         fps: this.currentFps,
         hp: PLAYER_PHYSICS.maxHp,
@@ -4338,6 +4482,12 @@ export class GameEngine {
         elapsedSeconds: 0,
         isOvertime: false,
         targetKills: null,
+        targetFlags: null,
+        localTeam: null,
+        carryingFlag: null,
+        ctf: null,
+        localBaseDistanceMeters: null,
+        ctfDeliveryBlocked: false,
         introActive: false,
         introRemainingMs: 0,
         introTotalMs: 0,
@@ -4382,6 +4532,7 @@ export class GameEngine {
 
     this.callbacks.onHudUpdate({
       mode: 'multiplayer',
+      matchMode: snap?.matchMode ?? this.mpMatchMode,
       gameMode: snap?.gameMode ?? this.mpGameMode,
       fps: this.currentFps,
       hp: localNet?.hp ?? PLAYER_PHYSICS.maxHp,
@@ -4441,6 +4592,27 @@ export class GameEngine {
       elapsedSeconds: snap?.elapsedSeconds ?? 0,
       isOvertime: snap?.isOvertime ?? false,
       targetKills: snap?.targetKills ?? null,
+      targetFlags: snap?.targetFlags ?? snap?.ctf?.targetFlags ?? null,
+      localTeam: this.localTeam,
+      carryingFlag: localNet?.carryingFlag ?? null,
+      ctf: snap?.ctf ?? null,
+      localBaseDistanceMeters:
+        snap?.ctf && this.localTeam
+          ? (() => {
+              const own =
+                this.localTeam === 'red' ? snap.ctf.redFlag : snap.ctf.blueFlag;
+              return Math.round(
+                Math.hypot(predState.x - own.baseX, predState.z - own.baseZ)
+              );
+            })()
+          : null,
+      ctfDeliveryBlocked: Boolean(
+        snap?.ctf &&
+          this.localTeam &&
+          localNet?.carryingFlag &&
+          (this.localTeam === 'red' ? snap.ctf.redFlag : snap.ctf.blueFlag).status !==
+            'at_base'
+      ),
       introActive: this.heliIntroActive,
       introRemainingMs: this.heliIntroActive ? Math.round(this.heliIntroRemainingMs) : 0,
       introTotalMs: this.heliIntroActive ? this.heliIntroTotalMs : 0,
@@ -4479,6 +4651,7 @@ export class GameEngine {
         slot.z = d.spec.z;
       }
       frame.dummiesCount = dummyCount;
+      frame.ctf = null;
     } else {
       const snap = this.latestSnapshot;
       const offsetMs = this.callbacks.getServerClockOffsetMs?.() ?? 0;
@@ -4531,6 +4704,54 @@ export class GameEngine {
         }
       }
       frame.enemyPingsCount = enemyCount;
+
+      // v1.8.0 CTF minimap verisi (dost taşıyıcı canlı konum, düşman taşıyıcı 2 sn ping)
+      if (snap?.ctf && this.mpMatchMode === 'capture_the_flag') {
+        const ctfOut = this.mmCtfState;
+        ctfOut.localTeam = this.localTeam;
+        const localNetPlayer = this.getLocalNetPlayer();
+        ctfOut.localCarryingFlag = localNetPlayer?.carryingFlag ?? null;
+        ctfOut.clockMs = nowPerfMs;
+
+        const fillMinimapFlag = (
+          target: MinimapCtfState['redFlag'],
+          src: CtfFlagNetState
+        ) => {
+          target.team = src.team;
+          target.status = src.status;
+          target.baseX = src.baseX;
+          target.baseZ = src.baseZ;
+          target.x = src.x;
+          target.z = src.z;
+          target.dropReturnRemainingMs = src.dropReturnRemainingMs;
+          target.isLocalCarrier =
+            src.status === 'carried' && src.carrierId === this.localPlayerId;
+          target.isFriendlyCarrier =
+            src.status === 'carried' &&
+            this.localTeam !== null &&
+            src.team !== this.localTeam;
+
+          // Dost taşıyıcı canlı pozisyonunu interpolatordan güncelle
+          if (target.isFriendlyCarrier && src.carrierId && !target.isLocalCarrier) {
+            if (this.interpolator.sample(src.carrierId, renderServerTimeMs, this.tmpPose)) {
+              target.x = this.tmpPose.x;
+              target.z = this.tmpPose.z;
+            }
+          }
+          target.carrierPingX = src.carrierPingX;
+          target.carrierPingZ = src.carrierPingZ;
+          target.carrierPingAgeMs =
+            typeof src.carrierPingAtMs === 'number'
+              ? Math.max(0, snap.serverTimeMs - src.carrierPingAtMs)
+              : undefined;
+        };
+
+        fillMinimapFlag(ctfOut.redFlag, snap.ctf.redFlag);
+        fillMinimapFlag(ctfOut.blueFlag, snap.ctf.blueFlag);
+        frame.ctf = ctfOut;
+      } else {
+        frame.ctf = null;
+      }
     }
 
     // Bomba patlama dalgaları (Poligon + Çok Oyunculu, 1.2 sn)
@@ -4552,6 +4773,211 @@ export class GameEngine {
     frame.grenadePingsCount = grnCount;
 
     this.minimapRenderer.render(canvas, frame);
+  }
+
+  /**
+   * v1.8.0 CTF ekran-içi 3D hedef/bayrak işaretçilerini doğrudan DOM ref üzerinde günceller
+   * (0 React re-render, nişangâha <64 px yaklaşınca opacity 0.20 + etiket gizli, ekran dışı kenar oku).
+   */
+  private updateCtfWorldMarkers(): void {
+    const redEl = this.ctfMarkerEls.red;
+    const blueEl = this.ctfMarkerEls.blue;
+    if (!redEl && !blueEl) return;
+
+    const snap = this.latestSnapshot;
+    const ctf = snap?.ctf;
+    const localNet = this.getLocalNetPlayer();
+    const show =
+      Boolean(ctf) &&
+      !this.heliIntroActive &&
+      !this.deathFallActive &&
+      Boolean(localNet && localNet.isAlive && !localNet.awaitingDeploy);
+
+    if (!show || !ctf || !snap || !localNet) {
+      if (redEl) redEl.style.display = 'none';
+      if (blueEl) blueEl.style.display = 'none';
+      return;
+    }
+
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+    const cx = width * 0.5;
+    const cy = height * 0.5;
+    const edgeMargin = 48;
+    const localTeam = localNet.team;
+    const localCarrying = localNet.carryingFlag ?? null;
+    const ownFlag = localTeam === 'red' ? ctf.redFlag : ctf.blueFlag;
+    const offsetMs = this.callbacks.getServerClockOffsetMs?.() ?? 0;
+    const renderServerTimeMs = Date.now() + offsetMs - INTERPOLATION_DELAY_MS;
+    const camPos = this.camera.position;
+    this.camera.getWorldDirection(this.tmpCamDir);
+
+    const projectFlag = (flag: CtfFlagNetState, el: HTMLDivElement | null) => {
+      if (!el) return;
+      const isOwnFlag = flag.team === localTeam;
+
+      // Yerel oyuncu bu bayrağı bizzat taşıyorsa bu bayrağın 3D pinini gizle
+      if (flag.status === 'carried' && flag.carrierId === this.localPlayerId) {
+        el.style.display = 'none';
+        return;
+      }
+
+      let wx = flag.baseX;
+      let wy = flag.baseY + 2.6;
+      let wz = flag.baseZ;
+      let label = '';
+      let tone: 'red' | 'blue' | 'deliver' | 'warn' | 'base' = flag.team;
+      let baseOpacity = 0.94;
+      let prominent = false;
+
+      if (flag.status === 'at_base') {
+        wx = flag.baseX;
+        wy = flag.baseY + 2.6;
+        wz = flag.baseZ;
+        if (!isOwnFlag) {
+          label = 'ELE GEÇİR';
+          tone = flag.team;
+        } else if (localCarrying !== null) {
+          label = 'TESLİM ET';
+          tone = 'deliver';
+          prominent = true;
+        } else {
+          label = 'ÜS';
+          tone = 'base';
+          baseOpacity = 0.45;
+        }
+      } else if (flag.status === 'dropped') {
+        wx = flag.x;
+        wy = flag.y + 2.2;
+        wz = flag.z;
+        const sec = Math.max(1, Math.ceil(flag.dropReturnRemainingMs / 1000));
+        if (isOwnFlag) {
+          label =
+            localCarrying !== null ? `ÖNCE İADE ET · ${sec}s` : `İADE ET · ${sec}s`;
+          tone = 'warn';
+          prominent = true;
+        } else {
+          label = `BAYRAĞI AL · ${sec}s`;
+          tone = flag.team;
+          prominent = true;
+        }
+      } else {
+        // status === 'carried'
+        if (!isOwnFlag) {
+          // Takım arkadaşımız rakip bayrağı taşıyor — canlı takip
+          wx = flag.x;
+          wy = flag.y + 2.35;
+          wz = flag.z;
+          if (flag.carrierId && this.interpolator.sample(flag.carrierId, renderServerTimeMs, this.tmpPose)) {
+            wx = this.tmpPose.x;
+            wy = this.tmpPose.y + 2.35;
+            wz = this.tmpPose.z;
+          }
+          label = 'ESKORT';
+          tone = localTeam;
+        } else {
+          // Düşman bizim bayrağımızı taşıyor — yalnızca 2 sn ping konumu (anti-wallhack)
+          if (
+            typeof flag.carrierPingX !== 'number' ||
+            typeof flag.carrierPingZ !== 'number'
+          ) {
+            // Henüz ping yoksa kendi kilitli kaidemizi göster (eğer taşıyorsak)
+            if (localCarrying !== null) {
+              wx = flag.baseX;
+              wy = flag.baseY + 2.6;
+              wz = flag.baseZ;
+              label = 'KİLİTLİ';
+              tone = 'warn';
+            } else {
+              el.style.display = 'none';
+              return;
+            }
+          } else {
+            wx = flag.carrierPingX;
+            wy = (flag.carrierPingY ?? 0) + 2.35;
+            wz = flag.carrierPingZ;
+            const pingAgeMs =
+              typeof flag.carrierPingAtMs === 'number'
+                ? Math.max(0, snap.serverTimeMs - flag.carrierPingAtMs)
+                : 0;
+            const inVisibleWindow = pingAgeMs <= CTF_CONFIG.enemyCarrierPingVisibleMs;
+            label =
+              localCarrying !== null && ownFlag.status !== 'at_base'
+                ? 'ÖNCE İADE ET'
+                : 'SON KONUM';
+            tone = 'warn';
+            baseOpacity = inVisibleWindow ? 0.94 : 0.36;
+          }
+        }
+      }
+
+      const distMeters = Math.round(
+        Math.hypot(wx - camPos.x, wy - camPos.y, wz - camPos.z)
+      );
+
+      this.tmpToMarker.set(wx - camPos.x, wy - camPos.y, wz - camPos.z);
+      const isBehind = this.tmpToMarker.dot(this.tmpCamDir) <= 0;
+
+      this.tmpProjectVec.set(wx, wy, wz).project(this.camera);
+      let sx = (this.tmpProjectVec.x * 0.5 + 0.5) * width;
+      let sy = (-this.tmpProjectVec.y * 0.5 + 0.5) * height;
+
+      let offscreen =
+        isBehind ||
+        sx < edgeMargin ||
+        sx > width - edgeMargin ||
+        sy < edgeMargin ||
+        sy > height - edgeMargin;
+
+      if (isBehind) {
+        sx = width - sx;
+        sy = height - sy;
+      }
+
+      let edgeAngleDeg = 0;
+      if (offscreen) {
+        const dx = sx - cx;
+        const dy = sy - cy;
+        const maxDx = Math.max(1, cx - edgeMargin);
+        const maxDy = Math.max(1, cy - edgeMargin);
+        const scaleClamp = Math.max(
+          Math.abs(dx) / maxDx,
+          Math.abs(dy) / maxDy,
+          1e-4
+        );
+        sx = cx + dx / scaleClamp;
+        sy = cy + dy / scaleClamp;
+        edgeAngleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+      }
+
+      const distToCrosshair = Math.hypot(sx - cx, sy - cy);
+      const nearCrosshair = !offscreen && distToCrosshair < 64;
+      const finalOpacity = nearCrosshair ? 0.2 : baseOpacity;
+
+      el.style.display = 'flex';
+      el.style.opacity = finalOpacity.toFixed(2);
+      el.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -50%)`;
+      el.dataset.tone = tone;
+      el.dataset.prominent = prominent ? '1' : '0';
+      el.dataset.offscreen = offscreen ? '1' : '0';
+      el.dataset.nearCrosshair = nearCrosshair ? '1' : '0';
+
+      const textEl = el.querySelector<HTMLElement>('.hud-ctf-marker-label');
+      if (textEl) {
+        const nextText =
+          label === 'KİLİTLİ' ? label : `${label} · ${distMeters}m`;
+        if (textEl.textContent !== nextText) {
+          textEl.textContent = nextText;
+        }
+      }
+      const arrowEl = el.querySelector<HTMLElement>('.hud-ctf-marker-arrow');
+      if (arrowEl) {
+        arrowEl.style.transform = `rotate(${Math.round(edgeAngleDeg)}deg)`;
+      }
+    };
+
+    projectFlag(ctf.redFlag, redEl);
+    projectFlag(ctf.blueFlag, blueEl);
   }
 
   public dispose(): void {

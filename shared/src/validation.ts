@@ -2,6 +2,8 @@ import {
   AVM_MATCH_FORMATS,
   BOT_DIFFICULTIES,
   COMBAT_SOURCE_IDS,
+  CTF_END_CONDITIONS,
+  DEFAULT_CTF_END_CONDITION,
   DEFAULT_MAP_ID,
   DEFAULT_OPERATOR_ID,
   EQUIPMENT_SLOTS,
@@ -12,6 +14,7 @@ import {
   LOBBY_ROLES,
   MATCH_END_CONDITIONS,
   MATCH_FORMATS,
+  MATCH_MODES,
   OPERATOR_IDS,
   PLAYER_PHYSICS,
   SMALL_FORMAT_END_CONDITIONS,
@@ -35,6 +38,7 @@ import type {
   MapId,
   MatchEndCondition,
   MatchFormat,
+  MatchMode,
   OperatorId,
   PlayerInputPacket,
   PlayerShootPacket,
@@ -240,6 +244,12 @@ export function validateFormatForMap(
   return { valid: true, value: format };
 }
 
+export function isValidMatchMode(value: unknown): value is MatchMode {
+  return (
+    typeof value === 'string' && (MATCH_MODES as readonly string[]).includes(value)
+  );
+}
+
 export function isValidMatchEndCondition(value: unknown): value is MatchEndCondition {
   return (
     typeof value === 'string' && (MATCH_END_CONDITIONS as readonly string[]).includes(value)
@@ -288,6 +298,63 @@ export function validateEndConditionForFormat(
   }
   return { valid: true, value: endCondition };
 }
+
+export function getSupportedEndConditionsForMode(
+  matchMode: MatchMode,
+  format: MatchFormat
+): readonly MatchEndCondition[] {
+  if (matchMode === 'capture_the_flag') {
+    return CTF_END_CONDITIONS;
+  }
+  return getSupportedEndConditionsForFormat(format);
+}
+
+export function getDefaultEndConditionForMode(
+  matchMode: MatchMode,
+  format: MatchFormat
+): MatchEndCondition {
+  if (matchMode === 'capture_the_flag') {
+    return DEFAULT_CTF_END_CONDITION;
+  }
+  return getDefaultEndConditionForFormat(format);
+}
+
+export function isModeSupportedEndCondition(
+  matchMode: MatchMode,
+  format: MatchFormat,
+  endCondition: MatchEndCondition
+): boolean {
+  return getSupportedEndConditionsForMode(matchMode, format).includes(endCondition);
+}
+
+export function validateEndConditionForMode(
+  matchMode: MatchMode,
+  format: MatchFormat,
+  endCondition: unknown
+): ValidationResult<MatchEndCondition> {
+  const defaultEndCondition = getDefaultEndConditionForMode(matchMode, format);
+  if (!isValidMatchEndCondition(endCondition)) {
+    return {
+      valid: false,
+      value: defaultEndCondition,
+      error: 'Geçersiz maç bitiş koşulu.',
+    };
+  }
+  if (!isModeSupportedEndCondition(matchMode, format, endCondition)) {
+    return {
+      valid: false,
+      value: defaultEndCondition,
+      error:
+        matchMode === 'capture_the_flag'
+          ? 'Bayrak Taşıma modunda yalnızca 3 Bayrak veya 5 Bayrak seçilebilir.'
+          : 'Seçili maç bitiş koşulu bu maç formatında desteklenmiyor.',
+    };
+  }
+  return { valid: true, value: endCondition };
+}
+
+export const isMatchModeSupportedEndCondition = isModeSupportedEndCondition;
+export const getDefaultEndConditionForMatchMode = getDefaultEndConditionForMode;
 
 export function isValidGameMode(value: unknown): value is GameMode {
   return typeof value === 'string' && (GAME_MODES as readonly string[]).includes(value);

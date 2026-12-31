@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   BOT_DIFFICULTIES,
   BOT_DIFFICULTY_CONFIG,
+  CTF_END_CONDITIONS,
+  DEFAULT_MATCH_MODE,
   DEFAULT_OPERATOR_ID,
   FORMAT_TEAM_CAPACITY,
   GAME_MODES,
@@ -10,19 +12,24 @@ import {
   MATCH_END_CONDITIONS,
   MATCH_END_CONFIG,
   MATCH_FORMATS,
+  MATCH_MODE_LABELS,
+  MATCH_MODE_SHORT_LABELS,
   OPERATORS,
   OPERATOR_LIST,
   VALIDATION,
   WEAPONS,
-  getDefaultEndConditionForFormat,
-  isFormatSupportedEndCondition,
+  getDefaultEndConditionForMode,
+  getLockedWeaponForGameMode,
   isMapSupportedMatchFormat,
+  isModeSupportedEndCondition,
+  isRestrictedGameMode,
   type BotDifficulty,
   type GameMode,
   type LobbyRole,
   type MapId,
   type MatchEndCondition,
   type MatchFormat,
+  type MatchMode,
   type OperatorId,
   type RoomPlayer,
   type RoomState,
@@ -32,10 +39,7 @@ import {
 import { useSettings } from '../context/SettingsContext.tsx';
 import { useSocket } from '../context/SocketContext.tsx';
 import { useToast } from '../context/ToastContext.tsx';
-import {
-  DEFAULT_PLAYABLE_MODE_ID,
-  GAME_MODE_CHOICES,
-} from '../data/gameModes.ts';
+import { GAME_MODE_CHOICES } from '../data/gameModes.ts';
 import {
   MAP_CATALOG,
   MAP_CHOICES,
@@ -80,10 +84,15 @@ interface WaitingLobbyViewProps {
 
 const UPCOMING_MAP_CHOICES = MAP_CHOICES.filter((item) => !item.available);
 
-const DEFAULT_PLAYABLE_MODE =
-  GAME_MODE_CHOICES.find(
-    (item) => item.id === DEFAULT_PLAYABLE_MODE_ID && item.available
-  ) ?? GAME_MODE_CHOICES[0];
+const TDM_END_CONDITIONS = MATCH_END_CONDITIONS.filter(
+  (id) => MATCH_END_CONFIG[id].mode !== 'flags'
+);
+
+const LOBBY_VARIANT_SHORT_LABELS: Readonly<Record<GameMode, string>> = {
+  standard: 'STANDART',
+  shotgun_only: 'POMPALI',
+  sniper_only: 'SNİPER',
+};
 
 function HeroChevrons({ flipped = false }: { flipped?: boolean }) {
   return (
@@ -140,9 +149,6 @@ export function WaitingLobbyView({
   const { settings, toggleMute, toggleMenuMusic } = useSettings();
   const { pushToast } = useToast();
 
-  const [selectedPlayableModeId, setSelectedPlayableModeId] = useState<string>(
-    DEFAULT_PLAYABLE_MODE.id
-  );
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [kickConfirmId, setKickConfirmId] = useState<string | null>(null);
@@ -277,14 +283,19 @@ export function WaitingLobbyView({
     }
   };
 
+  const activeMatchMode: MatchMode = room.matchMode ?? DEFAULT_MATCH_MODE;
+  const isCtfMode = activeMatchMode === 'capture_the_flag';
+
   const handleSettingUpdate = async (payload: {
     mapId?: MapId;
+    matchMode?: MatchMode;
     format?: MatchFormat;
     endCondition?: MatchEndCondition;
     gameMode?: GameMode;
     botDifficulty?: BotDifficulty;
   }) => {
     const targetMapId = payload.mapId ?? activeMap.id;
+    const targetMatchMode = payload.matchMode ?? activeMatchMode;
     const targetFormat = payload.format ?? room.format;
     if (
       payload.format !== undefined &&
@@ -294,18 +305,21 @@ export function WaitingLobbyView({
     }
     if (
       payload.endCondition !== undefined &&
-      !isFormatSupportedEndCondition(targetFormat, payload.endCondition)
+      !isModeSupportedEndCondition(targetMatchMode, targetFormat, payload.endCondition)
     ) {
       return;
     }
 
     const nextPayload = { ...payload };
     if (
-      payload.format !== undefined &&
+      (payload.format !== undefined || payload.matchMode !== undefined) &&
       nextPayload.endCondition === undefined &&
-      !isFormatSupportedEndCondition(payload.format, room.endCondition)
+      !isModeSupportedEndCondition(targetMatchMode, targetFormat, room.endCondition)
     ) {
-      nextPayload.endCondition = getDefaultEndConditionForFormat(payload.format);
+      nextPayload.endCondition = getDefaultEndConditionForMode(
+        targetMatchMode,
+        targetFormat
+      );
     }
 
     const res = await updateRoomSettings(nextPayload);
@@ -330,9 +344,9 @@ export function WaitingLobbyView({
       payload.format = nextFormat;
     }
 
-    if (!isFormatSupportedEndCondition(nextFormat, room.endCondition)) {
-      payload.endCondition = getDefaultEndConditionForFormat(nextFormat);
-    } else if (room.endCondition === activeMap.defaultEndCondition) {
+    if (!isModeSupportedEndCondition(activeMatchMode, nextFormat, room.endCondition)) {
+      payload.endCondition = getDefaultEndConditionForMode(activeMatchMode, nextFormat);
+    } else if (!isCtfMode && room.endCondition === activeMap.defaultEndCondition) {
       payload.endCondition = nextMap.defaultEndCondition;
     }
 
@@ -420,8 +434,8 @@ export function WaitingLobbyView({
     const confirmingKick = !isBot && kickConfirmId === player.id;
     const opId: OperatorId = player.operatorId ?? DEFAULT_OPERATOR_ID;
     const opMeta = OPERATORS[opId];
-    const effectiveWeaponId: WeaponId =
-      room.gameMode === 'shotgun_only' ? 'shotgun' : player.weaponId;
+    const lockedWeapon = getLockedWeaponForGameMode(room.gameMode);
+    const effectiveWeaponId: WeaponId = lockedWeapon ?? player.weaponId;
     const weaponMeta = WEAPONS[effectiveWeaponId];
 
     return (
@@ -558,10 +572,6 @@ export function WaitingLobbyView({
   const emptyBlue = Math.max(0, teamCapacity - bluePlayers.length);
   const totalEmptyTeamSlots = emptyRed + emptyBlue;
   const endCfg = MATCH_END_CONFIG[room.endCondition];
-  const activePlayableMode =
-    GAME_MODE_CHOICES.find(
-      (item) => item.id === selectedPlayableModeId && item.available
-    ) ?? DEFAULT_PLAYABLE_MODE;
   const unsupportedFormatTitle = getUnsupportedFormatTitle(activeMap.id);
 
   return (
@@ -607,14 +617,30 @@ export function WaitingLobbyView({
             >
               {activeMap.name}
             </span>
+            {isCtfMode && (
+              <span
+                className="badge-mode-ctf is-compact"
+                title="Bayrak Taşıma · 10 dk tavan · Eşitlikte Altın Bayrak"
+              >
+                ⚑ {MATCH_MODE_SHORT_LABELS.capture_the_flag}
+              </span>
+            )}
             <span className="open-room-chip">{room.format}</span>
             <span className="open-room-chip">{endCfg.label}</span>
             {room.gameMode === 'shotgun_only' && (
               <span
-                className="badge-destructive-mode is-compact"
-                title="Yıkıcı Mod · Sadece Pompalı"
+                className="badge-variant-shotgun is-compact"
+                title={GAME_MODE_DESCRIPTIONS.shotgun_only}
               >
-                Yıkıcı Mod
+                {GAME_MODE_LABELS.shotgun_only}
+              </span>
+            )}
+            {room.gameMode === 'sniper_only' && (
+              <span
+                className="badge-variant-sniper is-compact"
+                title={GAME_MODE_DESCRIPTIONS.sniper_only}
+              >
+                {GAME_MODE_LABELS.sniper_only}
               </span>
             )}
             {botCount > 0 && (
@@ -1029,7 +1055,7 @@ export function WaitingLobbyView({
                 >
                   {GAME_MODE_CHOICES.map((mode) => {
                     const selected =
-                      mode.available && mode.id === activePlayableMode.id;
+                      mode.available && mode.id === activeMatchMode;
                     const isDisabled = !mode.available;
                     return (
                       <button
@@ -1048,8 +1074,15 @@ export function WaitingLobbyView({
                           selected ? ' is-selected' : ''
                         }${isDisabled ? ' is-mode-locked' : ''}`}
                         onClick={() => {
-                          if (!mode.available) return;
-                          setSelectedPlayableModeId(mode.id);
+                          if (
+                            !mode.available ||
+                            (mode.id !== 'team_deathmatch' &&
+                              mode.id !== 'capture_the_flag')
+                          ) {
+                            return;
+                          }
+                          if (mode.id === activeMatchMode) return;
+                          void handleSettingUpdate({ matchMode: mode.id });
                         }}
                       >
                         <span className="lobby-playable-mode-name">{mode.name}</span>
@@ -1102,7 +1135,7 @@ export function WaitingLobbyView({
               <div className="lobby-control-group">
                 <span className="tactical-field-label">MAÇ VARYANTI</span>
                 <div
-                  className="tactical-choice-grid tactical-choice-grid--2"
+                  className="tactical-choice-grid tactical-choice-grid--3"
                   role="radiogroup"
                   aria-label="Maç Varyantı"
                 >
@@ -1114,11 +1147,11 @@ export function WaitingLobbyView({
                         type="button"
                         role="radio"
                         aria-checked={active}
-                        title={GAME_MODE_DESCRIPTIONS[m]}
+                        title={`${GAME_MODE_LABELS[m]} · ${GAME_MODE_DESCRIPTIONS[m]}`}
                         className={`tactical-choice-btn is-mode-btn${active ? ' is-active' : ''}`}
                         onClick={() => void handleSettingUpdate({ gameMode: m })}
                       >
-                        {GAME_MODE_LABELS[m].toLocaleUpperCase('tr-TR')}
+                        {LOBBY_VARIANT_SHORT_LABELS[m]}
                       </button>
                     );
                   })}
@@ -1127,46 +1160,87 @@ export function WaitingLobbyView({
 
               <div className="lobby-control-group">
                 <span className="tactical-field-label">BİTİŞ</span>
-                <div
-                  className="tactical-choice-grid tactical-choice-grid--5 lobby-end-choice-grid"
-                  role="radiogroup"
-                  aria-label="Maç Bitiş Koşulu"
-                >
-                  {MATCH_END_CONDITIONS.map((condId) => {
-                    const supported = isFormatSupportedEndCondition(room.format, condId);
-                    const active = room.endCondition === condId && supported;
-                    const cfg = MATCH_END_CONFIG[condId];
-                    const unsupportedEndTitle =
-                      FORMAT_TEAM_CAPACITY[room.format] >= 4
-                        ? `${cfg.label} — 1v1 ve 2v2 maçlarda geçerli`
-                        : `${cfg.label} — 4v4 ve 6v6 maçlarda geçerli`;
-                    return (
-                      <button
-                        key={condId}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        aria-disabled={!supported || undefined}
-                        disabled={!supported}
-                        title={supported ? cfg.label : unsupportedEndTitle}
-                        className={`tactical-choice-btn is-mode-btn${
-                          active ? ' is-active' : ''
-                        }${!supported ? ' is-format-locked' : ''}`}
-                        onClick={() => {
-                          if (!supported) return;
-                          void handleSettingUpdate({ endCondition: condId });
-                        }}
-                      >
-                        {cfg.shortLabel}
-                      </button>
-                    );
-                  })}
-                </div>
-                <span className="tactical-format-hint">
-                  {FORMAT_TEAM_CAPACITY[room.format] >= 4
-                    ? '10/25 Öld ve 5 dk yalnızca 1v1/2v2 için'
-                    : '50–100 Öld ve 15–30 dk yalnızca 4v4/6v6 için'}
-                </span>
+                {isCtfMode ? (
+                  <>
+                    <div
+                      className="tactical-choice-grid tactical-choice-grid--2"
+                      role="radiogroup"
+                      aria-label="Maç Bitiş Koşulu"
+                    >
+                      {CTF_END_CONDITIONS.map((condId) => {
+                        const active = room.endCondition === condId;
+                        const cfg = MATCH_END_CONFIG[condId];
+                        return (
+                          <button
+                            key={condId}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            title={`${cfg.label} · 10 dk tavan süre · Eşitlikte Altın Bayrak`}
+                            className={`tactical-choice-btn is-mode-btn${
+                              active ? ' is-active' : ''
+                            }`}
+                            onClick={() =>
+                              void handleSettingUpdate({ endCondition: condId })
+                            }
+                          >
+                            {cfg.label.toLocaleUpperCase('tr-TR')}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <span className="tactical-format-hint">
+                      10 dk tavan · Eşitlikte Altın Bayrak
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <div
+                      className="tactical-choice-grid tactical-choice-grid--5 lobby-end-choice-grid"
+                      role="radiogroup"
+                      aria-label="Maç Bitiş Koşulu"
+                    >
+                      {TDM_END_CONDITIONS.map((condId) => {
+                        const supported = isModeSupportedEndCondition(
+                          activeMatchMode,
+                          room.format,
+                          condId
+                        );
+                        const active = room.endCondition === condId && supported;
+                        const cfg = MATCH_END_CONFIG[condId];
+                        const unsupportedEndTitle =
+                          FORMAT_TEAM_CAPACITY[room.format] >= 4
+                            ? `${cfg.label} — 1v1 ve 2v2 maçlarda geçerli`
+                            : `${cfg.label} — 4v4 ve 6v6 maçlarda geçerli`;
+                        return (
+                          <button
+                            key={condId}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            aria-disabled={!supported || undefined}
+                            disabled={!supported}
+                            title={supported ? cfg.label : unsupportedEndTitle}
+                            className={`tactical-choice-btn is-mode-btn${
+                              active ? ' is-active' : ''
+                            }${!supported ? ' is-format-locked' : ''}`}
+                            onClick={() => {
+                              if (!supported) return;
+                              void handleSettingUpdate({ endCondition: condId });
+                            }}
+                          >
+                            {cfg.shortLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <span className="tactical-format-hint">
+                      {FORMAT_TEAM_CAPACITY[room.format] >= 4
+                        ? '10/25 Öld ve 5 dk yalnızca 1v1/2v2 için'
+                        : '50–100 Öld ve 15–30 dk yalnızca 4v4/6v6 için'}
+                    </span>
+                  </>
+                )}
               </div>
 
               <div className="lobby-control-group">
@@ -1209,7 +1283,9 @@ export function WaitingLobbyView({
               </div>
               <div className="lobby-readonly-item">
                 <span className="tactical-field-label">OYUN MODU</span>
-                <span className="lobby-readonly-value">{activePlayableMode.name}</span>
+                <span className="lobby-readonly-value">
+                  {MATCH_MODE_LABELS[activeMatchMode]}
+                </span>
               </div>
               <div className="lobby-readonly-item">
                 <span className="tactical-field-label">FORMAT</span>
@@ -1219,7 +1295,7 @@ export function WaitingLobbyView({
                 <span className="tactical-field-label">MAÇ VARYANTI</span>
                 <span
                   className={`lobby-readonly-value${
-                    room.gameMode === 'shotgun_only' ? ' is-accent' : ''
+                    isRestrictedGameMode(room.gameMode) ? ' is-accent' : ''
                   }`}
                 >
                   {GAME_MODE_LABELS[room.gameMode]}

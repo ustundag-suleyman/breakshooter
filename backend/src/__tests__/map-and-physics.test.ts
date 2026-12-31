@@ -101,7 +101,7 @@ function makeStandingState(
 
 describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
   it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.9.1 sabitleri içerir', () => {
-    expect(APP_VERSION).toBe('v1.7.1');
+    expect(APP_VERSION).toBe('v1.8.0');
     expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '4v4', '6v6']);
     expect(AVM_MATCH_FORMATS).toEqual(['1v1', '2v2']);
     expect(FORMAT_TEAM_CAPACITY).toEqual({
@@ -121,6 +121,8 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
       'time_900',
       'time_1200',
       'time_1800',
+      'flags_3',
+      'flags_5',
     ]);
     expect(SMALL_FORMAT_END_CONDITIONS).toEqual([
       'kills_10',
@@ -142,6 +144,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
       id: 'kills_50',
       mode: 'kills',
       targetKills: 50,
+      targetFlags: null,
       durationSeconds: null,
       label: '50 Öldürme',
       shortLabel: '50 Öld',
@@ -150,6 +153,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
       id: 'kills_75',
       mode: 'kills',
       targetKills: 75,
+      targetFlags: null,
       durationSeconds: null,
       label: '75 Öldürme',
       shortLabel: '75 Öld',
@@ -158,6 +162,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
       id: 'kills_100',
       mode: 'kills',
       targetKills: 100,
+      targetFlags: null,
       durationSeconds: null,
       label: '100 Öldürme',
       shortLabel: '100 Öld',
@@ -168,6 +173,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
       id: 'time_900',
       mode: 'time',
       targetKills: null,
+      targetFlags: null,
       durationSeconds: 900,
       label: '15 Dakika',
       shortLabel: '15 dk',
@@ -176,6 +182,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
       id: 'time_1200',
       mode: 'time',
       targetKills: null,
+      targetFlags: null,
       durationSeconds: 1200,
       label: '20 Dakika',
       shortLabel: '20 dk',
@@ -184,13 +191,34 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
       id: 'time_1800',
       mode: 'time',
       targetKills: null,
+      targetFlags: null,
       durationSeconds: 1800,
       label: '30 Dakika',
       shortLabel: '30 dk',
     });
-    expect(GAME_MODES).toEqual(['standard', 'shotgun_only']);
-    expect(GAME_MODE_LABELS.shotgun_only).toBe('Yıkıcı Mod');
+    expect(MATCH_END_CONFIG.flags_3).toEqual({
+      id: 'flags_3',
+      mode: 'flags',
+      targetKills: null,
+      targetFlags: 3,
+      durationSeconds: 600,
+      label: '3 Bayrak',
+      shortLabel: '3 Bayrak',
+    });
+    expect(MATCH_END_CONFIG.flags_5).toEqual({
+      id: 'flags_5',
+      mode: 'flags',
+      targetKills: null,
+      targetFlags: 5,
+      durationSeconds: 600,
+      label: '5 Bayrak',
+      shortLabel: '5 Bayrak',
+    });
+    expect(GAME_MODES).toEqual(['standard', 'shotgun_only', 'sniper_only']);
+    expect(GAME_MODE_LABELS.shotgun_only).toBe('Pompalı Modu');
+    expect(GAME_MODE_LABELS.sniper_only).toBe('Sniper Modu');
     expect(GAME_MODE_DESCRIPTIONS.shotgun_only).toContain('Beretta DT11');
+    expect(GAME_MODE_DESCRIPTIONS.sniper_only).toContain('Barrett M82');
     expect(isValidMatchFormat('1v1')).toBe(true);
     expect(isValidMatchFormat('2v2')).toBe(true);
     expect(isValidMatchFormat('3v3')).toBe(false);
@@ -247,7 +275,8 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     });
     expect(isValidGameMode('standard')).toBe(true);
     expect(isValidGameMode('shotgun_only')).toBe(true);
-    expect(isValidGameMode('sniper_only')).toBe(false);
+    expect(isValidGameMode('sniper_only')).toBe(true);
+    expect(isValidGameMode('pistol_only')).toBe(false);
     expect(ADS_ZOOM_FACTOR).toBe(1.25);
     expect(EQUIPMENT_SLOTS).toEqual(['primary', 'pistol', 'knife', 'grenade']);
     expect(FIREARM_IDS).toEqual(['shotgun', 'rifle', 'smg', 'sniper', 'pistol']);

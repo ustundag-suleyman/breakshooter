@@ -7,11 +7,14 @@ import {
   WEAPON_LIST,
   getCombatSourceMeta,
   getMapDefinition,
+  isRestrictedGameMode,
   type CombatSourceId,
+  type CtfFlagNetState,
   type EquipmentSlot,
   type HeliIntroPhase,
   type MapId,
   type MatchKillFeedEvent,
+  type TeamId,
   type WeaponId,
 } from '@breakshooter/shared';
 import {
@@ -39,6 +42,12 @@ import {
 import { MinimapRadar } from './MinimapRadar.tsx';
 import { WeaponPixelSprite } from './WeaponPixelSprite.tsx';
 
+export interface CtfAnnouncementToast {
+  id: string;
+  text: string;
+  tone: 'friendly' | 'danger' | 'gold' | 'warning' | 'success' | 'neutral';
+}
+
 interface MatchHudProps {
   hud: HudTelemetry;
   pingMs: number | null;
@@ -46,6 +55,7 @@ interface MatchHudProps {
   killFeed: readonly MatchKillFeedEvent[];
   floatingDamages: readonly FloatingDamageEvent[];
   healToast: { id: number; amount: number } | null;
+  ctfAnnouncement?: CtfAnnouncementToast | null;
   localPlayerId: string;
   overtimeBannerVisible: boolean;
   combatStartBannerVisible?: boolean;
@@ -56,6 +66,7 @@ interface MatchHudProps {
   minimapVisible?: boolean;
   mapId?: MapId;
   onMinimapCanvasRef?: (el: HTMLCanvasElement | null) => void;
+  onCtfMarkerRef?: (team: TeamId, el: HTMLDivElement | null) => void;
   onToggleFullscreen: () => void;
   onOpenMenu: () => void;
   onToggleScoreboard: () => void;
@@ -451,6 +462,7 @@ export function MatchHud({
   killFeed,
   floatingDamages,
   healToast,
+  ctfAnnouncement = null,
   localPlayerId,
   overtimeBannerVisible,
   combatStartBannerVisible = false,
@@ -461,6 +473,7 @@ export function MatchHud({
   minimapVisible,
   mapId,
   onMinimapCanvasRef,
+  onCtfMarkerRef,
   onToggleFullscreen,
   onOpenMenu,
   onToggleScoreboard,
@@ -579,7 +592,21 @@ export function MatchHud({
         : 'is-ready-full'
       : 'is-depleted';
 
-  const isShotgunOnly = hud.mode === 'multiplayer' && hud.gameMode === 'shotgun_only';
+  const isRestrictedMode = hud.mode === 'multiplayer' && isRestrictedGameMode(hud.gameMode);
+  const isCtfMode = hud.mode === 'multiplayer' && hud.matchMode === 'capture_the_flag';
+
+  const formatFlagPillStatus = (flag: CtfFlagNetState): string => {
+    if (flag.status === 'at_base') return 'ÜSTE';
+    if (flag.status === 'dropped') {
+      const sec = Math.max(1, Math.ceil(flag.dropReturnRemainingMs / 1000));
+      return `DÜŞTÜ · ${sec}s`;
+    }
+    if (!isPhone && flag.carrierName) {
+      const shortName = flag.carrierName.slice(0, 10);
+      return `TAŞINIYOR · ${shortName}`;
+    }
+    return 'TAŞINIYOR';
+  };
 
   const healSlotAria = hud.isHealing
     ? 'Can İğnesi uygulanıyor'
@@ -651,6 +678,40 @@ export function MatchHud({
           style={{ opacity: adsFocusOpacity }}
           aria-hidden="true"
         />
+      )}
+
+      {/* v1.8.0 CTF Taşıyıcı Hafif Alt-Yan Parıltı (merkez nişangâh %100 temiz) */}
+      {isCtfMode && showCombatPanels && hud.carryingFlag !== null && (
+        <div
+          className={`hud-ctf-carrier-edge-glow is-${hud.carryingFlag}`}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* v1.8.0 CTF Ekran-İçi 3D Bayrak İşaretçileri (GameEngine tarafından doğrudan DOM'da konumlandırılır) */}
+      {isCtfMode && (
+        <div className="hud-ctf-world-markers" aria-hidden="true">
+          <div
+            ref={(el) => onCtfMarkerRef?.('red', el)}
+            className="hud-ctf-marker"
+            data-ctf-marker="red"
+            style={{ display: 'none' }}
+          >
+            <span className="hud-ctf-marker-arrow">▸</span>
+            <span className="hud-ctf-marker-icon">⚑</span>
+            <span className="hud-ctf-marker-label" />
+          </div>
+          <div
+            ref={(el) => onCtfMarkerRef?.('blue', el)}
+            className="hud-ctf-marker"
+            data-ctf-marker="blue"
+            style={{ display: 'none' }}
+          >
+            <span className="hud-ctf-marker-arrow">▸</span>
+            <span className="hud-ctf-marker-icon">⚑</span>
+            <span className="hud-ctf-marker-label" />
+          </div>
+        </div>
       )}
 
       {/* Sol Üst: Kare Taktik Mini Harita (MinimapRadar) + Altında Karbon Doğuş Koruması */}
@@ -807,41 +868,92 @@ export function MatchHud({
           </div>
         ) : (
           <div className="hud-score-row">
-            <div className={`hud-score-capsule${hud.isOvertime ? ' overtime' : ''}`}>
-              <div className="hud-team-score red tabular-nums">
-                <span className="pixel-team-badge red" aria-hidden="true" />
-                <span>{hud.scoreRed}</span>
+            <div
+              className={`hud-score-capsule${hud.isOvertime ? ' overtime' : ''}${
+                isCtfMode ? ' is-ctf' : ''
+              }`}
+            >
+              <div className="hud-score-capsule-top">
+                <div className="hud-team-score red tabular-nums">
+                  <span className="pixel-team-badge red" aria-hidden="true" />
+                  <span>{hud.scoreRed}</span>
+                </div>
+
+                <div className="hud-match-clock">
+                  {hud.isOvertime ? (
+                    isCtfMode ? (
+                      <>
+                        <span className="hud-clock-main overtime">ALTIN BAYRAK</span>
+                        <span className="hud-clock-sub overtime">İLK TESLİM KAZANIR</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="hud-clock-main overtime">SON VURUŞ</span>
+                        <span className="hud-clock-sub overtime">İLK ÖLDÜRME KAZANIR</span>
+                      </>
+                    )
+                  ) : isCtfMode ? (
+                    <>
+                      <span className="hud-clock-main tabular-nums">
+                        {formatClock(hud.remainingSeconds ?? hud.elapsedSeconds)}
+                      </span>
+                      <span className="hud-clock-sub tabular-nums">
+                        HEDEF: {hud.targetFlags ?? hud.ctf?.targetFlags ?? 3} BAYRAK
+                      </span>
+                    </>
+                  ) : hud.remainingSeconds !== null ? (
+                    <>
+                      <span className="hud-clock-main tabular-nums">
+                        {formatClock(hud.remainingSeconds)}
+                      </span>
+                      <span className="hud-clock-sub">SÜRE BAZLI</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="hud-clock-main tabular-nums">
+                        {formatClock(hud.elapsedSeconds)}
+                      </span>
+                      <span className="hud-clock-sub tabular-nums">
+                        Hedef: {hud.targetKills ?? 25}
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                <div className="hud-team-score blue tabular-nums">
+                  <span>{hud.scoreBlue}</span>
+                  <span className="pixel-team-badge blue" aria-hidden="true" />
+                </div>
               </div>
 
-              <div className="hud-match-clock">
-                {hud.isOvertime ? (
-                  <>
-                    <span className="hud-clock-main overtime">SON VURUŞ</span>
-                    <span className="hud-clock-sub overtime">İLK ÖLDÜRME KAZANIR</span>
-                  </>
-                ) : hud.remainingSeconds !== null ? (
-                  <>
-                    <span className="hud-clock-main tabular-nums">
-                      {formatClock(hud.remainingSeconds)}
+              {isCtfMode && hud.ctf && (
+                <div className="hud-ctf-flags-bar" aria-label="Bayrak durumları">
+                  <div
+                    className={`hud-ctf-flag-pill is-red is-${hud.ctf.redFlag.status}`}
+                    data-flag-team="red"
+                    data-flag-status={hud.ctf.redFlag.status}
+                  >
+                    <span className="hud-ctf-flag-glyph" aria-hidden="true">
+                      ⚑
                     </span>
-                    <span className="hud-clock-sub">SÜRE BAZLI</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="hud-clock-main tabular-nums">
-                      {formatClock(hud.elapsedSeconds)}
+                    <span className="hud-ctf-flag-text tabular-nums">
+                      {formatFlagPillStatus(hud.ctf.redFlag)}
                     </span>
-                    <span className="hud-clock-sub tabular-nums">
-                      Hedef: {hud.targetKills ?? 25}
+                  </div>
+                  <div
+                    className={`hud-ctf-flag-pill is-blue is-${hud.ctf.blueFlag.status}`}
+                    data-flag-team="blue"
+                    data-flag-status={hud.ctf.blueFlag.status}
+                  >
+                    <span className="hud-ctf-flag-text tabular-nums">
+                      {formatFlagPillStatus(hud.ctf.blueFlag)}
                     </span>
-                  </>
-                )}
-              </div>
-
-              <div className="hud-team-score blue tabular-nums">
-                <span>{hud.scoreBlue}</span>
-                <span className="pixel-team-badge blue" aria-hidden="true" />
-              </div>
+                    <span className="hud-ctf-flag-glyph" aria-hidden="true">
+                      ⚑
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
 
             {isTablet && (
@@ -863,9 +975,56 @@ export function MatchHud({
           </div>
         )}
 
+        {isCtfMode && showCombatPanels && hud.carryingFlag !== null && (
+          <div
+            className={`hud-ctf-carrier-banner ${
+              hud.ctfDeliveryBlocked ? 'is-blocked' : 'is-deliverable'
+            }`}
+            role="status"
+            aria-live="polite"
+          >
+            {hud.ctfDeliveryBlocked ? (
+              <>
+                <span>
+                  ⚠ BAYRAĞI TAŞIYORSUN — TESLİM İÇİN ÖNCE KENDİ BAYRAĞINI İADE ET
+                </span>
+                {hud.localBaseDistanceMeters !== null &&
+                  hud.localBaseDistanceMeters <= 3 && (
+                    <span className="hud-ctf-blocked-urgent">
+                      KENDİ BAYRAĞINI ÖNCE İADE ET!
+                    </span>
+                  )}
+              </>
+            ) : (
+              <>
+                <span>⚑ BAYRAĞI TAŞIYORSUN — KENDİ ÜSSÜNE GÖTÜR</span>
+                <span className="hud-ctf-carrier-meta tabular-nums">
+                  {hud.localBaseDistanceMeters !== null
+                    ? `${hud.localBaseDistanceMeters}m · `
+                    : ''}
+                  -%10 HIZ
+                </span>
+              </>
+            )}
+          </div>
+        )}
+
         {overtimeBannerVisible && !introActive && (
           <div className="hud-overtime-banner" role="alert">
-            SON VURUŞ — İLK ÖLDÜRMEYİ ALAN TAKIM KAZANIR!
+            {isCtfMode
+              ? 'ALTIN BAYRAK — İLK BAYRAK TESLİMİNİ YAPAN TAKIM KAZANIR!'
+              : 'SON VURUŞ — İLK ÖLDÜRMEYİ ALAN TAKIM KAZANIR!'}
+          </div>
+        )}
+
+        {ctfAnnouncement && !introActive && (
+          <div
+            key={ctfAnnouncement.id}
+            className={`hud-ctf-announcement is-${ctfAnnouncement.tone}`}
+            role="status"
+            aria-live="polite"
+          >
+            {ctfAnnouncement.text}
           </div>
         )}
 
@@ -1173,7 +1332,7 @@ export function MatchHud({
             </div>
           )}
 
-          {/* Kompakt Ekipman Şeridi (Yıkıcı Mod'da yalnızca Slot 1 Pompalı + Slot 3 Bıçak; Tablette yerine .touch-slot-strip gösterilir) */}
+          {/* Kompakt Ekipman Şeridi (Pompalı/Sniper Modunda yalnızca Slot 1 Ana Silah + Slot 3 Bıçak; Tablette yerine .touch-slot-strip gösterilir) */}
           {!isTablet && (
             <>
               <div className="hud-slot-strip" aria-label="Ekipman slotları">
@@ -1186,7 +1345,7 @@ export function MatchHud({
                   <WeaponPixelSprite weaponId={hud.weaponId} width={26} height={11} />
                 </div>
 
-                {!isShotgunOnly && (
+                {!isRestrictedMode && (
                   <div
                     className={`hud-slot-item${hud.activeSlot === 'pistol' ? ' active' : ''}`}
                   >
@@ -1206,7 +1365,7 @@ export function MatchHud({
                   <WeaponPixelSprite weaponId="knife" width={20} height={11} />
                 </div>
 
-                {!isShotgunOnly && (
+                {!isRestrictedMode && (
                   <div
                     className={`hud-slot-item${hud.activeSlot === 'grenade' ? ' active' : ''}${
                       hud.grenades === 0 ? ' depleted' : ''

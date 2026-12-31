@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
+  CTF_END_CONDITIONS,
   DEFAULT_GAME_MODE,
   DEFAULT_MAP_ID,
+  DEFAULT_MATCH_MODE,
   FORMAT_TEAM_CAPACITY,
   GAME_MODES,
   GAME_MODE_DESCRIPTIONS,
@@ -10,19 +12,18 @@ import {
   MATCH_END_CONFIG,
   MATCH_FORMATS,
   VALIDATION,
-  getDefaultEndConditionForFormat,
-  isFormatSupportedEndCondition,
+  getDefaultEndConditionForMode,
+  isModeSupportedEndCondition,
+  isRestrictedGameMode,
   validateRoomName,
   validateRoomPassword,
   type GameMode,
   type MapId,
   type MatchEndCondition,
   type MatchFormat,
+  type MatchMode,
 } from '@breakshooter/shared';
-import {
-  DEFAULT_PLAYABLE_MODE_ID,
-  GAME_MODE_CHOICES,
-} from '../data/gameModes.ts';
+import { GAME_MODE_CHOICES } from '../data/gameModes.ts';
 import {
   MAP_CATALOG,
   MAP_CHOICES,
@@ -38,10 +39,12 @@ interface CreateLobbyModalProps {
   open: boolean;
   nickname: string;
   initialMapId?: MapId;
+  initialMatchMode?: MatchMode;
   onClose: () => void;
   onSubmit: (payload: {
     roomName: string;
     mapId: MapId;
+    matchMode: MatchMode;
     format: MatchFormat;
     endCondition: MatchEndCondition;
     gameMode: GameMode;
@@ -55,11 +58,11 @@ const GAME_MODE_OPTIONS = GAME_MODES.map((m) => ({
   title: GAME_MODE_DESCRIPTIONS[m],
 }));
 
-const UPCOMING_MAP_CHOICES = MAP_CHOICES.filter((item) => !item.available);
+const TDM_END_CONDITIONS = MATCH_END_CONDITIONS.filter(
+  (id) => MATCH_END_CONFIG[id].mode !== 'flags'
+);
 
-const DEFAULT_PLAYABLE_MODE =
-  GAME_MODE_CHOICES.find((item) => item.id === DEFAULT_PLAYABLE_MODE_ID && item.available) ??
-  GAME_MODE_CHOICES[0];
+const UPCOMING_MAP_CHOICES = MAP_CHOICES.filter((item) => !item.available);
 
 function getDefaultRoomName(nickname: string, mapName: string): string {
   const maxLen = VALIDATION.roomNameMaxLength;
@@ -91,22 +94,21 @@ export function CreateLobbyModal({
   open,
   nickname,
   initialMapId = DEFAULT_MAP_ID,
+  initialMatchMode = DEFAULT_MATCH_MODE,
   onClose,
   onSubmit,
 }: CreateLobbyModalProps) {
   const initialMap = getMapCatalogItem(initialMapId);
   const [selectedMapId, setSelectedMapId] = useState<MapId>(initialMap.id);
-  const [selectedPlayableModeId, setSelectedPlayableModeId] = useState<string>(
-    DEFAULT_PLAYABLE_MODE.id
-  );
+  const [matchMode, setMatchMode] = useState<MatchMode>(initialMatchMode);
   const [roomName, setRoomName] = useState(() =>
     getDefaultRoomName(nickname, initialMap.name)
   );
   const [roomNameCustomized, setRoomNameCustomized] = useState(false);
   const [format, setFormat] = useState<MatchFormat>(initialMap.defaultFormat);
   const [gameMode, setGameMode] = useState<GameMode>(DEFAULT_GAME_MODE);
-  const [endCondition, setEndCondition] = useState<MatchEndCondition>(
-    initialMap.defaultEndCondition
+  const [endCondition, setEndCondition] = useState<MatchEndCondition>(() =>
+    getDefaultEndConditionForMode(initialMatchMode, initialMap.defaultFormat)
   );
   const [endConditionCustomized, setEndConditionCustomized] = useState(false);
   const [password, setPassword] = useState('');
@@ -118,31 +120,35 @@ export function CreateLobbyModal({
     if (open) {
       const startMap = getMapCatalogItem(initialMapId);
       setSelectedMapId(startMap.id);
-      setSelectedPlayableModeId(DEFAULT_PLAYABLE_MODE.id);
+      setMatchMode(initialMatchMode);
       setRoomName(getDefaultRoomName(nickname, startMap.name));
       setRoomNameCustomized(false);
       setFormat(startMap.defaultFormat);
       setGameMode(DEFAULT_GAME_MODE);
-      setEndCondition(startMap.defaultEndCondition);
+      setEndCondition(getDefaultEndConditionForMode(initialMatchMode, startMap.defaultFormat));
       setEndConditionCustomized(false);
       setPassword('');
       setShowPassword(false);
       setError(null);
       setSubmitting(false);
     }
-  }, [open, nickname, initialMapId]);
+  }, [open, nickname, initialMapId, initialMatchMode]);
 
   const selectedMap = getMapCatalogItem(selectedMapId);
+  const isCtfMode = matchMode === 'capture_the_flag';
   const activePlayableMode =
-    GAME_MODE_CHOICES.find(
-      (item) => item.id === selectedPlayableModeId && item.available
-    ) ?? DEFAULT_PLAYABLE_MODE;
+    GAME_MODE_CHOICES.find((item) => item.id === matchMode && item.available) ??
+    GAME_MODE_CHOICES[0];
   const activeFormat = selectedMap.formats.includes(format)
     ? format
     : selectedMap.defaultFormat;
-  const activeEndCondition = isFormatSupportedEndCondition(activeFormat, endCondition)
+  const activeEndCondition = isModeSupportedEndCondition(
+    matchMode,
+    activeFormat,
+    endCondition
+  )
     ? endCondition
-    : getDefaultEndConditionForFormat(activeFormat);
+    : getDefaultEndConditionForMode(matchMode, activeFormat);
   const isLargeFormat = FORMAT_TEAM_CAPACITY[activeFormat] >= 4;
   const totalPlayers = FORMAT_TEAM_CAPACITY[activeFormat] * 2;
   const defaultRoomName = getDefaultRoomName(nickname, selectedMap.name);
@@ -153,9 +159,11 @@ export function CreateLobbyModal({
   const unsupportedEndTitle = isLargeFormat
     ? '1v1 ve 2v2 maçlarda geçerli'
     : '4v4 ve 6v6 maçlarda geçerli';
-  const endConditionFormatHint = isLargeFormat
-    ? '4v4 ve 6v6 maçlarda 50–100 öldürme veya 10–30 dakika seçilebilir.'
-    : '1v1 ve 2v2 maçlarda 10–25 öldürme veya 5–10 dakika seçilebilir.';
+  const endConditionFormatHint = isCtfMode
+    ? '10 dakika tavan süre · Süre dolduğunda skor eşitse Altın Bayrak uzatması başlar (ilk bayrak teslimi kazanır).'
+    : isLargeFormat
+      ? '4v4 ve 6v6 maçlarda 50–100 öldürme veya 10–30 dakika seçilebilir.'
+      : '1v1 ve 2v2 maçlarda 10–25 öldürme veya 5–10 dakika seçilebilir.';
   const formatOptions = MATCH_FORMATS.map((fmt) => {
     const supported = selectedMap.formats.includes(fmt);
     return {
@@ -167,16 +175,18 @@ export function CreateLobbyModal({
         : unsupportedFormatTitle,
     };
   });
-  const endConditionOptions = MATCH_END_CONDITIONS.map((id) => {
-    const supported = isFormatSupportedEndCondition(activeFormat, id);
-    const cfg = MATCH_END_CONFIG[id];
-    return {
-      value: id,
-      label: cfg.label,
-      disabled: !supported,
-      title: supported ? cfg.label : unsupportedEndTitle,
-    };
-  });
+  const endConditionOptions = (isCtfMode ? CTF_END_CONDITIONS : TDM_END_CONDITIONS).map(
+    (id) => {
+      const supported = isModeSupportedEndCondition(matchMode, activeFormat, id);
+      const cfg = MATCH_END_CONFIG[id];
+      return {
+        value: id,
+        label: cfg.label,
+        disabled: !supported,
+        title: supported ? cfg.label : unsupportedEndTitle,
+      };
+    }
+  );
 
   const handleSelectMap = (nextMapId: MapId) => {
     const prevDefaultName = getDefaultRoomName(nickname, selectedMap.name);
@@ -191,9 +201,9 @@ export function CreateLobbyModal({
       setFormat(nextFormat);
     }
 
-    if (!isFormatSupportedEndCondition(nextFormat, endCondition)) {
-      setEndCondition(getDefaultEndConditionForFormat(nextFormat));
-    } else if (!endConditionCustomized) {
+    if (!isModeSupportedEndCondition(matchMode, nextFormat, endCondition)) {
+      setEndCondition(getDefaultEndConditionForMode(matchMode, nextFormat));
+    } else if (!endConditionCustomized && !isCtfMode) {
       setEndCondition(nextMap.defaultEndCondition);
     }
 
@@ -213,25 +223,27 @@ export function CreateLobbyModal({
   const handleFormatChange = (nextFormat: MatchFormat) => {
     if (!selectedMap.formats.includes(nextFormat)) return;
     setFormat(nextFormat);
-    if (!isFormatSupportedEndCondition(nextFormat, endCondition)) {
-      setEndCondition(getDefaultEndConditionForFormat(nextFormat));
+    if (!isModeSupportedEndCondition(matchMode, nextFormat, endCondition)) {
+      setEndCondition(getDefaultEndConditionForMode(matchMode, nextFormat));
     }
     if (error) setError(null);
   };
 
   const handleEndConditionChange = (nextEnd: MatchEndCondition) => {
-    if (!isFormatSupportedEndCondition(activeFormat, nextEnd)) return;
+    if (!isModeSupportedEndCondition(matchMode, activeFormat, nextEnd)) return;
     setEndCondition(nextEnd);
     setEndConditionCustomized(true);
     if (error) setError(null);
   };
 
   const handleSelectPlayableMode = (modeId: string) => {
-    const candidate = GAME_MODE_CHOICES.find(
-      (item) => item.id === modeId && item.available
-    );
-    if (!candidate) return;
-    setSelectedPlayableModeId(candidate.id);
+    if (modeId !== 'team_deathmatch' && modeId !== 'capture_the_flag') return;
+    if (modeId === matchMode) return;
+    setMatchMode(modeId);
+    if (!isModeSupportedEndCondition(modeId, activeFormat, endCondition)) {
+      setEndCondition(getDefaultEndConditionForMode(modeId, activeFormat));
+      setEndConditionCustomized(false);
+    }
     if (error) setError(null);
   };
 
@@ -256,8 +268,8 @@ export function CreateLobbyModal({
       return;
     }
 
-    if (!isFormatSupportedEndCondition(activeFormat, activeEndCondition)) {
-      setError('Seçili maç bitiş koşulu bu maç formatında desteklenmiyor.');
+    if (!isModeSupportedEndCondition(matchMode, activeFormat, activeEndCondition)) {
+      setError('Seçili maç bitiş koşulu bu oyun modunda desteklenmiyor.');
       return;
     }
 
@@ -266,6 +278,7 @@ export function CreateLobbyModal({
     const res = await onSubmit({
       roomName: nameCheck.value,
       mapId: selectedMap.id,
+      matchMode,
       format: activeFormat,
       endCondition: activeEndCondition,
       gameMode,
@@ -453,7 +466,7 @@ export function CreateLobbyModal({
             aria-label="Oyun Modu"
           >
             {GAME_MODE_CHOICES.map((mode) => {
-              const selected = mode.available && mode.id === activePlayableMode.id;
+              const selected = mode.available && mode.id === matchMode;
               const isDisabled = submitting || !mode.available;
               return (
                 <button
@@ -511,12 +524,15 @@ export function CreateLobbyModal({
             <span className="field-label">Maç Varyantı</span>
             <SegmentedControl
               ariaLabel="Maç Varyantı"
+              className="create-lobby-variant-segmented"
               options={GAME_MODE_OPTIONS}
               value={gameMode}
               onChange={setGameMode}
               disabled={submitting}
             />
-            <span className={`field-hint${gameMode === 'shotgun_only' ? ' mode-desc-hint' : ''}`}>
+            <span
+              className={`field-hint${isRestrictedGameMode(gameMode) ? ' mode-desc-hint' : ''}`}
+            >
               {GAME_MODE_DESCRIPTIONS[gameMode]}
             </span>
           </div>
@@ -526,7 +542,9 @@ export function CreateLobbyModal({
           <span className="field-label">Maç Bitiş Koşulu</span>
           <SegmentedControl
             ariaLabel="Maç Bitiş Koşulu"
-            className="create-lobby-end-segmented"
+            className={
+              isCtfMode ? 'create-lobby-ctf-end-segmented' : 'create-lobby-end-segmented'
+            }
             options={endConditionOptions}
             value={activeEndCondition}
             onChange={handleEndConditionChange}
@@ -535,9 +553,11 @@ export function CreateLobbyModal({
           <span className="field-hint create-lobby-format-note">
             {endConditionFormatHint}
           </span>
-          <span className="field-hint">
-            Süre bazlı maçlarda eşitlik olursa Son Vuruş başlar.
-          </span>
+          {!isCtfMode && (
+            <span className="field-hint">
+              Süre bazlı maçlarda eşitlik olursa Son Vuruş başlar.
+            </span>
+          )}
         </div>
 
         {error && (

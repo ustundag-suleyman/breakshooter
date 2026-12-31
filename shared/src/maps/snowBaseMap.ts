@@ -1,6 +1,7 @@
 import type {
   MapBounds,
   MapCollider,
+  MapFutureObjectives,
   MapPatrolWaypoint,
   MapSpawnZoneBox,
   SmoothRampSpec,
@@ -478,3 +479,16 @@ export const SNOW_BASE_PATROL_WAYPOINTS: readonly MapPatrolWaypoint[] = [
   { id: 'wp_sb_bunk_sw', lane: 'east_bunker', x: 25.0, y: 0.04, z: 24.0 },
   { id: 'wp_sb_bunk_se', lane: 'east_bunker', x: 40.0, y: 0.04, z: 24.0 },
 ] as const;
+
+/**
+ * KARLI ASKERİ ÜS — Bayrak Taşıma (CTF) hedef koordinatları.
+ * Kaynak: design/V1_8_0_CTF_AND_VARIANTS_SPEC.md §3.2
+ */
+export const SNOW_BASE_FUTURE_OBJECTIVES: Readonly<MapFutureObjectives> = {
+  ctf: {
+    flagRed: { id: 'ctf_flag_red', x: -37.5, y: 0.0, z: -53.0, radiusMeters: 2.0 },
+    flagBlue: { id: 'ctf_flag_blue', x: 37.5, y: 0.0, z: 53.0, radiusMeters: 2.0 },
+    escapeNorth: { id: 'ctf_escape_north', x: 0.0, y: 0.0, z: -31.5, widthMeters: 5.0, lengthMeters: 28.0 },
+    escapeSouth: { id: 'ctf_escape_south', x: 0.0, y: 0.0, z: 31.5, widthMeters: 5.0, lengthMeters: 28.0 },
+  },
+} as const;

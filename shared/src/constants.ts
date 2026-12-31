@@ -3,6 +3,7 @@ import type {
   BotDifficultyConfig,
   CombatSourceId,
   CombatSourceMeta,
+  CtfConfig,
   EquipmentSlot,
   FirearmConfig,
   FirearmId,
@@ -16,6 +17,7 @@ import type {
   MatchEndCondition,
   MatchEndConfig,
   MatchFormat,
+  MatchMode,
   OperatorConfig,
   OperatorId,
   PistolConfig,
@@ -26,7 +28,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v1.7.1' as const;
+export const APP_VERSION = 'v1.8.0' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -49,6 +51,22 @@ export const AFK_HOST_TIMEOUT_SECONDS = 15;
 
 export const TEAM_IDS: readonly TeamId[] = ['red', 'blue'] as const;
 export const LOBBY_ROLES: readonly LobbyRole[] = ['red', 'blue'] as const;
+export const MATCH_MODES: readonly MatchMode[] = [
+  'team_deathmatch',
+  'capture_the_flag',
+] as const;
+export const DEFAULT_MATCH_MODE: MatchMode = 'team_deathmatch';
+
+export const MATCH_MODE_LABELS: Readonly<Record<MatchMode, string>> = {
+  team_deathmatch: 'Takımlı Ölüm Maçı',
+  capture_the_flag: 'Bayrak Taşıma',
+} as const;
+
+export const MATCH_MODE_SHORT_LABELS: Readonly<Record<MatchMode, string>> = {
+  team_deathmatch: 'TDM',
+  capture_the_flag: 'BAYRAK',
+} as const;
+
 export const MATCH_FORMATS: readonly MatchFormat[] = [
   '1v1',
   '2v2',
@@ -71,6 +89,8 @@ export const MATCH_END_CONDITIONS: readonly MatchEndCondition[] = [
   'time_900',
   'time_1200',
   'time_1800',
+  'flags_3',
+  'flags_5',
 ] as const;
 export const SMALL_FORMAT_END_CONDITIONS: readonly MatchEndCondition[] = [
   'kills_10',
@@ -87,7 +107,16 @@ export const LARGE_FORMAT_END_CONDITIONS: readonly MatchEndCondition[] = [
   'time_1200',
   'time_1800',
 ] as const;
-export const GAME_MODES: readonly GameMode[] = ['standard', 'shotgun_only'] as const;
+export const CTF_END_CONDITIONS: readonly MatchEndCondition[] = [
+  'flags_3',
+  'flags_5',
+] as const;
+export const DEFAULT_CTF_END_CONDITION: MatchEndCondition = 'flags_3';
+export const GAME_MODES: readonly GameMode[] = [
+  'standard',
+  'shotgun_only',
+  'sniper_only',
+] as const;
 export const OPERATOR_IDS: readonly OperatorId[] = [
   'kaplan',
   'tilki',
@@ -135,6 +164,7 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
     id: 'kills_10',
     mode: 'kills',
     targetKills: 10,
+    targetFlags: null,
     durationSeconds: null,
     label: '10 Öldürme',
     shortLabel: '10 Öld',
@@ -143,6 +173,7 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
     id: 'kills_25',
     mode: 'kills',
     targetKills: 25,
+    targetFlags: null,
     durationSeconds: null,
     label: '25 Öldürme',
     shortLabel: '25 Öld',
@@ -151,6 +182,7 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
     id: 'kills_50',
     mode: 'kills',
     targetKills: 50,
+    targetFlags: null,
     durationSeconds: null,
     label: '50 Öldürme',
     shortLabel: '50 Öld',
@@ -159,6 +191,7 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
     id: 'kills_75',
     mode: 'kills',
     targetKills: 75,
+    targetFlags: null,
     durationSeconds: null,
     label: '75 Öldürme',
     shortLabel: '75 Öld',
@@ -167,6 +200,7 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
     id: 'kills_100',
     mode: 'kills',
     targetKills: 100,
+    targetFlags: null,
     durationSeconds: null,
     label: '100 Öldürme',
     shortLabel: '100 Öld',
@@ -175,6 +209,7 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
     id: 'time_300',
     mode: 'time',
     targetKills: null,
+    targetFlags: null,
     durationSeconds: 300,
     label: '5 Dakika',
     shortLabel: '5 dk',
@@ -183,6 +218,7 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
     id: 'time_600',
     mode: 'time',
     targetKills: null,
+    targetFlags: null,
     durationSeconds: 600,
     label: '10 Dakika',
     shortLabel: '10 dk',
@@ -191,6 +227,7 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
     id: 'time_900',
     mode: 'time',
     targetKills: null,
+    targetFlags: null,
     durationSeconds: 900,
     label: '15 Dakika',
     shortLabel: '15 dk',
@@ -199,6 +236,7 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
     id: 'time_1200',
     mode: 'time',
     targetKills: null,
+    targetFlags: null,
     durationSeconds: 1200,
     label: '20 Dakika',
     shortLabel: '20 dk',
@@ -207,11 +245,75 @@ export const MATCH_END_CONFIG: Readonly<Record<MatchEndCondition, MatchEndConfig
     id: 'time_1800',
     mode: 'time',
     targetKills: null,
+    targetFlags: null,
     durationSeconds: 1800,
     label: '30 Dakika',
     shortLabel: '30 dk',
   },
+  flags_3: {
+    id: 'flags_3',
+    mode: 'flags',
+    targetKills: null,
+    targetFlags: 3,
+    durationSeconds: 600,
+    label: '3 Bayrak',
+    shortLabel: '3 Bayrak',
+  },
+  flags_5: {
+    id: 'flags_5',
+    mode: 'flags',
+    targetKills: null,
+    targetFlags: 5,
+    durationSeconds: 600,
+    label: '5 Bayrak',
+    shortLabel: '5 Bayrak',
+  },
 } as const;
+
+export const CTF_CONFIG: Readonly<CtfConfig> = {
+  pickupRadiusMeters: 2.0,
+  maxInteractDeltaY: 1.8,
+  dropReturnSeconds: 20.0,
+  carrierSpeedMultiplier: 0.9,
+  enemyCarrierPingIntervalMs: 2000,
+  enemyCarrierPingVisibleMs: 1400,
+  matchTimeLimitSeconds: 600,
+  defaultTargetFlags: 3,
+} as const;
+
+export function getLockedWeaponForGameMode(gameMode: GameMode): WeaponId | null {
+  if (gameMode === 'shotgun_only') return 'shotgun';
+  if (gameMode === 'sniper_only') return 'sniper';
+  return null;
+}
+
+export function isRestrictedGameMode(gameMode: GameMode): boolean {
+  return gameMode !== 'standard';
+}
+
+export function isSlotAllowedInGameMode(
+  gameMode: GameMode,
+  slot: EquipmentSlot
+): boolean {
+  if (gameMode === 'standard') return true;
+  return slot === 'primary' || slot === 'knife';
+}
+
+export function computeCtfMvpScore(stat: {
+  flagCaptures: number;
+  flagReturns: number;
+  kills: number;
+  deaths: number;
+  damageDealt: number;
+}): number {
+  return Math.round(
+    stat.flagCaptures * 450 +
+      stat.flagReturns * 150 +
+      stat.kills * 100 +
+      stat.damageDealt * 0.25 -
+      stat.deaths * 15
+  );
+}
 
 export const DEFAULT_MATCH_FORMAT: MatchFormat = '2v2';
 export const DEFAULT_MATCH_END_CONDITION: MatchEndCondition = 'kills_25';
@@ -259,12 +361,14 @@ export function getOperatorConfig(id: OperatorId): OperatorConfig {
 
 export const GAME_MODE_LABELS: Readonly<Record<GameMode, string>> = {
   standard: 'Standart',
-  shotgun_only: 'Yıkıcı Mod',
+  shotgun_only: 'Pompalı Modu',
+  sniper_only: 'Sniper Modu',
 } as const;
 
 export const GAME_MODE_DESCRIPTIONS: Readonly<Record<GameMode, string>> = {
   standard: 'Tüm silahlar ve ekipmanlar açık',
   shotgun_only: 'Sadece Pompalı · Beretta DT11 + Bıçak + Q İğne',
+  sniper_only: 'Sadece Sniper · Barrett M82 + Bıçak + Q İğne',
 } as const;
 
 export const BOT_DIFFICULTIES: readonly BotDifficulty[] = [

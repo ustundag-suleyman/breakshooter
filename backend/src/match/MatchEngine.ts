@@ -1,9 +1,12 @@
 import {
   AFK_HOST_TIMEOUT_SECONDS,
+  CTF_CONFIG,
   DEFAULT_BOT_DIFFICULTY,
   DEFAULT_GAME_MODE,
   DEFAULT_MAP_ID,
+  DEFAULT_MATCH_MODE,
   DEFAULT_OPERATOR_ID,
+  GAME_MODE_LABELS,
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
   KNIFE_CONFIG,
@@ -17,16 +20,20 @@ import {
   calculateGrenadeDamage,
   calculateWeaponDamage,
   classifyPlayerHitZone,
+  computeCtfMvpScore,
   createThrownGrenadeState,
   evaluateHeliIntroPose,
   generatePelletDirections,
   getAimDirection,
   getFirearmConfig,
   getHeliDropSlots,
+  getLockedWeaponForGameMode,
   getMapDefinition,
   getPlayerEyeHeight,
   getPlayerHeight,
   hasHeliIntro,
+  isRestrictedGameMode,
+  isSlotAllowedInGameMode,
   isValidEquipmentSlot,
   isValidWeaponId,
   raycastAABB,
@@ -40,6 +47,8 @@ import {
   type AckResponse,
   type BotDifficulty,
   type CombatSourceId,
+  type CtfFlagNetState,
+  type CtfFlagStatus,
   type EquipmentSlot,
   type FirearmId,
   type GameMode,
@@ -48,6 +57,7 @@ import {
   type MapCollider,
   type MapDefinition,
   type MapId,
+  type MatchCtfEvent,
   type MatchDamageTakenEvent,
   type MatchEndCondition,
   type MatchEndedEvent,
@@ -57,6 +67,7 @@ import {
   type MatchHitConfirmEvent,
   type MatchKillFeedEvent,
   type MatchMeleeEvent,
+  type MatchMode,
   type MatchMvpInfo,
   type MatchOvertimeEvent,
   type MatchShotEvent,
@@ -77,6 +88,7 @@ import {
 import {
   BotController,
   type BotActionBridge,
+  type BotCtfState,
 } from '../bot/BotController.js';
 import type { NavGrid } from '../bot/NavGrid.js';
 
@@ -99,11 +111,13 @@ export interface MatchEngineHooks {
   onDamageTaken?: (victimId: string, event: MatchDamageTakenEvent) => void;
   onKillFeed?: (event: MatchKillFeedEvent) => void;
   onOvertime?: (event: MatchOvertimeEvent) => void;
+  onCtfEvent?: (event: MatchCtfEvent) => void;
   onMatchEnded?: (event: MatchEndedEvent) => void;
 }
 
 export interface MatchEngineOptions {
   mapId?: MapId;
+  matchMode?: MatchMode;
   format: MatchFormat;
   endCondition: MatchEndCondition;
   gameMode?: GameMode;
@@ -164,12 +178,34 @@ interface InternalPlayer {
   kills: number;
   deaths: number;
   damageDealt: number;
+  flagCaptures: number;
+  flagReturns: number;
+  carryingFlag: TeamId | null;
   ping: number;
   lastProcessedSeq: number;
   lastDeath: PlayerDeathInfo | null;
   introSlotIndex?: number;
   inputQueue: PlayerInputPacket[];
   inputTimeBudgetSec: number;
+}
+
+interface InternalCtfFlag {
+  team: TeamId;
+  status: CtfFlagStatus;
+  baseX: number;
+  baseY: number;
+  baseZ: number;
+  x: number;
+  y: number;
+  z: number;
+  carrierId: string | null;
+  carrierName: string | null;
+  dropReturnRemainingMs: number;
+  carrierPingX?: number;
+  carrierPingY?: number;
+  carrierPingZ?: number;
+  carrierPingAtMs?: number;
+  nextPingAtMs: number;
 }
 
 interface InternalGrenade {
@@ -215,10 +251,12 @@ function round3(value: number): number {
 export class MatchEngine {
   private readonly mapId: MapId;
   private readonly mapDef: MapDefinition;
+  private readonly matchMode: MatchMode;
   private readonly format: MatchFormat;
   private readonly endCondition: MatchEndCondition;
   private readonly gameMode: GameMode;
   private readonly targetKills: number | null;
+  private readonly targetFlags: number | null;
   private readonly introTotalMs: number;
   private readonly colliders: readonly MapCollider[];
   private readonly spawnPoints: readonly SpawnPoint[];
@@ -230,6 +268,7 @@ export class MatchEngine {
   private readonly playerViewsBuffer: InternalPlayer[] = [];
   private readonly grenades: InternalGrenade[] = [];
   private readonly history: PositionHistoryFrame[] = [];
+  private readonly ctfFlags: Record<TeamId, InternalCtfFlag> | null;
 
   private botCount = 0;
   private status: RoomStatus = 'playing';
@@ -242,17 +281,27 @@ export class MatchEngine {
   private currentTimeMs: number;
   private killFeedSeq = 0;
   private grenadeSeq = 0;
+  private ctfEventSeq = 0;
   private spawnCounter: Record<TeamId, number> = { red: 0, blue: 0 };
 
   constructor(options: MatchEngineOptions) {
     this.mapId = options.mapId ?? DEFAULT_MAP_ID;
     this.mapDef = getMapDefinition(this.mapId);
+    this.matchMode = options.matchMode ?? DEFAULT_MATCH_MODE;
     this.format = options.format;
     this.endCondition = options.endCondition;
     this.gameMode = options.gameMode ?? DEFAULT_GAME_MODE;
     const endCfg = MATCH_END_CONFIG[options.endCondition];
-    this.targetKills = endCfg.targetKills;
-    this.remainingSeconds = endCfg.durationSeconds;
+    this.targetKills =
+      this.matchMode === 'team_deathmatch' ? endCfg.targetKills : null;
+    this.targetFlags =
+      this.matchMode === 'capture_the_flag'
+        ? (endCfg.targetFlags ?? CTF_CONFIG.defaultTargetFlags)
+        : null;
+    this.remainingSeconds =
+      this.matchMode === 'capture_the_flag'
+        ? (endCfg.durationSeconds ?? CTF_CONFIG.matchTimeLimitSeconds)
+        : endCfg.durationSeconds;
     const enableHeliIntro =
       hasHeliIntro(this.mapId) && !options.skipIntro;
     this.introTotalMs = enableHeliIntro
@@ -264,8 +313,54 @@ export class MatchEngine {
     this.hooks = options.hooks ?? {};
     this.rng = options.rng ?? Math.random;
     this.currentTimeMs = options.nowMs ?? Date.now();
+    if (this.matchMode === 'capture_the_flag') {
+      const ctfObj = this.mapDef.futureObjectives?.ctf;
+      const redBase = ctfObj?.flagRed ?? {
+        x: 0,
+        y: 0,
+        z: this.mapDef.bounds.minZ + 3.0,
+      };
+      const blueBase = ctfObj?.flagBlue ?? {
+        x: 0,
+        y: 0,
+        z: this.mapDef.bounds.maxZ - 3.0,
+      };
+      this.ctfFlags = {
+        red: {
+          team: 'red',
+          status: 'at_base',
+          baseX: redBase.x,
+          baseY: redBase.y,
+          baseZ: redBase.z,
+          x: redBase.x,
+          y: redBase.y,
+          z: redBase.z,
+          carrierId: null,
+          carrierName: null,
+          dropReturnRemainingMs: 0,
+          nextPingAtMs: 0,
+        },
+        blue: {
+          team: 'blue',
+          status: 'at_base',
+          baseX: blueBase.x,
+          baseY: blueBase.y,
+          baseZ: blueBase.z,
+          x: blueBase.x,
+          y: blueBase.y,
+          z: blueBase.z,
+          carrierId: null,
+          carrierName: null,
+          dropReturnRemainingMs: 0,
+          nextPingAtMs: 0,
+        },
+      };
+    } else {
+      this.ctfFlags = null;
+    }
     this.botController = new BotController({
       mapId: this.mapId,
+      matchMode: this.matchMode,
       difficulty: options.botDifficulty ?? DEFAULT_BOT_DIFFICULTY,
       gameMode: this.gameMode,
       colliders: this.colliders,
@@ -368,12 +463,17 @@ export class MatchEngine {
     return this.gameMode;
   }
 
+  public getMatchMode(): MatchMode {
+    return this.matchMode;
+  }
+
   private createInternalPlayer(
     init: MatchPlayerInit,
     previewSpawn: { x: number; y: number; z: number; yaw: number }
   ): InternalPlayer {
-    const isShotgunOnly = this.gameMode === 'shotgun_only';
-    const effectiveWeaponId: WeaponId = isShotgunOnly ? 'shotgun' : init.weaponId;
+    const lockedWeapon = getLockedWeaponForGameMode(this.gameMode);
+    const isRestricted = isRestrictedGameMode(this.gameMode);
+    const effectiveWeaponId: WeaponId = lockedWeapon ?? init.weaponId;
     const weapon = WEAPONS[effectiveWeaponId];
     return {
       id: init.id,
@@ -398,14 +498,14 @@ export class MatchEngine {
       weaponId: effectiveWeaponId,
       pendingWeaponId: effectiveWeaponId,
       activeSlot: 'primary',
-      grenades: isShotgunOnly ? 0 : GRENADE_CONFIG.maxCarry,
+      grenades: isRestricted ? 0 : GRENADE_CONFIG.maxCarry,
       healCharges: HEAL_INJECTOR_CONFIG.maxCarry,
       isHealing: false,
       healRemainingMs: 0,
       ammo: weapon.magazineSize,
       reserveAmmo: weapon.reserveAmmo,
-      pistolAmmo: isShotgunOnly ? 0 : PISTOL_CONFIG.magazineSize,
-      pistolReserveAmmo: isShotgunOnly ? 0 : PISTOL_CONFIG.reserveAmmo,
+      pistolAmmo: isRestricted ? 0 : PISTOL_CONFIG.magazineSize,
+      pistolReserveAmmo: isRestricted ? 0 : PISTOL_CONFIG.reserveAmmo,
       isAds: false,
       isReloading: false,
       reloadRemainingMs: 0,
@@ -421,6 +521,9 @@ export class MatchEngine {
       kills: 0,
       deaths: 0,
       damageDealt: 0,
+      flagCaptures: 0,
+      flagReturns: 0,
+      carryingFlag: null,
       ping: init.isBot ? 0 : (init.ping ?? 0),
       lastProcessedSeq: 0,
       lastDeath: null,
@@ -506,6 +609,7 @@ export class MatchEngine {
       return false;
     }
 
+    this.dropCarriedFlag(existing, this.currentTimeMs);
     this.players.delete(removePlayerId);
     if (existing.isBot) {
       this.botCount = Math.max(0, this.botCount - 1);
@@ -623,12 +727,13 @@ export class MatchEngine {
       };
     }
 
-    if (this.gameMode === 'shotgun_only' && weaponId !== 'shotgun') {
+    const lockedWeapon = getLockedWeaponForGameMode(this.gameMode);
+    if (lockedWeapon && weaponId !== lockedWeapon) {
       return {
         ok: false,
         error: {
           code: 'INVALID_WEAPON',
-          message: 'Yıkıcı Modda yalnızca Beretta DT11 (pompalı) seçilebilir.',
+          message: `${GAME_MODE_LABELS[this.gameMode]} sırasında yalnızca ${WEAPONS[lockedWeapon].name} seçilebilir.`,
         },
       };
     }
@@ -694,12 +799,13 @@ export class MatchEngine {
           error: { code: 'INVALID_WEAPON', message: 'Geçersiz silah seçimi.' },
         };
       }
-      if (this.gameMode === 'shotgun_only' && weaponId !== 'shotgun') {
+      const lockedWeapon = getLockedWeaponForGameMode(this.gameMode);
+      if (lockedWeapon && weaponId !== lockedWeapon) {
         return {
           ok: false,
           error: {
             code: 'INVALID_WEAPON',
-            message: 'Yıkıcı Modda yalnızca Beretta DT11 (pompalı) kullanılabilir.',
+            message: `${GAME_MODE_LABELS[this.gameMode]} sırasında yalnızca ${WEAPONS[lockedWeapon].name} kullanılabilir.`,
           },
         };
       }
@@ -800,15 +906,12 @@ export class MatchEngine {
       };
     }
 
-    if (
-      this.gameMode === 'shotgun_only' &&
-      (slot === 'pistol' || slot === 'grenade')
-    ) {
+    if (!isSlotAllowedInGameMode(this.gameMode, slot)) {
       return {
         ok: false,
         error: {
           code: 'INVALID_SLOT',
-          message: 'Yıkıcı Modda tabanca ve el bombası kapalıdır.',
+          message: `${GAME_MODE_LABELS[this.gameMode]} sırasında tabanca ve el bombası kapalıdır.`,
         },
       };
     }
@@ -942,7 +1045,7 @@ export class MatchEngine {
       return false;
     }
 
-    if (this.gameMode === 'shotgun_only' && shooter.activeSlot === 'pistol') {
+    if (!isSlotAllowedInGameMode(this.gameMode, shooter.activeSlot)) {
       return false;
     }
 
@@ -1322,7 +1425,7 @@ export class MatchEngine {
       return false;
     }
 
-    if (this.gameMode === 'shotgun_only') {
+    if (!isSlotAllowedInGameMode(this.gameMode, 'grenade')) {
       return false;
     }
 
@@ -1565,7 +1668,8 @@ export class MatchEngine {
         dt,
         nowMs,
         this.playerViewsBuffer,
-        this.botActionBridge
+        this.botActionBridge,
+        this.getBotCtfState()
       );
       if (this.isFinished()) return;
     }
@@ -1793,7 +1897,12 @@ export class MatchEngine {
 
     if (this.isFinished()) return;
 
-    // Süre bazlı maç kontrolü + eşitlikte "Son Vuruş" uzatması
+    if (this.matchMode === 'capture_the_flag') {
+      this.stepCtf(dtMs, nowMs);
+      if (this.isFinished()) return;
+    }
+
+    // Süre bazlı maç kontrolü + eşitlikte uzatma ("Son Vuruş" veya "Altın Bayrak")
     if (this.status === 'playing' && this.remainingSeconds !== null) {
       this.remainingSeconds = Math.max(0, this.remainingSeconds - dt);
       if (this.remainingSeconds <= 0) {
@@ -1804,7 +1913,13 @@ export class MatchEngine {
         } else {
           this.status = 'overtime';
           this.isOvertime = true;
-          this.hooks.onOvertime?.({ message: 'SON VURUŞ' });
+          this.hooks.onOvertime?.({
+            message:
+              this.matchMode === 'capture_the_flag'
+                ? 'ALTIN BAYRAK'
+                : 'SON VURUŞ',
+            matchMode: this.matchMode,
+          });
         }
       }
     }
@@ -1813,6 +1928,7 @@ export class MatchEngine {
   public removePlayer(playerId: string): void {
     const existing = this.players.get(playerId);
     if (!existing) return;
+    this.dropCarriedFlag(existing, this.currentTimeMs);
     this.players.delete(playerId);
     if (existing.isBot) {
       this.botCount = Math.max(0, this.botCount - 1);
@@ -1868,6 +1984,7 @@ export class MatchEngine {
     return {
       serverTimeMs: nowMs,
       mapId: this.mapId,
+      matchMode: this.matchMode,
       status: this.status,
       scoreRed: this.scoreRed,
       scoreBlue: this.scoreBlue,
@@ -1876,13 +1993,412 @@ export class MatchEngine {
       elapsedSeconds: round3(this.elapsedSeconds),
       isOvertime: this.isOvertime,
       targetKills: this.targetKills,
+      targetFlags: this.targetFlags,
       endCondition: this.endCondition,
       gameMode: this.gameMode,
       introTotalMs: this.introTotalMs,
       introRemainingMs: Math.round(this.introRemainingMs),
+      ...(this.matchMode === 'capture_the_flag' && this.ctfFlags
+        ? {
+            ctf: {
+              targetFlags: this.targetFlags ?? CTF_CONFIG.defaultTargetFlags,
+              redFlag: this.toCtfFlagNetState(this.ctfFlags.red, true),
+              blueFlag: this.toCtfFlagNetState(this.ctfFlags.blue, true),
+            },
+          }
+        : {}),
       players,
       grenades,
     };
+  }
+
+  private toCtfFlagNetState(
+    flag: InternalCtfFlag,
+    maskCarriedPosition = true
+  ): CtfFlagNetState {
+    const maskPosition = maskCarriedPosition && flag.status === 'carried';
+    return {
+      team: flag.team,
+      status: flag.status,
+      baseX: round3(flag.baseX),
+      baseY: round3(flag.baseY),
+      baseZ: round3(flag.baseZ),
+      x: round3(
+        maskPosition ? (flag.carrierPingX ?? flag.baseX) : flag.x
+      ),
+      y: round3(
+        maskPosition ? (flag.carrierPingY ?? flag.baseY) : flag.y
+      ),
+      z: round3(
+        maskPosition ? (flag.carrierPingZ ?? flag.baseZ) : flag.z
+      ),
+      carrierId: flag.carrierId,
+      carrierName: flag.carrierName,
+      dropReturnRemainingMs: Math.round(flag.dropReturnRemainingMs),
+      ...(flag.carrierPingX !== undefined
+        ? { carrierPingX: round3(flag.carrierPingX) }
+        : {}),
+      ...(flag.carrierPingY !== undefined
+        ? { carrierPingY: round3(flag.carrierPingY) }
+        : {}),
+      ...(flag.carrierPingZ !== undefined
+        ? { carrierPingZ: round3(flag.carrierPingZ) }
+        : {}),
+      ...(flag.carrierPingAtMs !== undefined
+        ? { carrierPingAtMs: flag.carrierPingAtMs }
+        : {}),
+    };
+  }
+
+  private getBotCtfState(): BotCtfState | null {
+    if (this.matchMode !== 'capture_the_flag' || !this.ctfFlags) {
+      return null;
+    }
+    return {
+      redFlag: this.toCtfFlagNetState(this.ctfFlags.red, false),
+      blueFlag: this.toCtfFlagNetState(this.ctfFlags.blue, false),
+    };
+  }
+
+  private resetFlagToBase(flag: InternalCtfFlag): void {
+    if (flag.carrierId) {
+      const prevCarrier = this.players.get(flag.carrierId);
+      if (prevCarrier && prevCarrier.carryingFlag === flag.team) {
+        prevCarrier.carryingFlag = null;
+      }
+    }
+    flag.status = 'at_base';
+    flag.x = flag.baseX;
+    flag.y = flag.baseY;
+    flag.z = flag.baseZ;
+    flag.carrierId = null;
+    flag.carrierName = null;
+    flag.dropReturnRemainingMs = 0;
+    flag.carrierPingX = undefined;
+    flag.carrierPingY = undefined;
+    flag.carrierPingZ = undefined;
+    flag.carrierPingAtMs = undefined;
+    flag.nextPingAtMs = 0;
+  }
+
+  private dropFlagAt(
+    flag: InternalCtfFlag,
+    rawX: number,
+    rawY: number,
+    rawZ: number,
+    actor: InternalPlayer | null,
+    nowMs: number
+  ): void {
+    const bounds = this.mapDef.bounds;
+    const margin = 0.6;
+    const minX = bounds.minX + margin;
+    const maxX = bounds.maxX - margin;
+    const minZ = bounds.minZ + margin;
+    const maxZ = bounds.maxZ - margin;
+    const safeX =
+      minX <= maxX ? Math.max(minX, Math.min(maxX, rawX)) : rawX;
+    const safeZ =
+      minZ <= maxZ ? Math.max(minZ, Math.min(maxZ, rawZ)) : rawZ;
+
+    const downHit = raycastMap(
+      { x: safeX, y: rawY + 0.4, z: safeZ },
+      { x: 0, y: -1, z: 0 },
+      30,
+      this.colliders
+    );
+    const groundY = downHit ? Math.max(0, downHit.point.y) : 0;
+
+    flag.status = 'dropped';
+    flag.x = safeX;
+    flag.y = groundY;
+    flag.z = safeZ;
+    flag.carrierId = null;
+    flag.carrierName = null;
+    flag.dropReturnRemainingMs = CTF_CONFIG.dropReturnSeconds * 1000;
+    flag.carrierPingX = undefined;
+    flag.carrierPingY = undefined;
+    flag.carrierPingZ = undefined;
+    flag.carrierPingAtMs = undefined;
+    flag.nextPingAtMs = 0;
+
+    this.hooks.onCtfEvent?.({
+      id: `ctf_${++this.ctfEventSeq}_${nowMs}`,
+      kind: 'drop',
+      flagTeam: flag.team,
+      actorId: actor ? actor.id : null,
+      actorName: actor ? actor.nickname : null,
+      actorTeam: actor ? actor.team : null,
+      scoreRed: this.scoreRed,
+      scoreBlue: this.scoreBlue,
+      timestamp: nowMs,
+    });
+  }
+
+  private dropCarriedFlag(player: InternalPlayer, nowMs: number): void {
+    if (
+      this.matchMode !== 'capture_the_flag' ||
+      !this.ctfFlags ||
+      player.carryingFlag === null
+    ) {
+      return;
+    }
+    const flagTeam = player.carryingFlag;
+    const flag = this.ctfFlags[flagTeam];
+    player.carryingFlag = null;
+    if (flag.status !== 'carried' || flag.carrierId !== player.id) {
+      return;
+    }
+    this.dropFlagAt(flag, player.x, player.y, player.z, player, nowMs);
+  }
+
+  private getCtfInteractDistance(
+    player: InternalPlayer,
+    tx: number,
+    ty: number,
+    tz: number
+  ): number | null {
+    const dy = Math.abs(player.y - ty);
+    if (dy > CTF_CONFIG.maxInteractDeltaY) {
+      return null;
+    }
+    const dist = Math.hypot(player.x - tx, player.y - ty, player.z - tz);
+    if (dist > CTF_CONFIG.pickupRadiusMeters) {
+      return null;
+    }
+    return dist;
+  }
+
+  private assignFlagCarrier(
+    flag: InternalCtfFlag,
+    carrier: InternalPlayer,
+    nowMs: number
+  ): void {
+    flag.status = 'carried';
+    flag.carrierId = carrier.id;
+    flag.carrierName = carrier.nickname;
+    flag.x = carrier.x;
+    flag.y = carrier.y;
+    flag.z = carrier.z;
+    flag.dropReturnRemainingMs = 0;
+    flag.carrierPingX = carrier.x;
+    flag.carrierPingY = carrier.y;
+    flag.carrierPingZ = carrier.z;
+    flag.carrierPingAtMs = nowMs;
+    flag.nextPingAtMs = nowMs + CTF_CONFIG.enemyCarrierPingIntervalMs;
+
+    carrier.carryingFlag = flag.team;
+    if (carrier.spawnProtected) {
+      carrier.spawnProtected = false;
+      carrier.spawnProtectionRemainingMs = 0;
+    }
+
+    this.hooks.onCtfEvent?.({
+      id: `ctf_${++this.ctfEventSeq}_${nowMs}`,
+      kind: 'pickup',
+      flagTeam: flag.team,
+      actorId: carrier.id,
+      actorName: carrier.nickname,
+      actorTeam: carrier.team,
+      scoreRed: this.scoreRed,
+      scoreBlue: this.scoreBlue,
+      timestamp: nowMs,
+    });
+  }
+
+  private stepCtf(dtMs: number, nowMs: number): void {
+    if (!this.ctfFlags || this.isIntroActive() || this.isFinished()) {
+      return;
+    }
+
+    const teams: readonly TeamId[] = ['red', 'blue'];
+
+    // 1. Taşınan bayrak konumları & 2 sn düşman taşıyıcı ping güncellemesi
+    for (const team of teams) {
+      const flag = this.ctfFlags[team];
+      if (flag.status !== 'carried') continue;
+      const carrier = flag.carrierId ? this.players.get(flag.carrierId) : null;
+      if (!carrier || !carrier.isAlive) {
+        if (carrier && carrier.carryingFlag === flag.team) {
+          carrier.carryingFlag = null;
+        }
+        this.dropFlagAt(flag, flag.x, flag.y, flag.z, carrier ?? null, nowMs);
+        continue;
+      }
+      flag.x = carrier.x;
+      flag.y = carrier.y;
+      flag.z = carrier.z;
+      if (nowMs >= flag.nextPingAtMs) {
+        flag.carrierPingX = carrier.x;
+        flag.carrierPingY = carrier.y;
+        flag.carrierPingZ = carrier.z;
+        flag.carrierPingAtMs = nowMs;
+        flag.nextPingAtMs = nowMs + CTF_CONFIG.enemyCarrierPingIntervalMs;
+      }
+    }
+
+    // 2. Düşmüş bayrak 20 sn otomatik iade sayacı
+    for (const team of teams) {
+      const flag = this.ctfFlags[team];
+      if (flag.status !== 'dropped') continue;
+      flag.dropReturnRemainingMs = Math.max(0, flag.dropReturnRemainingMs - dtMs);
+      if (flag.dropReturnRemainingMs <= 0) {
+        this.resetFlagToBase(flag);
+        this.hooks.onCtfEvent?.({
+          id: `ctf_${++this.ctfEventSeq}_${nowMs}`,
+          kind: 'return',
+          flagTeam: flag.team,
+          actorId: null,
+          actorName: null,
+          actorTeam: null,
+          autoReturn: true,
+          scoreRed: this.scoreRed,
+          scoreBlue: this.scoreBlue,
+          timestamp: nowMs,
+        });
+      }
+    }
+
+    // 3. Bayrak alma (at_base / dropped) & anında iade (dropped)
+    for (const team of teams) {
+      const flag = this.ctfFlags[team];
+      if (flag.status === 'carried') continue;
+
+      let bestPlayer: InternalPlayer | null = null;
+      let bestDist = Infinity;
+      let bestIsReturn = false;
+
+      for (const player of this.players.values()) {
+        if (!player.isAlive || player.awaitingDeploy) continue;
+        const isFriendly = player.team === flag.team;
+        if (flag.status === 'at_base') {
+          if (isFriendly || player.carryingFlag !== null) continue;
+        } else {
+          // dropped: dost iade edebilir, rakip taşıyıcı değilse alabilir
+          if (!isFriendly && player.carryingFlag !== null) continue;
+        }
+
+        const dist = this.getCtfInteractDistance(player, flag.x, flag.y, flag.z);
+        if (dist === null) continue;
+
+        const isBetter =
+          bestPlayer === null ||
+          dist < bestDist - 1e-6 ||
+          (Math.abs(dist - bestDist) <= 1e-6 &&
+            ((isFriendly && !bestIsReturn) ||
+              (isFriendly === bestIsReturn &&
+                player.id.localeCompare(bestPlayer.id) < 0)));
+
+        if (isBetter) {
+          bestPlayer = player;
+          bestDist = dist;
+          bestIsReturn = isFriendly;
+        }
+      }
+
+      if (!bestPlayer) continue;
+
+      if (bestIsReturn) {
+        this.resetFlagToBase(flag);
+        bestPlayer.flagReturns += 1;
+        this.hooks.onCtfEvent?.({
+          id: `ctf_${++this.ctfEventSeq}_${nowMs}`,
+          kind: 'return',
+          flagTeam: flag.team,
+          actorId: bestPlayer.id,
+          actorName: bestPlayer.nickname,
+          actorTeam: bestPlayer.team,
+          autoReturn: false,
+          scoreRed: this.scoreRed,
+          scoreBlue: this.scoreBlue,
+          timestamp: nowMs,
+        });
+      } else {
+        this.assignFlagCarrier(flag, bestPlayer, nowMs);
+      }
+    }
+
+    // 4. Teslim (capture) kontrolü: kendi bayrağı at_base iken kendi kaidesine <= 2.0 m ulaşma
+    const captureCandidates: Array<{
+      enemyFlag: InternalCtfFlag;
+      carrier: InternalPlayer;
+      dist: number;
+    }> = [];
+
+    for (const enemyTeam of teams) {
+      const enemyFlag = this.ctfFlags[enemyTeam];
+      if (enemyFlag.status !== 'carried' || !enemyFlag.carrierId) continue;
+      const carrier = this.players.get(enemyFlag.carrierId);
+      if (!carrier || !carrier.isAlive || carrier.awaitingDeploy) continue;
+      const ownFlag = this.ctfFlags[carrier.team];
+      if (ownFlag.status !== 'at_base') continue;
+      const dist = this.getCtfInteractDistance(
+        carrier,
+        ownFlag.baseX,
+        ownFlag.baseY,
+        ownFlag.baseZ
+      );
+      if (dist !== null) {
+        captureCandidates.push({ enemyFlag, carrier, dist });
+      }
+    }
+
+    if (captureCandidates.length === 0) return;
+    captureCandidates.sort(
+      (a, b) => a.dist - b.dist || a.carrier.id.localeCompare(b.carrier.id)
+    );
+
+    for (const { enemyFlag, carrier } of captureCandidates) {
+      if (this.isFinished()) break;
+      const ownFlag = this.ctfFlags[carrier.team];
+      if (
+        enemyFlag.status !== 'carried' ||
+        enemyFlag.carrierId !== carrier.id ||
+        ownFlag.status !== 'at_base'
+      ) {
+        continue;
+      }
+
+      if (carrier.team === 'red') {
+        this.scoreRed += 1;
+      } else {
+        this.scoreBlue += 1;
+      }
+      carrier.flagCaptures += 1;
+
+      this.resetFlagToBase(this.ctfFlags.red);
+      this.resetFlagToBase(this.ctfFlags.blue);
+      for (const p of this.players.values()) {
+        p.carryingFlag = null;
+      }
+
+      this.hooks.onCtfEvent?.({
+        id: `ctf_${++this.ctfEventSeq}_${nowMs}`,
+        kind: 'capture',
+        flagTeam: enemyFlag.team,
+        actorId: carrier.id,
+        actorName: carrier.nickname,
+        actorTeam: carrier.team,
+        scoreRed: this.scoreRed,
+        scoreBlue: this.scoreBlue,
+        timestamp: nowMs,
+      });
+
+      if (this.status === 'overtime') {
+        this.finishMatch(carrier.team, true);
+        return;
+      }
+
+      if (this.targetFlags !== null) {
+        if (this.scoreRed >= this.targetFlags) {
+          this.finishMatch('red', false);
+          return;
+        }
+        if (this.scoreBlue >= this.targetFlags) {
+          this.finishMatch('blue', false);
+          return;
+        }
+      }
+    }
   }
 
   private canPlayerAds(player: InternalPlayer): boolean {
@@ -1895,16 +2411,20 @@ export class MatchEngine {
   }
 
   private getMoveSpeedMultiplier(player: InternalPlayer): number {
+    let mult: number;
     if (player.activeSlot === 'pistol') {
-      return PISTOL_CONFIG.moveSpeedMultiplier;
+      mult = PISTOL_CONFIG.moveSpeedMultiplier;
+    } else if (player.activeSlot === 'knife') {
+      mult = KNIFE_CONFIG.moveSpeedMultiplier;
+    } else if (player.activeSlot === 'grenade') {
+      mult = 1.0;
+    } else {
+      mult = WEAPONS[player.weaponId].moveSpeedMultiplier;
     }
-    if (player.activeSlot === 'knife') {
-      return KNIFE_CONFIG.moveSpeedMultiplier;
+    if (player.carryingFlag !== null) {
+      mult *= CTF_CONFIG.carrierSpeedMultiplier;
     }
-    if (player.activeSlot === 'grenade') {
-      return 1.0;
-    }
-    return WEAPONS[player.weaponId].moveSpeedMultiplier;
+    return mult;
   }
 
   private resolveGrenadeEnemyImpact(
@@ -2173,11 +2693,15 @@ export class MatchEngine {
       isHeadshot,
     };
 
+    this.dropCarriedFlag(victim, nowMs);
+
     attacker.kills += 1;
-    if (attacker.team === 'red') {
-      this.scoreRed += 1;
-    } else {
-      this.scoreBlue += 1;
+    if (this.matchMode === 'team_deathmatch') {
+      if (attacker.team === 'red') {
+        this.scoreRed += 1;
+      } else {
+        this.scoreBlue += 1;
+      }
     }
 
     this.hooks.onKillFeed?.({
@@ -2194,6 +2718,10 @@ export class MatchEngine {
       isHeadshot,
       timestamp: nowMs,
     });
+
+    if (this.matchMode !== 'team_deathmatch') {
+      return;
+    }
 
     // Son Vuruş uzatmasında ilk öldürme maçı hemen bitirir
     if (this.status === 'overtime') {
@@ -2216,10 +2744,12 @@ export class MatchEngine {
     this.status = 'finished';
     this.grenades.length = 0;
 
+    const isCtf = this.matchMode === 'capture_the_flag';
     const stats: PlayerMatchStat[] = [];
     for (const p of this.players.values()) {
       const kdRatio =
         p.deaths === 0 ? p.kills : Number((p.kills / p.deaths).toFixed(2));
+      const damageRounded = Math.round(p.damageDealt);
       stats.push({
         id: p.id,
         nickname: p.nickname,
@@ -2227,15 +2757,37 @@ export class MatchEngine {
         isBot: p.isBot,
         kills: p.kills,
         deaths: p.deaths,
-        damageDealt: Math.round(p.damageDealt),
+        damageDealt: damageRounded,
         kdRatio,
         ping: p.ping,
+        ...(isCtf
+          ? {
+              flagCaptures: p.flagCaptures,
+              flagReturns: p.flagReturns,
+              ctfScore: computeCtfMvpScore({
+                flagCaptures: p.flagCaptures,
+                flagReturns: p.flagReturns,
+                kills: p.kills,
+                deaths: p.deaths,
+                damageDealt: damageRounded,
+              }),
+            }
+          : {}),
       });
     }
 
-    // Deterministik 5 kademeli genel sıralama:
-    // 1. kills azalan -> 2. damageDealt azalan -> 3. deaths artan -> 4. kazanan takım -> 5. alfabetik nickname
+    // Deterministik genel sıralama:
+    // CTF: ctfScore -> flagCaptures -> flagReturns -> kills -> damageDealt -> deaths -> kazanan takım -> nickname -> id
+    // TDM: kills -> damageDealt -> deaths -> kazanan takım -> nickname -> id
     stats.sort((a, b) => {
+      if (isCtf) {
+        const ctfDiff = (b.ctfScore ?? 0) - (a.ctfScore ?? 0);
+        if (ctfDiff !== 0) return ctfDiff;
+        const capDiff = (b.flagCaptures ?? 0) - (a.flagCaptures ?? 0);
+        if (capDiff !== 0) return capDiff;
+        const retDiff = (b.flagReturns ?? 0) - (a.flagReturns ?? 0);
+        if (retDiff !== 0) return retDiff;
+      }
       if (b.kills !== a.kills) return b.kills - a.kills;
       if (b.damageDealt !== a.damageDealt) return b.damageDealt - a.damageDealt;
       if (a.deaths !== b.deaths) return a.deaths - b.deaths;
@@ -2262,11 +2814,19 @@ export class MatchEngine {
           deaths: top.deaths,
           damageDealt: top.damageDealt,
           kdRatio: top.kdRatio,
+          ...(isCtf
+            ? {
+                flagCaptures: top.flagCaptures ?? 0,
+                flagReturns: top.flagReturns ?? 0,
+                ctfScore: top.ctfScore ?? 0,
+              }
+            : {}),
         }
       : null;
 
     this.hooks.onMatchEnded?.({
       mapId: this.mapId,
+      matchMode: this.matchMode,
       winnerTeam,
       isOvertimeWin,
       scoreRed: this.scoreRed,
@@ -2286,10 +2846,9 @@ export class MatchEngine {
     const spawn = keepInitialSlot
       ? { x: player.x, y: player.y, z: player.z, yaw: player.yaw }
       : this.pickSpawnPoint(player.team, player.id);
-    const isShotgunOnly = this.gameMode === 'shotgun_only';
-    const chosenWeapon: WeaponId = isShotgunOnly
-      ? 'shotgun'
-      : player.pendingWeaponId;
+    const lockedWeapon = getLockedWeaponForGameMode(this.gameMode);
+    const isRestricted = isRestrictedGameMode(this.gameMode);
+    const chosenWeapon: WeaponId = lockedWeapon ?? player.pendingWeaponId;
     const weaponCfg = WEAPONS[chosenWeapon];
 
     player.x = spawn.x;
@@ -2310,8 +2869,8 @@ export class MatchEngine {
     player.weaponId = chosenWeapon;
     player.pendingWeaponId = chosenWeapon;
     player.activeSlot = 'primary';
-    // Her spawn'da stok maxCarry'a kurulur; Yıkıcı Modda el bombası kapalıdır (0).
-    if (isShotgunOnly) {
+    // Her spawn'da stok maxCarry'a kurulur; kısıtlı varyantlarda (Pompalı/Sniper Modu) el bombası kapalıdır (0).
+    if (isRestricted) {
       player.grenades = 0;
     } else if (GRENADE_CONFIG.refillOnRespawn) {
       player.grenades = GRENADE_CONFIG.maxCarry;
@@ -2323,8 +2882,8 @@ export class MatchEngine {
     player.healRemainingMs = 0;
     player.ammo = weaponCfg.magazineSize;
     player.reserveAmmo = weaponCfg.reserveAmmo;
-    player.pistolAmmo = isShotgunOnly ? 0 : PISTOL_CONFIG.magazineSize;
-    player.pistolReserveAmmo = isShotgunOnly ? 0 : PISTOL_CONFIG.reserveAmmo;
+    player.pistolAmmo = isRestricted ? 0 : PISTOL_CONFIG.magazineSize;
+    player.pistolReserveAmmo = isRestricted ? 0 : PISTOL_CONFIG.reserveAmmo;
     player.isAds = false;
     player.isReloading = false;
     player.reloadRemainingMs = 0;
@@ -2540,6 +3099,9 @@ export class MatchEngine {
       kills: p.kills,
       deaths: p.deaths,
       damageDealt: Math.round(p.damageDealt),
+      flagCaptures: p.flagCaptures,
+      flagReturns: p.flagReturns,
+      carryingFlag: p.carryingFlag,
       ping: p.ping,
       lastProcessedSeq: p.lastProcessedSeq,
       lastDeath: p.lastDeath ? { ...p.lastDeath } : null,

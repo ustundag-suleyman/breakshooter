@@ -1,6 +1,7 @@
 import { getWeaponDisplayName } from '../game/equipment.ts';
 import {
   WEAPON_LIST,
+  getLockedWeaponForGameMode,
   type GameMode,
   type WeaponConfig,
   type WeaponId,
@@ -19,7 +20,7 @@ interface WeaponCardGridProps {
 
 const WEAPON_META: Record<WeaponId, { role: string; keyLabel: string }> = {
   shotgun: {
-    role: 'Yakın Mesafe · Yıkıcı',
+    role: 'Yakın Mesafe · Ağır',
     keyLabel: '1',
   },
   rifle: {
@@ -67,16 +68,28 @@ export function WeaponCardGrid({
   compact = false,
   layout = 'grid',
 }: WeaponCardGridProps) {
-  const isShotgunOnly = gameMode === 'shotgun_only';
-  const effectiveSelectedId: WeaponId = isShotgunOnly ? 'shotgun' : selectedWeaponId;
+  const lockedWeapon = getLockedWeaponForGameMode(gameMode);
+  const effectiveSelectedId: WeaponId = lockedWeapon ?? selectedWeaponId;
   const isVertical = layout === 'vertical';
+  const lockedNoticeText =
+    gameMode === 'shotgun_only'
+      ? 'Pompalı Modu (Sadece Pompalı): Yalnızca Beretta DT11, Taktik Bıçak ve Can İğnesi (Q) aktiftir.'
+      : gameMode === 'sniper_only'
+        ? 'Sniper Modu (Sadece Sniper): Yalnızca Barrett M82, Taktik Bıçak ve Can İğnesi (Q) aktiftir.'
+        : null;
+  const lockBadgeClass =
+    gameMode === 'sniper_only'
+      ? 'badge-variant-sniper is-compact'
+      : 'badge-variant-shotgun is-compact';
 
   return (
     <div className="weapon-card-grid-wrap">
-      {isShotgunOnly && (
-        <div className="weapon-mode-notice" role="note">
-          Yıkıcı Mod (Sadece Pompalı): Yalnızca Beretta DT11, Taktik Bıçak ve Can İğnesi (Q)
-          aktiftir.
+      {lockedNoticeText && (
+        <div
+          className={`weapon-mode-notice${gameMode === 'sniper_only' ? ' is-sniper' : ''}`}
+          role="note"
+        >
+          {lockedNoticeText}
         </div>
       )}
       <div
@@ -87,7 +100,7 @@ export function WeaponCardGrid({
         aria-label="Silah seçimi"
       >
         {WEAPON_LIST.map((weapon) => {
-          const isModeLocked = isShotgunOnly && weapon.id !== 'shotgun';
+          const isModeLocked = lockedWeapon !== null && weapon.id !== lockedWeapon;
           const selected = weapon.id === effectiveSelectedId;
           const isDisabled = disabled || isModeLocked;
           const meta = WEAPON_META[weapon.id];
@@ -114,7 +127,7 @@ export function WeaponCardGrid({
                     <span className="weapon-card-key">[{meta.keyLabel}]</span>
                   )}
                   {isModeLocked ? (
-                    <span className="badge-destructive-mode is-compact">Kilitli</span>
+                    <span className={lockBadgeClass}>Kilitli</span>
                   ) : (
                     selected && <span className="weapon-card-selected-pill">✓ SEÇİLİ</span>
                   )}

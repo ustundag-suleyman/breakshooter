@@ -1,13 +1,38 @@
 import {
+  CTF_CONFIG,
   DEFAULT_MAP_ID,
   GRENADE_CONFIG,
   RADAR_CONFIG,
   getMapDefinition,
+  type CtfFlagStatus,
   type MapCollider,
   type MapDefinition,
   type MapId,
   type TeamId,
 } from '@breakshooter/shared';
+
+export interface MinimapCtfFlagState {
+  team: TeamId;
+  status: CtfFlagStatus;
+  baseX: number;
+  baseZ: number;
+  x: number;
+  z: number;
+  isFriendlyCarrier: boolean;
+  isLocalCarrier: boolean;
+  dropReturnRemainingMs: number;
+  carrierPingX?: number;
+  carrierPingZ?: number;
+  carrierPingAgeMs?: number;
+}
+
+export interface MinimapCtfState {
+  localTeam: TeamId | null;
+  localCarryingFlag: TeamId | null;
+  redFlag: MinimapCtfFlagState;
+  blueFlag: MinimapCtfFlagState;
+  clockMs: number;
+}
 
 export interface MinimapAllyBlip {
   x: number;
@@ -49,6 +74,7 @@ export interface MinimapFrameState {
   dummies: readonly MinimapDummyBlip[];
   dummiesCount: number;
   reducedMotion: boolean;
+  ctf?: MinimapCtfState | null;
 }
 
 export interface RadarPoint {
@@ -734,6 +760,21 @@ export class MinimapRenderer {
       }
     }
 
+    // 8b. v1.8.0 CTF Bayrak Kaidesi, Üste/Düşmüş İkonları, Dost Taşıyıcı & 2 sn Düşman Taşıyıcı Ping'i
+    if (state.mode === 'multiplayer' && state.ctf) {
+      this.drawCtfOverlay(ctx, state.ctf, {
+        cssSize,
+        half,
+        scale,
+        centerX: state.centerX,
+        centerZ: state.centerZ,
+        cosYaw,
+        sinYaw,
+        isCompact,
+        reducedMotion: state.reducedMotion,
+      });
+    }
+
     // 9a. 90° Bakış Konisi (FOV Konisi — merkezden yukarıya ±45°)
     const fovRadius = cssSize * 0.38;
     const fovGrad = ctx.createRadialGradient(half, half, 2, half, half, fovRadius);
@@ -785,6 +826,228 @@ export class MinimapRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('K', northPos.x, northPos.y + 0.5);
+  }
+
+  private drawCtfOverlay(
+    ctx: CanvasRenderingContext2D,
+    ctf: MinimapCtfState,
+    view: {
+      cssSize: number;
+      half: number;
+      scale: number;
+      centerX: number;
+      centerZ: number;
+      cosYaw: number;
+      sinYaw: number;
+      isCompact: boolean;
+      reducedMotion: boolean;
+    }
+  ): void {
+    const flags: readonly MinimapCtfFlagState[] = [ctf.redFlag, ctf.blueFlag];
+    const edgeInset = view.isCompact ? 7 : 9;
+    const innerMin = edgeInset;
+    const innerMax = view.cssSize - edgeInset;
+
+    const project = (wx: number, wz: number) => {
+      const dx = wx - view.centerX;
+      const dz = wz - view.centerZ;
+      const rx = dx * view.cosYaw - dz * view.sinYaw;
+      const ry = dx * view.sinYaw + dz * view.cosYaw;
+      return {
+        rx,
+        ry,
+        sx: view.half + rx * view.scale,
+        sy: view.half + ry * view.scale,
+      };
+    };
+
+    const drawPixelFlagGlyph = (
+      x: number,
+      y: number,
+      fillHex: string,
+      alpha: number,
+      scaleFactor = 1
+    ) => {
+      const s = scaleFactor;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      // Direk
+      ctx.fillStyle = '#090B0F';
+      ctx.fillRect(-3.5 * s, -5.5 * s, 2.2 * s, 10.5 * s);
+      ctx.fillStyle = '#E2E8F0';
+      ctx.fillRect(-3.0 * s, -5.0 * s, 1.3 * s, 9.5 * s);
+      // Flama
+      ctx.fillStyle = fillHex;
+      ctx.strokeStyle = '#090B0F';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-1.7 * s, -4.8 * s);
+      ctx.lineTo(4.8 * s, -2.5 * s);
+      ctx.lineTo(-1.7 * s, 0.2 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    // 1. Üs kaidesi halkaları (her zaman görünür)
+    for (let i = 0; i < flags.length; i += 1) {
+      const flag = flags[i];
+      const baseP = project(flag.baseX, flag.baseZ);
+      const inBounds =
+        baseP.sx >= innerMin &&
+        baseP.sx <= innerMax &&
+        baseP.sy >= innerMin &&
+        baseP.sy <= innerMax;
+      if (!inBounds) continue;
+
+      const isOwnBase = ctf.localTeam !== null && flag.team === ctf.localTeam;
+      const canDeliverHere =
+        isOwnBase && ctf.localCarryingFlag !== null && flag.status === 'at_base';
+      const baseColor = flag.team === 'red' ? '#EF4444' : '#3B82F6';
+
+      ctx.save();
+      ctx.strokeStyle = canDeliverHere ? '#22C55E' : baseColor;
+      ctx.lineWidth = canDeliverHere ? 1.8 : 1.25;
+      ctx.setLineDash([2.5, 2]);
+      ctx.beginPath();
+      ctx.arc(baseP.sx, baseP.sy, canDeliverHere ? 6.5 : 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+      if (canDeliverHere) {
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#FDE68A';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(baseP.sx, baseP.sy, 9.2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 2. Bayrak durum ikonları (at_base, dropped, dost taşıyıcı, düşman taşıyıcı 2 sn ping)
+    for (let i = 0; i < flags.length; i += 1) {
+      const flag = flags[i];
+      const teamColor = flag.team === 'red' ? '#EF4444' : '#3B82F6';
+
+      if (flag.status === 'at_base') {
+        const p = project(flag.baseX, flag.baseZ);
+        const inBounds =
+          p.sx >= innerMin && p.sx <= innerMax && p.sy >= innerMin && p.sy <= innerMax;
+        if (inBounds) {
+          drawPixelFlagGlyph(p.sx, p.sy, teamColor, 0.96, view.isCompact ? 0.85 : 1);
+        } else {
+          const edge = clampToSquareBorder(p.rx, p.ry, view.cssSize, edgeInset);
+          drawPixelFlagGlyph(edge.x, edge.y, teamColor, 0.78, view.isCompact ? 0.72 : 0.82);
+        }
+        continue;
+      }
+
+      if (flag.status === 'dropped') {
+        const p = project(flag.x, flag.z);
+        const inBounds =
+          p.sx >= innerMin && p.sx <= innerMax && p.sy >= innerMin && p.sy <= innerMax;
+        const blinkAlpha = view.reducedMotion
+          ? 0.95
+          : 0.55 + Math.abs(Math.sin((ctf.clockMs / 1000) * Math.PI * 2)) * 0.45;
+        const drawX = inBounds
+          ? p.sx
+          : clampToSquareBorder(p.rx, p.ry, view.cssSize, edgeInset).x;
+        const drawY = inBounds
+          ? p.sy
+          : clampToSquareBorder(p.rx, p.ry, view.cssSize, edgeInset).y;
+
+        // Kalan 20 sn oran yayı
+        const ratio = Math.max(
+          0,
+          Math.min(1, flag.dropReturnRemainingMs / (CTF_CONFIG.dropReturnSeconds * 1000))
+        );
+        ctx.save();
+        ctx.strokeStyle = '#FBBF24';
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.arc(
+          drawX,
+          drawY,
+          view.isCompact ? 6.2 : 7.4,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * ratio
+        );
+        ctx.stroke();
+        ctx.restore();
+
+        drawPixelFlagGlyph(drawX, drawY, teamColor, blinkAlpha, view.isCompact ? 0.85 : 0.98);
+        continue;
+      }
+
+      // status === 'carried'
+      if (flag.isLocalCarrier) {
+        continue; // Merkez okun kendi üzerinde kirlilik yapma
+      }
+
+      if (flag.isFriendlyCarrier) {
+        // Dost taşıyıcı: canlı konumda parlak rakip-rengi bayrak rozeti + yumuşak halka
+        const p = project(flag.x, flag.z);
+        const inBounds =
+          p.sx >= innerMin && p.sx <= innerMax && p.sy >= innerMin && p.sy <= innerMax;
+        const drawX = inBounds
+          ? p.sx
+          : clampToSquareBorder(p.rx, p.ry, view.cssSize, edgeInset).x;
+        const drawY = inBounds
+          ? p.sy
+          : clampToSquareBorder(p.rx, p.ry, view.cssSize, edgeInset).y;
+
+        ctx.save();
+        ctx.strokeStyle = '#FDE68A';
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(drawX, drawY, view.isCompact ? 5.8 : 7.0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        drawPixelFlagGlyph(drawX, drawY - 2, teamColor, 1, view.isCompact ? 0.82 : 0.92);
+        continue;
+      }
+
+      // Düşman taşıyıcı: 2 sn periyotlu ping konumu + 1.4 sn genişleyen nabız halkası (anti-wallhack)
+      if (
+        typeof flag.carrierPingX === 'number' &&
+        typeof flag.carrierPingZ === 'number'
+      ) {
+        const pingAgeMs = Math.max(0, flag.carrierPingAgeMs ?? 0);
+        const visibleMs = CTF_CONFIG.enemyCarrierPingVisibleMs;
+        const p = project(flag.carrierPingX, flag.carrierPingZ);
+        const inBounds =
+          p.sx >= innerMin && p.sx <= innerMax && p.sy >= innerMin && p.sy <= innerMax;
+        const drawX = inBounds
+          ? p.sx
+          : clampToSquareBorder(p.rx, p.ry, view.cssSize, edgeInset).x;
+        const drawY = inBounds
+          ? p.sy
+          : clampToSquareBorder(p.rx, p.ry, view.cssSize, edgeInset).y;
+
+        if (pingAgeMs <= visibleMs) {
+          const t = pingAgeMs / Math.max(1, visibleMs);
+          const pulseR = view.reducedMotion ? 7.5 : 3.0 + (13.0 - 3.0) * t;
+          const pulseAlpha = view.reducedMotion ? 0.72 : 0.95 * (1 - t);
+
+          ctx.save();
+          ctx.strokeStyle = '#FBBF24';
+          ctx.globalAlpha = pulseAlpha;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(drawX, drawY, pulseR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+
+          drawPixelFlagGlyph(drawX, drawY, teamColor, 0.95 - t * 0.35, view.isCompact ? 0.85 : 0.95);
+        } else {
+          // 1.4–2.0 sn arası soluk son ping noktası
+          drawPixelFlagGlyph(drawX, drawY, teamColor, 0.35, view.isCompact ? 0.75 : 0.82);
+        }
+      }
+    }
   }
 
   private drawColliderBucket(

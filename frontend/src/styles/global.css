@@ -2385,6 +2385,13 @@ kbd {
     inset -2px -2px 0 var(--pixel-bevel-shadow),
     var(--pixel-shadow-hard);
   backdrop-filter: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+
+.hud-score-capsule-top {
   display: grid;
   grid-template-columns: minmax(86px, auto) minmax(112px, auto) minmax(86px, auto);
   align-items: stretch;
@@ -6376,7 +6383,8 @@ kbd {
   }
 }
 
-/* === v1.1.0 Yıkıcı Mod Rozeti, Kilitli Silah Kartı & Ortak Ayarlar Tuş Özeti === */
+/* === v1.1.0 / v1.8.0 Varyant & CTF Mod Rozetleri, Kilitli Silah Kartı === */
+.badge-variant-shotgun,
 .badge-destructive-mode {
   display: inline-flex;
   align-items: center;
@@ -6395,6 +6403,45 @@ kbd {
   flex-shrink: 0;
 }
 
+.badge-variant-sniper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--carbon-radius-sm);
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #7dd3fc;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.badge-mode-ctf {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--carbon-radius-sm);
+  background: rgba(251, 191, 36, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.badge-variant-shotgun.is-compact,
+.badge-variant-sniper.is-compact,
+.badge-mode-ctf.is-compact,
 .badge-destructive-mode.is-compact {
   height: 18px;
   padding: 0 6px;
@@ -6422,6 +6469,12 @@ kbd {
   font-size: 12px;
   font-weight: 600;
   line-height: 1.35;
+}
+
+.weapon-mode-notice.is-sniper {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.48);
+  color: #bae6fd;
 }
 
 .weapon-card.is-mode-locked {
@@ -7126,7 +7179,7 @@ kbd {
   filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
 }
 
-/* Taktik Seçenek Çubukları (1v1/2v2/4v4/6v6, Standart/Yıkıcı, Kolay/Orta/Zor) */
+/* Taktik Seçenek Çubukları (1v1/2v2/4v4/6v6, Standart/Pompalı/Sniper, Kolay/Orta/Zor) */
 .tactical-choice-grid {
   display: grid;
   gap: 8px;
@@ -10492,4 +10545,281 @@ kbd {
   .hud-heal-toast {
     animation: bs-heal-toast-fade 400ms ease-out forwards !important;
   }
+
+  .hud-ctf-flag-pill,
+  .hud-ctf-carrier-banner,
+  .hud-ctf-announcement,
+  .hud-ctf-marker {
+    animation: none !important;
+  }
+}
+
+/* === v1.8.0 Bayrak Taşıma (CTF) HUD, 3D İşaretçiler & Varyant Form Stilleri === */
+.create-lobby-form .segmented.create-lobby-variant-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.create-lobby-form .segmented.create-lobby-ctf-end-segmented {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.how-to-play-modes-note {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--carbon-radius-sm);
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.how-to-play-modes-note strong {
+  color: var(--text-primary);
+}
+
+.hud-ctf-flags-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border-top: 2px solid var(--pixel-border-dark);
+  background: rgba(11, 14, 20, 0.92);
+}
+
+.hud-ctf-flag-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.hud-ctf-flag-pill.is-red {
+  justify-content: flex-start;
+  border-right: 1px solid rgba(226, 232, 240, 0.14);
+  color: #fca5a5;
+}
+
+.hud-ctf-flag-pill.is-blue {
+  justify-content: flex-end;
+  color: #93c5fd;
+}
+
+.hud-ctf-flag-pill.is-carried {
+  color: #fde68a;
+  background: rgba(251, 191, 36, 0.14);
+}
+
+.hud-ctf-flag-pill.is-dropped {
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.16);
+}
+
+.hud-ctf-flag-glyph {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.hud-ctf-carrier-banner {
+  margin-top: 6px;
+  padding: 6px 14px;
+  border-radius: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
+}
+
+.hud-ctf-carrier-banner.is-deliverable {
+  background: rgba(20, 83, 45, 0.9);
+  border: 1.5px solid #4ade80;
+  color: #dcfce7;
+}
+
+.hud-ctf-carrier-banner.is-blocked {
+  background: rgba(120, 53, 15, 0.92);
+  border: 1.5px solid #f59e0b;
+  color: #fef3c7;
+}
+
+.hud-ctf-carrier-meta {
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: rgba(9, 11, 15, 0.55);
+  color: #fde68a;
+  font-size: 11px;
+}
+
+.hud-ctf-blocked-urgent {
+  color: #fde68a;
+  text-decoration: underline;
+}
+
+.hud-ctf-announcement {
+  margin-top: 8px;
+  padding: 6px 16px;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: center;
+  background: rgba(11, 14, 20, 0.9);
+  border: 1.5px solid rgba(226, 232, 240, 0.32);
+  color: #f8fafc;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.52);
+}
+
+.hud-ctf-announcement.is-friendly {
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+
+.hud-ctf-announcement.is-danger {
+  border-color: #ef4444;
+  background: rgba(69, 10, 10, 0.92);
+  color: #fee2e2;
+}
+
+.hud-ctf-announcement.is-gold {
+  border-color: #fbbf24;
+  background: rgba(58, 38, 12, 0.92);
+  color: #fde68a;
+}
+
+.hud-ctf-announcement.is-warning {
+  border-color: #f59e0b;
+  color: #fef3c7;
+}
+
+.hud-ctf-announcement.is-success {
+  border-color: #22c55e;
+  color: #dcfce7;
+}
+
+.hud-ctf-carrier-edge-glow {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.16;
+}
+
+.hud-ctf-carrier-edge-glow.is-red {
+  box-shadow:
+    inset 0 -36px 56px -18px #ef4444,
+    inset 26px 0 42px -20px #ef4444,
+    inset -26px 0 42px -20px #ef4444;
+}
+
+.hud-ctf-carrier-edge-glow.is-blue {
+  box-shadow:
+    inset 0 -36px 56px -18px #3b82f6,
+    inset 26px 0 42px -20px #3b82f6,
+    inset -26px 0 42px -20px #3b82f6;
+}
+
+.hud-ctf-world-markers {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  overflow: hidden;
+}
+
+.hud-ctf-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 2px;
+  background: rgba(9, 11, 15, 0.84);
+  border: 1.5px solid rgba(226, 232, 240, 0.35);
+  color: #f8fafc;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+
+.hud-ctf-marker[data-tone='red'] {
+  border-color: #ef4444;
+  color: #fecaca;
+}
+
+.hud-ctf-marker[data-tone='blue'] {
+  border-color: #3b82f6;
+  color: #bfdbfe;
+}
+
+.hud-ctf-marker[data-tone='deliver'] {
+  border-color: #22c55e;
+  background: rgba(20, 83, 45, 0.9);
+  color: #fde68a;
+  font-size: 11.5px;
+}
+
+.hud-ctf-marker[data-tone='warn'] {
+  border-color: #f59e0b;
+  background: rgba(69, 26, 3, 0.88);
+  color: #fde68a;
+}
+
+.hud-ctf-marker[data-tone='base'] {
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
+  font-size: 9.5px;
+}
+
+.hud-ctf-marker[data-near-crosshair='1'] .hud-ctf-marker-label {
+  display: none;
+}
+
+.hud-ctf-marker-arrow {
+  display: none;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.hud-ctf-marker[data-offscreen='1'] .hud-ctf-marker-arrow {
+  display: inline-block;
+}
+
+.scoreboard-carrier-flag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+
+.scoreboard-carrier-flag.is-red {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.22);
+}
+
+.scoreboard-carrier-flag.is-blue {
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.22);
 }

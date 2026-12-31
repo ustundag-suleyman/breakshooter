@@ -1,12 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   DEFAULT_MAP_ID,
+  DEFAULT_MATCH_MODE,
   DEFAULT_OPERATOR_ID,
+  GAME_MODE_DESCRIPTIONS,
+  GAME_MODE_LABELS,
   GRENADE_CONFIG,
   MATCH_END_CONFIG,
+  MATCH_MODE_SHORT_LABELS,
   OPERATORS,
   PISTOL_CONFIG,
   VALIDATION,
+  getLockedWeaponForGameMode,
   validateNickname,
   type BotDifficulty,
   type ErrorCode,
@@ -14,6 +19,7 @@ import {
   type MapId,
   type MatchEndCondition,
   type MatchFormat,
+  type MatchMode,
   type OperatorId,
   type RoomSummary,
   type WeaponId,
@@ -152,8 +158,12 @@ export function HomePage({
   const [filter, setFilter] = useState<RoomFilter>('all');
   const [createOpen, setCreateOpen] = useState(false);
   const [createInitialMapId, setCreateInitialMapId] = useState<MapId>(DEFAULT_MAP_ID);
+  const [createInitialMatchMode, setCreateInitialMatchMode] =
+    useState<MatchMode>(DEFAULT_MATCH_MODE);
   const [botMatchOpen, setBotMatchOpen] = useState(false);
   const [botMatchInitialMapId, setBotMatchInitialMapId] = useState<MapId>(DEFAULT_MAP_ID);
+  const [botMatchInitialMatchMode, setBotMatchInitialMatchMode] =
+    useState<MatchMode>(DEFAULT_MATCH_MODE);
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [passwordTarget, setPasswordTarget] = useState<{
@@ -255,7 +265,10 @@ export function HomePage({
     pushToast(res.error.message, 'danger');
   };
 
-  const handleOpenBotMatchModal = (initialMapId: MapId = DEFAULT_MAP_ID) => {
+  const handleOpenBotMatchModal = (
+    initialMapId: MapId = DEFAULT_MAP_ID,
+    initialMatchMode: MatchMode = DEFAULT_MATCH_MODE
+  ) => {
     if (isBusyAction) return;
     setQuickMatchNotice(null);
     if (!ensureValidNickname()) return;
@@ -264,11 +277,13 @@ export function HomePage({
       return;
     }
     setBotMatchInitialMapId(initialMapId);
+    setBotMatchInitialMatchMode(initialMatchMode);
     setBotMatchOpen(true);
   };
 
   const handleCreateBotMatchSubmit = async (payload: {
     mapId: MapId;
+    matchMode: MatchMode;
     format: MatchFormat;
     endCondition: MatchEndCondition;
     gameMode: GameMode;
@@ -282,11 +297,12 @@ export function HomePage({
     const res = await createBotMatch({
       nickname: validNick,
       mapId: payload.mapId,
+      matchMode: payload.matchMode,
       format: payload.format,
       endCondition: payload.endCondition,
       gameMode: payload.gameMode,
       botDifficulty: payload.botDifficulty,
-      weaponId: payload.gameMode === 'shotgun_only' ? 'shotgun' : preferredWeapon,
+      weaponId: getLockedWeaponForGameMode(payload.gameMode) ?? preferredWeapon,
       operatorId: preferredOperator,
     });
 
@@ -298,7 +314,10 @@ export function HomePage({
     return { ok: false, error: res.error.message };
   };
 
-  const handleOpenCreateModal = (initialMapId: MapId = DEFAULT_MAP_ID) => {
+  const handleOpenCreateModal = (
+    initialMapId: MapId = DEFAULT_MAP_ID,
+    initialMatchMode: MatchMode = DEFAULT_MATCH_MODE
+  ) => {
     if (isBusyAction) return;
     setQuickMatchNotice(null);
     if (!ensureValidNickname()) return;
@@ -307,12 +326,14 @@ export function HomePage({
       return;
     }
     setCreateInitialMapId(initialMapId);
+    setCreateInitialMatchMode(initialMatchMode);
     setCreateOpen(true);
   };
 
   const handleCreateSubmit = async (payload: {
     roomName: string;
     mapId: MapId;
+    matchMode: MatchMode;
     format: MatchFormat;
     endCondition: MatchEndCondition;
     gameMode: GameMode;
@@ -327,11 +348,12 @@ export function HomePage({
       nickname: validNick,
       roomName: payload.roomName,
       mapId: payload.mapId,
+      matchMode: payload.matchMode,
       format: payload.format,
       endCondition: payload.endCondition,
       gameMode: payload.gameMode,
       password: payload.password,
-      weaponId: payload.gameMode === 'shotgun_only' ? 'shotgun' : preferredWeapon,
+      weaponId: getLockedWeaponForGameMode(payload.gameMode) ?? preferredWeapon,
       operatorId: preferredOperator,
     });
 
@@ -530,16 +552,32 @@ export function HomePage({
                   >
                     {mapMeta.shortBadge}
                   </span>
+                  {room.matchMode === 'capture_the_flag' && (
+                    <span
+                      className="badge-mode-ctf is-compact"
+                      title="Bayrak Taşıma · 10 dk tavan · Altın Bayrak"
+                    >
+                      ⚑ {MATCH_MODE_SHORT_LABELS.capture_the_flag}
+                    </span>
+                  )}
                   <span className="open-room-chip">{room.format}</span>
                   <span className="open-room-chip" title={endCfg.label}>
                     {endCfg.shortLabel}
                   </span>
                   {room.gameMode === 'shotgun_only' && (
                     <span
-                      className="badge-destructive-mode is-compact"
-                      title="Yıkıcı Mod · Sadece Pompalı"
+                      className="badge-variant-shotgun is-compact"
+                      title={GAME_MODE_DESCRIPTIONS.shotgun_only}
                     >
-                      Yıkıcı Mod
+                      {GAME_MODE_LABELS.shotgun_only}
+                    </span>
+                  )}
+                  {room.gameMode === 'sniper_only' && (
+                    <span
+                      className="badge-variant-sniper is-compact"
+                      title={GAME_MODE_DESCRIPTIONS.sniper_only}
+                    >
+                      {GAME_MODE_LABELS.sniper_only}
                     </span>
                   )}
                   {hasBots && <BotDifficultyBadge difficulty={room.botDifficulty} />}
@@ -1350,7 +1388,7 @@ export function HomePage({
                   <p className="tactical-card-eyebrow">MOD REHBERİ</p>
                   <h1 className="home-subview-title">OYUN MODLARI</h1>
                   <p className="home-subview-desc">
-                    Aktif oynanabilir oyun modu, maç hedefleri ve yakında eklenecek yeni modlar.
+                    Aktif oynanabilir oyun modları, maç hedefleri ve yakında eklenecek yeni modlar.
                   </p>
                 </div>
                 <button
@@ -1364,163 +1402,242 @@ export function HomePage({
               </div>
 
               <div className="home-maps-grid">
-                {ACTIVE_GAME_MODES.map((mode) => (
-                  <article
-                    key={mode.id}
-                    className="home-map-card"
-                    aria-label={`${mode.name} oyun modu`}
-                  >
-                    <div className="home-map-cover home-mode-cover home-mode-cover--tdm">
-                      <svg
-                        viewBox="0 0 320 140"
-                        preserveAspectRatio="xMidYMid slice"
-                        className="home-mode-cover-svg"
-                        aria-hidden="true"
+                {ACTIVE_GAME_MODES.map((mode) => {
+                  const isCtf = mode.id === 'capture_the_flag';
+                  return (
+                    <article
+                      key={mode.id}
+                      className="home-map-card"
+                      aria-label={`${mode.name} oyun modu`}
+                    >
+                      <div
+                        className={`home-map-cover home-mode-cover ${
+                          isCtf ? 'home-mode-cover--ctf' : 'home-mode-cover--tdm'
+                        }`}
                       >
-                        <defs>
-                          <linearGradient id="tdm-split-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stopColor="#3B1116" />
-                            <stop offset="48%" stopColor="#121620" />
-                            <stop offset="52%" stopColor="#121620" />
-                            <stop offset="100%" stopColor="#0E2442" />
-                          </linearGradient>
-                          <radialGradient id="tdm-red-glow" cx="22%" cy="52%" r="48%">
-                            <stop offset="0%" stopColor="#EF4444" stopOpacity="0.46" />
-                            <stop offset="100%" stopColor="#EF4444" stopOpacity="0" />
-                          </radialGradient>
-                          <radialGradient id="tdm-blue-glow" cx="78%" cy="52%" r="48%">
-                            <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.44" />
-                            <stop offset="100%" stopColor="#3B82F6" stopOpacity="0" />
-                          </radialGradient>
-                        </defs>
-                        <rect width="320" height="140" fill="url(#tdm-split-bg)" />
-                        <rect width="320" height="140" fill="url(#tdm-red-glow)" />
-                        <rect width="320" height="140" fill="url(#tdm-blue-glow)" />
-                        <g stroke="rgba(226, 232, 240, 0.08)" strokeWidth="1">
-                          <path d="M0 35H320M0 70H320M0 105H320M64 0V140M128 0V140M192 0V140M256 0V140" />
-                        </g>
-                        <path
-                          d="M178 0L142 140"
-                          stroke="rgba(226, 232, 240, 0.22)"
-                          strokeWidth="1.5"
-                          strokeDasharray="4 4"
-                        />
-                        <g transform="translate(66 74)">
-                          <polygon
-                            points="0,-24 22,-14 22,8 0,24 -22,8 -22,-14"
-                            fill="rgba(218, 70, 62, 0.22)"
-                            stroke="#F87171"
-                            strokeWidth="1.6"
-                          />
-                          <path
-                            d="M-8 6L0 -10L8 6M-5 1H5"
-                            fill="none"
-                            stroke="#FEE2E2"
-                            strokeWidth="2"
-                            strokeLinecap="square"
-                          />
-                        </g>
-                        <g transform="translate(254 74)">
-                          <polygon
-                            points="0,-24 22,-14 22,8 0,24 -22,8 -22,-14"
-                            fill="rgba(59, 130, 246, 0.22)"
-                            stroke="#60A5FA"
-                            strokeWidth="1.6"
-                          />
-                          <path
-                            d="M-7 -8H7M0 -8V10M-6 10H6"
-                            fill="none"
-                            stroke="#DBEAFE"
-                            strokeWidth="2"
-                            strokeLinecap="square"
-                          />
-                        </g>
-                        <g transform="translate(160 74)">
-                          <circle
-                            r="20"
-                            fill="rgba(11, 14, 20, 0.86)"
-                            stroke="rgba(226, 232, 240, 0.28)"
-                            strokeWidth="1.5"
-                          />
-                          <path
-                            d="M0 -27V-18M0 18V27M-27 0H-18M18 0H27"
-                            stroke="rgba(226, 232, 240, 0.35)"
-                            strokeWidth="1.5"
-                            strokeLinecap="square"
-                          />
-                          <text
-                            x="0"
-                            y="5"
-                            textAnchor="middle"
-                            fill="#F8FAFC"
-                            fontSize="13"
-                            fontWeight="800"
-                            fontFamily="monospace"
-                            letterSpacing="1.5"
+                        {isCtf ? (
+                          <svg
+                            viewBox="0 0 320 140"
+                            preserveAspectRatio="xMidYMid slice"
+                            className="home-mode-cover-svg"
+                            aria-hidden="true"
                           >
-                            VS
-                          </text>
-                        </g>
-                      </svg>
-                      <div className="home-map-cover-scrim" aria-hidden="true" />
-                      <span className="home-map-status-badge">
-                        <span className="status-dot" aria-hidden="true" />
-                        <span>{mode.statusLabel}</span>
-                      </span>
-                    </div>
+                            <defs>
+                              <linearGradient id="ctf-split-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stopColor="#3B1218" />
+                                <stop offset="48%" stopColor="#131926" />
+                                <stop offset="52%" stopColor="#131926" />
+                                <stop offset="100%" stopColor="#0E2444" />
+                              </linearGradient>
+                              <radialGradient id="ctf-gold-glow" cx="50%" cy="52%" r="44%">
+                                <stop offset="0%" stopColor="#FBBF24" stopOpacity="0.28" />
+                                <stop offset="100%" stopColor="#FBBF24" stopOpacity="0" />
+                              </radialGradient>
+                            </defs>
+                            <rect width="320" height="140" fill="url(#ctf-split-bg)" />
+                            <rect width="320" height="140" fill="url(#ctf-gold-glow)" />
+                            <g stroke="rgba(226, 232, 240, 0.08)" strokeWidth="1">
+                              <path d="M0 35H320M0 70H320M0 105H320M64 0V140M128 0V140M192 0V140M256 0V140" />
+                            </g>
+                            {/* Zıt yönlü kesikli kaçış okları */}
+                            <path
+                              d="M96 50H220"
+                              stroke="#F87171"
+                              strokeWidth="1.8"
+                              strokeDasharray="5 4"
+                            />
+                            <path d="M214 45L222 50L214 55" fill="none" stroke="#F87171" strokeWidth="1.8" />
+                            <path
+                              d="M224 94H100"
+                              stroke="#60A5FA"
+                              strokeWidth="1.8"
+                              strokeDasharray="5 4"
+                            />
+                            <path d="M106 89L98 94L106 99" fill="none" stroke="#60A5FA" strokeWidth="1.8" />
+                            {/* Sol Kırmızı Üs Kaidesi & Bayrak Direği */}
+                            <g transform="translate(62 72)">
+                              <ellipse cx="0" cy="30" rx="26" ry="9" fill="rgba(239, 68, 68, 0.22)" stroke="#EF4444" strokeWidth="1.5" />
+                              <rect x="-2" y="-26" width="4" height="56" fill="#CBD5E1" />
+                              <circle cx="0" cy="-28" r="4" fill="#FBBF24" />
+                              <path d="M2 -24L36 -16L28 -6L36 4L2 6Z" fill="#DC2626" stroke="#FDE68A" strokeWidth="1.2" />
+                            </g>
+                            {/* Sağ Mavi Üs Kaidesi & Bayrak Direği */}
+                            <g transform="translate(258 72)">
+                              <ellipse cx="0" cy="30" rx="26" ry="9" fill="rgba(59, 130, 246, 0.22)" stroke="#3B82F6" strokeWidth="1.5" />
+                              <rect x="-2" y="-26" width="4" height="56" fill="#CBD5E1" />
+                              <circle cx="0" cy="-28" r="4" fill="#FBBF24" />
+                              <path d="M-2 -24L-36 -16L-28 -6L-36 4L-2 6Z" fill="#2563EB" stroke="#BFDBFE" strokeWidth="1.2" />
+                            </g>
+                            {/* Orta Altın Şevron Bayrak Amblemi */}
+                            <g transform="translate(160 72)">
+                              <polygon
+                                points="0,-22 20,-10 20,10 0,22 -20,10 -20,-10"
+                                fill="rgba(11, 14, 20, 0.88)"
+                                stroke="#FBBF24"
+                                strokeWidth="1.6"
+                              />
+                              <path
+                                d="M-7 5L0 -3L7 5M-7 -2L0 -10L7 -2"
+                                fill="none"
+                                stroke="#FDE68A"
+                                strokeWidth="2.2"
+                                strokeLinecap="square"
+                              />
+                            </g>
+                          </svg>
+                        ) : (
+                          <svg
+                            viewBox="0 0 320 140"
+                            preserveAspectRatio="xMidYMid slice"
+                            className="home-mode-cover-svg"
+                            aria-hidden="true"
+                          >
+                            <defs>
+                              <linearGradient id="tdm-split-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stopColor="#3B1116" />
+                                <stop offset="48%" stopColor="#121620" />
+                                <stop offset="52%" stopColor="#121620" />
+                                <stop offset="100%" stopColor="#0E2442" />
+                              </linearGradient>
+                              <radialGradient id="tdm-red-glow" cx="22%" cy="52%" r="48%">
+                                <stop offset="0%" stopColor="#EF4444" stopOpacity="0.46" />
+                                <stop offset="100%" stopColor="#EF4444" stopOpacity="0" />
+                              </radialGradient>
+                              <radialGradient id="tdm-blue-glow" cx="78%" cy="52%" r="48%">
+                                <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.44" />
+                                <stop offset="100%" stopColor="#3B82F6" stopOpacity="0" />
+                              </radialGradient>
+                            </defs>
+                            <rect width="320" height="140" fill="url(#tdm-split-bg)" />
+                            <rect width="320" height="140" fill="url(#tdm-red-glow)" />
+                            <rect width="320" height="140" fill="url(#tdm-blue-glow)" />
+                            <g stroke="rgba(226, 232, 240, 0.08)" strokeWidth="1">
+                              <path d="M0 35H320M0 70H320M0 105H320M64 0V140M128 0V140M192 0V140M256 0V140" />
+                            </g>
+                            <path
+                              d="M178 0L142 140"
+                              stroke="rgba(226, 232, 240, 0.22)"
+                              strokeWidth="1.5"
+                              strokeDasharray="4 4"
+                            />
+                            <g transform="translate(66 74)">
+                              <polygon
+                                points="0,-24 22,-14 22,8 0,24 -22,8 -22,-14"
+                                fill="rgba(218, 70, 62, 0.22)"
+                                stroke="#F87171"
+                                strokeWidth="1.6"
+                              />
+                              <path
+                                d="M-8 6L0 -10L8 6M-5 1H5"
+                                fill="none"
+                                stroke="#FEE2E2"
+                                strokeWidth="2"
+                                strokeLinecap="square"
+                              />
+                            </g>
+                            <g transform="translate(254 74)">
+                              <polygon
+                                points="0,-24 22,-14 22,8 0,24 -22,8 -22,-14"
+                                fill="rgba(59, 130, 246, 0.22)"
+                                stroke="#60A5FA"
+                                strokeWidth="1.6"
+                              />
+                              <path
+                                d="M-7 -8H7M0 -8V10M-6 10H6"
+                                fill="none"
+                                stroke="#DBEAFE"
+                                strokeWidth="2"
+                                strokeLinecap="square"
+                              />
+                            </g>
+                            <g transform="translate(160 74)">
+                              <circle
+                                r="20"
+                                fill="rgba(11, 14, 20, 0.86)"
+                                stroke="rgba(226, 232, 240, 0.28)"
+                                strokeWidth="1.5"
+                              />
+                              <path
+                                d="M0 -27V-18M0 18V27M-27 0H-18M18 0H27"
+                                stroke="rgba(226, 232, 240, 0.35)"
+                                strokeWidth="1.5"
+                                strokeLinecap="square"
+                              />
+                              <text
+                                x="0"
+                                y="5"
+                                textAnchor="middle"
+                                fill="#F8FAFC"
+                                fontSize="13"
+                                fontWeight="800"
+                                fontFamily="monospace"
+                                letterSpacing="1.5"
+                              >
+                                VS
+                              </text>
+                            </g>
+                          </svg>
+                        )}
+                        <div className="home-map-cover-scrim" aria-hidden="true" />
+                        <span className="home-map-status-badge">
+                          <span className="status-dot" aria-hidden="true" />
+                          <span>{mode.statusLabel}</span>
+                        </span>
+                      </div>
 
-                    <div className="home-map-body">
-                      <div className="home-map-header">
-                        <h2 className="home-map-title">{mode.name}</h2>
-                        <div className="home-map-formats" aria-label="Uygun maç formatları">
-                          {mode.formats.map((fmt) => (
-                            <span key={fmt} className="home-map-format-badge">
-                              {fmt}
-                            </span>
+                      <div className="home-map-body">
+                        <div className="home-map-header">
+                          <h2 className="home-map-title">{mode.name}</h2>
+                          <div className="home-map-formats" aria-label="Uygun maç formatları">
+                            {mode.formats.map((fmt) => (
+                              <span key={fmt} className="home-map-format-badge">
+                                {fmt}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+
+                        <p className="home-map-format-summary">
+                          <UsersIcon size={14} className="home-map-summary-icon" />
+                          <span>{mode.summary}</span>
+                        </p>
+                        {mode.formatNote && (
+                          <p className="home-mode-format-note">{mode.formatNote}</p>
+                        )}
+
+                        <div className="home-map-specs">
+                          {mode.specs.map((spec) => (
+                            <div key={spec.label} className="home-map-spec">
+                              <span className="home-map-spec-label">{spec.label}</span>
+                              <span className="home-map-spec-value">{spec.value}</span>
+                            </div>
                           ))}
                         </div>
-                      </div>
 
-                      <p className="home-map-format-summary">
-                        <UsersIcon size={14} className="home-map-summary-icon" />
-                        <span>{mode.summary}</span>
-                      </p>
-                      {mode.formatNote && (
-                        <p className="home-mode-format-note">{mode.formatNote}</p>
-                      )}
-
-                      <div className="home-map-specs">
-                        {mode.specs.map((spec) => (
-                          <div key={spec.label} className="home-map-spec">
-                            <span className="home-map-spec-label">{spec.label}</span>
-                            <span className="home-map-spec-value">{spec.value}</span>
-                          </div>
-                        ))}
+                        <div className="home-map-actions">
+                          <button
+                            type="button"
+                            className="btn btn-primary home-map-play-btn"
+                            disabled={isBusyAction}
+                            onClick={() => handleOpenCreateModal(DEFAULT_MAP_ID, mode.id)}
+                          >
+                            <PlusIcon size={14} />
+                            <span>Lobi Oluştur</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary home-map-poligon-btn"
+                            disabled={isBusyAction}
+                            onClick={() => handleOpenBotMatchModal(DEFAULT_MAP_ID, mode.id)}
+                          >
+                            <UsersIcon size={14} />
+                            <span>Bot Maçı Başlat</span>
+                          </button>
+                        </div>
                       </div>
-
-                      <div className="home-map-actions">
-                        <button
-                          type="button"
-                          className="btn btn-primary home-map-play-btn"
-                          disabled={isBusyAction}
-                          onClick={() => handleOpenCreateModal()}
-                        >
-                          <PlusIcon size={14} />
-                          <span>Lobi Oluştur</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary home-map-poligon-btn"
-                          disabled={isBusyAction}
-                          onClick={() => handleOpenBotMatchModal()}
-                        >
-                          <UsersIcon size={14} />
-                          <span>Bot Maçı Başlat</span>
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
 
                 {UPCOMING_GAME_MODES.map((mode) => (
                   <article
@@ -1540,7 +1657,7 @@ export function HomePage({
               </div>
 
               <p className="home-maps-upcoming-note">
-                Bayrak Taşıma ve Bomba Kurma modları sonraki güncellemelerde oynanabilir olacak.
+                Bomba Kurma modu sonraki güncellemelerde oynanabilir olacak.
               </p>
             </section>
 
@@ -1709,6 +1826,7 @@ export function HomePage({
         open={createOpen}
         nickname={nickname}
         initialMapId={createInitialMapId}
+        initialMatchMode={createInitialMatchMode}
         onClose={() => setCreateOpen(false)}
         onSubmit={handleCreateSubmit}
       />
@@ -1716,6 +1834,7 @@ export function HomePage({
       <CreateBotMatchModal
         open={botMatchOpen}
         initialMapId={botMatchInitialMapId}
+        initialMatchMode={botMatchInitialMatchMode}
         onClose={() => setBotMatchOpen(false)}
         onSubmit={handleCreateBotMatchSubmit}
       />

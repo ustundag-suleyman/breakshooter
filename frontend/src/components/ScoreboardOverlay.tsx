@@ -1,5 +1,10 @@
 import {
+  DEFAULT_MATCH_MODE,
+  GAME_MODE_DESCRIPTIONS,
+  GAME_MODE_LABELS,
   MATCH_END_CONFIG,
+  MATCH_MODE_LABELS,
+  computeCtfMvpScore,
   type MatchSnapshot,
   type PlayerNetState,
   type RoomState,
@@ -14,13 +19,42 @@ interface ScoreboardOverlayProps {
   localPlayerId: string;
 }
 
-function sortTeamPlayers(players: PlayerNetState[]): PlayerNetState[] {
-  return [...players].sort(
-    (a, b) =>
+function sortTeamPlayers(
+  players: PlayerNetState[],
+  isCtf: boolean
+): PlayerNetState[] {
+  if (!isCtf) {
+    return [...players].sort(
+      (a, b) =>
+        b.kills - a.kills ||
+        (b.damageDealt ?? 0) - (a.damageDealt ?? 0) ||
+        a.deaths - b.deaths
+    );
+  }
+  return [...players].sort((a, b) => {
+    const aScore = computeCtfMvpScore({
+      flagCaptures: a.flagCaptures ?? 0,
+      flagReturns: a.flagReturns ?? 0,
+      kills: a.kills,
+      deaths: a.deaths,
+      damageDealt: a.damageDealt ?? 0,
+    });
+    const bScore = computeCtfMvpScore({
+      flagCaptures: b.flagCaptures ?? 0,
+      flagReturns: b.flagReturns ?? 0,
+      kills: b.kills,
+      deaths: b.deaths,
+      damageDealt: b.damageDealt ?? 0,
+    });
+    return (
+      bScore - aScore ||
+      (b.flagCaptures ?? 0) - (a.flagCaptures ?? 0) ||
+      (b.flagReturns ?? 0) - (a.flagReturns ?? 0) ||
       b.kills - a.kills ||
       (b.damageDealt ?? 0) - (a.damageDealt ?? 0) ||
       a.deaths - b.deaths
-  );
+    );
+  });
 }
 
 export function ScoreboardOverlay({
@@ -31,16 +65,25 @@ export function ScoreboardOverlay({
 }: ScoreboardOverlayProps) {
   if (!visible || !snapshot) return null;
 
-  const redPlayers = sortTeamPlayers(snapshot.players.filter((p) => p.team === 'red'));
-  const bluePlayers = sortTeamPlayers(snapshot.players.filter((p) => p.team === 'blue'));
+  const matchMode = snapshot.matchMode ?? room.matchMode ?? DEFAULT_MATCH_MODE;
+  const isCtf = matchMode === 'capture_the_flag';
+  const effectiveGameMode = snapshot.gameMode ?? room.gameMode;
+  const redPlayers = sortTeamPlayers(
+    snapshot.players.filter((p) => p.team === 'red'),
+    isCtf
+  );
+  const bluePlayers = sortTeamPlayers(
+    snapshot.players.filter((p) => p.team === 'blue'),
+    isCtf
+  );
   const endCfg = MATCH_END_CONFIG[room.endCondition];
-  const isShotgunOnly =
-    room.gameMode === 'shotgun_only' || snapshot.gameMode === 'shotgun_only';
 
   const renderRows = (list: PlayerNetState[]) =>
     list.map((p) => {
       const isBot = Boolean(p.isBot);
       const isSelf = !isBot && p.id === localPlayerId;
+      const captures = p.flagCaptures ?? 0;
+      const returns = p.flagReturns ?? 0;
       return (
         <tr key={p.id} className={isSelf ? 'is-self' : undefined}>
           <td>
@@ -53,6 +96,15 @@ export function ScoreboardOverlay({
                 </span>
               )}
               <span className="scoreboard-player-nick">{p.nickname}</span>
+              {isCtf && p.carryingFlag && (
+                <span
+                  className={`scoreboard-carrier-flag is-${p.carryingFlag}`}
+                  title="Bayrak taşıyor"
+                  aria-label="Bayrak taşıyor"
+                >
+                  ⚑
+                </span>
+              )}
               {isBot && <BotBadge variant="compact" />}
               {isSelf && <span className="self-tag">(Sen)</span>}
               {!p.isAlive && !p.awaitingDeploy && (
@@ -60,6 +112,22 @@ export function ScoreboardOverlay({
               )}
             </span>
           </td>
+          {isCtf && (
+            <>
+              <td
+                className="num tabular-nums"
+                style={captures > 0 ? { color: '#FDE68A', fontWeight: 700 } : undefined}
+              >
+                {captures}
+              </td>
+              <td
+                className="num tabular-nums"
+                style={returns > 0 ? { color: '#86EFAC', fontWeight: 700 } : undefined}
+              >
+                {returns}
+              </td>
+            </>
+          )}
           <td className="num tabular-nums">{p.kills}</td>
           <td className="num tabular-nums">{p.deaths}</td>
           <td className="num tabular-nums" style={{ color: 'var(--accent-text)' }}>
@@ -78,18 +146,36 @@ export function ScoreboardOverlay({
 
   return (
     <div className="scoreboard-overlay" aria-label="Oyun içi skor tablosu">
-      <div className="scoreboard-card">
+      <div className={`scoreboard-card${isCtf ? ' is-ctf' : ''}`}>
         <div className="scoreboard-head">
           <span className="scoreboard-head-title">
             <span>
-              {room.name} · {room.format} · {endCfg.label}
+              {room.name}
+              {isCtf ? ` · ${MATCH_MODE_LABELS.capture_the_flag}` : ''} · {room.format} ·{' '}
+              {endCfg.label}
             </span>
-            {isShotgunOnly && (
+            {isCtf && (
               <span
-                className="badge-destructive-mode is-compact"
-                title="Yıkıcı Mod · Sadece Pompalı"
+                className="badge-mode-ctf is-compact"
+                title="Bayrak Taşıma · 10 dk tavan · Altın Bayrak"
               >
-                Yıkıcı Mod
+                ⚑ BAYRAK
+              </span>
+            )}
+            {effectiveGameMode === 'shotgun_only' && (
+              <span
+                className="badge-variant-shotgun is-compact"
+                title={GAME_MODE_DESCRIPTIONS.shotgun_only}
+              >
+                {GAME_MODE_LABELS.shotgun_only}
+              </span>
+            )}
+            {effectiveGameMode === 'sniper_only' && (
+              <span
+                className="badge-variant-sniper is-compact"
+                title={GAME_MODE_DESCRIPTIONS.sniper_only}
+              >
+                {GAME_MODE_LABELS.sniper_only}
               </span>
             )}
           </span>
@@ -99,7 +185,11 @@ export function ScoreboardOverlay({
             }`}
           >
             {snapshot.isOvertime ? (
-              'SON VURUŞ'
+              isCtf ? (
+                'ALTIN BAYRAK'
+              ) : (
+                'SON VURUŞ'
+              )
             ) : snapshot.remainingSeconds !== null ? (
               <>
                 <span className="scoreboard-head-clock-label">Kalan:</span>{' '}
@@ -133,6 +223,12 @@ export function ScoreboardOverlay({
               <thead>
                 <tr>
                   <th>Oyuncu</th>
+                  {isCtf && (
+                    <>
+                      <th className="num">Bayrak</th>
+                      <th className="num">İade</th>
+                    </>
+                  )}
                   <th className="num">K</th>
                   <th className="num">D</th>
                   <th className="num">Hasar</th>
@@ -157,6 +253,12 @@ export function ScoreboardOverlay({
               <thead>
                 <tr>
                   <th>Oyuncu</th>
+                  {isCtf && (
+                    <>
+                      <th className="num">Bayrak</th>
+                      <th className="num">İade</th>
+                    </>
+                  )}
                   <th className="num">K</th>
                   <th className="num">D</th>
                   <th className="num">Hasar</th>

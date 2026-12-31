@@ -501,7 +501,7 @@ export const DESERT_PATROL_WAYPOINTS: readonly MapPatrolWaypoint[] = [
  * Gelecek CTF / Bomba (S&D) modları için salt-metadata hedef koordinatları (105×130 m).
  * Kaynak: design/V1_7_0_MAP_REWORK_SPEC.md §2.5
  */
-export const DESERT_FUTURE_OBJECTIVES: Readonly<MapFutureObjectives> = {
+export const DESERT_FUTURE_OBJECTIVES = {
   ctf: {
     flagRed: { id: 'ctf_flag_red', x: -37.5, y: 0.0, z: -53.0, radiusMeters: 2.0 },
     flagBlue: { id: 'ctf_flag_blue', x: 37.5, y: 0.0, z: 53.0, radiusMeters: 2.0 },
@@ -514,4 +514,4 @@ export const DESERT_FUTURE_OBJECTIVES: Readonly<MapFutureObjectives> = {
     attackerTeam: 'red',
     defenderTeam: 'blue',
   },
-} as const;
+} as const satisfies Readonly<MapFutureObjectives>;

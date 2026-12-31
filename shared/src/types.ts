@@ -1,5 +1,6 @@
 export type TeamId = 'red' | 'blue';
 export type LobbyRole = TeamId;
+export type MatchMode = 'team_deathmatch' | 'capture_the_flag';
 export type MatchFormat = '1v1' | '2v2' | '4v4' | '6v6';
 export type MatchEndCondition =
   | 'kills_10'
@@ -11,8 +12,10 @@ export type MatchEndCondition =
   | 'time_600'
   | 'time_900'
   | 'time_1200'
-  | 'time_1800';
-export type GameMode = 'standard' | 'shotgun_only';
+  | 'time_1800'
+  | 'flags_3'
+  | 'flags_5';
+export type GameMode = 'standard' | 'shotgun_only' | 'sniper_only';
 export type RoomStatus = 'waiting' | 'playing' | 'overtime' | 'finished';
 export type OperatorId = 'kaplan' | 'tilki' | 'kurt' | 'sahin';
 export type WeaponId = 'shotgun' | 'rifle' | 'smg' | 'sniper';
@@ -171,11 +174,64 @@ export interface PistolConfig extends FirearmConfig {
 
 export interface MatchEndConfig {
   id: MatchEndCondition;
-  mode: 'kills' | 'time';
+  mode: 'kills' | 'time' | 'flags';
   targetKills: number | null;
+  targetFlags: number | null;
   durationSeconds: number | null;
   label: string;
   shortLabel: string;
+}
+
+export type CtfFlagStatus = 'at_base' | 'carried' | 'dropped';
+
+export interface CtfFlagNetState {
+  team: TeamId;
+  status: CtfFlagStatus;
+  baseX: number;
+  baseY: number;
+  baseZ: number;
+  x: number;
+  y: number;
+  z: number;
+  carrierId: string | null;
+  carrierName: string | null;
+  dropReturnRemainingMs: number;
+  carrierPingX?: number;
+  carrierPingY?: number;
+  carrierPingZ?: number;
+  carrierPingAtMs?: number;
+}
+
+export interface CtfStateNet {
+  targetFlags: number;
+  redFlag: CtfFlagNetState;
+  blueFlag: CtfFlagNetState;
+}
+
+export type CtfEventKind = 'pickup' | 'drop' | 'return' | 'capture';
+
+export interface MatchCtfEvent {
+  id: string;
+  kind: CtfEventKind;
+  flagTeam: TeamId;
+  actorId: string | null;
+  actorName: string | null;
+  actorTeam: TeamId | null;
+  autoReturn?: boolean;
+  scoreRed: number;
+  scoreBlue: number;
+  timestamp: number;
+}
+
+export interface CtfConfig {
+  pickupRadiusMeters: number;
+  maxInteractDeltaY: number;
+  dropReturnSeconds: number;
+  carrierSpeedMultiplier: number;
+  enemyCarrierPingIntervalMs: number;
+  enemyCarrierPingVisibleMs: number;
+  matchTimeLimitSeconds: number;
+  defaultTargetFlags: number;
 }
 
 export type MapId = 'avm_food_court' | 'abandoned_port' | 'desert' | 'snow_base';
@@ -305,7 +361,7 @@ export interface MapFutureObjectives {
     escapeNorth: MapCorridorReservation;
     escapeSouth: MapCorridorReservation;
   };
-  snd: {
+  snd?: {
     bombA: MapObjectivePoint;
     bombB: MapObjectivePoint;
     attackerTeam: TeamId;
@@ -563,6 +619,7 @@ export interface RoomSummary {
   code: string;
   name: string;
   mapId: MapId;
+  matchMode: MatchMode;
   format: MatchFormat;
   endCondition: MatchEndCondition;
   gameMode: GameMode;
@@ -583,6 +640,7 @@ export interface RoomState {
   code: string;
   name: string;
   mapId: MapId;
+  matchMode: MatchMode;
   format: MatchFormat;
   endCondition: MatchEndCondition;
   gameMode: GameMode;
@@ -668,6 +726,9 @@ export interface PlayerNetState {
   kills: number;
   deaths: number;
   damageDealt: number;
+  flagCaptures: number;
+  flagReturns: number;
+  carryingFlag: TeamId | null;
   ping: number;
   lastProcessedSeq: number;
   lastDeath: PlayerDeathInfo | null;
@@ -677,6 +738,7 @@ export interface PlayerNetState {
 export interface MatchSnapshot {
   serverTimeMs: number;
   mapId: MapId;
+  matchMode: MatchMode;
   status: RoomStatus;
   scoreRed: number;
   scoreBlue: number;
@@ -684,10 +746,12 @@ export interface MatchSnapshot {
   elapsedSeconds: number;
   isOvertime: boolean;
   targetKills: number | null;
+  targetFlags: number | null;
   endCondition: MatchEndCondition;
   gameMode: GameMode;
   introTotalMs?: number;
   introRemainingMs?: number;
+  ctf?: CtfStateNet;
   players: PlayerNetState[];
   grenades: GrenadeNetState[];
 }
@@ -760,7 +824,8 @@ export interface MatchGrenadeExplodeEvent {
 }
 
 export interface MatchOvertimeEvent {
-  message: 'SON VURUŞ';
+  message: 'SON VURUŞ' | 'ALTIN BAYRAK';
+  matchMode?: MatchMode;
 }
 
 export interface MatchMvpInfo {
@@ -772,6 +837,9 @@ export interface MatchMvpInfo {
   deaths: number;
   damageDealt: number;
   kdRatio: number;
+  flagCaptures?: number;
+  flagReturns?: number;
+  ctfScore?: number;
 }
 
 export interface PlayerMatchStat {
@@ -784,10 +852,14 @@ export interface PlayerMatchStat {
   damageDealt: number;
   kdRatio: number;
   ping: number;
+  flagCaptures?: number;
+  flagReturns?: number;
+  ctfScore?: number;
 }
 
 export interface MatchEndedEvent {
   mapId: MapId;
+  matchMode?: MatchMode;
   winnerTeam: TeamId;
   isOvertimeWin: boolean;
   scoreRed: number;

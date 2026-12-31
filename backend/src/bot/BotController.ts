@@ -3,6 +3,7 @@ import {
   DEFAULT_BOT_DIFFICULTY,
   DEFAULT_GAME_MODE,
   DEFAULT_MAP_ID,
+  DEFAULT_MATCH_MODE,
   GRENADE_CONFIG,
   KNIFE_CONFIG,
   VALIDATION,
@@ -11,15 +12,18 @@ import {
   getMapDefinition,
   getPlayerEyeHeight,
   hasLineOfSight,
+  isSlotAllowedInGameMode,
   normalizeYaw,
   raycastMap,
   type BotDifficulty,
   type BotDifficultyConfig,
+  type CtfFlagStatus,
   type EquipmentSlot,
   type GameMode,
   type MapCollider,
   type MapDefinition,
   type MapId,
+  type MatchMode,
   type PlayerInputPacket,
   type PlayerShootPacket,
   type TeamId,
@@ -64,7 +68,36 @@ export interface BotPlayerView {
   spawnProtected: boolean;
   actionLockUntilMs: number;
   nextShotAllowedAtMs: number;
+  carryingFlag?: TeamId | null;
 }
+
+export interface BotCtfFlagView {
+  team: TeamId;
+  status: CtfFlagStatus;
+  baseX: number;
+  baseY: number;
+  baseZ: number;
+  x: number;
+  y: number;
+  z: number;
+  carrierId: string | null;
+  dropReturnRemainingMs: number;
+  carrierPingX?: number;
+  carrierPingY?: number;
+  carrierPingZ?: number;
+  carrierPingAtMs?: number;
+}
+
+export interface BotCtfState {
+  redFlag: BotCtfFlagView;
+  blueFlag: BotCtfFlagView;
+}
+
+export type CtfBotRole =
+  | 'CARRIER'
+  | 'DEFENDER_INTERCEPT'
+  | 'ESCORT'
+  | 'ATTACKER';
 
 export interface BotActionBridge {
   isFinished: () => boolean;
@@ -80,6 +113,7 @@ export interface BotActionBridge {
 
 export interface BotControllerOptions {
   mapId?: MapId;
+  matchMode?: MatchMode;
   difficulty?: BotDifficulty;
   gameMode?: GameMode;
   colliders?: readonly MapCollider[];
@@ -92,6 +126,7 @@ type BotState = 'PATROL' | 'INVESTIGATE' | 'ENGAGE' | 'HEAL_RETREAT';
 
 interface BotBrain {
   state: BotState;
+  ctfRole: CtfBotRole | null;
   preferredLane: string;
   deployDelayMs: number;
   decisionAccumMs: number;
@@ -180,6 +215,7 @@ function approachValue(current: number, target: number, maxStep: number): number
  */
 export class BotController {
   private readonly mapDef: MapDefinition;
+  private readonly matchMode: MatchMode;
   private readonly difficulty: BotDifficulty;
   private readonly gameMode: GameMode;
   private readonly config: BotDifficultyConfig;
@@ -196,6 +232,7 @@ export class BotController {
 
   constructor(options: BotControllerOptions = {}) {
     this.mapDef = getMapDefinition(options.mapId ?? DEFAULT_MAP_ID);
+    this.matchMode = options.matchMode ?? DEFAULT_MATCH_MODE;
     this.difficulty = options.difficulty ?? DEFAULT_BOT_DIFFICULTY;
     this.gameMode = options.gameMode ?? DEFAULT_GAME_MODE;
     this.config = BOT_DIFFICULTY_CONFIG[this.difficulty];
@@ -236,6 +273,10 @@ export class BotController {
     return this.visionRangeMeters;
   }
 
+  public getBotCtfRole(botId: string): CtfBotRole | null {
+    return this.brains.get(botId)?.ctfRole ?? null;
+  }
+
   public registerBot(botId: string, initialYaw = 0, x = 0, z = 0): void {
     const lane = this.availableLanes[this.botOrderCounter % this.availableLanes.length];
     const staggerMs = (this.botOrderCounter * 17) % DECISION_INTERVAL_MS;
@@ -243,6 +284,7 @@ export class BotController {
 
     this.brains.set(botId, {
       state: 'PATROL',
+      ctfRole: null,
       preferredLane: lane,
       deployDelayMs: 300 + this.rng() * 300,
       decisionAccumMs: staggerMs,
@@ -290,6 +332,7 @@ export class BotController {
     const laneIdx = (currentIdx + laneShift) % this.availableLanes.length;
     existing.preferredLane = this.availableLanes[laneIdx];
     existing.state = 'PATROL';
+    existing.ctfRole = null;
     existing.path = [];
     existing.pathIndex = 0;
     existing.repathCooldownMs = 0;
@@ -375,7 +418,8 @@ export class BotController {
     dt: number,
     nowMs: number,
     players: readonly BotPlayerView[],
-    bridge: BotActionBridge
+    bridge: BotActionBridge,
+    ctfState: BotCtfState | null = null
   ): void {
     if (bridge.isFinished()) return;
 
@@ -384,6 +428,12 @@ export class BotController {
       VALIDATION.minInputDt,
       Math.min(VALIDATION.maxInputDt, dt)
     );
+
+    const activeCtfState =
+      this.matchMode === 'capture_the_flag' && ctfState ? ctfState : null;
+    const ctfRoles = activeCtfState
+      ? this.assignCtfRoles(players, activeCtfState)
+      : null;
 
     for (let i = 0; i < players.length; i += 1) {
       if (bridge.isFinished()) return;
@@ -406,8 +456,11 @@ export class BotController {
       }
 
       if (!bot.isAlive) {
+        brain.ctfRole = null;
         continue;
       }
+
+      brain.ctfRole = ctfRoles ? (ctfRoles.get(bot.id) ?? 'ATTACKER') : null;
 
       // Zamanlayıcıları ilerlet
       brain.decisionAccumMs += dtMs;
@@ -435,7 +488,14 @@ export class BotController {
       let visibleEnemy: BotPlayerView | null = null;
       if (brain.decisionAccumMs >= DECISION_INTERVAL_MS) {
         brain.decisionAccumMs -= DECISION_INTERVAL_MS;
-        visibleEnemy = this.runDecisionTick(bot, brain, players, bridge, nowMs);
+        visibleEnemy = this.runDecisionTick(
+          bot,
+          brain,
+          players,
+          bridge,
+          nowMs,
+          activeCtfState
+        );
         if (bridge.isFinished()) return;
       } else if (brain.targetEnemyId) {
         visibleEnemy = this.findVisibleEnemyById(bot, brain.targetEnemyId, players);
@@ -462,7 +522,8 @@ export class BotController {
         brain,
         visibleEnemy,
         nextYaw,
-        dtMs
+        dtMs,
+        activeCtfState
       );
 
       brain.inputSeq += 1;
@@ -495,12 +556,144 @@ export class BotController {
     }
   }
 
+  private assignCtfRoles(
+    players: readonly BotPlayerView[],
+    ctfState: BotCtfState
+  ): Map<string, CtfBotRole> {
+    const roles = new Map<string, CtfBotRole>();
+    const teams: readonly TeamId[] = ['red', 'blue'];
+
+    for (const team of teams) {
+      const ownFlag = team === 'red' ? ctfState.redFlag : ctfState.blueFlag;
+      const enemyFlag = team === 'red' ? ctfState.blueFlag : ctfState.redFlag;
+      const unassigned: BotPlayerView[] = [];
+
+      for (let i = 0; i < players.length; i += 1) {
+        const p = players[i];
+        if (!p.isBot || !p.isAlive || p.team !== team) continue;
+        if (
+          p.carryingFlag === 'red' ||
+          p.carryingFlag === 'blue' ||
+          enemyFlag.carrierId === p.id
+        ) {
+          roles.set(p.id, 'CARRIER');
+        } else {
+          unassigned.push(p);
+        }
+      }
+
+      // 2. SAVUNMA / TAKİP: Kendi bayrağımız dropped veya düşman tarafından carried ise
+      if (
+        unassigned.length > 0 &&
+        (ownFlag.status === 'dropped' || ownFlag.status === 'carried')
+      ) {
+        const refX =
+          ownFlag.status === 'dropped'
+            ? ownFlag.x
+            : (ownFlag.carrierPingX ?? ownFlag.baseX);
+        const refZ =
+          ownFlag.status === 'dropped'
+            ? ownFlag.z
+            : (ownFlag.carrierPingZ ?? ownFlag.baseZ);
+
+        unassigned.sort((a, b) => {
+          const da = Math.hypot(a.x - refX, a.z - refZ);
+          const db = Math.hypot(b.x - refX, b.z - refZ);
+          return da - db || a.id.localeCompare(b.id);
+        });
+
+        const defenderCount = unassigned.length >= 3 ? 2 : 1;
+        for (let k = 0; k < defenderCount && unassigned.length > 0; k += 1) {
+          const defBot = unassigned.shift()!;
+          roles.set(defBot.id, 'DEFENDER_INTERCEPT');
+        }
+      }
+
+      // 3. ESKORT: Dost taşıyıcı varsa en yakın 1 boş bot eskort olur
+      if (
+        unassigned.length > 0 &&
+        enemyFlag.status === 'carried' &&
+        enemyFlag.carrierId !== null
+      ) {
+        unassigned.sort((a, b) => {
+          const da = Math.hypot(a.x - enemyFlag.x, a.z - enemyFlag.z);
+          const db = Math.hypot(b.x - enemyFlag.x, b.z - enemyFlag.z);
+          return da - db || a.id.localeCompare(b.id);
+        });
+        const escortBot = unassigned.shift()!;
+        roles.set(escortBot.id, 'ESCORT');
+      }
+
+      // 4. HÜCUM: Kalan botlar
+      for (let i = 0; i < unassigned.length; i += 1) {
+        roles.set(unassigned[i].id, 'ATTACKER');
+      }
+    }
+
+    return roles;
+  }
+
+  private resolveCtfObjectivePoint(
+    bot: BotPlayerView,
+    role: CtfBotRole,
+    ctfState: BotCtfState
+  ): { x: number; y: number; z: number } | null {
+    const ownFlag = bot.team === 'red' ? ctfState.redFlag : ctfState.blueFlag;
+    const enemyFlag = bot.team === 'red' ? ctfState.blueFlag : ctfState.redFlag;
+
+    if (role === 'CARRIER') {
+      if (ownFlag.status === 'at_base') {
+        return { x: ownFlag.baseX, y: ownFlag.baseY, z: ownFlag.baseZ };
+      }
+      if (ownFlag.status === 'dropped') {
+        const distToOwnDropped = Math.hypot(
+          ownFlag.x - bot.x,
+          ownFlag.z - bot.z
+        );
+        if (distToOwnDropped < 22) {
+          return { x: ownFlag.x, y: ownFlag.y, z: ownFlag.z };
+        }
+      }
+      // Kendi bayrağımız üste değilse kendi üs civarında güvenli pozisyon al
+      return { x: ownFlag.baseX, y: ownFlag.baseY, z: ownFlag.baseZ };
+    }
+
+    if (role === 'DEFENDER_INTERCEPT') {
+      if (ownFlag.status === 'dropped') {
+        return { x: ownFlag.x, y: ownFlag.y, z: ownFlag.z };
+      }
+      if (ownFlag.status === 'carried') {
+        // Anti-cheat: yalnızca 2 sn'lik ping koordinatı kullanılır
+        return {
+          x: ownFlag.carrierPingX ?? ownFlag.baseX,
+          y: ownFlag.carrierPingY ?? ownFlag.baseY,
+          z: ownFlag.carrierPingZ ?? ownFlag.baseZ,
+        };
+      }
+      return { x: ownFlag.baseX, y: ownFlag.baseY, z: ownFlag.baseZ };
+    }
+
+    if (role === 'ESCORT') {
+      if (enemyFlag.status === 'carried') {
+        return { x: enemyFlag.x, y: enemyFlag.y, z: enemyFlag.z };
+      }
+      return { x: ownFlag.baseX, y: ownFlag.baseY, z: ownFlag.baseZ };
+    }
+
+    // ATTACKER
+    if (enemyFlag.status === 'dropped') {
+      return { x: enemyFlag.x, y: enemyFlag.y, z: enemyFlag.z };
+    }
+    return { x: enemyFlag.baseX, y: enemyFlag.baseY, z: enemyFlag.baseZ };
+  }
+
   private runDecisionTick(
     bot: BotPlayerView,
     brain: BotBrain,
     players: readonly BotPlayerView[],
     bridge: BotActionBridge,
-    nowMs: number
+    nowMs: number,
+    ctfState: BotCtfState | null
   ): BotPlayerView | null {
     // Eski alarm/son görülen belleklerini temizle
     if (brain.alertPos && nowMs - brain.alertPos.alertAtMs > ALERT_MEMORY_MS) {
@@ -514,7 +707,12 @@ export class BotController {
     }
 
     // 1. Görüş konisi + duvar kontrolü ile en iyi düşmanı bul
-    const visibleEnemy = this.selectBestVisibleEnemy(bot, brain, players);
+    const visibleEnemy = this.selectBestVisibleEnemy(
+      bot,
+      brain,
+      players,
+      ctfState
+    );
 
     if (visibleEnemy) {
       const lostLongAgo = nowMs - brain.lastEnemyVisibleMs > 1_200;
@@ -537,16 +735,21 @@ export class BotController {
       brain.targetEnemyId = null;
     }
 
-    // 2. Can İğnesi kontrolü (<= 50 HP ve hakkı varken)
+    // 2. Can İğnesi kontrolü (taşıyıcıda <= 55 HP ve 1.5x öncelik; normalde <= 50 HP)
+    const isCarrier = brain.ctfRole === 'CARRIER';
+    const healThreshold = isCarrier ? 55 : HEAL_HP_THRESHOLD;
+    const healTendency = isCarrier
+      ? Math.min(1, this.config.healTendency * 1.5)
+      : this.config.healTendency;
     if (
-      bot.hp <= HEAL_HP_THRESHOLD &&
+      bot.hp <= healThreshold &&
       bot.healCharges > 0 &&
       !bot.isHealing &&
       nowMs >= bot.actionLockUntilMs &&
       brain.healCheckCooldownMs <= 0
     ) {
       brain.healCheckCooldownMs = 1_100;
-      if (this.rng() <= this.config.healTendency) {
+      if (this.rng() <= healTendency) {
         const started = bridge.heal(bot.id, nowMs);
         if (started) {
           brain.state = 'HEAL_RETREAT';
@@ -564,12 +767,12 @@ export class BotController {
       return visibleEnemy;
     }
 
-    // 3. Silah / şarjör / tabanca yönetimi
-    this.manageWeaponsAndReload(bot, visibleEnemy, bridge, nowMs);
+    // 3. Silah / şarjör / tabanca / yakın bıçak yönetimi
+    this.manageWeaponsAndReload(bot, brain, visibleEnemy, bridge, nowMs);
 
-    // 4. El Bombası fırsatı (9.5–20 m arası düşman veya taze son konum; 8.0 m patlama yarıçapına güvenli tamponla; Yıkıcı Modda kapalı)
+    // 4. El Bombası fırsatı (kısıtlı varyantlarda kapalı)
     if (
-      this.gameMode !== 'shotgun_only' &&
+      isSlotAllowedInGameMode(this.gameMode, 'grenade') &&
       bot.grenades > 0 &&
       !bot.isHealing &&
       nowMs >= bot.actionLockUntilMs &&
@@ -641,7 +844,32 @@ export class BotController {
         }
       }
 
-      // Pompalı gibi yakın menzil silahında hedef uzaksa ona doğru A* ile yaklaş
+      // CTF Taşıyıcısı düşman görse bile üsse kaçış rotasını korur
+      if (ctfState && brain.ctfRole === 'CARRIER') {
+        const objective = this.resolveCtfObjectivePoint(
+          bot,
+          'CARRIER',
+          ctfState
+        );
+        if (
+          objective &&
+          (brain.repathCooldownMs <= 0 || brain.pathIndex >= brain.path.length)
+        ) {
+          brain.path = this.navGrid.findPath(
+            bot.x,
+            bot.y,
+            bot.z,
+            objective.x,
+            objective.y,
+            objective.z
+          );
+          brain.pathIndex = 0;
+          brain.repathCooldownMs = 500;
+        }
+        return visibleEnemy;
+      }
+
+      // Pompalı veya yakın bıçak gibi kısa menzilde hedef uzaksa ona doğru A* ile yaklaş
       if (dist > range.maxDist && brain.repathCooldownMs <= 0) {
         brain.path = this.navGrid.findPath(
           bot.x,
@@ -658,6 +886,42 @@ export class BotController {
         brain.pathIndex = 0;
       }
       return visibleEnemy;
+    }
+
+    // 5b. CTF Rol Bazlı Hedef Navigasyonu (görüşte düşman yokken)
+    if (ctfState && brain.ctfRole) {
+      const objective = this.resolveCtfObjectivePoint(
+        bot,
+        brain.ctfRole,
+        ctfState
+      );
+      if (objective) {
+        const distToObj = Math.hypot(
+          objective.x - bot.x,
+          objective.y - bot.y,
+          objective.z - bot.z
+        );
+        const stopRadius = brain.ctfRole === 'ESCORT' ? 5.0 : 1.0;
+        brain.state = 'PATROL';
+        if (distToObj > stopRadius) {
+          if (
+            brain.repathCooldownMs <= 0 ||
+            brain.pathIndex >= brain.path.length
+          ) {
+            brain.path = this.navGrid.findPath(
+              bot.x,
+              bot.y,
+              bot.z,
+              objective.x,
+              objective.y,
+              objective.z
+            );
+            brain.pathIndex = 0;
+            brain.repathCooldownMs = brain.ctfRole === 'CARRIER' ? 450 : 650;
+          }
+          return null;
+        }
+      }
     }
 
     // Görüşte düşman yoksa son bilinen konumu veya ses/hasar alarmını araştır
@@ -724,6 +988,7 @@ export class BotController {
 
   private manageWeaponsAndReload(
     bot: BotPlayerView,
+    brain: BotBrain,
     visibleEnemy: BotPlayerView | null,
     bridge: BotActionBridge,
     nowMs: number
@@ -731,11 +996,35 @@ export class BotController {
     if (bot.isHealing || nowMs < bot.actionLockUntilMs) return;
 
     const primaryCfg = WEAPONS[bot.weaponId];
-    const isShotgunOnly = this.gameMode === 'shotgun_only';
+    const allowPistol = isSlotAllowedInGameMode(this.gameMode, 'pistol');
+    const enemyDist = visibleEnemy
+      ? Math.hypot(
+          visibleEnemy.x - bot.x,
+          visibleEnemy.y - bot.y,
+          visibleEnemy.z - bot.z
+        )
+      : Infinity;
+
+    const sniperCloseMeleeOpportunity =
+      bot.weaponId === 'sniper' &&
+      visibleEnemy !== null &&
+      enemyDist < 2.2 &&
+      (bot.isReloading || nowMs < bot.nextShotAllowedAtMs || bot.ammo <= 0);
+
+    const carrierKnifeEscape =
+      brain.ctfRole === 'CARRIER' &&
+      visibleEnemy === null &&
+      bot.weaponId === 'sniper' &&
+      !bot.isReloading;
 
     if (bot.activeSlot === 'primary') {
+      if (sniperCloseMeleeOpportunity || carrierKnifeEscape) {
+        bridge.switchSlot(bot.id, 'knife', nowMs);
+        return;
+      }
+
       if (bot.ammo <= 0) {
-        if (isShotgunOnly) {
+        if (!allowPistol) {
           if (!bot.isReloading && bot.reserveAmmo > 0) {
             bridge.reload(bot.id, nowMs);
           } else if (bot.reserveAmmo <= 0) {
@@ -743,9 +1032,6 @@ export class BotController {
           }
           return;
         }
-        const enemyDist = visibleEnemy
-          ? Math.hypot(visibleEnemy.x - bot.x, visibleEnemy.z - bot.z)
-          : Infinity;
         if (visibleEnemy && enemyDist <= 16 && bot.pistolAmmo > 0) {
           bridge.switchSlot(bot.id, 'pistol', nowMs);
           return;
@@ -771,13 +1057,17 @@ export class BotController {
     }
 
     if (bot.activeSlot === 'pistol') {
-      if (isShotgunOnly) {
+      if (!allowPistol) {
         bridge.switchSlot(bot.id, 'primary', nowMs);
         return;
       }
       // Güvenli anlarda ana silaha dön
       if (!visibleEnemy && (bot.ammo > 0 || bot.reserveAmmo > 0)) {
-        if (bridge.switchSlot(bot.id, 'primary', nowMs) && bot.ammo === 0 && bot.reserveAmmo > 0) {
+        if (
+          bridge.switchSlot(bot.id, 'primary', nowMs) &&
+          bot.ammo === 0 &&
+          bot.reserveAmmo > 0
+        ) {
           bridge.reload(bot.id, nowMs);
         }
         return;
@@ -792,8 +1082,11 @@ export class BotController {
       return;
     }
 
-    // Yıkıcı Modda mermi tamamen bittiyse bıçak slotunda kal; aksi halde ana silaha dön
+    // Bıçak slotunda kalma koşulları: mermi bittiyse, taşıyıcı sniper kaçışıysa veya sniper yakın bıçak fırsatındaysa
     if (bot.activeSlot === 'knife') {
+      if (carrierKnifeEscape || sniperCloseMeleeOpportunity) {
+        return;
+      }
       if (bot.ammo > 0 || bot.reserveAmmo > 0) {
         bridge.switchSlot(bot.id, 'primary', nowMs);
       }
@@ -844,7 +1137,7 @@ export class BotController {
     }
 
     if (bot.activeSlot !== 'primary' && bot.activeSlot !== 'pistol') return;
-    if (this.gameMode === 'shotgun_only' && bot.activeSlot === 'pistol') return;
+    if (!isSlotAllowedInGameMode(this.gameMode, bot.activeSlot)) return;
     if (bot.isReloading) return;
     if (nowMs < bot.nextShotAllowedAtMs) return;
 
@@ -856,13 +1149,14 @@ export class BotController {
     const isSniperPrimary =
       bot.activeSlot === 'primary' && bot.weaponId === 'sniper';
 
-    // Keskin nişancı tüfeği dürbün (ADS) oturmadan ateş etme
-    if (isSniperPrimary && bot.isAds === false) {
+    // Kontrollü seri atış (burst) veya keskin nişancı tekil atış molası
+    const dist = Math.hypot(enemy.x - bot.x, enemy.z - bot.z);
+
+    // Keskin nişancı tüfeği >= 6 m mesafede dürbün (ADS) oturmadan ateş etme
+    if (isSniperPrimary && dist >= 6.0 && bot.isAds === false) {
       return;
     }
 
-    // Kontrollü seri atış (burst) veya keskin nişancı tekil atış molası
-    const dist = Math.hypot(enemy.x - bot.x, enemy.z - bot.z);
     if (brain.burstPauseRemainingMs > 0 && (dist > 6.5 || isSniperPrimary)) {
       return;
     }
@@ -918,7 +1212,8 @@ export class BotController {
     brain: BotBrain,
     visibleEnemy: BotPlayerView | null,
     currentYaw: number,
-    dtMs: number
+    dtMs: number,
+    ctfState: BotCtfState | null = null
   ): { forward: number; strafe: number; ads: boolean } {
     let moveWorldX = 0;
     let moveWorldZ = 0;
@@ -963,8 +1258,18 @@ export class BotController {
       const dirZ = toZ / horizDist;
       const range = this.getCombatRange(bot);
 
-      // İdeal mesafeye göre ileri/geri yaklaşma
-      if (dist > range.maxDist && brain.pathIndex < brain.path.length) {
+      // CTF Taşıyıcısı üsse kaçış rotasını sürdürürken ateş eder
+      if (
+        ctfState &&
+        brain.ctfRole === 'CARRIER' &&
+        brain.pathIndex < brain.path.length
+      ) {
+        const step = this.followPath(bot, brain);
+        moveWorldX += step.x;
+        moveWorldZ += step.z;
+        wantsMove = step.active;
+      } else if (dist > range.maxDist && brain.pathIndex < brain.path.length) {
+        // Pompalı gibi yakın menzil silahında hedef uzaksa ona doğru A* ile yaklaş
         const step = this.followPath(bot, brain);
         moveWorldX += step.x;
         moveWorldZ += step.z;
@@ -1006,7 +1311,7 @@ export class BotController {
       }
 
       // Duvara çarpmadan veya köprüden düşmeden sağa-sola strafe
-      if (brain.strafeDir !== 0) {
+      if (brain.strafeDir !== 0 && brain.ctfRole !== 'CARRIER') {
         const rightX = -dirZ;
         const rightZ = dirX;
         const sX = rightX * brain.strafeDir;
@@ -1050,20 +1355,22 @@ export class BotController {
         }
       }
 
-      // Uzun mesafede tüfekle hafif ADS; keskin nişancı tüfeğinde nişan alırken daima dürbün (ADS)
+      // Uzun mesafede tüfekle hafif ADS; keskin nişancı tüfeğinde >= 6 m mesafede daima dürbün (ADS)
       if (
         bot.activeSlot === 'primary' &&
         !bot.isReloading &&
         !bot.isHealing &&
-        (bot.weaponId === 'sniper' || (bot.weaponId === 'rifle' && dist >= 16))
+        ((bot.weaponId === 'sniper' && dist >= 6.0) ||
+          (bot.weaponId === 'rifle' && dist >= 16))
       ) {
         ads = true;
       }
 
-      // Keskin nişancı dürbündeyken ve ideal mesafedeyken atış isabeti için sabit nişan tut
+      // Keskin nişancı dürbündeyken ve ideal mesafedeyken atış isabeti için sabit nişan tut (taşıyıcı hariç)
       if (
         bot.weaponId === 'sniper' &&
         ads &&
+        brain.ctfRole !== 'CARRIER' &&
         dist >= range.minDist &&
         dist <= range.maxDist
       ) {
@@ -1190,10 +1497,22 @@ export class BotController {
   private selectBestVisibleEnemy(
     bot: BotPlayerView,
     brain: BotBrain,
-    players: readonly BotPlayerView[]
+    players: readonly BotPlayerView[],
+    ctfState: BotCtfState | null = null
   ): BotPlayerView | null {
     let best: BotPlayerView | null = null;
     let bestScore = Infinity;
+
+    const ownFlag = ctfState
+      ? bot.team === 'red'
+        ? ctfState.redFlag
+        : ctfState.blueFlag
+      : null;
+    const enemyFlag = ctfState
+      ? bot.team === 'red'
+        ? ctfState.blueFlag
+        : ctfState.redFlag
+      : null;
 
     for (let i = 0; i < players.length; i += 1) {
       const candidate = players[i];
@@ -1208,6 +1527,22 @@ export class BotController {
       let score = dist;
       if (candidate.id === brain.targetEnemyId) {
         score *= 0.85;
+      }
+      // CTF'de kendi bayrağımızı taşıyan düşmana ve dost taşıyıcıya yakın tehdide öncelik ver
+      if (ownFlag && ownFlag.carrierId === candidate.id) {
+        score *= 0.55;
+      } else if (
+        brain.ctfRole === 'ESCORT' &&
+        enemyFlag &&
+        enemyFlag.status === 'carried'
+      ) {
+        const distToFriendlyCarrier = Math.hypot(
+          candidate.x - enemyFlag.x,
+          candidate.z - enemyFlag.z
+        );
+        if (distToFriendlyCarrier <= 14) {
+          score *= 0.72;
+        }
       }
       if (candidate.spawnProtected) {
         score += 10;

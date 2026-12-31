@@ -1,4 +1,11 @@
-import type { GameMode, WeaponId } from '@breakshooter/shared';
+import {
+  GAME_MODE_DESCRIPTIONS,
+  GAME_MODE_LABELS,
+  getLockedWeaponForGameMode,
+  type GameMode,
+  type WeaponId,
+} from '@breakshooter/shared';
+import { getWeaponDisplayName } from '../game/equipment.ts';
 import { formatSecondsDecimal } from '../utils/format.ts';
 import { PlayIcon } from './Icons.tsx';
 import { WeaponCardGrid } from './WeaponCardGrid.tsx';
@@ -20,7 +27,10 @@ export function DeployOverlay({
   onSelectWeapon,
   onDeploy,
 }: DeployOverlayProps) {
-  const isShotgunOnly = gameMode === 'shotgun_only';
+  const lockedWeapon = getLockedWeaponForGameMode(gameMode);
+  const lockedWeaponName = lockedWeapon ? getWeaponDisplayName(lockedWeapon) : null;
+  const variantBadgeClass =
+    gameMode === 'sniper_only' ? 'badge-variant-sniper' : 'badge-variant-shotgun';
 
   return (
     <div className="combat-overlay" role="dialog" aria-label="Maça giriş silah seçimi">
@@ -28,12 +38,12 @@ export function DeployOverlay({
         <div className="combat-overlay-head">
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span className="badge badge-accent">MAÇA HAZIRLIK</span>
-            {isShotgunOnly && (
+            {lockedWeapon && (
               <span
-                className="badge-destructive-mode"
-                title="Yıkıcı Mod · Sadece Pompalı"
+                className={variantBadgeClass}
+                title={`${GAME_MODE_LABELS[gameMode]} · ${GAME_MODE_DESCRIPTIONS[gameMode]}`}
               >
-                Yıkıcı Mod
+                {GAME_MODE_LABELS[gameMode]}
               </span>
             )}
           </div>
@@ -41,10 +51,10 @@ export function DeployOverlay({
             SİLAHINI SEÇ · {formatSecondsDecimal(deployRemainingMs)} sn
           </div>
           <div className="combat-killer-line">
-            {isShotgunOnly ? (
+            {lockedWeaponName ? (
               <>
-                Yıkıcı Mod (Sadece Pompalı): Beretta DT11 hazır. <kbd>Enter</kbd> veya butona
-                basıp hemen maça gir.
+                {GAME_MODE_LABELS[gameMode]}: {lockedWeaponName} hazır. <kbd>Enter</kbd> veya
+                butona basıp hemen maça gir.
               </>
             ) : (
               <>
@@ -64,8 +74,8 @@ export function DeployOverlay({
 
         <div className="combat-overlay-foot">
           <span className="field-hint">
-            {isShotgunOnly
-              ? 'Yıkıcı Mod · Yalnızca Beretta DT11, Taktik Bıçak ve 1 can iğnesi ([Q] +50 HP) aktiftir.'
+            {lockedWeaponName
+              ? `${GAME_MODE_LABELS[gameMode]} · Yalnızca ${lockedWeaponName}, Taktik Bıçak ve 1 can iğnesi ([Q] +50 HP) aktiftir.`
               : 'Doğuşta 3 saniye hasar koruması aktif olur · Her doğuşta 1 el bombası ve 1 can iğnesi ([Q] +50 HP) verilir · Canlıyken ana silah değiştirilmez.'}
           </span>
           <button

@@ -6,6 +6,7 @@ import type {
   GameMode,
   LobbyRole,
   MapId,
+  MatchCtfEvent,
   MatchDamageTakenEvent,
   MatchEndCondition,
   MatchEndedEvent,
@@ -15,6 +16,7 @@ import type {
   MatchHitConfirmEvent,
   MatchKillFeedEvent,
   MatchMeleeEvent,
+  MatchMode,
   MatchOvertimeEvent,
   MatchShotEvent,
   MatchSnapshot,
@@ -32,6 +34,7 @@ export interface CreateRoomPayload {
   nickname: string;
   roomName: string;
   mapId?: MapId;
+  matchMode?: MatchMode;
   format: MatchFormat;
   endCondition: MatchEndCondition;
   gameMode?: GameMode;
@@ -44,6 +47,7 @@ export interface CreateRoomPayload {
 export interface CreateBotMatchPayload {
   nickname: string;
   mapId?: MapId;
+  matchMode?: MatchMode;
   format: MatchFormat;
   endCondition?: MatchEndCondition;
   gameMode?: GameMode;
@@ -76,6 +80,7 @@ export interface SetRolePayload {
 export interface UpdateRoomSettingsPayload {
   roomName?: string;
   mapId?: MapId;
+  matchMode?: MatchMode;
   format?: MatchFormat;
   endCondition?: MatchEndCondition;
   gameMode?: GameMode;
@@ -266,8 +271,11 @@ export interface ServerToClientEvents {
   /** Canlı öldürme akışı (Kill Feed) */
   'match:kill_feed': (event: MatchKillFeedEvent) => void;
 
-  /** Süre eşitliğinde Son Vuruş uzatması başlangıç bildirimi */
+  /** Süre eşitliğinde Son Vuruş veya Altın Bayrak uzatması başlangıç bildirimi */
   'match:overtime': (event: MatchOvertimeEvent) => void;
+
+  /** Bayrak Taşıma (CTF) bayrak alma, düşürme, iade ve teslim olayları */
+  'match:ctf_event': (event: MatchCtfEvent) => void;
 
   /** Maç sonu kazanan takım ve istatistik özeti */
   'match:ended': (event: MatchEndedEvent) => void;

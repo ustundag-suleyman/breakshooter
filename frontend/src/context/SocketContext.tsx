@@ -19,6 +19,7 @@ import type {
   EquipmentSlot,
   JoinRoomPayload,
   LobbyRole,
+  MatchCtfEvent,
   MatchDamageTakenEvent,
   MatchEndedEvent,
   MatchGrenadeExplodeEvent,
@@ -57,6 +58,7 @@ export interface MatchEventSubscribers {
   onHitConfirm?: (event: MatchHitConfirmEvent) => void;
   onDamageTaken?: (event: MatchDamageTakenEvent) => void;
   onKillFeed?: (event: MatchKillFeedEvent) => void;
+  onCtfEvent?: (event: MatchCtfEvent) => void;
   onOvertime?: (event: MatchOvertimeEvent) => void;
   onEnded?: (event: MatchEndedEvent) => void;
 }
@@ -347,6 +349,12 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     socket.on('match:kill_feed', (event) => {
       for (const sub of subscribersRef.current) {
         sub.onKillFeed?.(event);
+      }
+    });
+
+    socket.on('match:ctf_event', (event) => {
+      for (const sub of subscribersRef.current) {
+        sub.onCtfEvent?.(event);
       }
     });
 

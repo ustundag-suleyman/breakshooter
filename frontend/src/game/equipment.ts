@@ -1,17 +1,21 @@
 import {
   ADS_ZOOM_FACTOR,
+  CTF_CONFIG,
   EQUIPMENT_SLOTS,
   KNIFE_CONFIG,
   PISTOL_CONFIG,
   PLAYER_PHYSICS,
   WEAPONS,
+  computeCtfMvpScore,
   getCombatSourceMeta,
   getFirearmAdsZoomFactor,
   getFirearmConfig,
+  isRestrictedGameMode,
   type EquipmentSlot,
   type FirearmId,
   type GameMode,
   type HitZone,
+  type MatchMode,
   type MatchMvpInfo,
   type PlayerMatchStat,
   type TeamId,
@@ -212,23 +216,25 @@ function clamp01(v: number): number {
 }
 
 /**
- * Aktif ekipman slotu ve ana silaha göre deterministik hareket hızı çarpanı.
- * Backend MatchEngine.getMoveSpeedMultiplier ile birebir aynıdır.
+ * Aktif ekipman slotu, ana silah ve CTF bayrak taşıma durumuna göre deterministik hareket hızı çarpanı.
+ * Backend MatchEngine.getMoveSpeedMultiplier ile birebir aynıdır (bayrak taşırken ×0.90).
  */
 export function getSlotMoveSpeedMultiplier(
   weaponId: WeaponId,
-  activeSlot: EquipmentSlot
+  activeSlot: EquipmentSlot,
+  carryingFlag = false
 ): number {
+  let mult: number;
   if (activeSlot === 'pistol') {
-    return PISTOL_CONFIG.moveSpeedMultiplier;
+    mult = PISTOL_CONFIG.moveSpeedMultiplier;
+  } else if (activeSlot === 'knife') {
+    mult = KNIFE_CONFIG.moveSpeedMultiplier;
+  } else if (activeSlot === 'grenade') {
+    mult = 1.0;
+  } else {
+    mult = WEAPONS[weaponId].moveSpeedMultiplier;
   }
-  if (activeSlot === 'knife') {
-    return KNIFE_CONFIG.moveSpeedMultiplier;
-  }
-  if (activeSlot === 'grenade') {
-    return 1.0;
-  }
-  return WEAPONS[weaponId].moveSpeedMultiplier;
+  return carryingFlag ? mult * CTF_CONFIG.carrierSpeedMultiplier : mult;
 }
 
 /**
@@ -259,15 +265,15 @@ export function getAdsSensitivityMultiplier(
 }
 
 /**
- * Mevcut oyun modu ve bomba stoğuna göre geçerli ekipman slotlarını sırayla döndürür.
- * Yıkıcı Mod'da (`shotgun_only`) yalnızca `primary` (Beretta DT11) ve `knife` aktiftir.
+ * Mevcut maç varyantı ve bomba stoğuna göre geçerli ekipman slotlarını sırayla döndürür.
+ * Pompalı Modu (`shotgun_only`) ve Sniper Modu (`sniper_only`) için yalnızca `primary` ve `knife` aktiftir.
  * Standart modda bomba stoğu 0 ise `grenade` atlanır (`primary -> pistol -> knife`).
  */
 export function getAvailableEquipmentSlots(
   grenades: number,
   gameMode: GameMode = 'standard'
 ): EquipmentSlot[] {
-  if (gameMode === 'shotgun_only') {
+  if (isRestrictedGameMode(gameMode)) {
     return ['primary', 'knife'];
   }
   if (grenades > 0) {
@@ -518,20 +524,52 @@ export function computeKdRatio(kills: number, deaths: number): number {
 }
 
 /**
- * 5 kademeli deterministik genel sıralama ve MVP hesabı (yedek istemci özeti ve testler için).
+ * Deterministik genel sıralama ve MVP hesabı (TDM 5 kademe, CTF 9 kademe).
  */
 export function sortMatchStatsAndPickMvp(
   stats: readonly PlayerMatchStat[],
-  winnerTeam: TeamId
+  winnerTeam: TeamId,
+  matchMode: MatchMode = 'team_deathmatch'
 ): { sorted: PlayerMatchStat[]; mvp: MatchMvpInfo | null } {
-  const sorted = [...stats].sort((a, b) => {
+  const isCtf = matchMode === 'capture_the_flag';
+  const enriched = isCtf
+    ? stats.map((row) => {
+        const flagCaptures = row.flagCaptures ?? 0;
+        const flagReturns = row.flagReturns ?? 0;
+        const ctfScore =
+          row.ctfScore ??
+          computeCtfMvpScore({
+            flagCaptures,
+            flagReturns,
+            kills: row.kills,
+            deaths: row.deaths,
+            damageDealt: row.damageDealt,
+          });
+        return { ...row, flagCaptures, flagReturns, ctfScore };
+      })
+    : [...stats];
+
+  const sorted = [...enriched].sort((a, b) => {
+    if (isCtf) {
+      const aCtf = a.ctfScore ?? 0;
+      const bCtf = b.ctfScore ?? 0;
+      if (bCtf !== aCtf) return bCtf - aCtf;
+      const aCap = a.flagCaptures ?? 0;
+      const bCap = b.flagCaptures ?? 0;
+      if (bCap !== aCap) return bCap - aCap;
+      const aRet = a.flagReturns ?? 0;
+      const bRet = b.flagReturns ?? 0;
+      if (bRet !== aRet) return bRet - aRet;
+    }
     if (b.kills !== a.kills) return b.kills - a.kills;
     if (b.damageDealt !== a.damageDealt) return b.damageDealt - a.damageDealt;
     if (a.deaths !== b.deaths) return a.deaths - b.deaths;
     const aWon = a.team === winnerTeam ? 1 : 0;
     const bWon = b.team === winnerTeam ? 1 : 0;
     if (bWon !== aWon) return bWon - aWon;
-    return a.nickname.localeCompare(b.nickname, 'tr');
+    const nickCmp = a.nickname.localeCompare(b.nickname, 'tr');
+    if (nickCmp !== 0) return nickCmp;
+    return a.id.localeCompare(b.id);
   });
 
   const top = sorted[0];
@@ -550,6 +588,13 @@ export function sortMatchStatsAndPickMvp(
       deaths: top.deaths,
       damageDealt: top.damageDealt,
       kdRatio: top.kdRatio,
+      ...(isCtf
+        ? {
+            flagCaptures: top.flagCaptures ?? 0,
+            flagReturns: top.flagReturns ?? 0,
+            ctfScore: top.ctfScore ?? 0,
+          }
+        : {}),
     },
   };
 }

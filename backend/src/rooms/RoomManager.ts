@@ -5,29 +5,36 @@ import {
   DEFAULT_BOT_DIFFICULTY,
   DEFAULT_GAME_MODE,
   DEFAULT_MAP_ID,
+  DEFAULT_MATCH_MODE,
   DEFAULT_WEAPON_ID,
   FORMAT_TEAM_CAPACITY,
+  GAME_MODE_LABELS,
   OPERATOR_IDS,
   ROOM_CODE_ALPHABET,
   SERVER_TICK_DT,
   SNAPSHOT_TICK_INTERVAL,
   VALIDATION,
+  WEAPONS,
   WEAPON_IDS,
   getDefaultEndConditionForFormat,
+  getDefaultEndConditionForMode,
+  getLockedWeaponForGameMode,
   getMapDefinition,
   isFormatSupportedEndCondition,
   isMapSupportedMatchFormat,
+  isModeSupportedEndCondition,
   isValidBotDifficulty,
   isValidGameMode,
   isValidLobbyRole,
   isValidMapId,
-  isValidMatchEndCondition,
   isValidMatchFormat,
+  isValidMatchMode,
   isValidOperatorId,
   isValidTeamId,
   isValidWeaponId,
   normalizeRoomCode,
   validateChatMessage,
+  validateEndConditionForMode,
   validateMapId,
   validateNickname,
   validateOperatorId,
@@ -44,6 +51,7 @@ import {
   type JoinRoomPayload,
   type LobbyRole,
   type MapId,
+  type MatchCtfEvent,
   type MatchDamageTakenEvent,
   type MatchEndCondition,
   type MatchEndedEvent,
@@ -53,6 +61,7 @@ import {
   type MatchHitConfirmEvent,
   type MatchKillFeedEvent,
   type MatchMeleeEvent,
+  type MatchMode,
   type MatchOvertimeEvent,
   type MatchShotEvent,
   type MatchSnapshot,
@@ -94,6 +103,7 @@ export interface RoomManagerHooks {
   onMatchDamageTaken?: (victimId: string, event: MatchDamageTakenEvent) => void;
   onMatchKillFeed?: (roomCode: string, event: MatchKillFeedEvent) => void;
   onMatchOvertime?: (roomCode: string, event: MatchOvertimeEvent) => void;
+  onMatchCtfEvent?: (roomCode: string, event: MatchCtfEvent) => void;
   onMatchEnded?: (roomCode: string, event: MatchEndedEvent) => void;
 }
 
@@ -115,6 +125,7 @@ interface InternalRoom {
   code: string;
   name: string;
   mapId: MapId;
+  matchMode: MatchMode;
   passwordHash: PasswordHash | null;
   format: MatchFormat;
   endCondition: MatchEndCondition;
@@ -232,21 +243,39 @@ export class RoomManager {
       return fail('INVALID_SETTINGS', UNSUPPORTED_MAP_FORMAT_MESSAGE);
     }
 
-    const endCondition =
-      payload?.endCondition ??
-      (isFormatSupportedEndCondition(format, mapDef.defaultEndCondition)
-        ? mapDef.defaultEndCondition
-        : getDefaultEndConditionForFormat(format));
-    if (!isValidMatchEndCondition(endCondition)) {
-      return fail('INVALID_SETTINGS', 'Geçersiz maç bitiş koşulu.');
+    const matchMode = payload?.matchMode ?? DEFAULT_MATCH_MODE;
+    if (!isValidMatchMode(matchMode)) {
+      return fail('INVALID_SETTINGS', 'Geçersiz oyun modu.');
     }
-    if (!isFormatSupportedEndCondition(format, endCondition)) {
-      return fail('INVALID_SETTINGS', UNSUPPORTED_FORMAT_END_CONDITION_MESSAGE);
+
+    let endCondition: MatchEndCondition;
+    if (payload?.endCondition !== undefined) {
+      const endCheck = validateEndConditionForMode(
+        matchMode,
+        format,
+        payload.endCondition
+      );
+      if (!endCheck.valid) {
+        return fail(
+          'INVALID_SETTINGS',
+          endCheck.error ?? UNSUPPORTED_FORMAT_END_CONDITION_MESSAGE
+        );
+      }
+      endCondition = endCheck.value;
+    } else if (matchMode === 'capture_the_flag') {
+      endCondition = getDefaultEndConditionForMode('capture_the_flag', format);
+    } else {
+      endCondition = isFormatSupportedEndCondition(
+        format,
+        mapDef.defaultEndCondition
+      )
+        ? mapDef.defaultEndCondition
+        : getDefaultEndConditionForFormat(format);
     }
 
     const gameMode = payload?.gameMode ?? DEFAULT_GAME_MODE;
     if (!isValidGameMode(gameMode)) {
-      return fail('INVALID_SETTINGS', 'Geçersiz oyun modu.');
+      return fail('INVALID_SETTINGS', 'Geçersiz maç varyantı.');
     }
 
     const botDifficulty = payload?.botDifficulty ?? DEFAULT_BOT_DIFFICULTY;
@@ -264,12 +293,12 @@ export class RoomManager {
       return fail('INVALID_OPERATOR', operatorCheck.error ?? 'Geçersiz operatör seçimi.');
     }
 
+    const lockedWeapon = getLockedWeaponForGameMode(gameMode);
     const weaponId: WeaponId =
-      gameMode === 'shotgun_only'
-        ? 'shotgun'
-        : isValidWeaponId(payload?.weaponId)
-          ? payload.weaponId
-          : DEFAULT_WEAPON_ID;
+      lockedWeapon ??
+      (isValidWeaponId(payload?.weaponId)
+        ? payload.weaponId
+        : DEFAULT_WEAPON_ID);
 
     if (this.playerToRoom.has(playerId)) {
       this.leaveRoom(playerId);
@@ -293,6 +322,7 @@ export class RoomManager {
       code,
       name: nameCheck.value,
       mapId,
+      matchMode,
       passwordHash: passwordCheck.value ? hashRoomPassword(passwordCheck.value) : null,
       format,
       endCondition,
@@ -350,21 +380,39 @@ export class RoomManager {
       return fail('INVALID_SETTINGS', UNSUPPORTED_MAP_FORMAT_MESSAGE);
     }
 
-    const endCondition =
-      payload?.endCondition ??
-      (isFormatSupportedEndCondition(format, mapDef.defaultEndCondition)
-        ? mapDef.defaultEndCondition
-        : getDefaultEndConditionForFormat(format));
-    if (!isValidMatchEndCondition(endCondition)) {
-      return fail('INVALID_SETTINGS', 'Geçersiz maç bitiş koşulu.');
+    const matchMode = payload?.matchMode ?? DEFAULT_MATCH_MODE;
+    if (!isValidMatchMode(matchMode)) {
+      return fail('INVALID_SETTINGS', 'Geçersiz oyun modu.');
     }
-    if (!isFormatSupportedEndCondition(format, endCondition)) {
-      return fail('INVALID_SETTINGS', UNSUPPORTED_FORMAT_END_CONDITION_MESSAGE);
+
+    let endCondition: MatchEndCondition;
+    if (payload?.endCondition !== undefined) {
+      const endCheck = validateEndConditionForMode(
+        matchMode,
+        format,
+        payload.endCondition
+      );
+      if (!endCheck.valid) {
+        return fail(
+          'INVALID_SETTINGS',
+          endCheck.error ?? UNSUPPORTED_FORMAT_END_CONDITION_MESSAGE
+        );
+      }
+      endCondition = endCheck.value;
+    } else if (matchMode === 'capture_the_flag') {
+      endCondition = getDefaultEndConditionForMode('capture_the_flag', format);
+    } else {
+      endCondition = isFormatSupportedEndCondition(
+        format,
+        mapDef.defaultEndCondition
+      )
+        ? mapDef.defaultEndCondition
+        : getDefaultEndConditionForFormat(format);
     }
 
     const gameMode = payload?.gameMode ?? DEFAULT_GAME_MODE;
     if (!isValidGameMode(gameMode)) {
-      return fail('INVALID_SETTINGS', 'Geçersiz oyun modu.');
+      return fail('INVALID_SETTINGS', 'Geçersiz maç varyantı.');
     }
 
     const botDifficulty = payload?.botDifficulty ?? DEFAULT_BOT_DIFFICULTY;
@@ -377,12 +425,12 @@ export class RoomManager {
       return fail('INVALID_OPERATOR', operatorCheck.error ?? 'Geçersiz operatör seçimi.');
     }
 
+    const lockedWeapon = getLockedWeaponForGameMode(gameMode);
     const weaponId: WeaponId =
-      gameMode === 'shotgun_only'
-        ? 'shotgun'
-        : isValidWeaponId(payload?.weaponId)
-          ? payload.weaponId
-          : DEFAULT_WEAPON_ID;
+      lockedWeapon ??
+      (isValidWeaponId(payload?.weaponId)
+        ? payload.weaponId
+        : DEFAULT_WEAPON_ID);
 
     if (this.playerToRoom.has(playerId)) {
       this.leaveRoom(playerId);
@@ -412,6 +460,7 @@ export class RoomManager {
       code,
       name: roomName,
       mapId,
+      matchMode,
       passwordHash: null,
       format,
       endCondition,
@@ -509,12 +558,12 @@ export class RoomManager {
       this.leaveRoom(playerId);
     }
 
+    const lockedWeapon = getLockedWeaponForGameMode(room.gameMode);
     const weaponId: WeaponId =
-      room.gameMode === 'shotgun_only'
-        ? 'shotgun'
-        : isValidWeaponId(payload?.weaponId)
-          ? payload.weaponId
-          : DEFAULT_WEAPON_ID;
+      lockedWeapon ??
+      (isValidWeaponId(payload?.weaponId)
+        ? payload.weaponId
+        : DEFAULT_WEAPON_ID);
 
     const player: RoomPlayer = {
       id: playerId,
@@ -673,12 +722,12 @@ export class RoomManager {
       return fail('NO_AVAILABLE_ROOM', noAvailableRoomMessage);
     }
 
+    const lockedWeapon = getLockedWeaponForGameMode(targetRoom.gameMode);
     const weaponId: WeaponId =
-      targetRoom.gameMode === 'shotgun_only'
-        ? 'shotgun'
-        : isValidWeaponId(payload?.weaponId)
-          ? payload.weaponId
-          : DEFAULT_WEAPON_ID;
+      lockedWeapon ??
+      (isValidWeaponId(payload?.weaponId)
+        ? payload.weaponId
+        : DEFAULT_WEAPON_ID);
 
     const isActiveMatch =
       (targetRoom.status === 'playing' || targetRoom.status === 'overtime') &&
@@ -880,14 +929,15 @@ export class RoomManager {
       return fail('INVALID_WEAPON', 'Geçersiz silah seçimi.');
     }
 
+    const lockedWeapon = getLockedWeaponForGameMode(room.gameMode);
     if (
-      room.gameMode === 'shotgun_only' &&
+      lockedWeapon &&
       payload?.weaponId !== undefined &&
-      payload.weaponId !== 'shotgun'
+      payload.weaponId !== lockedWeapon
     ) {
       return fail(
         'INVALID_WEAPON',
-        'Yıkıcı Modda yalnızca Beretta DT11 (pompalı) kullanılabilir.'
+        `${GAME_MODE_LABELS[room.gameMode]} sırasında yalnızca ${WEAPONS[lockedWeapon].name} kullanılabilir.`
       );
     }
 
@@ -897,9 +947,8 @@ export class RoomManager {
     }
 
     const weaponId =
-      room.gameMode === 'shotgun_only'
-        ? 'shotgun'
-        : (payload?.weaponId ?? this.pickBalancedBotWeapon(room, team));
+      lockedWeapon ??
+      (payload?.weaponId ?? this.pickBalancedBotWeapon(room, team));
     const bot = this.createBotPlayer(room, team, weaponId);
     room.players.set(bot.id, bot);
 
@@ -1012,10 +1061,11 @@ export class RoomManager {
       return fail('INVALID_WEAPON', 'Geçersiz silah seçimi.');
     }
 
-    if (room.gameMode === 'shotgun_only' && weaponId !== 'shotgun') {
+    const lockedWeapon = getLockedWeaponForGameMode(room.gameMode);
+    if (lockedWeapon && weaponId !== lockedWeapon) {
       return fail(
         'INVALID_WEAPON',
-        'Yıkıcı Modda yalnızca Beretta DT11 (pompalı) seçilebilir.'
+        `${GAME_MODE_LABELS[room.gameMode]} sırasında yalnızca ${WEAPONS[lockedWeapon].name} seçilebilir.`
       );
     }
 
@@ -1108,28 +1158,51 @@ export class RoomManager {
       nextFormat = nextMapDef.defaultFormat;
     }
 
+    let nextMatchMode = room.matchMode;
+    if (payload.matchMode !== undefined) {
+      if (!isValidMatchMode(payload.matchMode)) {
+        return fail('INVALID_SETTINGS', 'Geçersiz oyun modu.');
+      }
+      nextMatchMode = payload.matchMode;
+    }
+
     let nextEndCondition = room.endCondition;
     if (payload.endCondition !== undefined) {
-      if (!isValidMatchEndCondition(payload.endCondition)) {
-        return fail('INVALID_SETTINGS', 'Geçersiz maç bitiş koşulu.');
-      }
-      if (!isFormatSupportedEndCondition(nextFormat, payload.endCondition)) {
-        return fail('INVALID_SETTINGS', UNSUPPORTED_FORMAT_END_CONDITION_MESSAGE);
-      }
-      nextEndCondition = payload.endCondition;
-    } else if (!isFormatSupportedEndCondition(nextFormat, nextEndCondition)) {
-      nextEndCondition = isFormatSupportedEndCondition(
+      const endCheck = validateEndConditionForMode(
+        nextMatchMode,
         nextFormat,
-        nextMapDef.defaultEndCondition
-      )
-        ? nextMapDef.defaultEndCondition
-        : getDefaultEndConditionForFormat(nextFormat);
+        payload.endCondition
+      );
+      if (!endCheck.valid) {
+        return fail(
+          'INVALID_SETTINGS',
+          endCheck.error ?? UNSUPPORTED_FORMAT_END_CONDITION_MESSAGE
+        );
+      }
+      nextEndCondition = endCheck.value;
+    } else if (
+      !isModeSupportedEndCondition(nextMatchMode, nextFormat, nextEndCondition)
+    ) {
+      if (nextMatchMode === 'capture_the_flag') {
+        nextEndCondition = getDefaultEndConditionForMode(
+          'capture_the_flag',
+          nextFormat
+        );
+      } else {
+        nextEndCondition = isModeSupportedEndCondition(
+          'team_deathmatch',
+          nextFormat,
+          nextMapDef.defaultEndCondition
+        )
+          ? nextMapDef.defaultEndCondition
+          : getDefaultEndConditionForMode('team_deathmatch', nextFormat);
+      }
     }
 
     let nextGameMode = room.gameMode;
     if (payload.gameMode !== undefined) {
       if (!isValidGameMode(payload.gameMode)) {
-        return fail('INVALID_SETTINGS', 'Geçersiz oyun modu.');
+        return fail('INVALID_SETTINGS', 'Geçersiz maç varyantı.');
       }
       nextGameMode = payload.gameMode;
     }
@@ -1151,16 +1224,18 @@ export class RoomManager {
     }
 
     room.mapId = nextMapId;
+    room.matchMode = nextMatchMode;
     room.name = nextName;
     room.format = nextFormat;
     room.endCondition = nextEndCondition;
     room.gameMode = nextGameMode;
     room.botDifficulty = nextBotDifficulty;
 
-    // Yıkıcı Moda geçildiyse odadaki tüm mevcut oyuncuların ve botların silahı pompalıya zorlanır
-    if (room.gameMode === 'shotgun_only') {
+    // Kısıtlı varyanta (Pompalı Modu / Sniper Modu) geçildiyse odadaki tüm oyuncuların ve botların silahı kilitlenir
+    const lockedWeapon = getLockedWeaponForGameMode(room.gameMode);
+    if (lockedWeapon) {
       for (const p of room.players.values()) {
-        p.weaponId = 'shotgun';
+        p.weaponId = lockedWeapon;
       }
     }
 
@@ -1346,6 +1421,7 @@ export class RoomManager {
   }
 
   private startMatchInternal(room: InternalRoom): void {
+    const lockedWeapon = getLockedWeaponForGameMode(room.gameMode);
     const activePlayers: MatchPlayerInit[] = [];
     for (const p of room.players.values()) {
       if (p.role === 'red' || p.role === 'blue') {
@@ -1353,7 +1429,7 @@ export class RoomManager {
           id: p.id,
           nickname: p.nickname,
           team: p.role,
-          weaponId: room.gameMode === 'shotgun_only' ? 'shotgun' : p.weaponId,
+          weaponId: lockedWeapon ?? p.weaponId,
           operatorId: p.operatorId,
           ping: p.isBot ? 0 : p.ping,
           isBot: p.isBot,
@@ -1367,6 +1443,7 @@ export class RoomManager {
     room.status = 'playing';
     room.engine = new MatchEngine({
       mapId: room.mapId,
+      matchMode: room.matchMode,
       format: room.format,
       endCondition: room.endCondition,
       gameMode: room.gameMode,
@@ -1397,6 +1474,14 @@ export class RoomManager {
           this.hooks.onMatchDamageTaken?.(victimId, event),
         onKillFeed: (event) => {
           this.hooks.onMatchKillFeed?.(roomCode, event);
+          if (room.engine) {
+            this.hooks.onMatchSnapshot?.(roomCode, room.engine.getSnapshot(), {
+              volatile: false,
+            });
+          }
+        },
+        onCtfEvent: (event) => {
+          this.hooks.onMatchCtfEvent?.(roomCode, event);
           if (room.engine) {
             this.hooks.onMatchSnapshot?.(roomCode, room.engine.getSnapshot(), {
               volatile: false,
@@ -1789,8 +1874,9 @@ export class RoomManager {
   }
 
   private pickBalancedBotWeapon(room: InternalRoom, team: TeamId): WeaponId {
-    if (room.gameMode === 'shotgun_only') {
-      return 'shotgun';
+    const lockedWeapon = getLockedWeaponForGameMode(room.gameMode);
+    if (lockedWeapon) {
+      return lockedWeapon;
     }
     const counts: Record<WeaponId, number> = {
       rifle: 0,
@@ -2023,6 +2109,7 @@ export class RoomManager {
       code: room.code,
       name: room.name,
       mapId: room.mapId,
+      matchMode: room.matchMode,
       format: room.format,
       endCondition: room.endCondition,
       gameMode: room.gameMode,
@@ -2049,6 +2136,7 @@ export class RoomManager {
       code: room.code,
       name: room.name,
       mapId: room.mapId,
+      matchMode: room.matchMode,
       format: room.format,
       endCondition: room.endCondition,
       gameMode: room.gameMode,
