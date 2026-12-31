@@ -159,9 +159,9 @@ function connectClient(
   });
 }
 
-describe('v1.8.3 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 4 Harita CTF Geometrisi', () => {
+describe('v1.8.4 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 4 Harita CTF Geometrisi', () => {
   it('sürüm, MatchMode, GameMode, CTF_CONFIG, yardımcılar ve MVP formülü şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.8.3');
+    expect(APP_VERSION).toBe('v1.8.4');
     expect(MATCH_MODES).toEqual(['team_deathmatch', 'capture_the_flag']);
     expect(DEFAULT_MATCH_MODE).toBe('team_deathmatch');
     expect(MATCH_MODE_LABELS).toEqual({
@@ -603,14 +603,20 @@ describe('v1.8.3 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
       )
     ).toBe(true);
     expect(heliRespawnCtf.getPlayerState('hr')!.isAlive).toBe(false);
-    expect(heliRespawnCtf.getPlayerState('hr')!.respawnRemainingMs).toBe(15_000);
+    expect(heliRespawnCtf.getPlayerState('hr')!.respawnRemainingMs).toBe(12_000);
 
-    for (let s = 0; s < 16; s += 1) {
+    for (let s = 0; s < 11; s += 1) {
       respawnNow += 1_000;
       heliRespawnCtf.step(1.0, respawnNow);
     }
+    expect(heliRespawnCtf.getPlayerState('hr')!.isAlive).toBe(false);
+    expect(heliRespawnCtf.getPlayerState('hr')!.respawnRemainingMs).toBe(1_000);
+
+    respawnNow += 1_000;
+    heliRespawnCtf.step(1.0, respawnNow);
     const respawnedRed = heliRespawnCtf.getPlayerState('hr')!;
     expect(respawnedRed.isAlive).toBe(true);
+    expect(respawnedRed.respawnRemainingMs).toBe(0);
     expect(
       MAP_REGISTRY.abandoned_port.ctfSpawnPoints!.red.some(
         (sp) => sp.x === respawnedRed.x && sp.z === respawnedRed.z
@@ -686,10 +692,10 @@ describe('v1.8.3 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
           )
         ).toBe(true);
         expect(engine.getPlayerState('r1')!.isAlive).toBe(false);
-        expect(engine.getPlayerState('r1')!.respawnRemainingMs).toBe(15_000);
+        expect(engine.getPlayerState('r1')!.respawnRemainingMs).toBe(12_000);
 
-        // 16 sn ilerlet -> respawn
-        for (let s = 0; s < 16; s += 1) {
+        // 12 sn ilerlet -> respawn
+        for (let s = 0; s < 12; s += 1) {
           now += 1_000;
           engine.step(1.0, now);
         }
@@ -775,8 +781,9 @@ describe('v1.8.3 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
           )
         ).toBe(true);
         expect(engine.getPlayerState('r1')!.isAlive).toBe(false);
+        expect(engine.getPlayerState('r1')!.respawnRemainingMs).toBe(12_000);
 
-        for (let s = 0; s < 16; s += 1) {
+        for (let s = 0; s < 12; s += 1) {
           now += 1_000;
           engine.step(1.0, now);
         }
@@ -915,7 +922,7 @@ describe('v1.8.3 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
   });
 });
 
-describe('v1.8.3 RoomManager — Ortogonal MatchMode × GameMode & Sniper Modu Kilidi', () => {
+describe('v1.8.4 RoomManager — Ortogonal MatchMode × GameMode & Sniper Modu Kilidi', () => {
   it('TDM ve CTF odaları Standart, Pompalı Modu ve Sniper Modu ile kurulur; matchMode değişince endCondition otomatik uyarlanır', () => {
     const rm = new RoomManager({ enableGameLoop: false });
 
@@ -1022,7 +1029,7 @@ describe('v1.8.3 RoomManager — Ortogonal MatchMode × GameMode & Sniper Modu K
   });
 });
 
-describe('v1.8.3 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Makinesi', () => {
+describe('v1.8.4 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Makinesi', () => {
   it('Sniper Modu (sniper_only) sunucu otoritesi: yalnızca Barrett M82, Bıçak ve Q İğne açık; Tabanca ve Bomba kilitli', () => {
     let now = 20_000;
     const engine = new MatchEngine({
@@ -1230,7 +1237,7 @@ describe('v1.8.3 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
       now = stepTicks(engine, 8, now);
     }
     expect(engine.getPlayerState('b1')!.isAlive).toBe(false);
-    expect(engine.getPlayerState('b1')!.respawnRemainingMs).toBe(15_000);
+    expect(engine.getPlayerState('b1')!.respawnRemainingMs).toBe(12_000);
     expect(engine.getScores()).toEqual({ red: 0, blue: 0 }); // CTF'de kill skor vermez
     const afterDrop = engine.getSnapshot(now);
     expect(afterDrop.ctf?.redFlag.status).toBe('dropped');
@@ -1239,9 +1246,13 @@ describe('v1.8.3 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
     expect(ctfEvents.some((e) => e.kind === 'drop' && e.flagTeam === 'red')).toBe(
       true
     );
-    now = stepTicks(engine, 901, now);
+    now = stepTicks(engine, 719, now);
+    expect(engine.getPlayerState('b1')!.isAlive).toBe(false);
+    expect(engine.getPlayerState('b1')!.respawnRemainingMs).toBeGreaterThan(0);
+    now = stepTicks(engine, 2, now);
     const respawnedBlue = engine.getPlayerState('b1')!;
     expect(respawnedBlue.isAlive).toBe(true);
+    expect(respawnedBlue.respawnRemainingMs).toBe(0);
     expect(MAP_REGISTRY.avm_food_court.ctfSpawnPoints!.blue.some(
       (sp) => sp.x === respawnedBlue.x && sp.z === respawnedBlue.z
     )).toBe(true);
@@ -1558,7 +1569,7 @@ describe('v1.8.3 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
   });
 });
 
-describe('v1.8.3 BotController CTF Rolleri & Sniper Modu + Socket.IO match:ctf_event', () => {
+describe('v1.8.4 BotController CTF Rolleri & Sniper Modu + Socket.IO match:ctf_event', () => {
   let server: BreakshooterServerInstance | null = null;
   const sockets: Array<Socket<ServerToClientEvents, ClientToServerEvents>> = [];
 

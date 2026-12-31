@@ -2717,7 +2717,7 @@ export class MatchEngine {
     victim.awaitingDeploy = false;
     victim.respawnRemainingMs =
       (this.matchMode === 'capture_the_flag'
-        ? 15
+        ? 12
         : PLAYER_PHYSICS.respawnSeconds) * 1000;
     victim.spawnProtected = false;
     victim.spawnProtectionRemainingMs = 0;

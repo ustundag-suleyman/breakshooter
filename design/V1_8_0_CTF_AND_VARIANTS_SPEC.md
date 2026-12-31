@@ -133,10 +133,10 @@ stateDiagram-v2
 
 ### 2.4 CTF Doğuş Havuzu, Base-Dışı Rastgele Doğuş ve Yeniden Doğuş Süresi
 
-- **CTF yeniden doğuş süresi:** Ölümden sonra `15_000 ms` (15 sn). Bu kural yalnızca `matchMode === 'capture_the_flag'` için geçerlidir; TDM'nin mevcut `5_000 ms` süresi ve mevcut doğuş noktaları aynen korunur.
+- **CTF yeniden doğuş süresi:** Ölümden sonra `12_000 ms` (12 sn). Bu kural yalnızca `matchMode === 'capture_the_flag'` için geçerlidir; TDM'nin mevcut `5_000 ms` süresi ve mevcut doğuş noktaları aynen korunur.
 - **Kesin Base-Dışı, Base'e Yakın CTF Yeniden Doğuş Havuzu (`MapDefinition.ctfSpawnPoints`):**
   - Her 4 haritada takım başına **8** (toplam **64**) güvenli koordinat tanımlanır (`y = 0`).
-  - **Maç içi tüm CTF yeniden doğuşları (respawn, 15 sn), intro sonrası geç katılımlar ve helikoptersiz `avm_food_court` maç başlangıcı** yalnızca bu **base dışındaki, base'e yakın** takım havuzunu kullanır; bu doğuşlarda base içi / spawn odası / `spawnZones` içinde doğuş kesinlikle yasaktır.
+  - **Maç içi tüm CTF yeniden doğuşları (respawn, 12 sn), intro sonrası geç katılımlar ve helikoptersiz `avm_food_court` maç başlangıcı** yalnızca bu **base dışındaki, base'e yakın** takım havuzunu kullanır; bu doğuşlarda base içi / spawn odası / `spawnZones` içinde doğuş kesinlikle yasaktır.
   - **Helikopterli haritalarda (`abandoned_port`, `desert`, `snow_base`) maç başlangıcı** ise CTF modunda da **eskisi gibi** standart `HELI_DROP_SLOTS` noktasında kalır (sıralı `0..7` slot, helikopterden dikey iniş, `landingSlot` override yok). TDM'de `mapDef.spawnPoints` ve `HELI_DROP_SLOTS` kullanılmaya devam eder.
 - **Güvenlik, Açık Gökyüzü ve Erişilebilirlik:**
   - Tüm 64 CTF doğuş noktası: (a) aşağıdaki matematiksel **Base Dışı Kuralı**nı sağlamalı, (b) tüm engelleyici AABB collider'lara ve harita sınırlarına en az `0.50 m` (tasarımda `>= 1.20 m`) boşluk bırakmalı, (c) kendi takım bayrağına yatay en az `12.0 m` uzakta olmalı, (d) `NavGrid` üzerinde yürünebilir (`isWorldWalkable(x, z, 0)`) ve bayrak/oynanabilir hatlara BFS erişilebilir olmalı, (e) dış mekan haritalarında (`abandoned_port`, `desert`, `snow_base`) üzerinde tavan/çatı (`ceiling` / `catwalk`) bulunmayan **açık gökyüzü** konumları olmalıdır.
@@ -145,7 +145,7 @@ stateDiagram-v2
      - **Helikopterli haritalar (`abandoned_port`, `desert`, `snow_base`):** CTF modunda da oyunun ilk başında herkes **eskisi gibi** aynı standart `HELI_DROP_SLOTS` noktasına sıralı `0..7` slotlarda (`introSlotIndex = 0..7`) helikopterden dikey iner (`landingSlot` override ve maç başı shuffle uygulanmaz).
      - **Helikoptersiz harita (`avm_food_court`):** Her maç başlangıcında her takımın `ctfSpawnPoints[team]` indeksleri (`0 .. N-1`) Fisher-Yates algoritmasıyla karıştırılarak (`shuffledIndices`) oyunculara benzersiz dağıtılır ve oyuncunun `lastSpawnId` alanı bu ilk slotun `id`'sine ayarlanır.
   2. **Maç İçi Ölüm Sonrası Yeniden Doğuş & İntro Sonrası Geç Katılım (`pickSpawnPoint`):**
-     - Tüm maç içi CTF respawn'ları (15 sn) ve intro sonrası geç katılımlar (veya bot ikamesi) yalnızca base dışındaki, base'e yakın `mapDef.ctfSpawnPoints[team]` (64 slot) havuzundan seçilir.
+     - Tüm maç içi CTF respawn'ları (12 sn) ve intro sonrası geç katılımlar (veya bot ikamesi) yalnızca base dışındaki, base'e yakın `mapDef.ctfSpawnPoints[team]` (64 slot) havuzundan seçilir.
      - **Filtre 1 (Canlı Oyuncu Çakışma Koruması):** Herhangi bir canlı (dost veya düşman, `!awaitingDeploy`) oyuncuya yatay mesafesi `< 3.0 m` olan noktalar elenir.
      - **Filtre 2 (Canlı Düşman Güvenlik Mesafesi):** Herhangi bir canlı düşmana yatay mesafesi **`< 12.0 m`** (**AVM'de `< 8.0 m`**) olan noktalar elenir.
      - **Filtre 3 (Ardışık Tekrar Önleme):** Oyuncunun bir önceki doğduğu nokta (`lastSpawnId`), geriye en az 1 başka uygun aday kalıyorsa elenir.
@@ -156,7 +156,7 @@ stateDiagram-v2
   - Büyük haritalardaki (`abandoned_port`, `desert`, `snow_base`) `12.5 sn` intro, CTF bayrak etkileşim kilidi (`introRemainingMs > 0`) ve standart `HELI_DROP_SLOTS` dikey inişi **hem TDM hem CTF'de birebir aynı** şekilde korunur.
   - Frontend `GameEngine.ts` içinde CTF'ye özel `getHeliIntroLandingSlot` yardımcısı ve 5. parametre `landingSlot` kaldırılır; `evaluateHeliIntroPose(team, slotIndex, elapsedSec, mapId)` 4 parametreli standart haline döner (sunucu tarafında da `landingSlot` override geçirilmez).
   - Helikoptersiz `avm_food_court` haritasında intro yoktur; CTF oyuncusu maç başlangıcında doğrudan karıştırılmış base-dışı CTF slotunda başlar.
-- **Death HUD:** CTF'de `respawnRemainingMs` 15 sn'den geri sayar; TDM arayüzü ve zamanlaması değişmez.
+- **Death HUD:** CTF'de `respawnRemainingMs` 12 sn'den geri sayar; TDM arayüzü ve zamanlaması değişmez.
 
 #### 2.4.1 Harita Bazlı Kesin Base-Dışı Kuralı ve 64 CTF Doğuş Koordinatı (`y = 0`)
 
