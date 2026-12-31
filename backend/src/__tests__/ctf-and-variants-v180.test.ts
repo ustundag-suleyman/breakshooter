@@ -69,6 +69,21 @@ const OPEN_CTF_FLOOR: readonly MapCollider[] = [
   },
 ];
 
+const WIDE_OPEN_CTF_FLOOR: readonly MapCollider[] = [
+  {
+    id: 'wide_floor',
+    zone: 'shell',
+    category: 'floor',
+    material: 'mall_floor_tile',
+    minX: -80,
+    maxX: 80,
+    minY: -0.5,
+    maxY: 0,
+    minZ: -80,
+    maxZ: 80,
+  },
+];
+
 function stepTicks(
   engine: MatchEngine,
   ticks: number,
@@ -144,9 +159,9 @@ function connectClient(
   });
 }
 
-describe('v1.8.1 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 4 Harita CTF Geometrisi', () => {
+describe('v1.8.2 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 4 Harita CTF Geometrisi', () => {
   it('sürüm, MatchMode, GameMode, CTF_CONFIG, yardımcılar ve MVP formülü şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.8.1');
+    expect(APP_VERSION).toBe('v1.8.2');
     expect(MATCH_MODES).toEqual(['team_deathmatch', 'capture_the_flag']);
     expect(DEFAULT_MATCH_MODE).toBe('team_deathmatch');
     expect(MATCH_MODE_LABELS).toEqual({
@@ -266,7 +281,7 @@ describe('v1.8.1 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
     ).toBe(1720);
   });
 
-  it('4 haritanın tamamında CTF spawnları walkable, collider-clear, takım yarısında ve kendi bayrağından en az 12m uzaktadır', () => {
+  it('4 haritanın tamamında 64 CTF spawn noktası base-dışı, benzersiz, walkable, collider-clear, takım yarısında ve kendi bayrağından en az 12m uzaktadır', () => {
     expect(MAP_REGISTRY.avm_food_court.futureObjectives).toBe(
       AVM_FUTURE_OBJECTIVES
     );
@@ -278,6 +293,8 @@ describe('v1.8.1 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
       SNOW_BASE_FUTURE_OBJECTIVES
     );
 
+    let totalCtfSpawns = 0;
+
     for (const mapId of MAP_IDS) {
       const def = MAP_REGISTRY[mapId];
       const ctf = def.futureObjectives?.ctf;
@@ -286,20 +303,83 @@ describe('v1.8.1 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
 
       const flags = [ctf.flagRed, ctf.flagBlue];
       const ctfSpawns = def.ctfSpawnPoints;
-      expect(ctfSpawns?.red.length).toBeGreaterThan(0);
-      expect(ctfSpawns?.blue.length).toBeGreaterThan(0);
-      if (mapId === 'abandoned_port') {
+      expect(ctfSpawns?.red.length).toBe(8);
+      expect(ctfSpawns?.blue.length).toBe(8);
+      totalCtfSpawns +=
+        (ctfSpawns?.red.length ?? 0) + (ctfSpawns?.blue.length ?? 0);
+
+      // Haritaya özgü simetri ve bakış açısı (yaw) kontrolü
+      if (mapId === 'avm_food_court' || mapId === 'abandoned_port') {
         expect(ctfSpawns?.blue.map((sp) => [sp.x, sp.z])).toEqual(
           ctfSpawns?.red.map((sp) => [sp.x, -sp.z])
         );
+      } else {
+        expect(ctfSpawns?.blue.map((sp) => [sp.x, sp.z])).toEqual(
+          ctfSpawns?.red.map((sp) => [-sp.x, -sp.z])
+        );
       }
+
       const nav = getNavGridForMap(mapId);
       for (const team of ['red', 'blue'] as const) {
-        for (const sp of ctfSpawns?.[team] ?? []) {
+        const pool = ctfSpawns?.[team] ?? [];
+        const uniqueCoords = new Set(pool.map((sp) => `${sp.x},${sp.z}`));
+        const uniqueIds = new Set(pool.map((sp) => sp.id));
+        expect(uniqueCoords.size).toBe(8);
+        expect(uniqueIds.size).toBe(8);
+
+        const expectedYaw =
+          mapId === 'avm_food_court' || mapId === 'abandoned_port'
+            ? team === 'red'
+              ? Math.PI
+              : 0
+            : team === 'red'
+              ? -2.356
+              : 0.785;
+
+        for (const sp of pool) {
+          expect(sp.y).toBe(0);
+          expect(sp.yaw).toBeCloseTo(expectedYaw, 3);
           expect(nav.isWorldWalkable(sp.x, sp.z, sp.y)).toBe(true);
           expect(team === 'red' ? sp.z < 0 : sp.z > 0).toBe(true);
+
+          // Harita bazlı kesin base-dışı ve base'e yakın band kuralı
+          if (mapId === 'avm_food_court') {
+            expect(Math.abs(sp.z)).toBeLessThanOrEqual(18.0);
+            if (team === 'red') {
+              expect(sp.z).toBeGreaterThanOrEqual(-18.0);
+              expect(sp.z).toBeLessThanOrEqual(-10.5);
+            } else {
+              expect(sp.z).toBeLessThanOrEqual(18.0);
+              expect(sp.z).toBeGreaterThanOrEqual(10.5);
+            }
+          } else if (mapId === 'abandoned_port') {
+            expect(Math.abs(sp.z)).toBeLessThanOrEqual(44.5);
+            if (team === 'red') {
+              expect(sp.z).toBeGreaterThanOrEqual(-44.5);
+              expect(sp.z).toBeLessThanOrEqual(-35.0);
+            } else {
+              expect(sp.z).toBeLessThanOrEqual(44.5);
+              expect(sp.z).toBeGreaterThanOrEqual(35.0);
+            }
+          } else {
+            expect(Math.abs(sp.x) >= 22.0 && Math.abs(sp.z) >= 40.5).toBe(
+              false
+            );
+            if (team === 'red') {
+              expect(sp.x <= -22.0 && sp.z <= -40.5).toBe(false);
+              expect(sp.x).toBeLessThanOrEqual(-12.0);
+              expect(sp.z).toBeLessThanOrEqual(-30.0);
+            } else {
+              expect(sp.x >= 22.0 && sp.z >= 40.5).toBe(false);
+              expect(sp.x).toBeGreaterThanOrEqual(12.0);
+              expect(sp.z).toBeGreaterThanOrEqual(30.0);
+            }
+          }
+
           const ownFlag = team === 'red' ? ctf.flagRed : ctf.flagBlue;
-          expect(Math.hypot(sp.x - ownFlag.x, sp.z - ownFlag.z)).toBeGreaterThanOrEqual(12.0);
+          expect(
+            Math.hypot(sp.x - ownFlag.x, sp.z - ownFlag.z)
+          ).toBeGreaterThanOrEqual(12.0);
           const spawnBox = getPlayerAABB(sp.x, sp.y, sp.z, false);
           const clearanceBox = {
             ...spawnBox,
@@ -312,7 +392,10 @@ describe('v1.8.1 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
             expect(aabbIntersects(spawnBox, col)).toBe(false);
             expect(aabbIntersects(clearanceBox, col)).toBe(false);
           }
-          expect(nav.findPath(sp.x, sp.y, sp.z, ownFlag.x, ownFlag.y, ownFlag.z).length).toBeGreaterThan(0);
+          expect(
+            nav.findPath(sp.x, sp.y, sp.z, ownFlag.x, ownFlag.y, ownFlag.z)
+              .length
+          ).toBeGreaterThan(0);
         }
       }
       for (const flag of flags) {
@@ -340,6 +423,8 @@ describe('v1.8.1 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
       );
       expect(path.length).toBeGreaterThan(0);
     }
+
+    expect(totalCtfSpawns).toBe(64);
   });
 
   it('CTF initial deploy uses its team pool and all heli intro ticks converge to that pool without a final-frame jump', () => {
@@ -405,9 +490,262 @@ describe('v1.8.1 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
       )).toBe(true);
     }
   });
+
+  it('CTF rastgele doğuş: ardışık 20 respawn tek noktaya kilitlenmez ve ardışık tekrar olmaz; düşman/oyuncu yakın noktalar elenir; başlangıç slotları karıştırılır', () => {
+    const findMatchingSpawnId = (
+      mapId: 'avm_food_court' | 'desert',
+      team: 'red' | 'blue',
+      x: number,
+      z: number
+    ): string | undefined =>
+      MAP_REGISTRY[mapId].ctfSpawnPoints?.[team].find(
+        (sp) => Math.abs(sp.x - x) < 1e-3 && Math.abs(sp.z - z) < 1e-3
+      )?.id;
+
+    // 1. Art arda 20 respawn: distinct >= 3 ve prevId !== nextId
+    for (const mapId of ['avm_food_court', 'desert'] as const) {
+      let now = 10_000;
+      let meleeSeq = 0;
+      const engine = new MatchEngine({
+        mapId,
+        matchMode: 'capture_the_flag',
+        format: '1v1',
+        endCondition: 'flags_5',
+        skipIntro: true,
+        players: [
+          { id: 'r1', nickname: 'RedRespawn', team: 'red', weaponId: 'rifle' },
+          { id: 'b1', nickname: 'BlueKiller', team: 'blue', weaponId: 'rifle' },
+        ],
+        colliders: WIDE_OPEN_CTF_FLOOR,
+        nowMs: now,
+      });
+
+      expect(engine.switchSlot('b1', 'knife', now).ok).toBe(true);
+      now += 600;
+      engine.step(0.6, now);
+
+      const initialR1 = engine.getPlayerState('r1')!;
+      let prevSpawnId = findMatchingSpawnId(mapId, 'red', initialR1.x, initialR1.z);
+      expect(prevSpawnId).toBeDefined();
+      const distinctIds = new Set<string>([prevSpawnId!]);
+
+      for (let i = 0; i < 20; i += 1) {
+        // Doğuş koruması bitsin (3 sn)
+        now += 3_500;
+        engine.step(3.5, now);
+
+        // r1 ve b1'i merkezde yakın dövüş mesafesine koy (CTF spawn'larından uzak)
+        placeCtfPlayer(engine, 'b1', { x: 0, y: 0, z: 1.2 });
+        placeCtfPlayer(engine, 'r1', { x: 0, y: 0, z: 0 });
+        now += 100;
+        engine.step(0.1, now);
+
+        meleeSeq += 1;
+        expect(
+          engine.handleMelee(
+            'b1',
+            { seq: meleeSeq, clientTimeMs: now, yaw: 0, pitch: 0 },
+            now
+          )
+        ).toBe(true);
+        now += 700;
+        engine.step(0.7, now);
+        meleeSeq += 1;
+        expect(
+          engine.handleMelee(
+            'b1',
+            { seq: meleeSeq, clientTimeMs: now, yaw: 0, pitch: 0 },
+            now
+          )
+        ).toBe(true);
+        expect(engine.getPlayerState('r1')!.isAlive).toBe(false);
+        expect(engine.getPlayerState('r1')!.respawnRemainingMs).toBe(15_000);
+
+        // 16 sn ilerlet -> respawn
+        for (let s = 0; s < 16; s += 1) {
+          now += 1_000;
+          engine.step(1.0, now);
+        }
+        const respawned = engine.getPlayerState('r1')!;
+        expect(respawned.isAlive).toBe(true);
+        const nextSpawnId = findMatchingSpawnId(
+          mapId,
+          'red',
+          respawned.x,
+          respawned.z
+        );
+        expect(nextSpawnId).toBeDefined();
+        expect(nextSpawnId).not.toBe(prevSpawnId);
+        distinctIds.add(nextSpawnId!);
+        prevSpawnId = nextSpawnId;
+      }
+
+      expect(distinctIds.size).toBeGreaterThanOrEqual(3);
+    }
+
+    // 2. Düşman güvenliği (< 8m AVM / < 12m Desert) ve canlı dost çakışma (< 3m) engeli
+    for (const [mapId, enemySafeDist] of [
+      ['avm_food_court', 8.0],
+      ['desert', 12.0],
+    ] as const) {
+      let now = 50_000;
+      let meleeSeq = 0;
+      const redPool = MAP_REGISTRY[mapId].ctfSpawnPoints!.red;
+      const enemyCampSpot = redPool[0];
+      const teammateSpot = mapId === 'avm_food_court' ? redPool[4] : redPool[5];
+
+      const engine = new MatchEngine({
+        mapId,
+        matchMode: 'capture_the_flag',
+        format: '2v2',
+        endCondition: 'flags_5',
+        skipIntro: true,
+        players: [
+          { id: 'r1', nickname: 'RedVictim', team: 'red', weaponId: 'rifle' },
+          { id: 'r2', nickname: 'RedMate', team: 'red', weaponId: 'rifle' },
+          { id: 'b1', nickname: 'BlueCamper', team: 'blue', weaponId: 'rifle' },
+        ],
+        colliders: WIDE_OPEN_CTF_FLOOR,
+        nowMs: now,
+      });
+
+      expect(engine.switchSlot('b1', 'knife', now).ok).toBe(true);
+      now += 600;
+      engine.step(0.6, now);
+
+      // Düşman b1 redPool[0]'da kamp kurar, dost r2 teammateSpot'ta bekler
+      placeCtfPlayer(engine, 'b1', { x: enemyCampSpot.x, y: 0, z: enemyCampSpot.z });
+      placeCtfPlayer(engine, 'r2', { x: teammateSpot.x, y: 0, z: teammateSpot.z });
+
+      for (let i = 0; i < 20; i += 1) {
+        now += 3_500;
+        engine.step(3.5, now);
+
+        placeCtfPlayer(engine, 'r1', {
+          x: enemyCampSpot.x,
+          y: 0,
+          z: enemyCampSpot.z - 1.2,
+        });
+        now += 100;
+        engine.step(0.1, now);
+
+        meleeSeq += 1;
+        expect(
+          engine.handleMelee(
+            'b1',
+            { seq: meleeSeq, clientTimeMs: now, yaw: 0, pitch: 0 },
+            now
+          )
+        ).toBe(true);
+        now += 700;
+        engine.step(0.7, now);
+        meleeSeq += 1;
+        expect(
+          engine.handleMelee(
+            'b1',
+            { seq: meleeSeq, clientTimeMs: now, yaw: 0, pitch: 0 },
+            now
+          )
+        ).toBe(true);
+        expect(engine.getPlayerState('r1')!.isAlive).toBe(false);
+
+        for (let s = 0; s < 16; s += 1) {
+          now += 1_000;
+          engine.step(1.0, now);
+        }
+        const respawned = engine.getPlayerState('r1')!;
+        expect(respawned.isAlive).toBe(true);
+        const distToEnemy = Math.hypot(
+          respawned.x - enemyCampSpot.x,
+          respawned.z - enemyCampSpot.z
+        );
+        const distToMate = Math.hypot(
+          respawned.x - teammateSpot.x,
+          respawned.z - teammateSpot.z
+        );
+        expect(distToEnemy).toBeGreaterThanOrEqual(enemySafeDist);
+        expect(distToMate).toBeGreaterThanOrEqual(3.0);
+        expect(
+          findMatchingSpawnId(mapId, 'red', respawned.x, respawned.z)
+        ).not.toBe(enemyCampSpot.id);
+      }
+    }
+
+    // 3. Farklı maç başlangıçlarında (15 maç 1v1) ilk doğuş slotları sabit slot 0'a kilitlenmez
+    const avmFirstRedIds = new Set<string>();
+    const portFirstRedIntroSlots = new Set<number>();
+    for (let m = 0; m < 15; m += 1) {
+      const avmMatch = new MatchEngine({
+        mapId: 'avm_food_court',
+        matchMode: 'capture_the_flag',
+        format: '1v1',
+        endCondition: 'flags_3',
+        players: [
+          { id: 'r1', nickname: 'R', team: 'red', weaponId: 'rifle' },
+          { id: 'b1', nickname: 'B', team: 'blue', weaponId: 'rifle' },
+        ],
+        nowMs: 1_000 + m,
+      });
+      const r1 = avmMatch.getPlayerState('r1')!;
+      const id = findMatchingSpawnId('avm_food_court', 'red', r1.x, r1.z);
+      expect(id).toBeDefined();
+      avmFirstRedIds.add(id!);
+
+      const portMatch = new MatchEngine({
+        mapId: 'abandoned_port',
+        matchMode: 'capture_the_flag',
+        format: '1v1',
+        endCondition: 'flags_3',
+        players: [
+          { id: 'r1', nickname: 'R', team: 'red', weaponId: 'rifle' },
+          { id: 'b1', nickname: 'B', team: 'blue', weaponId: 'rifle' },
+        ],
+        nowMs: 2_000 + m,
+      });
+      const portRed = portMatch.getPlayerState('r1')!;
+      expect(portRed.introSlotIndex).toBeDefined();
+      expect(portRed.introSlotIndex!).toBeGreaterThanOrEqual(0);
+      expect(portRed.introSlotIndex!).toBeLessThan(8);
+      portFirstRedIntroSlots.add(portRed.introSlotIndex!);
+    }
+    expect(avmFirstRedIds.size).toBeGreaterThanOrEqual(2);
+    expect(portFirstRedIntroSlots.size).toBeGreaterThanOrEqual(2);
+
+    // 4v4 CTF maç başlangıcında aynı takımdaki tüm oyuncular benzersiz karıştırılmış introSlotIndex alır
+    const port4v4 = new MatchEngine({
+      mapId: 'abandoned_port',
+      matchMode: 'capture_the_flag',
+      format: '4v4',
+      endCondition: 'flags_3',
+      players: [
+        { id: 'r1', nickname: 'R1', team: 'red', weaponId: 'rifle' },
+        { id: 'r2', nickname: 'R2', team: 'red', weaponId: 'rifle' },
+        { id: 'r3', nickname: 'R3', team: 'red', weaponId: 'rifle' },
+        { id: 'r4', nickname: 'R4', team: 'red', weaponId: 'rifle' },
+        { id: 'b1', nickname: 'B1', team: 'blue', weaponId: 'rifle' },
+        { id: 'b2', nickname: 'B2', team: 'blue', weaponId: 'rifle' },
+        { id: 'b3', nickname: 'B3', team: 'blue', weaponId: 'rifle' },
+        { id: 'b4', nickname: 'B4', team: 'blue', weaponId: 'rifle' },
+      ],
+      nowMs: 5_000,
+    });
+    const snap4v4 = port4v4.getSnapshot(5_000);
+    const redSlots = new Set(
+      snap4v4.players
+        .filter((p) => p.team === 'red')
+        .map((p) => p.introSlotIndex)
+    );
+    const blueSlots = new Set(
+      snap4v4.players
+        .filter((p) => p.team === 'blue')
+        .map((p) => p.introSlotIndex)
+    );
+    expect(redSlots.size).toBe(4);
+    expect(blueSlots.size).toBe(4);
+  });
 });
 
-describe('v1.8.1 RoomManager — Ortogonal MatchMode × GameMode & Sniper Modu Kilidi', () => {
+describe('v1.8.2 RoomManager — Ortogonal MatchMode × GameMode & Sniper Modu Kilidi', () => {
   it('TDM ve CTF odaları Standart, Pompalı Modu ve Sniper Modu ile kurulur; matchMode değişince endCondition otomatik uyarlanır', () => {
     const rm = new RoomManager({ enableGameLoop: false });
 
@@ -514,7 +852,7 @@ describe('v1.8.1 RoomManager — Ortogonal MatchMode × GameMode & Sniper Modu K
   });
 });
 
-describe('v1.8.1 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Makinesi', () => {
+describe('v1.8.2 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Makinesi', () => {
   it('Sniper Modu (sniper_only) sunucu otoritesi: yalnızca Barrett M82, Bıçak ve Q İğne açık; Tabanca ve Bomba kilitli', () => {
     let now = 20_000;
     const engine = new MatchEngine({
@@ -1050,7 +1388,7 @@ describe('v1.8.1 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
   });
 });
 
-describe('v1.8.1 BotController CTF Rolleri & Sniper Modu + Socket.IO match:ctf_event', () => {
+describe('v1.8.2 BotController CTF Rolleri & Sniper Modu + Socket.IO match:ctf_event', () => {
   let server: BreakshooterServerInstance | null = null;
   const sockets: Array<Socket<ServerToClientEvents, ClientToServerEvents>> = [];
 

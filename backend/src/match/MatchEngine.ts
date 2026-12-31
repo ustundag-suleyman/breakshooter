@@ -185,6 +185,7 @@ interface InternalPlayer {
   lastProcessedSeq: number;
   lastDeath: PlayerDeathInfo | null;
   introSlotIndex?: number;
+  lastSpawnId?: string;
   inputQueue: PlayerInputPacket[];
   inputTimeBudgetSec: number;
 }
@@ -317,7 +318,7 @@ export class MatchEngine {
     this.colliders = options.colliders ?? this.mapDef.colliders;
     this.spawnPoints = options.spawnPoints ?? this.mapDef.spawnPoints;
     this.hooks = options.hooks ?? {};
-    this.rng = options.rng ?? Math.random;
+    this.rng = options.rng ?? (() => Math.random());
     this.currentTimeMs = options.nowMs ?? Date.now();
     if (this.matchMode === 'capture_the_flag') {
       const ctfObj = this.mapDef.futureObjectives?.ctf;
@@ -395,11 +396,28 @@ export class MatchEngine {
     };
 
     const teamIndex: Record<TeamId, number> = { red: 0, blue: 0 };
+    const getInitialCtfPool = (team: TeamId): readonly SpawnPoint[] =>
+      enableHeliIntro
+        ? this.getIntroLandingSlots(team)
+        : this.mapDef.ctfSpawnPoints?.[team] ??
+          this.spawnPoints.filter((sp) => sp.team === team);
+    const shuffledSlotIndices: Record<TeamId, number[]> =
+      this.matchMode === 'capture_the_flag'
+        ? {
+            red: this.shuffleIndices(getInitialCtfPool('red').length),
+            blue: this.shuffleIndices(getInitialCtfPool('blue').length),
+          }
+        : { red: [], blue: [] };
 
     for (const init of options.players) {
       if (enableHeliIntro) {
         const slots = this.getIntroLandingSlots(init.team);
-        const slotIndex = teamIndex[init.team] % slots.length;
+        const orderIdx = teamIndex[init.team] % slots.length;
+        const slotIndex =
+          this.matchMode === 'capture_the_flag' &&
+          shuffledSlotIndices[init.team].length === slots.length
+            ? shuffledSlotIndices[init.team][orderIdx]
+            : orderIdx;
         teamIndex[init.team] += 1;
         const slot = slots[slotIndex];
         const initialPose = evaluateHeliIntroPose(
@@ -411,6 +429,7 @@ export class MatchEngine {
         );
 
         const internal = this.createInternalPlayer(init, {
+          id: slot.id,
           x: initialPose.player.x,
           y: initialPose.player.y,
           z: initialPose.player.z,
@@ -418,6 +437,7 @@ export class MatchEngine {
         });
         internal.isGrounded = false;
         internal.introSlotIndex = slotIndex;
+        internal.lastSpawnId = slot.id;
         this.players.set(init.id, internal);
         if (internal.isBot) {
           this.botCount += 1;
@@ -433,13 +453,22 @@ export class MatchEngine {
 
       const spawnPool =
         this.matchMode === 'capture_the_flag'
-          ? this.mapDef.ctfSpawnPoints?.[init.team] ?? this.spawnPoints.filter((sp) => sp.team === init.team)
+          ? this.mapDef.ctfSpawnPoints?.[init.team] ??
+            this.spawnPoints.filter((sp) => sp.team === init.team)
           : this.spawnPoints.filter((sp) => sp.team === init.team);
       const teamSpawns = spawnPool;
-      const previewSpawn =
-        teamSpawns.length > 0
-          ? teamSpawns[teamIndex[init.team] % teamSpawns.length]
-          : this.pickSpawnPoint(init.team, init.id);
+      let previewSpawn: SpawnPoint;
+      if (teamSpawns.length > 0) {
+        const orderIdx = teamIndex[init.team] % teamSpawns.length;
+        const spawnIdx =
+          this.matchMode === 'capture_the_flag' &&
+          shuffledSlotIndices[init.team].length === teamSpawns.length
+            ? shuffledSlotIndices[init.team][orderIdx]
+            : orderIdx;
+        previewSpawn = teamSpawns[spawnIdx];
+      } else {
+        previewSpawn = this.pickSpawnPoint(init.team, init.id);
+      }
       teamIndex[init.team] += 1;
 
       const internal = this.createInternalPlayer(init, previewSpawn);
@@ -480,7 +509,7 @@ export class MatchEngine {
 
   private createInternalPlayer(
     init: MatchPlayerInit,
-    previewSpawn: { x: number; y: number; z: number; yaw: number }
+    previewSpawn: { id?: string; x: number; y: number; z: number; yaw: number }
   ): InternalPlayer {
     const lockedWeapon = getLockedWeaponForGameMode(this.gameMode);
     const isRestricted = isRestrictedGameMode(this.gameMode);
@@ -538,6 +567,7 @@ export class MatchEngine {
       ping: init.isBot ? 0 : (init.ping ?? 0),
       lastProcessedSeq: 0,
       lastDeath: null,
+      lastSpawnId: previewSpawn.id,
       inputQueue: [],
       inputTimeBudgetSec: 0.05,
     };
@@ -564,12 +594,14 @@ export class MatchEngine {
         this.matchMode === 'capture_the_flag' ? slot : undefined
       );
       const internal = this.createInternalPlayer(init, {
+        id: slot.id,
         x: pose.player.x,
         y: pose.player.y,
         z: pose.player.z,
         yaw: slot.yaw,
       });
       internal.introSlotIndex = slotIndex;
+      internal.lastSpawnId = slot.id;
       internal.isGrounded =
         pose.player.phase === 'touchdown' ||
         pose.player.phase === 'done' ||
@@ -650,12 +682,14 @@ export class MatchEngine {
         this.matchMode === 'capture_the_flag' ? landingSlot : undefined
       );
       const internal = this.createInternalPlayer(replacement, {
+        id: landingSlot.id,
         x: pose.player.x,
         y: pose.player.y,
         z: pose.player.z,
         yaw: landingSlot.yaw,
       });
       internal.introSlotIndex = slotIndex;
+      internal.lastSpawnId = landingSlot.id;
       internal.isGrounded =
         pose.player.phase === 'touchdown' ||
         pose.player.phase === 'done' ||
@@ -1624,6 +1658,7 @@ export class MatchEngine {
           player.x = pose?.player.x ?? slot.x;
           player.y = pose?.player.y ?? 0;
           player.z = pose?.player.z ?? slot.z;
+          player.lastSpawnId = slot.id;
           player.vx = 0;
           player.vy = 0;
           player.vz = 0;
@@ -2869,7 +2904,13 @@ export class MatchEngine {
     const keepInitialSlot =
       player.awaitingDeploy && this.matchMode !== 'capture_the_flag';
     const spawn = keepInitialSlot
-      ? { x: player.x, y: player.y, z: player.z, yaw: player.yaw }
+      ? {
+          id: player.lastSpawnId,
+          x: player.x,
+          y: player.y,
+          z: player.z,
+          yaw: player.yaw,
+        }
       : this.pickSpawnPoint(player.team, player.id);
     const lockedWeapon = getLockedWeaponForGameMode(this.gameMode);
     const isRestricted = isRestrictedGameMode(this.gameMode);
@@ -2879,6 +2920,9 @@ export class MatchEngine {
     player.x = spawn.x;
     player.y = spawn.y;
     player.z = spawn.z;
+    if (spawn.id) {
+      player.lastSpawnId = spawn.id;
+    }
     player.vx = 0;
     player.vy = 0;
     player.vz = 0;
@@ -2930,6 +2974,24 @@ export class MatchEngine {
     }
   }
 
+  private randomIndex(length: number): number {
+    if (length <= 1) return 0;
+    const raw = this.rng();
+    const clamped = raw <= 0 ? 0 : raw >= 1 ? 0.999999999999 : raw;
+    return Math.floor(clamped * length);
+  }
+
+  private shuffleIndices(length: number): number[] {
+    const indices = Array.from({ length }, (_, i) => i);
+    for (let i = indices.length - 1; i > 0; i -= 1) {
+      const j = this.randomIndex(i + 1);
+      const tmp = indices[i];
+      indices[i] = indices[j];
+      indices[j] = tmp;
+    }
+    return indices;
+  }
+
   private pickFreeIntroSlotIndex(team: TeamId): number {
     const used = new Set<number>();
     for (const p of this.players.values()) {
@@ -2938,6 +3000,19 @@ export class MatchEngine {
       }
     }
     const slotCount = this.getIntroLandingSlots(team).length;
+    if (slotCount <= 0) return 0;
+    if (this.matchMode === 'capture_the_flag') {
+      const freeIndices: number[] = [];
+      for (let i = 0; i < slotCount; i += 1) {
+        if (!used.has(i)) {
+          freeIndices.push(i);
+        }
+      }
+      if (freeIndices.length > 0) {
+        return freeIndices[this.randomIndex(freeIndices.length)];
+      }
+      return this.randomIndex(slotCount);
+    }
     for (let i = 0; i < slotCount; i += 1) {
       if (!used.has(i)) {
         return i;
@@ -2959,10 +3034,11 @@ export class MatchEngine {
   }
 
   private pickSpawnPoint(team: TeamId, excludePlayerId: string): SpawnPoint {
-    const candidates =
-      this.matchMode === 'capture_the_flag'
-        ? this.mapDef.ctfSpawnPoints?.[team] ?? this.spawnPoints.filter((sp) => sp.team === team)
-        : this.spawnPoints.filter((sp) => sp.team === team);
+    if (this.matchMode === 'capture_the_flag') {
+      return this.pickCtfSpawnPoint(team, excludePlayerId);
+    }
+
+    const candidates = this.spawnPoints.filter((sp) => sp.team === team);
     if (candidates.length === 0) {
       return {
         id: `${team}_fallback`,
@@ -3008,6 +3084,106 @@ export class MatchEngine {
     }
 
     return bestSpawn;
+  }
+
+  private pickCtfSpawnPoint(team: TeamId, excludePlayerId: string): SpawnPoint {
+    const candidates =
+      this.mapDef.ctfSpawnPoints?.[team] ??
+      this.spawnPoints.filter((sp) => sp.team === team);
+    if (candidates.length === 0) {
+      return {
+        id: `${team}_fallback`,
+        team,
+        x: 0,
+        y: 0,
+        z:
+          team === 'red'
+            ? this.mapDef.bounds.minZ + 2.5
+            : this.mapDef.bounds.maxZ - 2.5,
+        yaw: team === 'red' ? Math.PI : 0,
+      };
+    }
+
+    const alivePlayers: InternalPlayer[] = [];
+    const aliveEnemies: InternalPlayer[] = [];
+    for (const p of this.players.values()) {
+      if (p.id === excludePlayerId || !p.isAlive || p.awaitingDeploy) continue;
+      alivePlayers.push(p);
+      if (p.team !== team) {
+        aliveEnemies.push(p);
+      }
+    }
+
+    const playerClearDist = 3.0;
+    const enemySafeDist = this.mapId === 'avm_food_court' ? 8.0 : 12.0;
+    const lastSpawnId = this.players.get(excludePlayerId)?.lastSpawnId;
+
+    const scored = candidates.map((sp) => {
+      let minPlayerDist = Infinity;
+      for (const other of alivePlayers) {
+        const dist = Math.hypot(sp.x - other.x, sp.z - other.z);
+        if (dist < minPlayerDist) minPlayerDist = dist;
+      }
+      let minEnemyDist = Infinity;
+      for (const enemy of aliveEnemies) {
+        const dist = Math.hypot(sp.x - enemy.x, sp.z - enemy.z);
+        if (dist < minEnemyDist) minEnemyDist = dist;
+      }
+      return { sp, minPlayerDist, minEnemyDist };
+    });
+
+    const noOverlap = scored.filter((c) => c.minPlayerDist >= playerClearDist);
+    const safeCandidates = noOverlap.filter(
+      (c) => c.minEnemyDist >= enemySafeDist
+    );
+
+    if (safeCandidates.length > 0) {
+      const withoutLast = lastSpawnId
+        ? safeCandidates.filter((c) => c.sp.id !== lastSpawnId)
+        : safeCandidates;
+      const pool = withoutLast.length > 0 ? withoutLast : safeCandidates;
+      return pool[this.randomIndex(pool.length)].sp;
+    }
+
+    const fallbackBase = noOverlap.length > 0 ? noOverlap : scored;
+    let maxMinEnemyDist = -1;
+    let hasFiniteEnemyDist = false;
+    for (const c of fallbackBase) {
+      if (Number.isFinite(c.minEnemyDist)) {
+        hasFiniteEnemyDist = true;
+        if (c.minEnemyDist > maxMinEnemyDist) {
+          maxMinEnemyDist = c.minEnemyDist;
+        }
+      }
+    }
+
+    let safeBand = fallbackBase;
+    if (hasFiniteEnemyDist) {
+      safeBand = fallbackBase.filter(
+        (c) => c.minEnemyDist >= maxMinEnemyDist - 2.0
+      );
+    } else {
+      let maxMinPlayerDist = -1;
+      for (const c of fallbackBase) {
+        if (
+          Number.isFinite(c.minPlayerDist) &&
+          c.minPlayerDist > maxMinPlayerDist
+        ) {
+          maxMinPlayerDist = c.minPlayerDist;
+        }
+      }
+      if (maxMinPlayerDist >= 0) {
+        safeBand = fallbackBase.filter(
+          (c) => c.minPlayerDist >= maxMinPlayerDist - 2.0
+        );
+      }
+    }
+
+    const withoutLast = lastSpawnId
+      ? safeBand.filter((c) => c.sp.id !== lastSpawnId)
+      : safeBand;
+    const pool = withoutLast.length > 0 ? withoutLast : safeBand;
+    return pool[this.randomIndex(pool.length)].sp;
   }
 
   private recordHistoryFrame(timestampMs: number): void {

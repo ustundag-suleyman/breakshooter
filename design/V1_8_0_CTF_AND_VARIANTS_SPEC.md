@@ -131,37 +131,55 @@ stateDiagram-v2
      - `scoreRed === scoreBlue` → `status = 'overtime'`, `isOvertime = true`, `match:overtime` (`{ message: 'ALTIN BAYRAK', matchMode: 'capture_the_flag' }`) yayınlanır.
    - `overtime` süresince bayraklar mevcut konumlarını korur (sıfırlanmaz — o anki gerilim devam eder!). İlk bayrak teslimini yapan takım anında kazanır.
 
-### 2.4 CTF Doğuş Havuzu ve Yeniden Doğuş Süresi
+### 2.4 CTF Doğuş Havuzu, Base-Dışı Rastgele Doğuş ve Yeniden Doğuş Süresi
 
 - **CTF yeniden doğuş süresi:** Ölümden sonra `15_000 ms` (15 sn). Bu kural yalnızca `matchMode === 'capture_the_flag'` için geçerlidir; TDM'nin mevcut `5_000 ms` süresi ve mevcut doğuş noktaları aynen korunur.
-- **Tek CTF havuzu:** Her harita `MapDefinition.ctfSpawnPoints` içinde takım başına güvenli koordinatlar tanımlar. CTF maç başlangıcındaki dağıtım ve tüm ölüm sonrası yeniden doğuşlar aynı takım havuzunu kullanır; seçim oyuncunun takımına göre yapılır. TDM'de `mapDef.spawnPoints` kullanılmaya devam eder.
-- **Güvenlik/eşitlik:** Her CTF doğuş koordinatı kendi takım bayrağının kaidesine yatay düzlemde en az `12.0 m` uzak olmalı; `y=0` ve haritanın kendi tarafında kalmalı; collider içine düşmemeli, `NavGrid` üzerinde yürünebilir olmalı ve takımın oynanabilir hatlarına erişilebilir rota vermelidir. Aynı tick'te oyunculara aynı koordinat atanmasını önle. Spawn çizgileri tek başına fiziksel güvenlik sınırı sayılmaz.
-- **Helikopter introsu:** Büyük haritalardaki `12.5 sn` intro ve CTF etkileşim kilidi sürer. CTF başlangıç spawn seçimi yine aynı CTF havuzundan yapılır; intro etkinse seçilen spawn, intro'nun iniş/halat bırakma hedefi olur. Intro sonunda oyuncuyu başka bir noktaya ışınlama yapılmaz. TDM'nin mevcut heli slotları ve iniş hedefleri değişmez. AVM'de intro yoktur; CTF oyuncusu doğrudan seçilen CTF spawn noktasında başlar.
+- **Kesin Base-Dışı, Base'e Yakın Tek CTF Havuzu (`MapDefinition.ctfSpawnPoints`):**
+  - Her 4 haritada takım başına **8** (toplam **64**) güvenli koordinat tanımlanır (`y = 0`).
+  - CTF maç başlangıcındaki dağıtım (AVM dahil) ve tüm ölüm sonrası yeniden doğuşlar yalnızca bu **base dışındaki, base'e yakın** takım havuzunu kullanır. Base içi / spawn odası / `spawnZones` içinde CTF doğuşu kesinlikle yasaktır. TDM'de `mapDef.spawnPoints` kullanılmaya devam eder.
+- **Güvenlik, Açık Gökyüzü ve Erişilebilirlik:**
+  - Tüm CTF doğuş noktaları: (a) aşağıdaki matematiksel **Base Dışı Kuralı**nı sağlamalı, (b) tüm engelleyici AABB collider'lara ve harita sınırlarına en az `0.50 m` (tasarımda `>= 1.20 m`) boşluk bırakmalı, (c) kendi takım bayrağına yatay en az `12.0 m` uzakta olmalı, (d) `NavGrid` üzerinde yürünebilir (`isWorldWalkable(x, z, 0)`) ve bayrak/oynanabilir hatlara BFS erişilebilir olmalı, (e) dış mekan helikopter introlu haritalarda (`abandoned_port`, `desert`, `snow_base`) üzerinde tavan/çatı (`ceiling` / `catwalk`) bulunmayan **açık gökyüzü** konumları olmalıdır.
+- **CTF Rastgele Doğuş Kuralları (`MatchEngine.ts` — yalnızca `matchMode === 'capture_the_flag'`):**
+  1. **Maç Başlangıcı Karıştırma (Shuffle):** Her maç başlangıcında (hem AVM hem helikopter introlu büyük haritalarda) her takımın `0 .. N-1` slot indeksleri Fisher-Yates algoritmasıyla karıştırılır (`shuffledIndices`). Takımdaki her oyuncuya benzersiz bir slot atanır; büyük haritalarda `internal.introSlotIndex` gerçek karıştırılmış havuz indeksini taşır ve oyuncunun `lastSpawnId` alanı bu ilk slotun `id`'sine ayarlanır. Geç katılan veya bot yerine geçen oyuncular boşta kalan havuz indekslerinden rastgele seçilir (boş yoksa rastgele).
+  2. **Ölüm Sonrası Rastgele Yeniden Doğuş (`pickSpawnPoint`):**
+     - Aday havuzu yalnızca `mapDef.ctfSpawnPoints[team]` (base dışı, base yakını) olur.
+     - **Filtre 1 (Canlı Oyuncu Çakışma Koruması):** Herhangi bir canlı (dost veya düşman, `!awaitingDeploy`) oyuncuya yatay mesafesi `< 3.0 m` olan noktalar elenir.
+     - **Filtre 2 (Canlı Düşman Güvenlik Mesafesi):** Herhangi bir canlı düşmana yatay mesafesi **`< 12.0 m`** (**AVM'de `< 8.0 m`**) olan noktalar elenir.
+     - **Filtre 3 (Ardışık Tekrar Önleme):** Oyuncunun bir önceki doğduğu nokta (`lastSpawnId`), geriye en az 1 başka uygun aday kalıyorsa elenir.
+     - **Uniform Rastgele Seçim:** Kalan uygun adaylar arasından uniform rastgele (`Math.floor(Math.random() * eligible.length)`) biri seçilir ve `player.lastSpawnId` güncellenir.
+     - **Fallback:** Tüm adaylar Filtre 1–2 ile elenirse önce `< 3.0 m` canlı oyuncu çakışması olmayan (ve varsa `lastSpawnId` dışındaki) adaylardan canlı düşmanlara minimum mesafesi en yüksek olan güvenli alt küme (`maxMinEnemyDist - 2.0 m` bandı veya en uzak 2 aday) alınır ve içinden uniform rastgele seçilir; yine boşsa tüm havuzdan düşmana en uzak güvenli alt kümeden rastgele seçilir.
+  3. **TDM Değişmezliği:** `matchMode === 'team_deathmatch'` iken mevcut TDM doğuş havuzu, deterministik doğuş sırası ve `HELI_DROP_SLOTS` hiç değiştirilmez.
+- **Helikopter İntrosu & İstemci İniş Senkronizasyonu (`GameEngine.ts`):**
+  - Büyük haritalardaki `12.5 sn` intro ve CTF etkileşim kilidi korunur.
+  - Sunucu ve istemci CTF'de `evaluateHeliIntroPose(team, slotIndex, elapsedSec, mapId, landingSlot)` çağrısına `landingSlot = mapDef.ctfSpawnPoints?.[team]?.[safeIndex]` geçirir (`GameEngine.ts` içindeki tüm oyuncu pozu çağrıları: snapshot fazı, yerel intro kamerası ve uzak oyuncu rig pozu). Böylece kamera ve tüm karakterler helikopterden doğrudan base dışındaki CTF slotuna iner; `12.5 sn` sonunda sıfır snap/ışınlanma oluşur.
+  - TDM'de `landingSlot` `undefined` kalır; mevcut `HELI_DROP_SLOTS` ve TDM inişi değişmez. AVM'de intro yoktur; CTF oyuncusu doğrudan karıştırılmış base-dışı CTF slotunda başlar.
 - **Death HUD:** CTF'de `respawnRemainingMs` 15 sn'den geri sayar; TDM arayüzü ve zamanlaması değişmez.
 
-| Harita | CTF red doğuş noktaları `(x,z)`; blue dönüşümü | Bayrağa en yakın nokta | Doğrulama |
-|---|---|---:|---|
-| `avm_food_court` | `(-13,-20), (-13,-23), (13,-20), (13,-23)`; blue için `(x,z) → (x,-z)` | `13.002 m` | QA doğrulandı (8 slot) |
-| `abandoned_port` | `(-42.5,-28.5), (-29,-38), (-23,-35), (-11.5,-35), (11.5,-35), (19,-35), (35.5,-35), (42.5,-35)`; blue için `(x,z) → (x,-z)` | `22.423 m` | QA doğrulandı (16 slot) |
-| `desert` | `(-46.5,-61.8), (-49,-49), (-25,-59), (-26,-60.3), (-50,-55.5), (-47,-39.5), (-49,-45.5), (-27.5,-46)`; blue için `(x,z) → (-x,-z)` | `12.176 m` | QA doğrulandı (16 slot) |
-| `snow_base` | `(-46.5,-61.8), (-49,-49), (-25,-59), (-26,-60.3), (-50,-55.5), (-47,-39.5), (-49,-45.5), (-27.5,-46)`; blue için `(x,z) → (-x,-z)` | `12.176 m` | QA doğrulandı (16 slot) |
+#### 2.4.1 Harita Bazlı Kesin Base-Dışı Kuralı ve 64 CTF Doğuş Koordinatı (`y = 0`)
 
-Mesafeler bayrak kaidesi merkezine yatay Öklid mesafesidir. 4 haritadaki toplam 56 CTF doğuş slotu (`shared/src/map.ts` içindeki `AVM_CTF_SPAWNS`, `PORT_CTF_SPAWNS`, `DESERT_CTF_SPAWNS`, `SNOW_CTF_SPAWNS`; her iki takım dahil) collider clearance, `NavGrid` yürünebilirliği (`isWorldWalkable(x,z,0)`), takım tarafı ve spawn→oynanabilir hat rotası açısından QA tarafından doğrulanmıştır.
+| Harita (`MapId`) | Kesin Base-Dışı Kuralı (Otomatik Doğrulama Koşulu) | CTF Red Doğuş Noktaları `(x, z)` (8 Slot) · Blue Dönüşümü · Yaw | En Yakın Bayrak / Min Boşluk |
+|---|---|---|---:|
+| `avm_food_court` | **Red:** `z >= -18.0 && z <= -10.5` *(base duvarı `z ∈ [-19.5, -18.5]` dışı)*<br>**Blue:** `z <= 18.0 && z >= 10.5` | `(-16.8,-16.8), (-13.6,-16.6), (-10.4,-16.6), (-10.2,-12.0), (10.4,-16.6), (13.6,-16.6), (16.8,-16.8), (10.2,-12.0)`<br>Blue: `(x, z) → (x, -z)` · Yaw: Red `π`, Blue `0` | `12.082 m` (`12.1–17.8 m`) · min clr `1.20 m` |
+| `abandoned_port` | **Red:** `z >= -44.5 && z <= -35.0` *(base duvarı `z ∈ [-46.8, -45.0]` & `spawnLines` dışı)*<br>**Blue:** `z <= 44.5 && z >= 35.0` | `(-43.0,-43.2), (-28.0,-39.5), (-15.0,-43.2), (-5.5,-39.5), (5.5,-39.5), (15.0,-43.2), (28.0,-39.5), (43.0,-43.2)`<br>Blue: `(x, z) → (x, -z)` · Yaw: Red `π`, Blue `0` | `15.742 m` (`15.7–44.4 m`) · min clr `1.80 m` |
+| `desert` | **Red:** `!(x <= -22.0 && z <= -40.5) && x <= -12.0 && z <= -30.0` *(`DESERT_SPAWN_ZONES.red` dışı `>= 0.5 m`)*<br>**Blue:** `!(x >= 22.0 && z >= 40.5) && x >= 12.0 && z >= 30.0` | `(-49.5,-39.0), (-43.0,-39.0), (-35.5,-39.0), (-49.5,-33.5), (-27.5,-37.5), (-20.5,-61.0), (-20.5,-53.0), (-14.5,-49.5)`<br>Blue: `(x, z) → (-x, -z)` · Yaw: Red `-2.356`, Blue `0.785` | `14.142 m` (`14.1–23.3 m`) · min clr `1.80 m` |
+| `snow_base` | **Red:** `!(x <= -22.0 && z <= -40.5) && x <= -12.0 && z <= -30.0` *(`SNOW_BASE_SPAWN_ZONES.red` dışı `>= 0.5 m`)*<br>**Blue:** `!(x >= 22.0 && z >= 40.5) && x >= 12.0 && z >= 30.0` | `(-49.5,-39.0), (-43.0,-39.0), (-35.5,-39.0), (-49.5,-34.5), (-27.5,-37.5), (-20.5,-61.0), (-20.5,-53.0), (-14.5,-49.5)`<br>Blue: `(x, z) → (-x, -z)` · Yaw: Red `-2.356`, Blue `0.785` | `14.142 m` (`14.1–23.3 m`) · min clr `1.80 m` |
+
+Tüm 64 slot (`8 Red + 8 Blue × 4 harita`) gerçek AABB collider listeleriyle kontrol edilmiştir: `AVM` nokta-arası min `3.20 m` (batı/doğu giriş kiosk/kolon ve orta bölme duvarı korumalı, orta meydana doğrudan açık LOS yok), `Liman` nokta-arası min `10.20 m` (4 konteyner paravanı arkası + 4 dış avlu; eski kapalı bekçi kulübesi altındaki noktalar kaldırıldı → %100 açık gökyüzü), `Tarihi Kasaba` ve `Karlı Askeri Üs` nokta-arası min `5.50 m` / `4.50 m` (güney L-paravan koridoru + batı yaklaşım + güneydoğu dış cep + doğu S-paravan koridoru + doğu kanat cebi; %100 açık gökyüzü; `Snow` Red_4 `radar_wall_w` boşluğu için `z = -34.5` olarak ayarlanmıştır). Tüm 64 noktada `NavGrid` zemin yürünebilirliği ve bayraklara kesintisiz rota doğrulanmıştır.
 
 ---
 
 ## 3. 4 Harita Bayrak Yerleşim Koordinatları & Erişilebilirlik Doğrulaması
 
-Tüm 4 haritada `spawnLines` / `spawnZones` yalnızca minimap görsel vurgusudur; düşmanların rakip üsse girip bayrak almasını engelleyen hiçbir fiziksel bariyer yoktur ve eklenmeyecektir. Bayrak koordinatları mevcut AABB collider listeleri, TDM `spawnPoints` dizileri ve `HELI_DROP_SLOTS` konumlarına karşı çakışmasızlık açısından doğrulanmıştır. QA tarafından doğrulanmış 56 CTF spawn slotu §2.4'te yer alır.
+Tüm 4 haritada `spawnLines` / `spawnZones` yalnızca minimap görsel vurgusudur; düşmanların rakip üsse girip bayrak almasını engelleyen hiçbir fiziksel bariyer yoktur ve eklenmeyecektir. Bayrak koordinatları mevcut AABB collider listeleri, TDM `spawnPoints` dizileri ve `HELI_DROP_SLOTS` konumlarına karşı çakışmasızlık açısından doğrulanmıştır. Base-dışı 64 CTF doğuş slotu ve kesin dış-alan kuralları §2.4'te yer alır.
 
 ### 3.1 Özet Koordinat Tablosu (Tüm Haritalar — `radiusMeters: 2.0`)
 
-| Harita (`MapId`) | Simetri | `flagRed` `(x, y, z)` | `flagBlue` `(x, y, z)` | Bayraklar Arası Mesafe | En Yakın Duvar/Collider | En Yakın TDM Respawn | En Yakın CTF Spawn | En Yakın Heli Slotu | Üs Kapı Sayısı |
+| Harita (`MapId`) | Simetri | `flagRed` `(x, y, z)` | `flagBlue` `(x, y, z)` | Bayraklar Arası Mesafe | En Yakın Duvar/Collider | En Yakın TDM Respawn | En Yakın CTF Spawn (Base Dışı) | En Yakın Heli Slotu (TDM) | Üs Kapı Sayısı |
 |---|---|---|---|---|---|---|---:|---|---|
-| `avm_food_court` | Z-Ayna | `(0.0, 0.0, -22.75)` | `(0.0, 0.0, +22.75)` | `45.5 m` | `3.25 m` (`shell_wall_n/s`) | `3.25 m` (`red_2/3`, `blue_2/3`) | `13.002 m` | Yok (kapalı harita) | 3× `3.6 m` kapı |
-| `abandoned_port` | Z-Ayna | `(0.0, 0.0, -54.25)` | `(0.0, 0.0, +54.25)` | `108.5 m` | `3.25 m` (`port_shell_wall_n/s`) | `11.50 m` (`red_4/5`, `blue_4/5`) | `22.423 m` | `2.69 m` (`±1.3, ±51.9`) | 3× `4.4 m` iç + 4× `4.4 m` dış |
-| `desert` | 180° Dönel | `(-37.5, 0.0, -53.0)` | `(+37.5, 0.0, +53.0)` | `129.8 m` | `10.80 m` (`base_s_wall_e`) | `7.57 m` (`red_7`, `blue_7`) | `12.176 m` | `2.69 m` (`red_heli_2/3/6/7`) | 2× `4.4 m` kemerli kapı |
-| `snow_base` | 180° Dönel | `(-37.5, 0.0, -53.0)` | `(+37.5, 0.0, +53.0)` | `129.8 m` | `11.00 m` (`sb_base_s_e`) | `7.57 m` (`red_7`, `blue_7`) | `12.176 m` | `2.69 m` (`red_heli_2/3/6/7`) | 2× `4.6 m` zırhlı kapı |
+| `avm_food_court` | Z-Ayna | `(0.0, 0.0, -22.75)` | `(0.0, 0.0, +22.75)` | `45.5 m` | `3.25 m` (`shell_wall_n/s`) | `3.25 m` (`red_2/3`, `blue_2/3`) | `12.082 m` | Yok (kapalı harita) | 3× `3.6 m` kapı |
+| `abandoned_port` | Z-Ayna | `(0.0, 0.0, -54.25)` | `(0.0, 0.0, +54.25)` | `108.5 m` | `3.25 m` (`port_shell_wall_n/s`) | `11.50 m` (`red_4/5`, `blue_4/5`) | `15.742 m` | `2.69 m` (`±1.3, ±51.9`) | 3× `4.4 m` iç + 4× `4.4 m` dış |
+| `desert` | 180° Dönel | `(-37.5, 0.0, -53.0)` | `(+37.5, 0.0, +53.0)` | `129.8 m` | `10.80 m` (`base_s_wall_e`) | `7.57 m` (`red_7`, `blue_7`) | `14.142 m` | `2.69 m` (`red_heli_2/3/6/7`) | 2× `4.4 m` kemerli kapı |
+| `snow_base` | 180° Dönel | `(-37.5, 0.0, -53.0)` | `(+37.5, 0.0, +53.0)` | `129.8 m` | `11.00 m` (`sb_base_s_e`) | `7.57 m` (`red_7`, `blue_7`) | `14.142 m` | `2.69 m` (`red_heli_2/3/6/7`) | 2× `4.6 m` zırhlı kapı |
 
 ### 3.2 Harita Bazlı Taktik Yerleşim ve Kaçış Hatları (`MapFutureObjectives.ctf`)
 
@@ -177,7 +195,7 @@ Tüm 4 haritada `spawnLines` / `spawnZones` yalnızca minimap görsel vurgusudur
    - `flagBlue`: `{ id: 'ctf_flag_blue', x: 0.0, y: 0.0, z: 54.25, radiusMeters: 2.0 }`
    - `escapeNorth`: `{ id: 'ctf_escape_north', x: 0.0, y: 0.0, z: -48.5, widthMeters: 3.4, lengthMeters: 32.0 }`
    - `escapeSouth`: `{ id: 'ctf_escape_south', x: 0.0, y: 0.0, z: 48.5, widthMeters: 3.4, lengthMeters: 32.0 }`
-   - **Taktik Not:** Bayraklar helikopter iniş avlusu merkezindedir (`PORT_HELI_INTRO_CONFIG.redHelipadCenter` / `blueHelipadCenter`). Hemen önünde `4.4 m` orta iç kapı (`X ∈ [-2.2, +2.2]`), yanlarda `X = ±27.5` yan iç kapılar ve `Z = ±45.9` hattında 4 geniş dış kapı bulunur. En yakın **TDM** respawn `11.5 m` uzaktadır; CTF spawn mesafesi §2.4'teki havuzla `22.423 m` olur. Taşıyıcılar zemin konteyner hatlarını veya `Y = 3.30 m` gökyüzü köprülerini kullanarak kaçabilir.
+   - **Taktik Not:** Bayraklar helikopter iniş avlusu merkezindedir (`PORT_HELI_INTRO_CONFIG.redHelipadCenter` / `blueHelipadCenter`). Hemen önünde `4.4 m` orta iç kapı (`X ∈ [-2.2, +2.2]`), yanlarda `X = ±27.5` yan iç kapılar ve `Z = ±45.9` hattında 4 geniş dış kapı bulunur. En yakın **TDM** respawn `11.5 m` uzaktadır; base-dışı CTF spawn havuzu (§2.4) dış duvar önündeki konteyner paravanları arkası ve dış avlulara yayılır (`15.742 m .. 44.397 m`, %100 açık gökyüzü). Taşıyıcılar zemin konteyner hatlarını veya `Y = 3.30 m` gökyüzü köprülerini kullanarak kaçabilir.
 
 3. **Tarihi Kasaba (`desert` — `105 × 130 m`, `Y: 0..16 m`)**
    - Mevcut `DESERT_FUTURE_OBJECTIVES.ctf` birebir doğrulanmış ve onaylanmıştır:

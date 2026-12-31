@@ -41,6 +41,7 @@ import type {
   PoligonSpawn,
   PoligonTarget,
   SpawnPoint,
+  TeamId,
 } from './types.js';
 
 /**
@@ -149,17 +150,97 @@ export const POLIGON_SPAWN: Readonly<PoligonSpawn> = {
   yaw: Math.PI,
 } as const;
 
-const makeCtfSpawnPool = (red: readonly (readonly [number, number])[], blue: readonly (readonly [number, number])[]) => ({
-  red: red.map(([x, z], i) => ({ id: `ctf_red_${i + 1}`, team: 'red' as const, x, y: 0, z, yaw: Math.PI })),
-  blue: blue.map(([x, z], i) => ({ id: `ctf_blue_${i + 1}`, team: 'blue' as const, x, y: 0, z, yaw: 0 })),
+const makeCtfSpawnPool = (
+  red: readonly (readonly [number, number])[],
+  blue: readonly (readonly [number, number])[],
+  redYaw: number = Math.PI,
+  blueYaw: number = 0
+): Readonly<Record<TeamId, readonly SpawnPoint[]>> => ({
+  red: red.map(([x, z], i) => ({
+    id: `ctf_red_${i + 1}`,
+    team: 'red' as const,
+    x,
+    y: 0,
+    z,
+    yaw: redYaw,
+  })),
+  blue: blue.map(([x, z], i) => ({
+    id: `ctf_blue_${i + 1}`,
+    team: 'blue' as const,
+    x,
+    y: 0,
+    z,
+    yaw: blueYaw,
+  })),
 });
-const AVM_CTF_SPAWNS = makeCtfSpawnPool([[-13,-20],[-13,-23],[13,-20],[13,-23]],[[-13,20],[-13,23],[13,20],[13,23]]);
-const PORT_CTF_RED: readonly (readonly [number, number])[] = [[-42.5,-28.5],[-29,-38],[-23,-35],[-11.5,-35],[11.5,-35],[19,-35],[35.5,-35],[42.5,-35]];
-const PORT_CTF_SPAWNS = makeCtfSpawnPool(PORT_CTF_RED, PORT_CTF_RED.map(([x,z]) => [x,-z] as const));
-const DESERT_CTF_RED: readonly (readonly [number, number])[] = [[-46.5,-61.8],[-49,-49],[-25,-59],[-26,-60.3],[-50,-55.5],[-47,-39.5],[-49,-45.5],[-27.5,-46]];
-const DESERT_CTF_SPAWNS = makeCtfSpawnPool(DESERT_CTF_RED, DESERT_CTF_RED.map(([x,z]) => [-x,-z] as const));
-const SNOW_CTF_RED: readonly (readonly [number, number])[] = [[-46.5,-61.8],[-49,-49],[-25,-59],[-26,-60.3],[-50,-55.5],[-47,-39.5],[-49,-45.5],[-27.5,-46]];
-const SNOW_CTF_SPAWNS = makeCtfSpawnPool(SNOW_CTF_RED, SNOW_CTF_RED.map(([x,z]) => [-x,-z] as const));
+
+const AVM_CTF_RED: readonly (readonly [number, number])[] = [
+  [-16.8, -16.8],
+  [-13.6, -16.6],
+  [-10.4, -16.6],
+  [-10.2, -12.0],
+  [10.4, -16.6],
+  [13.6, -16.6],
+  [16.8, -16.8],
+  [10.2, -12.0],
+];
+const AVM_CTF_SPAWNS = makeCtfSpawnPool(
+  AVM_CTF_RED,
+  AVM_CTF_RED.map(([x, z]) => [x, -z] as const),
+  Math.PI,
+  0
+);
+
+const PORT_CTF_RED: readonly (readonly [number, number])[] = [
+  [-43.0, -43.2],
+  [-28.0, -39.5],
+  [-15.0, -43.2],
+  [-5.5, -39.5],
+  [5.5, -39.5],
+  [15.0, -43.2],
+  [28.0, -39.5],
+  [43.0, -43.2],
+];
+const PORT_CTF_SPAWNS = makeCtfSpawnPool(
+  PORT_CTF_RED,
+  PORT_CTF_RED.map(([x, z]) => [x, -z] as const),
+  Math.PI,
+  0
+);
+
+const DESERT_CTF_RED: readonly (readonly [number, number])[] = [
+  [-49.5, -39.0],
+  [-43.0, -39.0],
+  [-35.5, -39.0],
+  [-49.5, -33.5],
+  [-27.5, -37.5],
+  [-20.5, -61.0],
+  [-20.5, -53.0],
+  [-14.5, -49.5],
+];
+const DESERT_CTF_SPAWNS = makeCtfSpawnPool(
+  DESERT_CTF_RED,
+  DESERT_CTF_RED.map(([x, z]) => [-x, -z] as const),
+  -2.356,
+  0.785
+);
+
+const SNOW_CTF_RED: readonly (readonly [number, number])[] = [
+  [-49.5, -39.0],
+  [-43.0, -39.0],
+  [-35.5, -39.0],
+  [-49.5, -34.5],
+  [-27.5, -37.5],
+  [-20.5, -61.0],
+  [-20.5, -53.0],
+  [-14.5, -49.5],
+];
+const SNOW_CTF_SPAWNS = makeCtfSpawnPool(
+  SNOW_CTF_RED,
+  SNOW_CTF_RED.map(([x, z]) => [-x, -z] as const),
+  -2.356,
+  0.785
+);
 
 /**
  * Poligon 12 Sabit 100 HP Hedef Mankeni.

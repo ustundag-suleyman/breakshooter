@@ -64,6 +64,7 @@ import {
   type PlayerPhysicsState,
   type PlayerShootPacket,
   type RaycastHit,
+  type SpawnPoint,
   type TeamId,
   type Vec3,
   type WeaponId,
@@ -1551,6 +1552,18 @@ export class GameEngine {
     this.pushHudTelemetry();
   }
 
+  private getHeliIntroLandingSlot(
+    team: TeamId,
+    slotIndex: number
+  ): SpawnPoint | undefined {
+    if (this.mpMatchMode !== 'capture_the_flag') return undefined;
+    const pool = this.mapDef.ctfSpawnPoints?.[team];
+    if (!pool || pool.length === 0) return undefined;
+    const normalized = Number.isFinite(slotIndex) ? Math.trunc(slotIndex) : 0;
+    const safeIndex = ((normalized % pool.length) + pool.length) % pool.length;
+    return pool[safeIndex];
+  }
+
   private syncHeliIntroFromSnapshot(
     snapshot: MatchSnapshot,
     localNet: PlayerNetState | null
@@ -1655,7 +1668,8 @@ export class GameEngine {
         myTeam,
         this.heliIntroSlotIndex,
         this.heliIntroElapsedSec,
-        this.mapDef.id
+        this.mapDef.id,
+        this.getHeliIntroLandingSlot(myTeam, this.heliIntroSlotIndex)
       ).phase;
       return;
     }
@@ -3616,7 +3630,8 @@ export class GameEngine {
           myTeam,
           this.heliIntroSlotIndex,
           t,
-          this.mapDef.id
+          this.mapDef.id,
+          this.getHeliIntroLandingSlot(myTeam, this.heliIntroSlotIndex)
         );
         this.heliIntroPhase = introPose.phase;
 
@@ -4025,7 +4040,8 @@ export class GameEngine {
                 remoteNet.team,
                 remoteNet.introSlotIndex,
                 this.heliIntroElapsedSec,
-                this.mapDef.id
+                this.mapDef.id,
+                this.getHeliIntroLandingSlot(remoteNet.team, remoteNet.introSlotIndex)
               );
               this.tmpRigPose.x = rPose.player.x;
               this.tmpRigPose.y = rPose.player.y;

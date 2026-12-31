@@ -310,8 +310,11 @@ Tüm 4 haritanın `MAP_REGISTRY[mapId].futureObjectives` alanı dolu olmalıdır
      - **2 sn Düşman Taşıyıcı Ping'i:** `carried` bayrakta her `2000 ms`'de bir `carrierPingX/Y/Z` ve `carrierPingAtMs = nowMs` güncelle.
      - **Skor & Süre / Uzatma:** CTF'de `applyKill` takım skorunu (`scoreRed`/`scoreBlue`) artırmaz ve `overtime`'ı bitirmez! Süre dolduğunda eşitlikte `{ message: 'ALTIN BAYRAK', matchMode: 'capture_the_flag' }` gönderilir; ilk teslim maçı bitirir.
      - **MVP & Maç Sonu:** CTF'de `computeCtfMvpScore` ve 9 kademeli deterministik sıralama uygula; `stats` ve `mvp` içine `flagCaptures`, `flagReturns`, `ctfScore` ekle.
-   - **CTF Spawn & Respawn:** CTF maç başlangıcı dağıtımı ve ölüm sonrası doğuşlar aynı `MapDefinition.ctfSpawnPoints` takım havuzunu kullansın; TDM başlangıç/respawn seçimi mevcut `mapDef.spawnPoints` üzerinden aynen kalsın. CTF respawn `15_000 ms`, TDM mevcut `5_000 ms`. Her CTF noktası kendi bayrağından yatay `>= 12.0 m` uzakta olmalı; 1v1–6v6 formatlarında aynı tick'te üst üste seçim engellensin. 4 haritadaki 56 CTF slotunun tamamı (§3.1, `shared/src/map.ts`) QA tarafından doğrulanmıştır.
-   - **CTF Helikopter Başlangıcı:** Büyük haritalarda mevcut `12.5 sn` intro ve etkileşim kilidi korunur; CTF'de intro iniş/halat hedefi seçilmiş CTF spawn noktası olur ve oyuncu kontrolü açıldığında teleport yapılmaz. TDM intro hedefleri değişmez. AVM introsuz olarak CTF havuzundan doğar.
+   - **CTF Base-Dışı Rastgele Spawn & Respawn:**
+     - **Maç başlangıcı:** CTF modunda (hem AVM hem helikopter introlu haritalar) her takımın `ctfSpawnPoints[team]` indeksleri (`0 .. N-1`) Fisher-Yates ile karıştırılarak oyunculara benzersiz dağıtılır; heli introlu haritalarda `internal.introSlotIndex` gerçek karıştırılmış havuz indeksini taşır ve oyuncunun `lastSpawnId` alanı bu ilk slotla başlatılır. Geç katılan / bot ikame edilen oyuncular boşta kalan indekslerden rastgele alır.
+     - **Ölüm sonrası (`pickSpawnPoint`, CTF):** Yalnızca base dışındaki `ctfSpawnPoints[team]` havuzundan seçer. (1) Herhangi bir canlı oyuncudan (`!awaitingDeploy`) `< 3.0 m` uzaklıktaki noktaları ele, (2) herhangi bir canlı düşmandan `< 12.0 m` (AVM'de `< 8.0 m`) uzaklıktaki noktaları ele, (3) başka uygun aday kalıyorsa oyuncunun bir önceki doğuş noktası `lastSpawnId`'yi ele, (4) kalan uygun adaylar arasından **uniform rastgele** seç ve `lastSpawnId`'yi güncelle. Tüm adaylar elenirse `< 3.0 m` oyuncu çakışması olmayan (tercihen `lastSpawnId` dışındaki) adaylardan düşmana en uzak güvenli alt kümeden (`maxMinEnemyDist - 2.0 m` veya en uzak 2 aday) uniform rastgele fallback seç.
+     - **Süre & TDM koruması:** CTF respawn `15_000 ms`, TDM mevcut `5_000 ms`. TDM'de mevcut `mapDef.spawnPoints`, deterministik doğuş seçimi ve `HELI_DROP_SLOTS` hiç değiştirilmez.
+   - **CTF Helikopter Başlangıcı:** Büyük haritalarda mevcut `12.5 sn` intro ve etkileşim kilidi korunur; CTF'de `evaluateHeliIntroPose` 5. argümanı olarak seçilmiş base-dışı `ctfSpawnPoints[team][slotIndex]` geçirilir ve oyuncu kontrolü açıldığında teleport yapılmaz. TDM intro hedefleri değişmez. AVM introsuz olarak karıştırılmış base-dışı CTF havuzundan doğar.
 4. **`backend/src/bot/BotController.ts`:**
    - `BotControllerOptions` içine `matchMode?: MatchMode` ekle; `step()` çağrısında güncel CTF bayrak özeti (`redFlag`, `blueFlag` — düşman taşıyıcı için yalnızca `carrierPingPos`) geçir.
    - §8.1'deki 4 dinamik CTF rolünü (`CARRIER`, `DEFENDER_INTERCEPT`, `ESCORT`, `ATTACKER`) uygula.
@@ -320,16 +323,16 @@ Tüm 4 haritanın `MAP_REGISTRY[mapId].futureObjectives` alanı dolu olmalıdır
    - `onMatchCtfEvent` hook'unu `io.to(roomCode).emit('match:ctf_event', event)` olarak yayınla.
    - Mevcut testleri `Pompalı Modu` / `APP_VERSION` / `targetFlags` ile uyumlu tut ve yeni CTF + Sniper Modu test dosyası ekle (bayrak alma, spawn protection düşüşü, kendi bayrağı üste değilken teslim engeli, düşme + anında iade + 20 sn oto-iade, %10 hız cezası, 2 sn ping aralığı, `flags_3` 15 dk / `flags_5` 20 dk tavan + Altın Bayrak uzatması, 4 harita collider/erişim doğrulaması, Sniper Modu slot/silah kilidi, CTF MVP sıralaması, CTF + Sniper bot davranışı).
 
-### 3.1 CTF Spawn Havuzu Sözleşmesi
+### 3.1 CTF Base-Dışı Spawn Havuzu Sözleşmesi (`shared/src/map.ts`)
 
-`shared/src/types.ts` içindeki `MapDefinition` için `ctfSpawnPoints?: Readonly<Record<TeamId, readonly SpawnPoint[]>>` ekle; dört CTF haritasında zorunlu ve takım başına en az formatın gerektirdiği slot sayısı kadar tanımla. Blue koordinatları AVM/Liman'da Z-aynalanır; Desert/Snow'da 180° döndürülür. 4 haritadaki toplam 56 CTF slotu (`shared/src/map.ts`: `AVM_CTF_SPAWNS`, `PORT_CTF_SPAWNS`, `DESERT_CTF_SPAWNS`, `SNOW_CTF_SPAWNS`) collider clearance, `NavGrid` yürünebilirliği, takım tarafı ve rota erişimi açısından QA tarafından doğrulanmıştır.
+`shared/src/types.ts` içindeki `MapDefinition.ctfSpawnPoints?: Readonly<Record<TeamId, readonly SpawnPoint[]>>` alanı 4 CTF haritasının tamamında takım başına **8** slot (toplam **64 slot**) ile tanımlanır. Tüm noktalar kesinlikle **base dışında**, base çıkışlarına/paravanlarına yakın, `y = 0`, AABB collider'lardan `>= 0.5 m` (fiilen `>= 1.20 m`) uzak, kendi bayrağına `>= 12.0 m` uzak, `NavGrid` walkable + BFS erişilebilir ve dış mekan haritalarında **%100 açık gökyüzü** altındadır. `makeCtfSpawnPool` haritaya uygun bakış açısı (`yaw`) verir (AVM/Liman: Red `Math.PI`, Blue `0`; Desert/Snow: Red `-2.356`, Blue `0.785`).
 
-| MapId | Red CTF spawn noktaları `(x, y, z)` | Blue dönüşümü | En yakın kendi bayrağı | Doğrulama durumu |
-|---|---|---|---:|---|
-| `avm_food_court` | `(-13,0,-20), (-13,0,-23), (13,0,-20), (13,0,-23)` | `(x,0,-z)` | `13.002 m` | QA doğrulandı (8 slot) |
-| `abandoned_port` | `(-42.5,0,-28.5), (-29,0,-38), (-23,0,-35), (-11.5,0,-35), (11.5,0,-35), (19,0,-35), (35.5,0,-35), (42.5,0,-35)` | `(x,0,-z)` | `22.423 m` | QA doğrulandı (16 slot) |
-| `desert` | `(-46.5,0,-61.8), (-49,0,-49), (-25,0,-59), (-26,0,-60.3), (-50,0,-55.5), (-47,0,-39.5), (-49,0,-45.5), (-27.5,0,-46)` | `(-x,0,-z)` | `12.176 m` | QA doğrulandı (16 slot) |
-| `snow_base` | `(-46.5,0,-61.8), (-49,0,-49), (-25,0,-59), (-26,0,-60.3), (-50,0,-55.5), (-47,0,-39.5), (-49,0,-45.5), (-27.5,0,-46)` *(Desert ile aynı)* | `(-x,0,-z)` | `12.176 m` | QA doğrulandı (16 slot) |
+| MapId | Kesin Base-Dışı Kuralı | Red CTF Spawn Noktaları `(x, y, z)` (8 Slot) | Blue Dönüşümü | Bayrak Mesafesi / Min Clr |
+|---|---|---|---|---:|
+| `avm_food_court` | Red: `z >= -18.0 && z <= -10.5`<br>Blue: `z <= 18.0 && z >= 10.5` | `(-16.8,0,-16.8), (-13.6,0,-16.6), (-10.4,0,-16.6), (-10.2,0,-12.0), (10.4,0,-16.6), (13.6,0,-16.6), (16.8,0,-16.8), (10.2,0,-12.0)` | `(x,0,-z)` | `12.082–17.823 m` · clr `1.20 m` |
+| `abandoned_port` | Red: `z >= -44.5 && z <= -35.0`<br>Blue: `z <= 44.5 && z >= 35.0` | `(-43.0,0,-43.2), (-28.0,0,-39.5), (-15.0,0,-43.2), (-5.5,0,-39.5), (5.5,0,-39.5), (15.0,0,-43.2), (28.0,0,-39.5), (43.0,0,-43.2)` | `(x,0,-z)` | `15.742–44.397 m` · clr `1.80 m` |
+| `desert` | Red: `!(x <= -22.0 && z <= -40.5) && x <= -12.0 && z <= -30.0`<br>Blue: `!(x >= 22.0 && z >= 40.5) && x >= 12.0 && z >= 30.0` | `(-49.5,0,-39.0), (-43.0,0,-39.0), (-35.5,0,-39.0), (-49.5,0,-33.5), (-27.5,0,-37.5), (-20.5,0,-61.0), (-20.5,0,-53.0), (-14.5,0,-49.5)` | `(-x,0,-z)` | `14.142–23.265 m` · clr `1.80 m` |
+| `snow_base` | Red: `!(x <= -22.0 && z <= -40.5) && x <= -12.0 && z <= -30.0`<br>Blue: `!(x >= 22.0 && z >= 40.5) && x >= 12.0 && z >= 30.0` | `(-49.5,0,-39.0), (-43.0,0,-39.0), (-35.5,0,-39.0), (-49.5,0,-34.5), (-27.5,0,-37.5), (-20.5,0,-61.0), (-20.5,0,-53.0), (-14.5,0,-49.5)` | `(-x,0,-z)` | `14.142–23.265 m` · clr `1.80 m` |
 
 ---
 
@@ -364,6 +367,7 @@ Tüm 4 haritanın `MAP_REGISTRY[mapId].futureObjectives` alanı dolu olmalıdır
      - `isSlotAllowedInGameMode(gameMode, slot)` ile `sniper_only` ve `shotgun_only` istemci tarafı slot kilidini senkron tut.
    - **`frontend/src/game/GameEngine.ts`:**
      - `matchMode === 'capture_the_flag'` iken `CtfFlagVisuals` örneğini sahneye kur, snapshot'taki `ctf` verisiyle bayrak konum/durumlarını ve uzak oyuncuların `rig.setCarriedFlag(...)` durumunu güncelle.
+     - **CTF Helikopter İniş Senkronizasyonu:** `private getHeliIntroLandingSlot(team: TeamId, slotIndex: number): SpawnPoint | undefined` yardımcısını ekle; `this.matchMode === 'capture_the_flag'` iken `this.mapDef.ctfSpawnPoints?.[team]` havuzundan normalize edilmiş `safeIndex` slotunu döndür, TDM'de `undefined` döndür. `evaluateHeliIntroPose` oyuncu pozu çağrılarının tamamına (snapshot fazı ~satır 1654, yerel kamera/intro döngüsü ~satır 3615, uzak oyuncu rig pozu ~satır 4024) 5. argüman olarak bu `landingSlot` değerini geçir; helikopter gövde/ses çağrısına (~satır 3957 `.helicopter`) ve TDM inişine dokunma. Böylece yerel kamera ve tüm karakterler doğrudan sunucudaki base-dışı CTF slotuna iner ve intro sonunda snap/ışınlanma olmaz.
      - 3D ekran-içi işaretçi projeksiyonunu (`CtfWorldMarkers` DOM ref güncellemesi, nişangâh `< 64 px` solma, ekran dışı kenar oku, düşman taşıyıcı için yalnızca 2 sn `carrierPing` konumu) uygula.
      - `MinimapFrameState` içine `ctf` durumunu aktar.
 4. **HUD, Minimap, Skor Tablosu, Maç Sonu & Ses:**
@@ -387,11 +391,11 @@ Tüm 4 haritanın `MAP_REGISTRY[mapId].futureObjectives` alanı dolu olmalıdır
 3. **4 Haritada CTF Geometri & Erişim:**
    - `avm_food_court`, `abandoned_port`, `desert` ve `snow_base` haritalarının tamamında `flagRed` ve `flagBlue` collider'larla 0 kesişmeli, mevcut TDM spawn noktalarıyla `>= 3.25 m` boşluklu ve düşmanlar tarafından fiziksel olarak ulaşılabilir olmalı. CTF spawn noktaları ayrıca §4'teki `>= 12.0 m` kuralını karşılamalı.
    - 2. kat köprüden (`Y >= 2.75 m`) zemin bayrağı (`Y = 0`) alınamamalı (`|Δy| <= 1.8 m`).
-4. **CTF Spawn & Respawn Ayrımı:**
-   - CTF maç başlangıcı ve ölüm sonrası dağıtım aynı takım bazlı CTF havuzunu kullanmalı; her nokta kendi bayrağından en az `12.0 m` uzakta, kendi takım tarafında, collider dışında ve `NavGrid.isWorldWalkable(x,z,y)` sonucu yürünebilir olmalı. Spawn→oynanabilir hat rotası bulunmalı; aynı tick'te aynı takım oyuncularını üst üste doğurma.
-   - Spec §2.4 ve §3.1'deki 4 haritanın QA ile doğrulanmış 56 CTF slotunun (AVM min `13.002 m`, Liman min `22.423 m`, Desert/Snow min `12.176 m`) `NavGrid`, collider clearance, takım tarafı ve rota regresyon testlerinden geçmesi gerekir.
-   - CTF ölüm sonrası süre `15_000 ms` olmalı; TDM `5_000 ms` süresi ve ilk maç/respawn noktaları değişmeden kalmalı.
-   - Büyük haritalardaki `12.5 sn` CTF intro seçilen CTF spawn noktasına iniş hedeflemeli, son karede teleport yapmamalı; CTF bayrak etkileşim kilidi intro boyunca sürmeli. TDM heli slotları/iniş hedefleri aynı kalmalı. AVM CTF doğrudan CTF spawn havuzundan başlamalı.
+4. **CTF Base-Dışı Rastgele Spawn, Respawn & Heli Senkronizasyonu:**
+   - 4 haritadaki toplam **64 CTF slotunun** (takım başına 8; Spec §2.4.1 & Handoff §3.1) tamamı kendi haritasının matematiksel **Base-Dışı Kuralı**nı sağlamalı (AVM `|z| ∈ [10.5, 18.0]`, Liman `|z| ∈ [35.0, 44.5]`, Desert/Snow `spawnZones` kutusu dışı `>= 0.5 m` ve kendi yarısında), tüm AABB collider'lara `>= 0.5 m` boşluklu olmalı, `NavGrid.isWorldWalkable(x,z,0)` + bayraklara rota erişiminden geçmeli, dış mekan haritalarında üzerinde çatı/tavan olmamalı ve kendi bayrağından `>= 12.0 m` uzakta olmalıdır.
+   - CTF maç başlangıcında slotlar karıştırılarak (shuffle) benzersiz dağıtılmalı; ölüm sonrası yeniden doğuşlarda (`pickSpawnPoint`) canlı oyunculardan `< 3.0 m`, canlı düşmanlardan `< 12.0 m` (AVM `< 8.0 m`) ve mümkünse `lastSpawnId` elenerek kalan uygun adaylar arasından **uniform rastgele** seçilmelidir (deterministik argmax / sabit döngü olmamalı).
+   - CTF ölüm sonrası süre `15_000 ms` olmalı; TDM `5_000 ms` süresi, `spawnPoints`, deterministik doğuş ve `HELI_DROP_SLOTS` hiç değişmemeli.
+   - Büyük haritalardaki `12.5 sn` CTF intro boyunca `GameEngine.ts` tüm 3 oyuncu pozu çağrısında (`applySnapshot`, yerel intro kamerası, uzak oyuncu rig'i) `landingSlot = mapDef.ctfSpawnPoints?.[team]?.[safeIndex]` geçmeli; kamera ve karakterler doğrudan base-dışı CTF slotuna inmeli, son karede snap/teleport olmamalı; CTF bayrak etkileşim kilidi intro boyunca sürmeli. TDM heli inişi değişmemeli. AVM CTF doğrudan karıştırılmış base-dışı CTF havuzundan başlamalı.
 5. **CTF Oynanış Döngüsü:**
    - Düşman bayrağı `2.0 m` yarıçapta alınmalı; spawn korumalı oyuncu alırsa koruması anında düşmeli; helikopter inişi sırasında bayrak etkileşimi kilitli kalmalı.
    - Taşıyıcı hızı `0.90×` (istemci tahmin + sunucu birebir eşit, rubber-banding yok).
