@@ -209,6 +209,8 @@ export interface InterpolatedRemotePose {
   x: number;
   y: number;
   z: number;
+  vx?: number;
+  vz?: number;
   speedHoriz: number;
   yaw: number;
   pitch: number;
@@ -293,6 +295,8 @@ export class RemotePlayerInterpolator {
       out.x = latest.x;
       out.y = latest.y;
       out.z = latest.z;
+      out.vx = latest.vx;
+      out.vz = latest.vz;
       out.speedHoriz = Math.hypot(latest.vx, latest.vz);
       out.yaw = latest.yaw;
       out.pitch = latest.pitch;
@@ -309,6 +313,8 @@ export class RemotePlayerInterpolator {
       out.x = first.x;
       out.y = first.y;
       out.z = first.z;
+      out.vx = first.vx;
+      out.vz = first.vz;
       out.speedHoriz = Math.hypot(first.vx, first.vz);
       out.yaw = first.yaw;
       out.pitch = first.pitch;
@@ -336,6 +342,8 @@ export class RemotePlayerInterpolator {
       out.x = next.x;
       out.y = next.y;
       out.z = next.z;
+      out.vx = next.vx;
+      out.vz = next.vz;
       out.speedHoriz = Math.hypot(next.vx, next.vz);
       out.yaw = next.yaw;
       out.pitch = next.pitch;
@@ -353,13 +361,14 @@ export class RemotePlayerInterpolator {
         ? Math.max(0, Math.min(1, (renderServerTimeMs - prev.timestampMs) / span))
         : 1;
 
+    const vx = prev.vx + (next.vx - prev.vx) * t;
+    const vz = prev.vz + (next.vz - prev.vz) * t;
     out.x = prev.x + (next.x - prev.x) * t;
     out.y = prev.y + (next.y - prev.y) * t;
     out.z = prev.z + (next.z - prev.z) * t;
-    out.speedHoriz = Math.hypot(
-      prev.vx + (next.vx - prev.vx) * t,
-      prev.vz + (next.vz - prev.vz) * t
-    );
+    out.vx = vx;
+    out.vz = vz;
+    out.speedHoriz = Math.hypot(vx, vz);
     out.yaw = lerpAngle(prev.yaw, next.yaw, t);
     out.pitch = prev.pitch + (next.pitch - prev.pitch) * t;
     out.isCrouching = t < 0.5 ? prev.isCrouching : next.isCrouching;

@@ -26,7 +26,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v1.6.1' as const;
+export const APP_VERSION = 'v1.7.0' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -729,19 +729,29 @@ export const MAP_BOUNDS = {
 } as const;
 
 export const PORT_HELI_INTRO_CONFIG = {
-  durationMs: 10_000,
-  durationSec: 10.0,
-  approachEndSec: 2.8,
-  ropeDeployEndSec: 3.3,
-  descentEndSec: 8.2,
-  ropeRetractEndSec: 8.8,
-  exfilStartSec: 8.6,
-  exfilEndSec: 15.5,
-  hoverAltitudeY: 15.0,
+  durationMs: 12_500,
+  durationSec: 12.5,
+  doorOpenStartSec: 2.9,
+  jumpLightGreenSec: 3.5,
+  approachEndSec: 3.8,
+  ropeDeployEndSec: 4.55,
+  stepOutEndSec: 5.6,
+  descentEndSec: 11.8,
+  ropeRetractEndSec: 12.4,
+  exfilStartSec: 12.0,
+  exfilEndSec: 18.5,
+  hoverAltitudeY: 14.5,
+  playerCabinOffsetX: 1.05,
+  playerRopeOffsetX: 2.35,
   playerAttachOffsetY: -1.6,
+  playerStepOutOffsetY: -1.85,
+  ropeBoomAnchorY: 1.12,
+  slotLocalZ: [-3.9, -1.3, 1.3, 3.9] as const,
   redHelipadCenter: { x: 0.0, y: 0.0, z: -54.25 },
   blueHelipadCenter: { x: 0.0, y: 0.0, z: 54.25 },
 } as const;
+
+export const HELI_INTRO_CONFIG = PORT_HELI_INTRO_CONFIG;
 
 export const HELI_INTRO_MAP_IDS: readonly MapId[] = [
   'abandoned_port',
@@ -766,12 +776,12 @@ export const MAP_HELI_INTRO_PADS: Readonly<
     blueHelipadCenter: PORT_HELI_INTRO_CONFIG.blueHelipadCenter,
   },
   desert: {
-    redHelipadCenter: { x: 0.0, y: 0.0, z: -48.1 },
-    blueHelipadCenter: { x: 0.0, y: 0.0, z: 48.1 },
+    redHelipadCenter: { x: -37.5, y: 0.0, z: -53.0 },
+    blueHelipadCenter: { x: 37.5, y: 0.0, z: 53.0 },
   },
   snow_base: {
-    redHelipadCenter: { x: 0.0, y: 0.0, z: -49.8 },
-    blueHelipadCenter: { x: 0.0, y: 0.0, z: 49.8 },
+    redHelipadCenter: { x: -37.5, y: 0.0, z: -53.0 },
+    blueHelipadCenter: { x: 37.5, y: 0.0, z: 53.0 },
   },
 } as const;
 

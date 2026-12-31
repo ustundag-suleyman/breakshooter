@@ -348,38 +348,58 @@ export class MinimapRenderer {
       ctx.fillRect(bounds.maxX, bounds.minZ - 12, 12, floorD + 24);
     }
 
-    // 2b. Yürünebilir zemin & Kırmızı / Mavi spawn bölgeleri
+    // 2b. Yürünebilir zemin & Kırmızı / Mavi spawn bölgeleri (köşe spawnZones veya tam-en spawnLines)
     ctx.fillStyle = '#151B24';
     ctx.fillRect(bounds.minX, bounds.minZ, floorW, floorD);
 
-    // Kırmızı Spawn (Kuzey)
-    ctx.fillStyle = 'rgba(218, 70, 62, 0.16)';
-    ctx.fillRect(
-      bounds.minX,
-      bounds.minZ,
-      floorW,
-      spawnLines.redMaxZ - bounds.minZ
-    );
-    ctx.strokeStyle = 'rgba(218, 70, 62, 0.40)';
-    ctx.lineWidth = invScale;
-    ctx.beginPath();
-    ctx.moveTo(bounds.minX, spawnLines.redMaxZ);
-    ctx.lineTo(bounds.maxX, spawnLines.redMaxZ);
-    ctx.stroke();
+    const spawnZones = this.mapDef.spawnZones;
+    if (spawnZones) {
+      const red = spawnZones.red;
+      const blue = spawnZones.blue;
 
-    // Mavi Spawn (Güney)
-    ctx.fillStyle = 'rgba(59, 130, 246, 0.16)';
-    ctx.fillRect(
-      bounds.minX,
-      spawnLines.blueMinZ,
-      floorW,
-      bounds.maxZ - spawnLines.blueMinZ
-    );
-    ctx.strokeStyle = 'rgba(59, 130, 246, 0.40)';
-    ctx.beginPath();
-    ctx.moveTo(bounds.minX, spawnLines.blueMinZ);
-    ctx.lineTo(bounds.maxX, spawnLines.blueMinZ);
-    ctx.stroke();
+      // NW Kırmızı Üs köşe dikdörtgeni
+      ctx.fillStyle = 'rgba(218, 70, 62, 0.16)';
+      ctx.fillRect(red.minX, red.minZ, red.maxX - red.minX, red.maxZ - red.minZ);
+      ctx.strokeStyle = 'rgba(218, 70, 62, 0.48)';
+      ctx.lineWidth = invScale;
+      ctx.strokeRect(red.minX, red.minZ, red.maxX - red.minX, red.maxZ - red.minZ);
+
+      // SE Mavi Üs köşe dikdörtgeni
+      ctx.fillStyle = 'rgba(59, 130, 246, 0.16)';
+      ctx.fillRect(blue.minX, blue.minZ, blue.maxX - blue.minX, blue.maxZ - blue.minZ);
+      ctx.strokeStyle = 'rgba(59, 130, 246, 0.48)';
+      ctx.lineWidth = invScale;
+      ctx.strokeRect(blue.minX, blue.minZ, blue.maxX - blue.minX, blue.maxZ - blue.minZ);
+    } else {
+      // Kırmızı Spawn (Kuzey)
+      ctx.fillStyle = 'rgba(218, 70, 62, 0.16)';
+      ctx.fillRect(
+        bounds.minX,
+        bounds.minZ,
+        floorW,
+        spawnLines.redMaxZ - bounds.minZ
+      );
+      ctx.strokeStyle = 'rgba(218, 70, 62, 0.40)';
+      ctx.lineWidth = invScale;
+      ctx.beginPath();
+      ctx.moveTo(bounds.minX, spawnLines.redMaxZ);
+      ctx.lineTo(bounds.maxX, spawnLines.redMaxZ);
+      ctx.stroke();
+
+      // Mavi Spawn (Güney)
+      ctx.fillStyle = 'rgba(59, 130, 246, 0.16)';
+      ctx.fillRect(
+        bounds.minX,
+        spawnLines.blueMinZ,
+        floorW,
+        bounds.maxZ - spawnLines.blueMinZ
+      );
+      ctx.strokeStyle = 'rgba(59, 130, 246, 0.40)';
+      ctx.beginPath();
+      ctx.moveTo(bounds.minX, spawnLines.blueMinZ);
+      ctx.lineTo(bounds.maxX, spawnLines.blueMinZ);
+      ctx.stroke();
+    }
 
     // 3a. Dinamik aralıklı (4 m AVM / 8 m Liman) ince taktik ızgara
     ctx.strokeStyle = 'rgba(226, 232, 240, 0.045)';
@@ -497,19 +517,37 @@ export class MinimapRenderer {
       }
     }
 
-    // Kuzey / Güney dış spawn duvarlarında 1.5 px takım aksan şeridi
+    // Dış spawn duvarlarında 1.5 px takım aksan şeridi (köşe spawnZones veya tam-en N/S)
     ctx.lineWidth = 1.5 * invScale;
-    ctx.strokeStyle = '#DA463E';
-    ctx.beginPath();
-    ctx.moveTo(bounds.minX, bounds.minZ);
-    ctx.lineTo(bounds.maxX, bounds.minZ);
-    ctx.stroke();
+    if (spawnZones) {
+      const red = spawnZones.red;
+      const blue = spawnZones.blue;
+      ctx.strokeStyle = '#DA463E';
+      ctx.beginPath();
+      ctx.moveTo(red.minX, red.maxZ);
+      ctx.lineTo(red.minX, red.minZ);
+      ctx.lineTo(red.maxX, red.minZ);
+      ctx.stroke();
 
-    ctx.strokeStyle = '#3B82F6';
-    ctx.beginPath();
-    ctx.moveTo(bounds.minX, bounds.maxZ);
-    ctx.lineTo(bounds.maxX, bounds.maxZ);
-    ctx.stroke();
+      ctx.strokeStyle = '#3B82F6';
+      ctx.beginPath();
+      ctx.moveTo(blue.maxX, blue.minZ);
+      ctx.lineTo(blue.maxX, blue.maxZ);
+      ctx.lineTo(blue.minX, blue.maxZ);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#DA463E';
+      ctx.beginPath();
+      ctx.moveTo(bounds.minX, bounds.minZ);
+      ctx.lineTo(bounds.maxX, bounds.minZ);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#3B82F6';
+      ctx.beginPath();
+      ctx.moveTo(bounds.minX, bounds.maxZ);
+      ctx.lineTo(bounds.maxX, bounds.maxZ);
+      ctx.stroke();
+    }
 
     ctx.restore();
 

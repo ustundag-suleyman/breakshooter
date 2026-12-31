@@ -4,6 +4,7 @@ import {
   AVM_MAP_MATERIAL_IDS,
   BOT_DIFFICULTY_CONFIG,
   DESERT_MAP_MATERIAL_IDS,
+  HELI_INTRO_CONFIG,
   HELI_INTRO_MAP_IDS,
   MAP_HELI_INTRO_PADS,
   MAP_IDS,
@@ -17,10 +18,13 @@ import {
   SNOW_BASE_MAP_COLLIDERS,
   SNOW_BASE_MAP_MATERIAL_IDS,
   SNOW_BASE_PATROL_WAYPOINTS,
+  SNOW_BASE_SMOOTH_RAMPS,
   SNOW_BASE_SPAWN_POINTS,
+  SNOW_BASE_SPAWN_ZONES,
   aabbIntersects,
   evaluateHeliIntroPose,
   getHeliDropSlots,
+  getHeliIntroLocalSlotOffset,
   getHeliIntroPads,
   getMapDefinition,
   getPlayerAABB,
@@ -31,6 +35,7 @@ import {
   isMapSupportedMatchFormat,
   isValidMapId,
   stepPlayerPhysics,
+  transformHeliLocalToWorld,
   validateFormatForMap,
   validateMapId,
   type AABB,
@@ -66,9 +71,10 @@ function makeStandingState(
   };
 }
 
-describe('v1.6.0 KARLI ASKERİ ÜS (snow_base) Kayıt Defteri, Sürüm, Materyaller ve Tarihi Kasaba Adı', () => {
-  it('APP_VERSION v1.6.1, MAP_IDS, 63 materyal, MAP_REGISTRY.snow_base ve MAP_REGISTRY.desert adı şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.6.1');
+describe('v1.7.0 KARLI ASKERİ ÜS (snow_base, 105×130 m) Kayıt Defteri, Sürüm, Materyaller ve Sözleşme', () => {
+  it('APP_VERSION v1.7.0, MAP_IDS, 63 materyal, 105×130 m MAP_REGISTRY.snow_base, spawnZones ve smoothRamps şartnameyle birebirdir', () => {
+    expect(APP_VERSION).toBe('v1.7.0');
+    expect(HELI_INTRO_CONFIG).toBe(PORT_HELI_INTRO_CONFIG);
     expect(MAP_IDS).toEqual([
       'avm_food_court',
       'abandoned_port',
@@ -94,7 +100,6 @@ describe('v1.6.0 KARLI ASKERİ ÜS (snow_base) Kayıt Defteri, Sürüm, Materyal
       expect(MAP_MATERIAL_IDS).toContain(mat);
     }
 
-    // desert haritası görünen adı TARİHİ KASABA, id ve atmosphere korunur
     const desert = getMapDefinition('desert');
     expect(desert.id).toBe('desert');
     expect(desert.name).toBe('TARİHİ KASABA');
@@ -109,17 +114,24 @@ describe('v1.6.0 KARLI ASKERİ ÜS (snow_base) Kayıt Defteri, Sürüm, Materyal
     expect(snow.defaultFormat).toBe('4v4');
     expect(snow.defaultEndCondition).toBe('kills_50');
     expect(snow.bounds).toEqual({
-      minX: -47.5,
-      maxX: 47.5,
+      minX: -52.5,
+      maxX: 52.5,
       minY: 0,
       maxY: 22,
-      minZ: -57.5,
-      maxZ: 57.5,
+      minZ: -65,
+      maxZ: 65,
     });
-    expect(snow.spawnLines).toEqual({ redMaxZ: -36.0, blueMinZ: 36.0 });
-    expect(snow.radarRangeMeters).toBe(32);
-    expect(snow.cameraFarMeters).toBe(280);
-    expect(snow.botVisionMultiplier).toBe(1.4);
+    expect(snow.spawnLines).toEqual({ redMaxZ: -41.0, blueMinZ: 41.0 });
+    expect(snow.spawnZones).toEqual(SNOW_BASE_SPAWN_ZONES);
+    expect(snow.spawnZones).toEqual({
+      red: { minX: -52.5, maxX: -22.5, minZ: -65.0, maxZ: -41.0 },
+      blue: { minX: 22.5, maxX: 52.5, minZ: 41.0, maxZ: 65.0 },
+    });
+    expect(snow.smoothRamps).toBe(SNOW_BASE_SMOOTH_RAMPS);
+    expect(SNOW_BASE_SMOOTH_RAMPS).toHaveLength(4);
+    expect(snow.radarRangeMeters).toBe(36);
+    expect(snow.cameraFarMeters).toBe(320);
+    expect(snow.botVisionMultiplier).toBe(1.45);
     expect(snow.colliders).toBe(SNOW_BASE_MAP_COLLIDERS);
     expect(snow.spawnPoints).toBe(SNOW_BASE_SPAWN_POINTS);
     expect(snow.patrolWaypoints).toBe(SNOW_BASE_PATROL_WAYPOINTS);
@@ -148,9 +160,9 @@ describe('v1.6.0 KARLI ASKERİ ÜS (snow_base) Kayıt Defteri, Sürüm, Materyal
   });
 });
 
-describe('v1.6.0 KARLI ASKERİ ÜS Geometrisi (171 AABB, 16 Spawn, 25 Devriye)', () => {
-  it('171 AABB kutusu benzersiz, min < max, 0 hacim çakışmalı, 14 snow_* materyalini kullanır ve tüm rampalar <= maxStepHeight uyumludur', () => {
-    expect(SNOW_BASE_MAP_COLLIDERS).toHaveLength(171);
+describe('v1.7.0 KARLI ASKERİ ÜS Geometrisi (105×130 m, 0 Çakışma, 4 Pürüzsüz Rampa, 16 Çapraz Köşe Spawn, 38 Devriye)', () => {
+  it('tüm AABB kutuları benzersiz, min < max, 0 hacim çakışmalı, 14 snow_* materyalini kullanır ve 4 SmoothRampSpec basamakları ΔY <= 0.25 m ile eşleşir', () => {
+    expect(SNOW_BASE_MAP_COLLIDERS).toHaveLength(226);
 
     const ids = new Set<string>();
     const usedMaterials = new Set<string>();
@@ -175,7 +187,7 @@ describe('v1.6.0 KARLI ASKERİ ÜS Geometrisi (171 AABB, 16 Spawn, 25 Devriye)',
       expect(usedMaterials.has(mat), `Unused snow material: ${mat}`).toBe(true);
     }
 
-    // 14.535 ikilinin tamamında 0 hacim çakışması
+    // Tüm ikililerde 0 hacim çakışması
     for (let i = 0; i < SNOW_BASE_MAP_COLLIDERS.length; i += 1) {
       for (let j = i + 1; j < SNOW_BASE_MAP_COLLIDERS.length; j += 1) {
         expect(
@@ -185,32 +197,44 @@ describe('v1.6.0 KARLI ASKERİ ÜS Geometrisi (171 AABB, 16 Spawn, 25 Devriye)',
       }
     }
 
-    // Rampa basamak farkları <= PLAYER_PHYSICS.maxStepHeight (0.36 m)
-    const rampPrefixes = [
-      { prefix: 'bridge_ramp_n', count: 4, topY: 1.2 },
-      { prefix: 'bridge_ramp_s', count: 4, topY: 1.2 },
-      { prefix: 'wt_stair_s', count: 9, topY: 3.2 },
-      { prefix: 'gh_stair_n', count: 9, topY: 3.2 },
-    ];
-    for (const ramp of rampPrefixes) {
+    // Köprü altı hendek boşluğu Y: [0.0, 2.40 m] (> standingHeight 1.80 m)
+    const bridgeDeck = SNOW_BASE_MAP_COLLIDERS.find((c) => c.id === 'bridge_deck')!;
+    expect(bridgeDeck.minY).toBeCloseTo(2.4, 5);
+    expect(bridgeDeck.maxY).toBeCloseTo(2.75, 5);
+    expect(bridgeDeck.minY).toBeGreaterThan(PLAYER_PHYSICS.standingHeight);
+
+    // 4 SmoothRampSpec (11 + 11 + 13 + 13 = 48 rampa basamağı); ΔY <= 0.25 m, ΔL = 1.0 m
+    const allRamps = SNOW_BASE_MAP_COLLIDERS.filter((c) => c.category === 'ramp');
+    expect(allRamps).toHaveLength(48);
+
+    const expectedCounts: Record<string, number> = {
+      bridge_ramp_n_: 11,
+      bridge_ramp_s_: 11,
+      gh_ramp_n_: 13,
+      wt_ramp_s_: 13,
+    };
+
+    for (const ramp of SNOW_BASE_SMOOTH_RAMPS) {
       const steps = SNOW_BASE_MAP_COLLIDERS.filter((c) =>
-        c.id.startsWith(ramp.prefix)
+        c.id.startsWith(ramp.colliderPrefix)
       ).sort((a, b) => a.maxY - b.maxY);
-      expect(steps).toHaveLength(ramp.count);
-      let prevY = 0;
+      expect(steps).toHaveLength(expectedCounts[ramp.colliderPrefix]);
+      let prevY = ramp.startY;
       for (const s of steps) {
+        expect(s.maxY - prevY).toBeLessThanOrEqual(0.25 + 1e-6);
         expect(s.maxY - prevY).toBeLessThanOrEqual(
           PLAYER_PHYSICS.maxStepHeight + 1e-6
         );
+        expect(s.maxZ - s.minZ).toBeCloseTo(1.0, 5);
+        expect(s.minX).toBeCloseTo(ramp.minX, 5);
+        expect(s.maxX).toBeCloseTo(ramp.maxX, 5);
         prevY = s.maxY;
       }
-      expect(ramp.topY - prevY).toBeLessThanOrEqual(
-        PLAYER_PHYSICS.maxStepHeight + 1e-6
-      );
+      expect(prevY).toBeCloseTo(ramp.endY, 5);
     }
   });
 
-  it('16 doğuş noktası Z-simetrik, çakışmasız ve zemin/köprü savaş alanından 0 doğrudan LOS garantilidir', () => {
+  it('16 çapraz köşe doğuş noktası 180° simetrik, çakışmasız, 0 spawn-to-spawn LOS ve 0 arena-to-spawn LOS garantilidir', () => {
     expect(SNOW_BASE_SPAWN_POINTS).toHaveLength(16);
     const redSpawns = SNOW_BASE_SPAWN_POINTS.filter((s) => s.team === 'red');
     const blueSpawns = SNOW_BASE_SPAWN_POINTS.filter((s) => s.team === 'blue');
@@ -218,12 +242,17 @@ describe('v1.6.0 KARLI ASKERİ ÜS Geometrisi (171 AABB, 16 Spawn, 25 Devriye)',
     expect(blueSpawns).toHaveLength(8);
 
     for (let i = 0; i < 8; i += 1) {
-      expect(redSpawns[i].x).toBe(blueSpawns[i].x);
-      expect(redSpawns[i].z).toBe(-blueSpawns[i].z);
+      expect(redSpawns[i].x).toBeCloseTo(-blueSpawns[i].x, 5);
+      expect(redSpawns[i].z).toBeCloseTo(-blueSpawns[i].z, 5);
       expect(redSpawns[i].y).toBe(0);
       expect(blueSpawns[i].y).toBe(0);
-      expect(redSpawns[i].yaw).toBeCloseTo(Math.PI, 6);
-      expect(blueSpawns[i].yaw).toBe(0);
+      expect(redSpawns[i].yaw).toBeCloseTo(-2.356, 3);
+      expect(blueSpawns[i].yaw).toBeCloseTo(0.785, 3);
+
+      expect(redSpawns[i].x).toBeGreaterThanOrEqual(SNOW_BASE_SPAWN_ZONES.red.minX);
+      expect(redSpawns[i].x).toBeLessThanOrEqual(SNOW_BASE_SPAWN_ZONES.red.maxX);
+      expect(redSpawns[i].z).toBeGreaterThanOrEqual(SNOW_BASE_SPAWN_ZONES.red.minZ);
+      expect(redSpawns[i].z).toBeLessThanOrEqual(SNOW_BASE_SPAWN_ZONES.red.maxZ);
     }
 
     for (const sp of SNOW_BASE_SPAWN_POINTS) {
@@ -236,11 +265,27 @@ describe('v1.6.0 KARLI ASKERİ ÜS Geometrisi (171 AABB, 16 Spawn, 25 Devriye)',
       }
     }
 
-    // Zemin (Y=0.0) ve Orta Köprü (Y=1.2) savaş alanından (Z ∈ [-35, +35]) tüm doğuşlara 0 doğrudan LOS
-    for (const baseY of [0.0, 1.2]) {
-      const eyeY = baseY + getPlayerEyeHeight(false);
-      for (let ax = -46; ax <= 46; ax += 3) {
-        for (let az = -35; az <= 35; az += 3) {
+    // Spawn-to-spawn LOS = 0
+    const eyeH = getPlayerEyeHeight(false);
+    for (const r of redSpawns) {
+      for (const b of blueSpawns) {
+        expect(
+          hasLineOfSight(
+            { x: r.x, y: r.y + eyeH, z: r.z },
+            { x: b.x, y: b.y + eyeH, z: b.z },
+            SNOW_BASE_MAP_COLLIDERS,
+            0.05
+          ),
+          `Spawn-to-spawn LOS leak: ${r.id} <-> ${b.id}`
+        ).toBe(false);
+      }
+    }
+
+    // Ana savaş alanından (Z ∈ [-34, +34], zemin + köprü Y=2.75 + yüksek hat Y=3.2) tüm doğuşlara 0 doğrudan LOS
+    for (const baseY of [0.0, 2.75, 3.2]) {
+      const eyeY = baseY + eyeH;
+      for (let ax = -50; ax <= 50; ax += 3) {
+        for (let az = -34; az <= 34; az += 3) {
           const hasSupport = SNOW_BASE_MAP_COLLIDERS.some(
             (c) =>
               (c.category === 'floor' || c.category === 'catwalk') &&
@@ -257,14 +302,14 @@ describe('v1.6.0 KARLI ASKERİ ÜS Geometrisi (171 AABB, 16 Spawn, 25 Devriye)',
           }
           const origin = { x: ax, y: eyeY, z: az };
           for (const sp of SNOW_BASE_SPAWN_POINTS) {
-            const target = {
-              x: sp.x,
-              y: sp.y + getPlayerEyeHeight(false),
-              z: sp.z,
-            };
             expect(
-              hasLineOfSight(origin, target, SNOW_BASE_MAP_COLLIDERS, 0.05),
-              `LOS leak from (${ax},${eyeY},${az}) to ${sp.id}`
+              hasLineOfSight(
+                origin,
+                { x: sp.x, y: sp.y + eyeH, z: sp.z },
+                SNOW_BASE_MAP_COLLIDERS,
+                0.05
+              ),
+              `Arena-to-spawn LOS leak from (${ax},${eyeY},${az}) to ${sp.id}`
             ).toBe(false);
           }
         }
@@ -272,8 +317,8 @@ describe('v1.6.0 KARLI ASKERİ ÜS Geometrisi (171 AABB, 16 Spawn, 25 Devriye)',
     }
   });
 
-  it('25 devriye noktası benzersizdir ve 0.0 / 0.04 / 1.2 / 3.2 m katmanlarını kapsar', () => {
-    expect(SNOW_BASE_PATROL_WAYPOINTS).toHaveLength(25);
+  it('38 devriye noktası benzersizdir ve 0.0 / 0.04 / 2.75 / 3.2 m katmanlarını kapsar', () => {
+    expect(SNOW_BASE_PATROL_WAYPOINTS).toHaveLength(38);
     const ids = new Set<string>();
     const ys = new Set<number>();
     for (const wp of SNOW_BASE_PATROL_WAYPOINTS) {
@@ -287,16 +332,16 @@ describe('v1.6.0 KARLI ASKERİ ÜS Geometrisi (171 AABB, 16 Spawn, 25 Devriye)',
     }
     expect(ys.has(0)).toBe(true);
     expect(ys.has(0.04)).toBe(true);
-    expect(ys.has(1.2)).toBe(true);
+    expect(ys.has(2.75)).toBe(true);
     expect(ys.has(3.2)).toBe(true);
   });
 });
 
-describe('v1.6.0 KARLI ASKERİ ÜS — Merdiven/Köprü Yürüyüşü & 2.5D Çok Katlı NavGrid', () => {
-  it('oyuncu zıplamadan Orta Köprü (Y=1.2m), Gözetleme Merdiveni (Y=3.2m) ve Karakol Merdiveninden (Y=3.2m) yürüyerek çıkar', () => {
-    // 1. Orta Çelik Köprü (Y=0 -> Y=1.2)
-    let bridgeState = makeStandingState(0.0, 0.0, -8.2, Math.PI);
-    for (let tick = 0; tick < 100; tick += 1) {
+describe('v1.7.0 KARLI ASKERİ ÜS — Rampalar, Köprü Altı Hendek & 2.5D Çok Katlı NavGrid', () => {
+  it('oyuncu zıplamadan Orta Köprü (Y=2.75m), Gözetleme Kulesi (Y=3.2m), Karakol (Y=3.2m) rampalarından çıkar ve köprü altı hendekten batı->doğu geçer', () => {
+    // 1. Orta Çelik Köprü (Y=0 -> Y=2.75)
+    let bridgeState = makeStandingState(0.0, 0.0, -17.0, Math.PI);
+    for (let tick = 0; tick < 180; tick += 1) {
       bridgeState = stepPlayerPhysics(
         bridgeState,
         {
@@ -313,11 +358,33 @@ describe('v1.6.0 KARLI ASKERİ ÜS — Merdiven/Köprü Yürüyüşü & 2.5D Ço
       );
       expect(bridgeState.isGrounded).toBe(true);
     }
-    expect(bridgeState.y).toBeCloseTo(1.2, 4);
+    expect(bridgeState.y).toBeCloseTo(2.75, 4);
 
-    // 2. Gözetleme Kulesi Güney Merdiveni (Y=0 -> Y=3.2)
-    let wtState = makeStandingState(-15.1, 0.0, 18.2, 0.0);
-    for (let tick = 0; tick < 105; tick += 1) {
+    // 2. Köprü Altı Hendek Geçişi (Y=0.0, X: -9.0 -> +9.0, Z=2.5, bridge_deck Y[2.40, 2.75] altından)
+    let underState = makeStandingState(-9.0, 0.0, 2.5, -Math.PI / 2);
+    for (let tick = 0; tick < 210; tick += 1) {
+      underState = stepPlayerPhysics(
+        underState,
+        {
+          forward: 1,
+          strafe: 0,
+          sprint: false,
+          crouch: false,
+          jump: false,
+          yaw: -Math.PI / 2,
+          pitch: 0,
+        },
+        SERVER_TICK_DT,
+        SNOW_BASE_MAP_COLLIDERS
+      );
+      expect(underState.isGrounded).toBe(true);
+      expect(underState.y).toBeCloseTo(0.0, 4);
+    }
+    expect(underState.x).toBeGreaterThan(8.0);
+
+    // 3. Gözetleme Kulesi Güney Rampası (Y=0 -> Y=3.2)
+    let wtState = makeStandingState(-19.8, 0.0, 27.6, 0.0);
+    for (let tick = 0; tick < 190; tick += 1) {
       wtState = stepPlayerPhysics(
         wtState,
         {
@@ -336,9 +403,9 @@ describe('v1.6.0 KARLI ASKERİ ÜS — Merdiven/Köprü Yürüyüşü & 2.5D Ço
     }
     expect(wtState.y).toBeCloseTo(3.2, 4);
 
-    // 3. Karakol Kuzey Merdiveni (Y=0 -> Y=3.2)
-    let ghState = makeStandingState(-19.1, 0.0, -21.0, Math.PI);
-    for (let tick = 0; tick < 120; tick += 1) {
+    // 4. Karakol Kuzey Rampası (Y=0 -> Y=3.2)
+    let ghState = makeStandingState(-21.2, 0.0, -28.0, Math.PI);
+    for (let tick = 0; tick < 190; tick += 1) {
       ghState = stepPlayerPhysics(
         ghState,
         {
@@ -358,15 +425,21 @@ describe('v1.6.0 KARLI ASKERİ ÜS — Merdiven/Köprü Yürüyüşü & 2.5D Ço
     expect(ghState.y).toBeCloseTo(3.2, 4);
   });
 
-  it('getNavGridForMap("snow_base") 1.0m 2.5D çok katlı NavGrid üretir; köprü (1.2m), yüksek hat (3.2m) ve sığınak (0.04m) %100 bağlıdır', () => {
+  it('getNavGridForMap("snow_base") 105×130 m 2.5D çok katlı NavGrid üretir; köprü üstü (2.75m), köprü altı hendek (0m), yüksek hat (3.2m), 8 odalı sığınak ve 38 devriye noktası %100 bağlıdır', () => {
     const snowGrid = getNavGridForMap('snow_base');
     expect(getNavGridForMap('snow_base')).toBe(snowGrid);
 
     expect(snowGrid.cellSize).toBe(1.0);
     expect(snowGrid.multiLayer).toBe(true);
-    expect(snowGrid.cols).toBe(95);
-    expect(snowGrid.rows).toBe(115);
-    expect(snowGrid.getElevatedNodeCount(3.0)).toBeGreaterThanOrEqual(50);
+    expect(snowGrid.cols).toBe(105);
+    expect(snowGrid.rows).toBe(130);
+    expect(snowGrid.getElevatedNodeCount(2.5)).toBeGreaterThanOrEqual(150);
+
+    // Köprü merkezinde (0, 0) hem Y=0.0 (hendek) hem Y=2.75 (köprü üstü) katmanı bulunur
+    const centerCell = snowGrid.worldToCell(0.0, 0.0);
+    const centerLayers = snowGrid.getCellLayerYs(centerCell.col, centerCell.row);
+    expect(centerLayers).toContain(0);
+    expect(centerLayers.some((y) => Math.abs(y - 2.75) < 0.01)).toBe(true);
 
     for (const sp of SNOW_BASE_SPAWN_POINTS) {
       expect(
@@ -376,17 +449,19 @@ describe('v1.6.0 KARLI ASKERİ ÜS — Merdiven/Köprü Yürüyüşü & 2.5D Ço
     }
 
     const redSpawn = SNOW_BASE_SPAWN_POINTS[0];
-    const blueSpawn = SNOW_BASE_SPAWN_POINTS[15];
+    const blueSpawn = SNOW_BASE_SPAWN_POINTS[8];
     const destinations = [
-      { name: 'Orta Köprü Üstü', x: 0.0, y: 1.2, z: 0.0 },
-      { name: 'Karakol 2. Kat', x: -19.0, y: 3.2, z: -9.4 },
-      { name: 'Yüksek Catwalk', x: -19.0, y: 3.2, z: 0.0 },
-      { name: 'Gözetleme Kulesi Üstü', x: -19.0, y: 3.2, z: 8.6 },
-      { name: 'Radar Kulesi Altı', x: -29.0, y: 0.0, z: -22.0 },
-      { name: 'Helipad Merkezi', x: -36.0, y: 0.0, z: 21.5 },
-      { name: 'Sığınak Kuzey Holü', x: 22.5, y: 0.04, z: -23.5 },
-      { name: 'Sığınak Doğu Cephanelik', x: 30.2, y: 0.04, z: 0.0 },
-      { name: 'Sığınak Güney Holü', x: 22.5, y: 0.04, z: 23.5 },
+      { name: 'Orta Köprü Üstü', x: 0.0, y: 2.75, z: 0.0 },
+      { name: 'Köprü Altı Hendek', x: 0.0, y: 0.0, z: 0.0 },
+      { name: 'Karakol 2. Kat', x: -21.2, y: 3.2, z: -10.8 },
+      { name: 'Yüksek Catwalk', x: -21.2, y: 3.2, z: 0.0 },
+      { name: 'Gözetleme Kulesi Üstü', x: -21.2, y: 3.2, z: 10.8 },
+      { name: 'Radar Kulesi Altı', x: -38.0, y: 0.0, z: -24.0 },
+      { name: 'Tünel Konteyner İçi', x: -38.7, y: 0.0, z: 1.0 },
+      { name: 'Operasyon Helipadi', x: -39.0, y: 0.0, z: 38.0 },
+      { name: 'Sığınak Kuzey Holü', x: 25.0, y: 0.04, z: -24.0 },
+      { name: 'Sığınak Doğu Cephanelik', x: 38.0, y: 0.04, z: 8.0 },
+      { name: 'Sığınak Güney Holü', x: 40.0, y: 0.04, z: 24.0 },
     ];
 
     for (const sp of [redSpawn, blueSpawn]) {
@@ -409,9 +484,16 @@ describe('v1.6.0 KARLI ASKERİ ÜS — Merdiven/Köprü Yürüyüşü & 2.5D Ço
       }
     }
 
-    // NavGrid üzerindeki 25 hizalanmış devriye noktasının tamamı ulaşılabilirdir
+    // Batıdan doğuya köprü altı hendek rotası zemin katında (Y=0.0) kalır
+    const underPath = snowGrid.findPath(-10.0, 0.0, 0.0, 10.0, 0.0, 0.0);
+    expect(underPath.length).toBeGreaterThan(0);
+    for (const pt of underPath) {
+      expect(pt.y ?? 0).toBeCloseTo(0.0, 2);
+    }
+
+    // NavGrid üzerindeki 38 hizalanmış devriye noktasının tamamı ulaşılabilirdir
     const snappedWaypoints = snowGrid.getPatrolWaypoints();
-    expect(snappedWaypoints).toHaveLength(25);
+    expect(snappedWaypoints).toHaveLength(38);
     for (const wp of snappedWaypoints) {
       const path = snowGrid.findPath(
         redSpawn.x,
@@ -428,16 +510,16 @@ describe('v1.6.0 KARLI ASKERİ ÜS — Merdiven/Köprü Yürüyüşü & 2.5D Ço
   });
 });
 
-describe('v1.6.1 KARLI ASKERİ ÜS — RoomManager & MatchEngine (10 sn Senkron Helikopter İniş Sekansı)', () => {
-  it('snow_base 16 helikopter iniş slotu Z-simetrik, 0 zemin kesişimli ve Y: 0..25 m boyunca 0 tavan engellidir', () => {
+describe('v1.7.0 KARLI ASKERİ ÜS — RoomManager & MatchEngine (12.5 sn Sinematik Helikopter İniş Sekansı)', () => {
+  it('snow_base çapraz köşe 16 helikopter iniş slotu 180° simetrik, 0 zemin kesişimli ve Y: 0.05..28.0 m boyunca 0 engellidir', () => {
     expect(HELI_INTRO_MAP_IDS).toContain('snow_base');
     expect(hasHeliIntro('snow_base')).toBe(true);
     expect(hasHeliIntro('avm_food_court')).toBe(false);
 
     const pads = getHeliIntroPads('snow_base');
     expect(pads).toEqual(MAP_HELI_INTRO_PADS.snow_base);
-    expect(pads.redHelipadCenter).toEqual({ x: 0, y: 0, z: -49.8 });
-    expect(pads.blueHelipadCenter).toEqual({ x: 0, y: 0, z: 49.8 });
+    expect(pads.redHelipadCenter).toEqual({ x: -37.5, y: 0, z: -53.0 });
+    expect(pads.blueHelipadCenter).toEqual({ x: 37.5, y: 0, z: 53.0 });
 
     const slots = getHeliDropSlots('snow_base');
     expect(slots.red).toHaveLength(8);
@@ -452,7 +534,6 @@ describe('v1.6.1 KARLI ASKERİ ÜS — RoomManager & MatchEngine (10 sn Senkron 
       ids.add(slot.id);
       expect(slot.y).toBe(0);
 
-      // Zemin oyuncu kutusu hiçbir collider ile kesişmez
       const standBox = getPlayerAABB(slot.x, 0.001, slot.z, false);
       for (const collider of SNOW_BASE_MAP_COLLIDERS) {
         expect(
@@ -461,12 +542,11 @@ describe('v1.6.1 KARLI ASKERİ ÜS — RoomManager & MatchEngine (10 sn Senkron 
         ).toBe(false);
       }
 
-      // Y: 0.05..25.0 m dikey iniş koridorunda tavan/engel kesişimi sıfırdır
       const dropShaft: AABB = {
         minX: slot.x - hw,
         maxX: slot.x + hw,
         minY: 0.05,
-        maxY: 25.0,
+        maxY: 28.0,
         minZ: slot.z - hw,
         maxZ: slot.z + hw,
       };
@@ -478,32 +558,46 @@ describe('v1.6.1 KARLI ASKERİ ÜS — RoomManager & MatchEngine (10 sn Senkron 
       }
     }
 
-    // Z <-> -Z simetrisi ve yön doğrulaması
+    // 180° simetri, YXZ bom koordinat eşleşmesi ve yön doğrulaması
     for (let i = 0; i < 8; i += 1) {
       const red = slots.red[i];
       const blue = slots.blue[i];
-      expect(red.x).toBe(blue.x);
-      expect(red.z).toBe(-blue.z);
-      expect(red.yaw).toBeCloseTo(Math.PI, 6);
-      expect(blue.yaw).toBe(0);
+      const { side, zLocal } = getHeliIntroLocalSlotOffset(i);
+      const expectedRed = transformHeliLocalToWorld(
+        pads.redHelipadCenter.x,
+        0,
+        pads.redHelipadCenter.z,
+        -Math.PI / 2,
+        0,
+        0,
+        side * PORT_HELI_INTRO_CONFIG.playerRopeOffsetX,
+        0,
+        zLocal
+      );
+      expect(red.x).toBeCloseTo(expectedRed.x, 5);
+      expect(red.z).toBeCloseTo(expectedRed.z, 5);
+      expect(red.x).toBeCloseTo(-blue.x, 5);
+      expect(red.z).toBeCloseTo(-blue.z, 5);
+      expect(red.yaw).toBeCloseTo(-2.356, 3);
+      expect(blue.yaw).toBeCloseTo(0.785, 3);
     }
 
-    // evaluateHeliIntroPose snow_base pad & slot koordinatlarını kullanır
-    const midHoverRed = evaluateHeliIntroPose('red', 0, 3.0, 'snow_base');
+    // evaluateHeliIntroPose snow_base pad & 4 fazlı kinematik
+    const midHoverRed = evaluateHeliIntroPose('red', 0, 4.2, 'snow_base');
     expect(midHoverRed.phase).toBe('rope_deploy');
-    expect(midHoverRed.helicopter.x).toBe(0);
-    expect(midHoverRed.helicopter.z).toBe(-49.8);
-    expect(midHoverRed.player.x).toBe(slots.red[0].x);
-    expect(midHoverRed.player.z).toBe(slots.red[0].z);
+    expect(midHoverRed.helicopter.x).toBe(-37.5);
+    expect(midHoverRed.helicopter.z).toBe(-53.0);
+    expect(midHoverRed.helicopter.doorOpen01).toBe(1);
+    expect(midHoverRed.helicopter.jumpLightState).toBe('green');
 
-    const touchdownBlue = evaluateHeliIntroPose('blue', 7, 8.5, 'snow_base');
+    const touchdownBlue = evaluateHeliIntroPose('blue', 7, 12.1, 'snow_base');
     expect(touchdownBlue.phase).toBe('touchdown');
     expect(touchdownBlue.player.x).toBe(slots.blue[7].x);
     expect(touchdownBlue.player.y).toBe(0);
     expect(touchdownBlue.player.z).toBe(slots.blue[7].z);
   });
 
-  it('RoomManager snow_base format kurallarını, AVM<->snow_base geçişini ve bot maçı varsayılanlarını (4v4 + helikopter introsu) uygular', () => {
+  it('RoomManager snow_base format kurallarını, AVM<->snow_base geçişini ve bot maçı varsayılanlarını (4v4 + 12.5 sn helikopter introsu) uygular', () => {
     const rm = new RoomManager({ enableGameLoop: false });
 
     // 1v1, 2v2 ve 8v8 reddedilir
@@ -542,7 +636,7 @@ describe('v1.6.1 KARLI ASKERİ ÜS — RoomManager & MatchEngine (10 sn Senkron 
     expect(rm.updateSettings('host_snow', { format: '6v6' }).ok).toBe(true);
     expect(rm.getRoomState(code)?.format).toBe('6v6');
 
-    // Bot maçı varsayılan 4v4 (8 oyuncu), 10 sn helikopter introsu aktif, botVisionMultiplier = 1.4
+    // Bot maçı varsayılan 4v4 (8 oyuncu), 12.5 sn helikopter introsu aktif, botVisionMultiplier = 1.45
     const botMatch = rm.createBotMatch('bot_host_snow', {
       nickname: 'KomutanKar',
       mapId: 'snow_base',
@@ -570,7 +664,7 @@ describe('v1.6.1 KARLI ASKERİ ÜS — RoomManager & MatchEngine (10 sn Senkron 
       const engine = rm.getMatchEngine(room.code)!;
       expect(engine.isIntroActive()).toBe(true);
       expect(engine.getBotController().getVisionRangeMeters()).toBeCloseTo(
-        BOT_DIFFICULTY_CONFIG.medium.visionRangeMeters * 1.4,
+        BOT_DIFFICULTY_CONFIG.medium.visionRangeMeters * 1.45,
         3
       );
     }
@@ -578,7 +672,7 @@ describe('v1.6.1 KARLI ASKERİ ÜS — RoomManager & MatchEngine (10 sn Senkron 
     rm.dispose();
   });
 
-  it('MatchEngine snow_base maçı 10 sn helikopter introsuyla başlar, 600 tick sonunda zemine oturur, skipIntro ile atlanabilir; avm_food_court introsuz kalır', () => {
+  it('MatchEngine snow_base maçı 12.5 sn helikopter introsuyla başlar, 750 tick sonunda zemine oturur, skipIntro ile atlanabilir; avm_food_court introsuz kalır', () => {
     const nowStart = 20_000;
     const snowEngine = new MatchEngine({
       mapId: 'snow_base',
@@ -596,8 +690,8 @@ describe('v1.6.1 KARLI ASKERİ ÜS — RoomManager & MatchEngine (10 sn Senkron 
     expect(snowEngine.getMapId()).toBe('snow_base');
     expect(snowEngine.isIntroActive()).toBe(true);
     const snap = snowEngine.getSnapshot(nowStart);
-    expect(snap.introTotalMs).toBe(PORT_HELI_INTRO_CONFIG.durationMs);
-    expect(snap.introRemainingMs).toBe(PORT_HELI_INTRO_CONFIG.durationMs);
+    expect(snap.introTotalMs).toBe(12_500);
+    expect(snap.introRemainingMs).toBe(12_500);
     const teamSlotKeys = new Set(
       snap.players.map((p) => `${p.team}:${p.introSlotIndex}`)
     );
@@ -608,10 +702,10 @@ describe('v1.6.1 KARLI ASKERİ ÜS — RoomManager & MatchEngine (10 sn Senkron 
       expect(p.isGrounded).toBe(false);
     }
 
-    // 600 tick (10.0 sn @ 60 Hz) sonunda tüm oyuncular snow_base helikopter slotlarında zemine oturur
+    // 750 tick (12.5 sn @ 60 Hz) sonunda tüm oyuncular snow_base helikopter slotlarında zemine oturur
     const snowSlots = getHeliDropSlots('snow_base');
     let now = nowStart;
-    for (let i = 0; i < 600; i += 1) {
+    for (let i = 0; i < 750; i += 1) {
       now += Math.round(SERVER_TICK_DT * 1000);
       snowEngine.step(SERVER_TICK_DT, now);
     }

@@ -8,6 +8,7 @@ import type {
   MapPatrolWaypoint,
   SpawnPoint,
   TeamId,
+  Vec3,
 } from '../types.js';
 
 /**
@@ -414,80 +415,136 @@ export const PORT_PATROL_WAYPOINTS: readonly MapPatrolWaypoint[] = [
 ] as const;
 
 /**
- * TERK EDİLMİŞ LİMAN — Maç başı senkron helikopterle iple iniş hedefleri (8 Kırmızı Kuzey + 8 Mavi Güney, Z-simetrik).
+ * Three.js Euler('YXZ') dönüşüm sırasıyla birebir özdeş (R = R_y(yaw) · R_x(pitch) · R_z(roll))
+ * saf lokal -> dünya koordinat dönüşümü.
+ */
+export function transformHeliLocalToWorld(
+  hx: number,
+  hy: number,
+  hz: number,
+  yaw: number,
+  pitch: number,
+  roll: number,
+  lx: number,
+  ly: number,
+  lz: number
+): Vec3 {
+  // 1. Z (roll)
+  const cz = Math.cos(roll);
+  const sz = Math.sin(roll);
+  const x1 = lx * cz - ly * sz;
+  const y1 = lx * sz + ly * cz;
+  const z1 = lz;
+  // 2. X (pitch)
+  const cx = Math.cos(pitch);
+  const sx = Math.sin(pitch);
+  const x2 = x1;
+  const y2 = y1 * cx - z1 * sx;
+  const z2 = y1 * sx + z1 * cx;
+  // 3. Y (yaw)
+  const cy = Math.cos(yaw);
+  const sy = Math.sin(yaw);
+  return {
+    x: hx + (x2 * cy + z2 * sy),
+    y: hy + y2,
+    z: hz + (-x2 * sy + z2 * cy),
+  };
+}
+
+/**
+ * Slot indeksi (0..7) için helikopter lokal harici bom / kapı ofsetini döndürür.
+ * 0..3 -> sağ kapı (+1), 4..7 -> sol kapı (-1); zLocal ∈ {-3.9, -1.3, +1.3, +3.9}.
+ */
+export function getHeliIntroLocalSlotOffset(slotIndex: number): {
+  side: 1 | -1;
+  zLocal: number;
+  rowIdx: number;
+} {
+  const safeSlotIndex = ((Math.trunc(slotIndex) % 8) + 8) % 8;
+  const side: 1 | -1 = safeSlotIndex < 4 ? 1 : -1;
+  const rowIdx = safeSlotIndex % 4;
+  const zLocal = PORT_HELI_INTRO_CONFIG.slotLocalZ[rowIdx];
+  return { side, zLocal, rowIdx };
+}
+
+/**
+ * TERK EDİLMİŞ LİMAN — Maç başı senkron helikopterle harici bom (x_local = ±2.35 m) iniş hedefleri.
+ * Kaynak: design/V1_7_0_HELI_AND_CHARACTER_SPEC.md §A.1 & §A.3
  */
 export const PORT_HELI_DROP_SLOTS: Readonly<Record<TeamId, readonly SpawnPoint[]>> = {
   red: [
-    { id: 'red_heli_1', team: 'red', x: -5.4, y: 0.0, z: -53.0, yaw: Math.PI },
-    { id: 'red_heli_2', team: 'red', x: -1.8, y: 0.0, z: -53.0, yaw: Math.PI },
-    { id: 'red_heli_3', team: 'red', x: 1.8, y: 0.0, z: -53.0, yaw: Math.PI },
-    { id: 'red_heli_4', team: 'red', x: 5.4, y: 0.0, z: -53.0, yaw: Math.PI },
-    { id: 'red_heli_5', team: 'red', x: -5.4, y: 0.0, z: -55.5, yaw: Math.PI },
-    { id: 'red_heli_6', team: 'red', x: -1.8, y: 0.0, z: -55.5, yaw: Math.PI },
-    { id: 'red_heli_7', team: 'red', x: 1.8, y: 0.0, z: -55.5, yaw: Math.PI },
-    { id: 'red_heli_8', team: 'red', x: 5.4, y: 0.0, z: -55.5, yaw: Math.PI },
+    { id: 'red_heli_1', team: 'red', x: 3.9, y: 0.0, z: -51.9, yaw: Math.PI },
+    { id: 'red_heli_2', team: 'red', x: 1.3, y: 0.0, z: -51.9, yaw: Math.PI },
+    { id: 'red_heli_3', team: 'red', x: -1.3, y: 0.0, z: -51.9, yaw: Math.PI },
+    { id: 'red_heli_4', team: 'red', x: -3.9, y: 0.0, z: -51.9, yaw: Math.PI },
+    { id: 'red_heli_5', team: 'red', x: 3.9, y: 0.0, z: -56.6, yaw: Math.PI },
+    { id: 'red_heli_6', team: 'red', x: 1.3, y: 0.0, z: -56.6, yaw: Math.PI },
+    { id: 'red_heli_7', team: 'red', x: -1.3, y: 0.0, z: -56.6, yaw: Math.PI },
+    { id: 'red_heli_8', team: 'red', x: -3.9, y: 0.0, z: -56.6, yaw: Math.PI },
   ],
   blue: [
-    { id: 'blue_heli_1', team: 'blue', x: -5.4, y: 0.0, z: 53.0, yaw: 0.0 },
-    { id: 'blue_heli_2', team: 'blue', x: -1.8, y: 0.0, z: 53.0, yaw: 0.0 },
-    { id: 'blue_heli_3', team: 'blue', x: 1.8, y: 0.0, z: 53.0, yaw: 0.0 },
-    { id: 'blue_heli_4', team: 'blue', x: 5.4, y: 0.0, z: 53.0, yaw: 0.0 },
-    { id: 'blue_heli_5', team: 'blue', x: -5.4, y: 0.0, z: 55.5, yaw: 0.0 },
-    { id: 'blue_heli_6', team: 'blue', x: -1.8, y: 0.0, z: 55.5, yaw: 0.0 },
-    { id: 'blue_heli_7', team: 'blue', x: 1.8, y: 0.0, z: 55.5, yaw: 0.0 },
-    { id: 'blue_heli_8', team: 'blue', x: 5.4, y: 0.0, z: 55.5, yaw: 0.0 },
+    { id: 'blue_heli_1', team: 'blue', x: -3.9, y: 0.0, z: 51.9, yaw: 0.0 },
+    { id: 'blue_heli_2', team: 'blue', x: -1.3, y: 0.0, z: 51.9, yaw: 0.0 },
+    { id: 'blue_heli_3', team: 'blue', x: 1.3, y: 0.0, z: 51.9, yaw: 0.0 },
+    { id: 'blue_heli_4', team: 'blue', x: 3.9, y: 0.0, z: 51.9, yaw: 0.0 },
+    { id: 'blue_heli_5', team: 'blue', x: -3.9, y: 0.0, z: 56.6, yaw: 0.0 },
+    { id: 'blue_heli_6', team: 'blue', x: -1.3, y: 0.0, z: 56.6, yaw: 0.0 },
+    { id: 'blue_heli_7', team: 'blue', x: 1.3, y: 0.0, z: 56.6, yaw: 0.0 },
+    { id: 'blue_heli_8', team: 'blue', x: 3.9, y: 0.0, z: 56.6, yaw: 0.0 },
   ],
 } as const;
 
 /**
- * TARİHİ KASABA (desert) — Maç başı senkron helikopterle iple iniş hedefleri (8 Kırmızı Kuzey + 8 Mavi Güney, Z-simetrik).
+ * TARİHİ KASABA (desert, 105×130 m) — Çapraz köşe NW Kırmızı / SE Mavi harici bom iniş hedefleri.
+ * Kaynak: design/V1_7_0_MAP_REWORK_SPEC.md §1.3
  */
 export const DESERT_HELI_DROP_SLOTS: Readonly<Record<TeamId, readonly SpawnPoint[]>> = {
   red: [
-    { id: 'red_heli_1', team: 'red', x: -5.4, y: 0.0, z: -46.85, yaw: Math.PI },
-    { id: 'red_heli_2', team: 'red', x: -1.8, y: 0.0, z: -46.85, yaw: Math.PI },
-    { id: 'red_heli_3', team: 'red', x: 1.8, y: 0.0, z: -46.85, yaw: Math.PI },
-    { id: 'red_heli_4', team: 'red', x: 5.4, y: 0.0, z: -46.85, yaw: Math.PI },
-    { id: 'red_heli_5', team: 'red', x: -5.4, y: 0.0, z: -49.35, yaw: Math.PI },
-    { id: 'red_heli_6', team: 'red', x: -1.8, y: 0.0, z: -49.35, yaw: Math.PI },
-    { id: 'red_heli_7', team: 'red', x: 1.8, y: 0.0, z: -49.35, yaw: Math.PI },
-    { id: 'red_heli_8', team: 'red', x: 5.4, y: 0.0, z: -49.35, yaw: Math.PI },
+    { id: 'red_heli_1', team: 'red', x: -33.6, y: 0.0, z: -50.65, yaw: -2.356 },
+    { id: 'red_heli_2', team: 'red', x: -36.2, y: 0.0, z: -50.65, yaw: -2.356 },
+    { id: 'red_heli_3', team: 'red', x: -38.8, y: 0.0, z: -50.65, yaw: -2.356 },
+    { id: 'red_heli_4', team: 'red', x: -41.4, y: 0.0, z: -50.65, yaw: -2.356 },
+    { id: 'red_heli_5', team: 'red', x: -33.6, y: 0.0, z: -55.35, yaw: -2.356 },
+    { id: 'red_heli_6', team: 'red', x: -36.2, y: 0.0, z: -55.35, yaw: -2.356 },
+    { id: 'red_heli_7', team: 'red', x: -38.8, y: 0.0, z: -55.35, yaw: -2.356 },
+    { id: 'red_heli_8', team: 'red', x: -41.4, y: 0.0, z: -55.35, yaw: -2.356 },
   ],
   blue: [
-    { id: 'blue_heli_1', team: 'blue', x: -5.4, y: 0.0, z: 46.85, yaw: 0.0 },
-    { id: 'blue_heli_2', team: 'blue', x: -1.8, y: 0.0, z: 46.85, yaw: 0.0 },
-    { id: 'blue_heli_3', team: 'blue', x: 1.8, y: 0.0, z: 46.85, yaw: 0.0 },
-    { id: 'blue_heli_4', team: 'blue', x: 5.4, y: 0.0, z: 46.85, yaw: 0.0 },
-    { id: 'blue_heli_5', team: 'blue', x: -5.4, y: 0.0, z: 49.35, yaw: 0.0 },
-    { id: 'blue_heli_6', team: 'blue', x: -1.8, y: 0.0, z: 49.35, yaw: 0.0 },
-    { id: 'blue_heli_7', team: 'blue', x: 1.8, y: 0.0, z: 49.35, yaw: 0.0 },
-    { id: 'blue_heli_8', team: 'blue', x: 5.4, y: 0.0, z: 49.35, yaw: 0.0 },
+    { id: 'blue_heli_1', team: 'blue', x: 33.6, y: 0.0, z: 50.65, yaw: 0.785 },
+    { id: 'blue_heli_2', team: 'blue', x: 36.2, y: 0.0, z: 50.65, yaw: 0.785 },
+    { id: 'blue_heli_3', team: 'blue', x: 38.8, y: 0.0, z: 50.65, yaw: 0.785 },
+    { id: 'blue_heli_4', team: 'blue', x: 41.4, y: 0.0, z: 50.65, yaw: 0.785 },
+    { id: 'blue_heli_5', team: 'blue', x: 33.6, y: 0.0, z: 55.35, yaw: 0.785 },
+    { id: 'blue_heli_6', team: 'blue', x: 36.2, y: 0.0, z: 55.35, yaw: 0.785 },
+    { id: 'blue_heli_7', team: 'blue', x: 38.8, y: 0.0, z: 55.35, yaw: 0.785 },
+    { id: 'blue_heli_8', team: 'blue', x: 41.4, y: 0.0, z: 55.35, yaw: 0.785 },
   ],
 } as const;
 
 /**
- * KARLI ASKERİ ÜS (snow_base) — Maç başı senkron helikopterle iple iniş hedefleri (8 Kırmızı Kuzey + 8 Mavi Güney, Z-simetrik).
+ * KARLI ASKERİ ÜS (snow_base, 105×130 m) — Çapraz köşe NW Kırmızı / SE Mavi harici bom iniş hedefleri.
+ * Kaynak: design/V1_7_0_MAP_REWORK_SPEC.md §1.3
  */
 export const SNOW_BASE_HELI_DROP_SLOTS: Readonly<Record<TeamId, readonly SpawnPoint[]>> = {
   red: [
-    { id: 'red_heli_1', team: 'red', x: -5.4, y: 0.0, z: -48.55, yaw: Math.PI },
-    { id: 'red_heli_2', team: 'red', x: -1.8, y: 0.0, z: -48.55, yaw: Math.PI },
-    { id: 'red_heli_3', team: 'red', x: 1.8, y: 0.0, z: -48.55, yaw: Math.PI },
-    { id: 'red_heli_4', team: 'red', x: 5.4, y: 0.0, z: -48.55, yaw: Math.PI },
-    { id: 'red_heli_5', team: 'red', x: -5.4, y: 0.0, z: -51.05, yaw: Math.PI },
-    { id: 'red_heli_6', team: 'red', x: -1.8, y: 0.0, z: -51.05, yaw: Math.PI },
-    { id: 'red_heli_7', team: 'red', x: 1.8, y: 0.0, z: -51.05, yaw: Math.PI },
-    { id: 'red_heli_8', team: 'red', x: 5.4, y: 0.0, z: -51.05, yaw: Math.PI },
+    { id: 'red_heli_1', team: 'red', x: -33.6, y: 0.0, z: -50.65, yaw: -2.356 },
+    { id: 'red_heli_2', team: 'red', x: -36.2, y: 0.0, z: -50.65, yaw: -2.356 },
+    { id: 'red_heli_3', team: 'red', x: -38.8, y: 0.0, z: -50.65, yaw: -2.356 },
+    { id: 'red_heli_4', team: 'red', x: -41.4, y: 0.0, z: -50.65, yaw: -2.356 },
+    { id: 'red_heli_5', team: 'red', x: -33.6, y: 0.0, z: -55.35, yaw: -2.356 },
+    { id: 'red_heli_6', team: 'red', x: -36.2, y: 0.0, z: -55.35, yaw: -2.356 },
+    { id: 'red_heli_7', team: 'red', x: -38.8, y: 0.0, z: -55.35, yaw: -2.356 },
+    { id: 'red_heli_8', team: 'red', x: -41.4, y: 0.0, z: -55.35, yaw: -2.356 },
   ],
   blue: [
-    { id: 'blue_heli_1', team: 'blue', x: -5.4, y: 0.0, z: 48.55, yaw: 0.0 },
-    { id: 'blue_heli_2', team: 'blue', x: -1.8, y: 0.0, z: 48.55, yaw: 0.0 },
-    { id: 'blue_heli_3', team: 'blue', x: 1.8, y: 0.0, z: 48.55, yaw: 0.0 },
-    { id: 'blue_heli_4', team: 'blue', x: 5.4, y: 0.0, z: 48.55, yaw: 0.0 },
-    { id: 'blue_heli_5', team: 'blue', x: -5.4, y: 0.0, z: 51.05, yaw: 0.0 },
-    { id: 'blue_heli_6', team: 'blue', x: -1.8, y: 0.0, z: 51.05, yaw: 0.0 },
-    { id: 'blue_heli_7', team: 'blue', x: 1.8, y: 0.0, z: 51.05, yaw: 0.0 },
-    { id: 'blue_heli_8', team: 'blue', x: 5.4, y: 0.0, z: 51.05, yaw: 0.0 },
+    { id: 'blue_heli_1', team: 'blue', x: 33.6, y: 0.0, z: 50.65, yaw: 0.785 },
+    { id: 'blue_heli_2', team: 'blue', x: 36.2, y: 0.0, z: 50.65, yaw: 0.785 },
+    { id: 'blue_heli_3', team: 'blue', x: 38.8, y: 0.0, z: 50.65, yaw: 0.785 },
+    { id: 'blue_heli_4', team: 'blue', x: 41.4, y: 0.0, z: 50.65, yaw: 0.785 },
+    { id: 'blue_heli_5', team: 'blue', x: 33.6, y: 0.0, z: 55.35, yaw: 0.785 },
+    { id: 'blue_heli_6', team: 'blue', x: 36.2, y: 0.0, z: 55.35, yaw: 0.785 },
+    { id: 'blue_heli_7', team: 'blue', x: 38.8, y: 0.0, z: 55.35, yaw: 0.785 },
+    { id: 'blue_heli_8', team: 'blue', x: 41.4, y: 0.0, z: 55.35, yaw: 0.785 },
   ],
 } as const;
 
@@ -505,9 +562,15 @@ function clamp01(value: number): number {
   return value;
 }
 
+function smoothstep01(value: number): number {
+  const c = clamp01(value);
+  return c * c * (3 - 2 * c);
+}
+
 /**
- * 10 sn senkron helikopterle iple iniş sekansı (+ 5.5 sn uzaklaşma)
- * için saf ve deterministik helikopter + oyuncu pozu hesaplayıcı.
+ * 12.5 sn sinematik helikopterle iple iniş sekansı (+ 6.0 sn banked climb uzaklaşma)
+ * için YXZ rijit gövde dönüşümlü saf ve deterministik helikopter + oyuncu pozu hesaplayıcı.
+ * Kaynak: design/V1_7_0_HELI_AND_CHARACTER_SPEC.md §A.2–§A.3
  */
 export function evaluateHeliIntroPose(
   team: TeamId,
@@ -515,28 +578,47 @@ export function evaluateHeliIntroPose(
   elapsedSec: number,
   mapId: MapId = 'abandoned_port'
 ): HeliIntroPose {
+  const cfg = PORT_HELI_INTRO_CONFIG;
   const dir = team === 'red' ? 1 : -1;
+  const zDir = team === 'red' ? -1 : 1;
   const pads = getHeliIntroPads(mapId);
   const pad = team === 'red' ? pads.redHelipadCenter : pads.blueHelipadCenter;
   const safeSlotIndex = ((Math.trunc(slotIndex) % 8) + 8) % 8;
+  const { side, zLocal, rowIdx } = getHeliIntroLocalSlotOffset(safeSlotIndex);
   const slot = getHeliDropSlots(mapId)[team][safeSlotIndex];
-  const ox = slot.x - pad.x;
-  const oz = slot.z - pad.z;
   const t = Number.isFinite(elapsedSec) ? Math.max(0, elapsedSec) : 0;
-  const yaw = team === 'red' ? -Math.PI / 2 : Math.PI / 2;
-  const hoverY = PORT_HELI_INTRO_CONFIG.hoverAltitudeY;
-  const attachOffsetY = PORT_HELI_INTRO_CONFIG.playerAttachOffsetY;
+  const baseYaw = team === 'red' ? -Math.PI / 2 : Math.PI / 2;
+  const hoverY = cfg.hoverAltitudeY;
+  const boomY = cfg.ropeBoomAnchorY;
 
-  if (t < PORT_HELI_INTRO_CONFIG.approachEndSec) {
-    const u = clamp01(t / PORT_HELI_INTRO_CONFIG.approachEndSec);
+  // Faz 1: approach [0.0, 3.80)
+  if (t < cfg.approachEndSec) {
+    const u = clamp01(t / cfg.approachEndSec);
     const ease = 1 - Math.pow(1 - u, 3);
-    const hx = pad.x + dir * (-62.0 * (1 - ease));
-    const hy = hoverY + 8.5 * Math.pow(1 - u, 2);
-    const hz = pad.z + (team === 'red' ? -1 : 1) * (10.0 * Math.pow(1 - u, 2));
+    const hx = pad.x + dir * (-66.0 * (1 - ease));
+    const hy = hoverY + 9.5 * Math.pow(1 - u, 2);
+    const hz = pad.z + zDir * (10.0 * Math.pow(1 - u, 2));
     const pitch =
-      -0.14 * (1 - u) + 0.18 * Math.sin(clamp01((u - 0.5) / 0.5) * Math.PI);
-    const roll = dir * -0.08 * Math.sin(u * Math.PI);
-    const downwashIntensity = clamp01((u - 0.55) / 0.45);
+      -0.15 * (1 - u) +
+      0.17 * Math.sin(clamp01((u - 0.52) / 0.48) * Math.PI);
+    const roll = dir * -0.09 * Math.sin(u * Math.PI);
+    const doorOpen01 = smoothstep01(
+      (t - cfg.doorOpenStartSec) / (cfg.approachEndSec - cfg.doorOpenStartSec)
+    );
+    const jumpLightState: 'amber' | 'green' =
+      t >= cfg.jumpLightGreenSec ? 'green' : 'amber';
+    const downwashIntensity = clamp01((u - 0.45) / 0.55);
+    const playerWorld = transformHeliLocalToWorld(
+      hx,
+      hy,
+      hz,
+      baseYaw,
+      pitch,
+      roll,
+      side * cfg.playerCabinOffsetX,
+      cfg.playerAttachOffsetY,
+      zLocal
+    );
     const phase: HeliIntroPhase = 'approach';
 
     return {
@@ -546,36 +628,63 @@ export function evaluateHeliIntroPose(
         x: hx,
         y: hy,
         z: hz,
-        yaw,
+        yaw: baseYaw,
         pitch,
         roll,
         visible: true,
+        doorOpen01,
+        jumpLightState,
         ropeProgress01: 0,
         ropeLengthMeters: 0,
         rotorSpeed: 1.05,
         downwashIntensity,
       },
       player: {
-        x: hx + ox,
-        y: hy + attachOffsetY,
-        z: hz + oz,
+        x: playerWorld.x,
+        y: playerWorld.y,
+        z: playerWorld.z,
         phase,
+        stepOutProgress01: 0,
         descentProgress01: 0,
+        ropeGripActive: false,
+        landingImpact01: 0,
       },
     };
   }
 
-  if (t < PORT_HELI_INTRO_CONFIG.ropeDeployEndSec) {
+  // Faz 2: rope_deploy [3.80, 4.55) & step_out [4.55, 5.60)
+  if (t < cfg.stepOutEndSec) {
     const hx = pad.x;
-    const hy = hoverY + Math.sin(t * 2.2) * 0.12;
+    const hy = hoverY + Math.sin(t * 2.1) * 0.11;
     const hz = pad.z;
-    const pitch = Math.cos(t * 1.5) * 0.02;
-    const roll = Math.sin(t * 1.7) * 0.025;
-    const ropeProgress01 = clamp01(
-      (t - PORT_HELI_INTRO_CONFIG.approachEndSec) / 0.45
+    const pitch = Math.cos(t * 1.4) * 0.018;
+    const roll = Math.sin(t * 1.6) * 0.022;
+    const ropeProgress01 = smoothstep01(
+      (t - cfg.approachEndSec) / (cfg.ropeDeployEndSec - cfg.approachEndSec)
     );
-    const ropeLengthMeters = hy * ropeProgress01;
-    const phase: HeliIntroPhase = 'rope_deploy';
+    const ropeLengthMeters = (hy + boomY) * ropeProgress01;
+    const pStep = smoothstep01((t - (4.35 + rowIdx * 0.06)) / 1.05);
+    const lx =
+      side *
+      (cfg.playerCabinOffsetX +
+        (cfg.playerRopeOffsetX - cfg.playerCabinOffsetX) * pStep);
+    const ly =
+      cfg.playerAttachOffsetY +
+      Math.sin(pStep * Math.PI) * 0.1 +
+      (cfg.playerStepOutOffsetY - cfg.playerAttachOffsetY) * pStep;
+    const playerWorld = transformHeliLocalToWorld(
+      hx,
+      hy,
+      hz,
+      baseYaw,
+      pitch,
+      roll,
+      lx,
+      ly,
+      zLocal
+    );
+    const phase: HeliIntroPhase =
+      t < cfg.ropeDeployEndSec ? 'rope_deploy' : 'step_out';
 
     return {
       phase,
@@ -584,39 +693,52 @@ export function evaluateHeliIntroPose(
         x: hx,
         y: hy,
         z: hz,
-        yaw,
+        yaw: baseYaw,
         pitch,
         roll,
         visible: true,
+        doorOpen01: 1,
+        jumpLightState: 'green',
         ropeProgress01,
         ropeLengthMeters,
         rotorSpeed: 1.1,
         downwashIntensity: 1.0,
       },
       player: {
-        x: slot.x,
-        y: hy + attachOffsetY,
-        z: slot.z,
+        x: playerWorld.x,
+        y: playerWorld.y,
+        z: playerWorld.z,
         phase,
+        stepOutProgress01: pStep,
         descentProgress01: 0,
+        ropeGripActive: pStep >= 0.72,
+        landingImpact01: 0,
       },
     };
   }
 
-  if (t < PORT_HELI_INTRO_CONFIG.descentEndSec) {
+  const slotDelay = rowIdx * 0.15;
+  const slotDur = 5.45;
+  const tLand = cfg.stepOutEndSec + slotDelay + slotDur;
+  const tSinceLand = t - tLand;
+  const landingImpact01 =
+    tSinceLand >= 0 && tSinceLand < 0.45
+      ? Math.sin((tSinceLand / 0.45) * Math.PI)
+      : 0;
+
+  // Faz 3: descending [5.60, 11.80)
+  if (t < cfg.descentEndSec) {
     const hx = pad.x;
-    const hy = hoverY + Math.sin(t * 2.2) * 0.12;
+    const hy = hoverY + Math.sin(t * 2.1) * 0.11;
     const hz = pad.z;
-    const pitch = Math.cos(t * 1.5) * 0.02;
-    const roll = Math.sin(t * 1.7) * 0.025;
-    const u = clamp01(
-      (t - PORT_HELI_INTRO_CONFIG.ropeDeployEndSec) /
-        (PORT_HELI_INTRO_CONFIG.descentEndSec -
-          PORT_HELI_INTRO_CONFIG.ropeDeployEndSec)
-    );
-    const smooth = u * u * (3 - 2 * u);
-    const s = 0.65 * u + 0.35 * smooth;
-    const startY = hoverY + attachOffsetY;
+    const pitch = Math.cos(t * 1.4) * 0.018;
+    const roll = Math.sin(t * 1.6) * 0.022;
+    const u = clamp01((t - (cfg.stepOutEndSec + slotDelay)) / slotDur);
+    const s = 0.22 * u * u + 0.56 * u + 0.22 * (3 * u * u - 2 * u * u * u);
+    const yStart = hy + cfg.playerStepOutOffsetY;
+    const env = Math.sin(u * Math.PI);
+    const swayX = Math.sin(t * 2.9 + safeSlotIndex * 1.25) * 0.065 * env;
+    const swayZ = Math.cos(t * 2.5 + safeSlotIndex * 0.95) * 0.055 * env;
     const phase: HeliIntroPhase = 'descending';
 
     return {
@@ -626,68 +748,78 @@ export function evaluateHeliIntroPose(
         x: hx,
         y: hy,
         z: hz,
-        yaw,
+        yaw: baseYaw,
         pitch,
         roll,
         visible: true,
+        doorOpen01: 1,
+        jumpLightState: 'green',
         ropeProgress01: 1,
-        ropeLengthMeters: hy,
+        ropeLengthMeters: hy + boomY,
         rotorSpeed: 1.12,
         downwashIntensity: 1.0,
       },
       player: {
-        x:
-          slot.x +
-          Math.sin(t * 3.1 + safeSlotIndex * 1.3) * 0.05 * Math.sin(u * Math.PI),
-        y: Math.max(0, startY * (1 - s)),
-        z: slot.z,
+        x: slot.x + swayX,
+        y: Math.max(0, yStart * (1 - s)),
+        z: slot.z + swayZ,
         phase,
+        stepOutProgress01: 1,
         descentProgress01: s,
+        ropeGripActive: u < 0.98,
+        landingImpact01,
       },
     };
   }
 
-  const phase: HeliIntroPhase =
-    t < PORT_HELI_INTRO_CONFIG.durationSec ? 'touchdown' : 'done';
+  // Faz 4: touchdown [11.80, 12.50) & done / exfil [12.00, 18.50)
+  const phase: HeliIntroPhase = t < cfg.durationSec ? 'touchdown' : 'done';
   const ropeProgress01 =
-    t < PORT_HELI_INTRO_CONFIG.ropeRetractEndSec
-      ? 1 - clamp01((t - PORT_HELI_INTRO_CONFIG.descentEndSec) / 0.6)
+    t < cfg.ropeRetractEndSec
+      ? 1 -
+        clamp01(
+          (t - cfg.descentEndSec) / (cfg.ropeRetractEndSec - cfg.descentEndSec)
+        )
       : 0;
+
+  const exfilDz = mapId === 'abandoned_port' ? 18.0 : 20.0;
+  const exfilYawDrift = mapId === 'abandoned_port' ? 0.28 : 0.3;
 
   let hx: number;
   let hy: number;
   let hz: number;
+  let yaw: number;
   let pitch: number;
   let roll: number;
   let rotorSpeed: number;
   let downwashIntensity: number;
 
-  if (t < PORT_HELI_INTRO_CONFIG.exfilStartSec) {
+  if (t < cfg.exfilStartSec) {
     hx = pad.x;
-    hy = hoverY + Math.sin(t * 2.2) * 0.12;
+    hy = hoverY + Math.sin(t * 2.1) * 0.11;
     hz = pad.z;
-    pitch = Math.cos(t * 1.5) * 0.02;
-    roll = Math.sin(t * 1.7) * 0.025;
+    yaw = baseYaw;
+    pitch = Math.cos(t * 1.4) * 0.018;
+    roll = Math.sin(t * 1.6) * 0.022;
     rotorSpeed = 1.12;
     downwashIntensity = 1.0;
   } else {
     const v = clamp01(
-      (t - PORT_HELI_INTRO_CONFIG.exfilStartSec) /
-        (PORT_HELI_INTRO_CONFIG.exfilEndSec -
-          PORT_HELI_INTRO_CONFIG.exfilStartSec)
+      (t - cfg.exfilStartSec) / (cfg.exfilEndSec - cfg.exfilStartSec)
     );
     const vEase = v * v;
-    hx = pad.x + dir * (78.0 * vEase);
-    hy = hoverY + 19.0 * Math.pow(v, 1.5);
-    hz = pad.z + (team === 'red' ? -1 : 1) * (14.0 * vEase);
-    pitch = -0.22 * Math.sin(Math.min(1, v * 2.2) * Math.PI * 0.5);
-    roll = dir * 0.1 * Math.sin(v * Math.PI);
-    downwashIntensity = Math.max(0, 1 - v * 2.5);
-    rotorSpeed = 1.2;
+    hx = pad.x + dir * (92.0 * vEase);
+    hy = hoverY + 27.5 * Math.pow(v, 1.45);
+    hz = pad.z + zDir * (exfilDz * vEase);
+    yaw = baseYaw + dir * exfilYawDrift * smoothstep01(v);
+    pitch = -0.26 * Math.sin(Math.min(1, v * 2.4) * Math.PI * 0.5);
+    roll = dir * 0.28 * Math.sin(Math.min(1, v * 1.4) * Math.PI);
+    downwashIntensity = Math.max(0, 1 - v * 2.8);
+    rotorSpeed = 1.24;
   }
 
-  const visible = t < PORT_HELI_INTRO_CONFIG.exfilEndSec;
-  const ropeLengthMeters = hy * ropeProgress01;
+  const visible = t < cfg.exfilEndSec;
+  const ropeLengthMeters = (hy + boomY) * ropeProgress01;
 
   return {
     phase,
@@ -700,6 +832,8 @@ export function evaluateHeliIntroPose(
       pitch,
       roll,
       visible,
+      doorOpen01: 1,
+      jumpLightState: 'green',
       ropeProgress01,
       ropeLengthMeters,
       rotorSpeed,
@@ -710,7 +844,10 @@ export function evaluateHeliIntroPose(
       y: 0,
       z: slot.z,
       phase,
+      stepOutProgress01: 1,
       descentProgress01: 1,
+      ropeGripActive: false,
+      landingImpact01,
     },
   };
 }

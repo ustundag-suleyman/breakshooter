@@ -330,6 +330,29 @@ export interface MapPatrolWaypoint {
   z: number;
 }
 
+export interface SmoothRampSpec {
+  id: string;
+  zone: MapZone;
+  material: MapMaterialId;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  startY: number;
+  endY: number;
+  axis: 'x+' | 'x-' | 'z+' | 'z-';
+  colliderPrefix: string;
+  curbHeight?: number;
+  curbMaterial?: MapMaterialId;
+}
+
+export interface MapSpawnZoneBox {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
 export interface MapDefinition {
   id: MapId;
   name: string;
@@ -339,10 +362,12 @@ export interface MapDefinition {
   defaultEndCondition: MatchEndCondition;
   bounds: MapBounds;
   spawnLines: { redMaxZ: number; blueMinZ: number };
+  spawnZones?: Readonly<{ red: MapSpawnZoneBox; blue: MapSpawnZoneBox }>;
   radarRangeMeters: number;
   cameraFarMeters: number;
   botVisionMultiplier: number;
   colliders: readonly MapCollider[];
+  smoothRamps?: readonly SmoothRampSpec[];
   spawnPoints: readonly SpawnPoint[];
   patrolWaypoints: readonly MapPatrolWaypoint[];
   futureObjectives?: Readonly<MapFutureObjectives>;
@@ -382,6 +407,7 @@ export interface SpawnPoint {
 export type HeliIntroPhase =
   | 'approach'
   | 'rope_deploy'
+  | 'step_out'
   | 'descending'
   | 'touchdown'
   | 'done';
@@ -394,6 +420,8 @@ export interface HeliIntroHelicopterPose {
   pitch: number;
   roll: number;
   visible: boolean;
+  doorOpen01: number;
+  jumpLightState: 'amber' | 'green';
   ropeProgress01: number;
   ropeLengthMeters: number;
   rotorSpeed: number;
@@ -405,7 +433,10 @@ export interface HeliIntroPlayerPose {
   y: number;
   z: number;
   phase: HeliIntroPhase;
+  stepOutProgress01: number;
   descentProgress01: number;
+  ropeGripActive: boolean;
+  landingImpact01: number;
 }
 
 export interface HeliIntroPose {

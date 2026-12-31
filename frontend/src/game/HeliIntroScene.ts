@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import {
   PORT_HELI_INTRO_CONFIG,
   evaluateHeliIntroPose,
-  getHeliDropSlots,
+  getHeliIntroLocalSlotOffset,
   getHeliIntroPads,
+  transformHeliLocalToWorld,
   type MapId,
   type TeamId,
 } from '@breakshooter/shared';
@@ -134,6 +135,7 @@ interface DustPuffState {
   material: THREE.MeshBasicMaterial;
   angleRad: number;
   phaseOffset: number;
+  isOuterRing: boolean;
 }
 
 interface HelicopterUnit {
@@ -141,6 +143,12 @@ interface HelicopterUnit {
   root: THREE.Group;
   mainRotor: THREE.Group;
   tailRotor: THREE.Group;
+  leftDoor: THREE.Group;
+  rightDoor: THREE.Group;
+  leftDoorFrontLeaf: THREE.Mesh;
+  rightDoorFrontLeaf: THREE.Mesh;
+  jumpLightMesh: THREE.Mesh;
+  jumpLightMat: THREE.MeshBasicMaterial;
   strobeLight: THREE.Mesh;
   navPortLight: THREE.Mesh;
   navStarboardLight: THREE.Mesh;
@@ -149,24 +157,43 @@ interface HelicopterUnit {
   padCenter: { x: number; z: number };
 }
 
-const HELI_ROPE_ANCHOR_OFFSET_Y = 0.96;
-const DUST_PUFF_COUNT = 8;
+const DUST_PUFF_COUNT = 16;
+const DOOR_SLIDE_DISTANCE_METERS = 4.95;
+const DOOR_FRONT_LEAF_EXTRA_SLIDE = 4.9;
+const JUMP_LIGHT_AMBER_HEX = 0xf59e0b;
+const JUMP_LIGHT_GREEN_HEX = 0x22c55e;
 
 export function getHeliDownwashColor(mapId: MapId): number {
-  if (mapId === 'desert') return 0xdcb886;
-  if (mapId === 'snow_base') return 0xdce8f4;
+  if (mapId === 'desert') return 0xdfb67e;
+  if (mapId === 'snow_base') return 0xe4effa;
   return 0xc8beac;
 }
 
+function getHeliDownwashProfile(mapId: MapId): {
+  color: number;
+  maxOpacity: number;
+  maxRadius: number;
+} {
+  if (mapId === 'desert') {
+    return { color: 0xdfb67e, maxOpacity: 0.38, maxRadius: 9.6 };
+  }
+  if (mapId === 'snow_base') {
+    return { color: 0xe4effa, maxOpacity: 0.42, maxRadius: 10.2 };
+  }
+  return { color: 0xc8beac, maxOpacity: 0.32, maxRadius: 8.8 };
+}
+
 /**
- * 10 sn senkron helikopterle iple iniş (+ 5.5 sn uzaklaşma) 3D sahnesi
+ * 12.5 sn senkron helikopterle iple iniş (+ 6.0 sn uzaklaşma = 18.5 sn) 3D sahnesi
  * (`abandoned_port`, `desert`, `snow_base`).
  *
- * Gövde koordinat sözleşmesi (`evaluateHeliIntroPose` ile birebir uyumlu):
- * - Burun / Kokpit: `-Z` (`z: -6.5..-9.8`)
- * - Geniş Açık Kargo Kabini: `z: -6.2..+6.2`, `x: -1.65..+1.65` (8 oyuncu slotu: `ox ∈ ±5.4, ±1.8`, `oz ∈ ±1.25`)
- *   - Yan kapılar (`±X`) göz hizasında (`y: -1.58..+0.92`) tamamen açıktır; oyuncu tüm harita panoramasını görür.
- * - Kuyruk Bomu & Kuyruk Pervanesi: `+Z` (`z: +6.5..+15.9`)
+ * Sıfır-kesişmeli gövde koordinat sözleşmesi (`V1_7_0_HELI_AND_CHARACTER_SPEC.md §A.1`):
+ * - Burun / Kokpit: `-Z` (`z: -6.65..-9.85`)
+ * - Kabin Tabanı & Tavanı: `x: -1.72..+1.72`, `z: -6.65..+6.65`
+ * - İniş Kızakları: `x: ±1.52..±1.78`
+ * - Animasyonlu Sürgülü Yan Kapılar: `x: ±1.76..±1.84`, kapalı `[-4.85,+4.85]` → açık `[+4.95,+9.85]`
+ * - Harici Fast-Rope Çelik Bomları: `x: ±1.68..±2.44` (halat makara ankrajı `±2.35, y = +1.12, z ∈ {-3.9,-1.3,+1.3,+3.9}`)
+ * - Kuyruk Bomu & Kuyruk Pervanesi: `+Z` (`z: +6.85..+15.85`)
  * - `root.rotation.order = 'YXZ'` ile `rotation.set(pitch, yaw, roll)` doğrudan uygulanır.
  */
 export class HeliIntroScene {
@@ -241,23 +268,52 @@ export class HeliIntroScene {
     // Kabin içi sıcak amber tavan şerit ışıkları
     pushBox(hullAcc, -0.14, 0.14, 1.10, 1.17, -4.6, -2.2, amberGlow, amberGlow, amberGlow);
     pushBox(hullAcc, -0.14, 0.14, 1.10, 1.17, 2.2, 4.6, amberGlow, amberGlow, amberGlow);
-    // Halat askı rayları (sol/sağ üst kapı kenarı, oz = ±1.25 hizası)
-    pushBox(hullAcc, -1.36, -1.14, 0.94, 1.08, -5.85, 5.85, metalMid, metalDark);
-    pushBox(hullAcc, 1.14, 1.36, 0.94, 1.08, -5.85, 5.85, metalMid, metalDark);
+    // Harici Çelik Fast-Rope Bomları (±1.68 -> ±2.44 m, ankraj ±2.35 m, y = +1.12 m — gövde & kızak dışı!)
+    const boomX = PORT_HELI_INTRO_CONFIG.playerRopeOffsetX;
+    const boomY = PORT_HELI_INTRO_CONFIG.ropeBoomAnchorY;
+    for (const side of [-1, 1] as const) {
+      const innerX = side * 1.68;
+      const outerX = side * 2.44;
+      const railMinX = Math.min(innerX, outerX);
+      const railMaxX = Math.max(innerX, outerX);
+      // Boyuna dış çelik taşıyıcı ray (z: -4.45..+4.45, ±2.28..±2.42)
+      const extMinX = Math.min(side * 2.28, side * 2.42);
+      const extMaxX = Math.max(side * 2.28, side * 2.42);
+      pushBox(hullAcc, extMinX, extMaxX, boomY - 0.04, boomY + 0.12, -4.45, 4.45, metalMid, metalDark);
+
+      // 4 slot hizasında yatay bom kolu + makara yuvası + üst destek payandası
+      for (const zLocal of PORT_HELI_INTRO_CONFIG.slotLocalZ) {
+        pushBox(hullAcc, railMinX, railMaxX, boomY - 0.03, boomY + 0.11, zLocal - 0.12, zLocal + 0.12, metalMid, metalDark);
+        // Makara ankrajı (±2.35, +1.12, zLocal)
+        pushBox(
+          hullAcc,
+          side * boomX - 0.11,
+          side * boomX + 0.11,
+          boomY - 0.12,
+          boomY + 0.06,
+          zLocal - 0.14,
+          zLocal + 0.14,
+          0x4b5563,
+          metalDark
+        );
+        // Tavan kenarından bom ucuna çapraz payanda bloğu
+        const midX = side * 2.02;
+        pushBox(hullAcc, midX - 0.24, midX + 0.24, boomY + 0.11, boomY + 0.28, zLocal - 0.07, zLocal + 0.07, metalDark, metalDark);
+      }
+    }
 
     // Takım rengi taktik gövde şeridi (tavan kenarı boyunca)
     pushBox(hullAcc, -1.77, -1.70, 1.24, 1.48, -6.55, 6.55, teamStripeHex, teamStripeHex, teamStripeDarkHex);
     pushBox(hullAcc, 1.70, 1.77, 1.24, 1.48, -6.55, 6.55, teamStripeHex, teamStripeHex, teamStripeDarkHex);
 
-    // 4 köşe kabin dikmesi (yan kapılar z: -6.1..+6.1 arasında %100 açık!)
-    pushBox(hullAcc, -1.70, -1.42, -1.66, 1.18, -6.65, -6.22, hullMid, hullDark);
-    pushBox(hullAcc, 1.42, 1.70, -1.66, 1.18, -6.65, -6.22, hullMid, hullDark);
-    pushBox(hullAcc, -1.70, -1.42, -1.66, 1.18, 6.22, 6.65, hullMid, hullDark);
-    pushBox(hullAcc, 1.42, 1.70, -1.66, 1.18, 6.22, 6.65, hullMid, hullDark);
-
-    // Geriye sürgülü açılmış yan kargo kapısı panelleri (arka dış yanlarda park halinde)
-    pushBox(hullAcc, -1.84, -1.72, -1.55, 1.06, 6.45, 7.95, hullLight, hullMid);
-    pushBox(hullAcc, 1.72, 1.84, -1.55, 1.06, 6.45, 7.95, hullLight, hullMid);
+    // 4 köşe kabin dikmesi (yan kapı eşiği z: -4.85..+4.85 arasında kapılar açılınca %100 serbest!)
+    pushBox(hullAcc, -1.70, -1.42, -1.66, 1.18, -6.65, -4.9, hullMid, hullDark);
+    pushBox(hullAcc, 1.42, 1.70, -1.66, 1.18, -6.65, -4.9, hullMid, hullDark);
+    pushBox(hullAcc, -1.70, -1.42, -1.66, 1.18, 4.9, 6.65, hullMid, hullDark);
+    pushBox(hullAcc, 1.42, 1.70, -1.66, 1.18, 4.9, 6.65, hullMid, hullDark);
+    // Dış kapı sürgü rayı (+Z kuyruk yanına uzanır)
+    pushBox(hullAcc, -1.86, -1.72, 1.06, 1.16, -4.95, 9.85, metalDark, metalDark);
+    pushBox(hullAcc, 1.72, 1.86, 1.06, 1.16, -4.95, 9.85, metalDark, metalDark);
 
     // Ön kokpit bölme duvarı (ortası açık/camlı — sıcak amber kokpit paneli içeriden görünür)
     pushBox(hullAcc, -1.48, -0.78, -1.66, 1.18, -6.65, -6.38, hullDark, metalDark);
@@ -335,6 +391,77 @@ export class HeliIntroScene {
     root.add(hullMesh);
     this.ownedGeometries.push(hullGeo);
     this.ownedMaterials.push(hullMat);
+
+    // 1b. 2 Adet Animasyonlu Teleskopik Sürgülü Yan Kapı (kapalı: [-4.85,+4.85] -> açık: [+4.95,+9.85])
+    const buildSlidingDoor = (
+      side: -1 | 1,
+      doorName: string
+    ): { doorGroup: THREE.Group; frontLeaf: THREE.Mesh } => {
+      const doorGroup = new THREE.Group();
+      doorGroup.name = doorName;
+      const x0 = side < 0 ? -1.84 : 1.76;
+      const x1 = side < 0 ? -1.76 : 1.84;
+
+      const buildLeafMesh = (
+        z0: number,
+        z1: number,
+        xShift: number,
+        leafName: string
+      ): THREE.Mesh => {
+        const leafAcc = createColorAcc();
+        // Alt zırhlı panel (y: -1.52..0.02)
+        pushBox(leafAcc, x0 + xShift, x1 + xShift, -1.52, 0.02, z0, z1, hullLight, hullMid, hullDark);
+        // Takım aksan şeridi
+        pushBox(
+          leafAcc,
+          x0 + xShift - 0.008,
+          x1 + xShift + 0.008,
+          -0.22,
+          -0.02,
+          z0 + 0.08,
+          z1 - 0.08,
+          teamStripeHex,
+          teamStripeHex
+        );
+        // Üst çerçeve + koyu zırhlı cam (y: 0.02..1.08)
+        pushBox(leafAcc, x0 + xShift, x1 + xShift, 0.88, 1.08, z0, z1, hullMid, hullDark);
+        pushBox(leafAcc, x0 + xShift, x1 + xShift, 0.02, 0.88, z0, z0 + 0.28, hullMid, hullDark);
+        pushBox(leafAcc, x0 + xShift, x1 + xShift, 0.02, 0.88, z1 - 0.28, z1, hullMid, hullDark);
+        pushBox(leafAcc, x0 + xShift, x1 + xShift, 0.02, 0.88, z0 + 0.28, z1 - 0.28, glassHighlight, glassDark);
+
+        const geo = buildColoredGeometry(leafAcc);
+        const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+        this.ownedGeometries.push(geo);
+        this.ownedMaterials.push(mat);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.name = leafName;
+        mesh.frustumCulled = false;
+        return mesh;
+      };
+
+      const rearLeaf = buildLeafMesh(0.0, 4.85, 0, `${doorName}_rear`);
+      const frontLeaf = buildLeafMesh(-4.85, 0.0, side * 0.02, `${doorName}_front`);
+      doorGroup.add(rearLeaf, frontLeaf);
+      root.add(doorGroup);
+      return { doorGroup, frontLeaf };
+    };
+
+    const leftDoorBuilt = buildSlidingDoor(-1, `heli_door_left_${team}`);
+    const rightDoorBuilt = buildSlidingDoor(1, `heli_door_right_${team}`);
+
+    // 1c. Kabin & Kapı Üstü Atlama Işığı (amber -> green @ 3.50 sn)
+    const jumpAcc = createColorAcc();
+    pushBox(jumpAcc, -0.38, 0.38, 1.01, 1.12, -0.14, 0.14, 0xffffff, 0xffffff, 0xffffff);
+    pushBox(jumpAcc, -1.7, -1.56, 0.98, 1.1, -0.65, 0.65, 0xffffff, 0xffffff, 0xffffff);
+    pushBox(jumpAcc, 1.56, 1.7, 0.98, 1.1, -0.65, 0.65, 0xffffff, 0xffffff, 0xffffff);
+    const jumpLightGeo = buildColoredGeometry(jumpAcc);
+    const jumpLightMat = new THREE.MeshBasicMaterial({ color: JUMP_LIGHT_AMBER_HEX });
+    const jumpLightMesh = new THREE.Mesh(jumpLightGeo, jumpLightMat);
+    jumpLightMesh.name = `heli_jump_light_${team}`;
+    jumpLightMesh.frustumCulled = false;
+    root.add(jumpLightMesh);
+    this.ownedGeometries.push(jumpLightGeo);
+    this.ownedMaterials.push(jumpLightMat);
 
     // 2. Dönen 4 Kanatlı Ana Pervane + Yarı Saydam Dönme Diski
     const mainRotor = new THREE.Group();
@@ -427,7 +554,7 @@ export class HeliIntroScene {
       ropes.push(rope);
     }
 
-    // 6. Pervane Rüzgar Tozu / Kar Halkası (Downwash — 8 yarı saydam parçacık, y = 0.08)
+    // 6. Güçlendirilmiş Pervane Rüzgar Tozu / Kar Halkası (16 parçacık: 8 iç hızlı + 8 dış geniş)
     const pads = getHeliIntroPads(this.mapId);
     const padCenter =
       team === 'red'
@@ -439,11 +566,13 @@ export class HeliIntroScene {
             x: pads.blueHelipadCenter.x,
             z: pads.blueHelipadCenter.z,
           };
-    const downwashColor = getHeliDownwashColor(this.mapId);
+    const downwashProfile = getHeliDownwashProfile(this.mapId);
     const dustPuffs: DustPuffState[] = [];
     for (let i = 0; i < DUST_PUFF_COUNT; i += 1) {
+      const isOuterRing = i >= 8;
+      const ringIndex = i % 8;
       const dustMat = new THREE.MeshBasicMaterial({
-        color: downwashColor,
+        color: downwashProfile.color,
         transparent: true,
         opacity: 0,
         depthWrite: false,
@@ -457,8 +586,9 @@ export class HeliIntroScene {
       dustPuffs.push({
         mesh: dustMesh,
         material: dustMat,
-        angleRad: (i / DUST_PUFF_COUNT) * Math.PI * 2,
-        phaseOffset: i / DUST_PUFF_COUNT,
+        angleRad: (ringIndex / 8) * Math.PI * 2 + (isOuterRing ? Math.PI / 8 : 0),
+        phaseOffset: (ringIndex / 8 + (isOuterRing ? 0.5 : 0)) % 1,
+        isOuterRing,
       });
     }
 
@@ -467,6 +597,12 @@ export class HeliIntroScene {
       root,
       mainRotor,
       tailRotor,
+      leftDoor: leftDoorBuilt.doorGroup,
+      rightDoor: rightDoorBuilt.doorGroup,
+      leftDoorFrontLeaf: leftDoorBuilt.frontLeaf,
+      rightDoorFrontLeaf: rightDoorBuilt.frontLeaf,
+      jumpLightMesh,
+      jumpLightMat,
       strobeLight,
       navPortLight,
       navStarboardLight,
@@ -525,6 +661,19 @@ export class HeliIntroScene {
       unit.root.position.set(heli.x, heli.y, heli.z);
       unit.root.rotation.set(heli.pitch, heli.yaw, heli.roll);
 
+      // Sürgülü yan kapı animasyonu (doorOpen01 * 4.95 m) + ön yaprak teleskopik katlanma
+      const doorSlide = heli.doorOpen01 * DOOR_SLIDE_DISTANCE_METERS;
+      const frontExtraSlide = heli.doorOpen01 * DOOR_FRONT_LEAF_EXTRA_SLIDE;
+      unit.leftDoor.position.z = doorSlide;
+      unit.rightDoor.position.z = doorSlide;
+      unit.leftDoorFrontLeaf.position.z = frontExtraSlide;
+      unit.rightDoorFrontLeaf.position.z = frontExtraSlide;
+
+      // Kabin atlama ışığı (amber < 3.5 sn -> green >= 3.5 sn)
+      unit.jumpLightMat.color.setHex(
+        heli.jumpLightState === 'green' ? JUMP_LIGHT_GREEN_HEX : JUMP_LIGHT_AMBER_HEX
+      );
+
       // Ana pervane ve kuyruk pervanesi dönüşü
       unit.mainRotor.rotation.y += dt * 24.0 * heli.rotorSpeed;
       unit.tailRotor.rotation.x += dt * 34.0 * heli.rotorSpeed;
@@ -537,9 +686,11 @@ export class HeliIntroScene {
       unit.navStarboardLight.visible = navPulse;
     }
 
-    // Halatlar: yalnızca aktif slotta ve ropeLengthMeters > 0.08 iken çizilir
-    const slots = getHeliDropSlots(this.mapId)[unit.team];
+    // Halatlar: üst ankraj harici fast-rope bomuna (±2.35, +1.12, zLocal) YXZ dönüşümüyle kilitli
     const ropeLen = heli.visible ? Math.max(0, heli.ropeLengthMeters) : 0;
+    const isDescendingWindow =
+      elapsedSec >= PORT_HELI_INTRO_CONFIG.stepOutEndSec &&
+      elapsedSec < PORT_HELI_INTRO_CONFIG.descentEndSec;
 
     for (let s = 0; s < unit.ropes.length; s += 1) {
       const rope = unit.ropes[s];
@@ -549,28 +700,39 @@ export class HeliIntroScene {
         continue;
       }
 
-      const slot = slots[s];
-      const ox = slot.x - unit.padCenter.x;
-      const oz = slot.z - unit.padCenter.z;
-      const topY = heli.y + HELI_ROPE_ANCHOR_OFFSET_Y;
-      const visualLen = Math.min(topY, ropeLen + HELI_ROPE_ANCHOR_OFFSET_Y);
+      const { side, zLocal } = getHeliIntroLocalSlotOffset(s);
+      const anchorWorld = transformHeliLocalToWorld(
+        heli.x,
+        heli.y,
+        heli.z,
+        heli.yaw,
+        heli.pitch,
+        heli.roll,
+        side * PORT_HELI_INTRO_CONFIG.playerRopeOffsetX,
+        PORT_HELI_INTRO_CONFIG.ropeBoomAnchorY,
+        zLocal
+      );
 
-      const swayAmp =
-        elapsedSec >= PORT_HELI_INTRO_CONFIG.ropeDeployEndSec &&
-        elapsedSec < PORT_HELI_INTRO_CONFIG.descentEndSec
-          ? 0.032
-          : 0.018;
-      const swayX = Math.sin(this.animClockSec * 2.7 + s * 1.15) * swayAmp;
-      const swayZ = Math.cos(this.animClockSec * 2.3 + s * 0.9) * swayAmp;
+      const visualLen = Math.min(Math.max(0.1, anchorWorld.y), Math.max(0.1, ropeLen));
+      const swayAmp = isDescendingWindow ? 0.012 : 0.006;
+      const swayX = Math.sin(elapsedSec * 2.9 + s * 1.25) * swayAmp;
+      const swayZ = Math.cos(elapsedSec * 2.5 + s * 0.95) * swayAmp;
+      const bottomOffsetX = Math.sin(elapsedSec * 2.9 + s * 1.25) * (isDescendingWindow ? 0.045 : 0.02);
+      const bottomOffsetZ = Math.cos(elapsedSec * 2.5 + s * 0.95) * (isDescendingWindow ? 0.038 : 0.018);
 
       rope.visible = true;
-      rope.scale.set(1, Math.max(0.1, visualLen), 1);
-      rope.position.set(heli.x + ox, topY - visualLen * 0.5, heli.z + oz);
-      rope.rotation.set(swayZ, 0, swayX);
+      rope.scale.set(1, visualLen, 1);
+      rope.position.set(
+        anchorWorld.x + bottomOffsetX * 0.5,
+        anchorWorld.y - visualLen * 0.5,
+        anchorWorld.z + bottomOffsetZ * 0.5
+      );
+      rope.rotation.set(swayZ, 0, -swayX);
     }
 
-    // Pervane rüzgar tozu halkası (downwash, y = 0.08)
+    // Güçlendirilmiş harita bazlı downwash halkası (8 iç hızlı + 8 dış geniş)
     const downwash = heli.visible ? heli.downwashIntensity : 0;
+    const downwashProfile = getHeliDownwashProfile(this.mapId);
     for (let i = 0; i < unit.dustPuffs.length; i += 1) {
       const puff = unit.dustPuffs[i];
       if (downwash <= 0.02) {
@@ -578,19 +740,25 @@ export class HeliIntroScene {
         continue;
       }
 
-      const cycle = (this.animClockSec * 0.95 + puff.phaseOffset) % 1;
-      const radius = 1.6 + cycle * 6.8;
-      const swirlAngle = puff.angleRad + this.animClockSec * 0.55;
-      const px = unit.padCenter.x + Math.cos(swirlAngle) * radius * 1.18;
-      const pz = unit.padCenter.z + Math.sin(swirlAngle) * radius * 0.62;
-      const py = 0.08 + cycle * 0.55;
-      const scale = 0.65 + cycle * 1.55;
-      const alpha = Math.sin(cycle * Math.PI) * 0.28 * downwash;
+      const speed = puff.isOuterRing ? 0.78 : 1.18;
+      const cycle = (this.animClockSec * speed + puff.phaseOffset) % 1;
+      const minR = puff.isOuterRing ? 2.8 : 1.8;
+      const maxR = puff.isOuterRing ? downwashProfile.maxRadius : downwashProfile.maxRadius * 0.62;
+      const radius = minR + cycle * (maxR - minR);
+      const swirlAngle = puff.angleRad + this.animClockSec * (puff.isOuterRing ? 0.45 : 0.78);
+      const px = unit.padCenter.x + Math.cos(swirlAngle) * radius;
+      const pz = unit.padCenter.z + Math.sin(swirlAngle) * radius;
+      const py = 0.08 + cycle * (puff.isOuterRing ? 0.82 : 0.48);
+      const scale = (puff.isOuterRing ? 0.95 : 0.65) + cycle * (puff.isOuterRing ? 2.1 : 1.45);
+      const ringOpacity = puff.isOuterRing
+        ? downwashProfile.maxOpacity * 0.82
+        : downwashProfile.maxOpacity;
+      const alpha = Math.sin(cycle * Math.PI) * ringOpacity * downwash;
 
       puff.mesh.visible = alpha > 0.01;
       puff.mesh.position.set(px, py, pz);
       puff.mesh.rotation.y = swirlAngle;
-      puff.mesh.scale.set(scale, 0.7 + cycle * 0.6, scale);
+      puff.mesh.scale.set(scale, 0.7 + cycle * 0.65, scale);
       puff.material.opacity = alpha;
     }
   }

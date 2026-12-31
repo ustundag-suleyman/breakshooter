@@ -71,12 +71,14 @@ export function getHeliIntroPhaseSubtitle(phase: HeliIntroPhase): string {
     case 'approach':
       return 'Helikopter bölgeye yaklaşıyor...';
     case 'rope_deploy':
-      return 'Halatlar bırakılıyor — hazırlan!';
+      return 'Halatlar açıldı · İnişe hazırlan!';
+    case 'step_out':
+      return 'Kapıdan dışarı adım atılıyor · Halata tutun!';
     case 'descending':
       return 'İple iniş yapılıyor · Fareyle etrafına bakabilirsin';
     case 'touchdown':
     case 'done':
-      return 'Yere inildi · Çatışma başlamak üzere!';
+      return 'Yere inildi · Silah hazırla!';
   }
 }
 

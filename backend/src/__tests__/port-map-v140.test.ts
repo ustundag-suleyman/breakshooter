@@ -8,6 +8,7 @@ import {
   BOT_NAME_POOL,
   DEFAULT_MAP_ID,
   DESERT_MAP_MATERIAL_IDS,
+  HELI_INTRO_CONFIG,
   HELI_INTRO_MAP_IDS,
   MAP_HELI_INTRO_PADS,
   MAP_IDS,
@@ -26,6 +27,7 @@ import {
   aabbIntersects,
   evaluateHeliIntroPose,
   getHeliDropSlots,
+  getHeliIntroLocalSlotOffset,
   getHeliIntroPads,
   getMapDefinition,
   getPlayerAABB,
@@ -36,6 +38,7 @@ import {
   isMapSupportedMatchFormat,
   isValidMapId,
   stepPlayerPhysics,
+  transformHeliLocalToWorld,
   validateFormatForMap,
   validateMapId,
   type AABB,
@@ -99,7 +102,10 @@ function connectClient(url: string): Promise<TestSocket> {
 
 describe('v1.4.0 Çoklu Harita Kayıt Defteri, Tipler ve Doğrulama', () => {
   it('MAP_REGISTRY, sürüm, materyaller, bot havuzu ve harita-format yardımcıları şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.6.1');
+    expect(APP_VERSION).toBe('v1.7.0');
+    expect(HELI_INTRO_CONFIG).toBe(PORT_HELI_INTRO_CONFIG);
+    expect(PORT_HELI_INTRO_CONFIG.durationMs).toBe(12_500);
+    expect(PORT_HELI_INTRO_CONFIG.exfilEndSec).toBe(18.5);
     expect(HELI_INTRO_MAP_IDS).toEqual([
       'abandoned_port',
       'desert',
@@ -870,9 +876,9 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6), 3D Bot Nişan
       3
     );
 
-    // 10 sn helikopter inişini (600 tick @ 60 Hz) tamamla -> tüm 12 oyuncu zemine oturur
+    // 12.5 sn helikopter inişini (750 tick @ 60 Hz) tamamla -> tüm 12 oyuncu zemine oturur
     let now = 50_000;
-    for (let i = 0; i < 600; i += 1) {
+    for (let i = 0; i < 750; i += 1) {
       now += Math.round(SERVER_TICK_DT * 1000);
       engine.step(SERVER_TICK_DT, now);
     }
@@ -997,13 +1003,14 @@ describe('v1.4.0 Çoklu Harita RoomManager, MatchEngine (4v4/6v6), 3D Bot Nişan
   });
 });
 
-describe('v1.4.0 TERK EDİLMİŞ LİMAN 10 sn Senkron Helikopterle İple İniş Sekansı', () => {
-  it('PORT_HELI_DROP_SLOTS çarpışmasız, Z-simetrik ve üstleri tamamen açık gökyüzüne açılır', () => {
+describe('v1.7.0 TERK EDİLMİŞ LİMAN 12.5 sn Sinematik Helikopterle İple İniş Sekansı', () => {
+  it('PORT_HELI_DROP_SLOTS harici bom (±2.35 m) slotları çarpışmasız, 180° simetrik ve duvarlardan >= 0.55 m açıktır', () => {
     expect(PORT_HELI_DROP_SLOTS.red).toHaveLength(8);
     expect(PORT_HELI_DROP_SLOTS.blue).toHaveLength(8);
 
     const allSlots = [...PORT_HELI_DROP_SLOTS.red, ...PORT_HELI_DROP_SLOTS.blue];
     const ids = new Set<string>();
+    const hw = PLAYER_PHYSICS.halfWidth;
     for (const slot of allSlots) {
       expect(ids.has(slot.id)).toBe(false);
       ids.add(slot.id);
@@ -1018,13 +1025,12 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN 10 sn Senkron Helikopterle İple İniş 
         ).toBe(false);
       }
 
-      // İple iniş koridoru (Y: 0.05..16.0) üstten tamamen açıktır (spawn tavanı yok)
-      const hw = PLAYER_PHYSICS.halfWidth;
+      // İple iniş koridoru (Y: 0.05..28.0) üstten tamamen açıktır ve duvarlardan >= 0.55 m serbesttir
       const dropShaft: AABB = {
         minX: slot.x - hw,
         maxX: slot.x + hw,
         minY: 0.05,
-        maxY: 16.0,
+        maxY: 28.0,
         minZ: slot.z - hw,
         maxZ: slot.z + hw,
       };
@@ -1033,77 +1039,152 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN 10 sn Senkron Helikopterle İple İniş 
           aabbIntersects(dropShaft, collider),
           `Heli drop shaft ${slot.id} blocked by ${collider.id}`
         ).toBe(false);
+        if (collider.category === 'wall' && collider.maxY > 0.1) {
+          const dx = Math.max(collider.minX - slot.x, 0, slot.x - collider.maxX);
+          const dz = Math.max(collider.minZ - slot.z, 0, slot.z - collider.maxZ);
+          expect(Math.hypot(dx, dz) - hw).toBeGreaterThanOrEqual(0.55 - 1e-6);
+        }
       }
     }
 
-    // Kırmızı <-> Mavi Z-ayna simetrisi ve yön doğrulaması
+    // Kırmızı <-> Mavi 180° simetrisi, YXZ bom eşleşmesi ve yön doğrulaması
     for (let i = 0; i < 8; i += 1) {
       const red = PORT_HELI_DROP_SLOTS.red[i];
       const blue = PORT_HELI_DROP_SLOTS.blue[i];
-      expect(red.x).toBe(blue.x);
-      expect(red.z).toBe(-blue.z);
+      const { side, zLocal } = getHeliIntroLocalSlotOffset(i);
+      const expectedRed = transformHeliLocalToWorld(
+        PORT_HELI_INTRO_CONFIG.redHelipadCenter.x,
+        0,
+        PORT_HELI_INTRO_CONFIG.redHelipadCenter.z,
+        -Math.PI / 2,
+        0,
+        0,
+        side * PORT_HELI_INTRO_CONFIG.playerRopeOffsetX,
+        0,
+        zLocal
+      );
+      expect(red.x).toBeCloseTo(expectedRed.x, 5);
+      expect(red.z).toBeCloseTo(expectedRed.z, 5);
+      expect(red.x).toBeCloseTo(-blue.x, 5);
+      expect(red.z).toBeCloseTo(-blue.z, 5);
       expect(red.yaw).toBe(Math.PI);
       expect(blue.yaw).toBe(0);
     }
   });
 
-  it('evaluateHeliIntroPose tüm 5 faz geçişini deterministik ve Red/Blue simetrik hesaplar', () => {
-    // 1. t=0 (approach)
+  it('evaluateHeliIntroPose 4 faz, YXZ rijit gövde kilidi, kızak/taban 0 kesişme, kapı/ışık ve 18.5 sn banked climb exfil hesaplar', () => {
+    // 1. t=0 (approach): YXZ rijit gövde kilidi, kapı kapalı, ışık amber
     const r0 = evaluateHeliIntroPose('red', 0, 0);
     const b0 = evaluateHeliIntroPose('blue', 0, 0);
     expect(r0.phase).toBe('approach');
     expect(r0.player.phase).toBe('approach');
-    expect(r0.helicopter.x).toBeCloseTo(-62, 5);
-    expect(b0.helicopter.x).toBeCloseTo(62, 5);
-    expect(r0.helicopter.y).toBeCloseTo(23.5, 5);
-    expect(b0.helicopter.y).toBeCloseTo(23.5, 5);
+    expect(r0.helicopter.x).toBeCloseTo(-66, 5);
+    expect(b0.helicopter.x).toBeCloseTo(66, 5);
+    expect(r0.helicopter.y).toBeCloseTo(24.0, 5);
+    expect(b0.helicopter.y).toBeCloseTo(24.0, 5);
     expect(r0.helicopter.z).toBeCloseTo(-b0.helicopter.z, 5);
     expect(r0.helicopter.yaw).toBeCloseTo(-Math.PI / 2, 5);
     expect(b0.helicopter.yaw).toBeCloseTo(Math.PI / 2, 5);
+    expect(r0.helicopter.doorOpen01).toBe(0);
+    expect(r0.helicopter.jumpLightState).toBe('amber');
     expect(r0.helicopter.ropeProgress01).toBe(0);
     expect(r0.helicopter.ropeLengthMeters).toBe(0);
     expect(r0.helicopter.visible).toBe(true);
+    expect(r0.player.stepOutProgress01).toBe(0);
     expect(r0.player.descentProgress01).toBe(0);
+    expect(r0.player.ropeGripActive).toBe(false);
+    expect(r0.player.landingImpact01).toBe(0);
 
-    // 2. t=3.0 (rope_deploy)
-    const rRope = evaluateHeliIntroPose('red', 2, 3.0);
+    // Flare anında (t=3.2 sn) tüm 8 slot YXZ dönüşümüne tam kilitli, kapı açılıyor, ışık henüz amber
+    for (let slotIdx = 0; slotIdx < 8; slotIdx += 1) {
+      const flare = evaluateHeliIntroPose('red', slotIdx, 3.2);
+      const { side, zLocal } = getHeliIntroLocalSlotOffset(slotIdx);
+      const expected = transformHeliLocalToWorld(
+        flare.helicopter.x,
+        flare.helicopter.y,
+        flare.helicopter.z,
+        flare.helicopter.yaw,
+        flare.helicopter.pitch,
+        flare.helicopter.roll,
+        side * PORT_HELI_INTRO_CONFIG.playerCabinOffsetX,
+        PORT_HELI_INTRO_CONFIG.playerAttachOffsetY,
+        zLocal
+      );
+      expect(flare.player.x).toBeCloseTo(expected.x, 5);
+      expect(flare.player.y).toBeCloseTo(expected.y, 5);
+      expect(flare.player.z).toBeCloseTo(expected.z, 5);
+      expect(flare.helicopter.doorOpen01).toBeGreaterThan(0);
+      expect(flare.helicopter.doorOpen01).toBeLessThan(1);
+      expect(flare.helicopter.jumpLightState).toBe('amber');
+    }
+
+    // t=3.6 sn -> jumpLightState green
+    expect(evaluateHeliIntroPose('red', 0, 3.6).helicopter.jumpLightState).toBe(
+      'green'
+    );
+
+    // 2a. t=4.2 (rope_deploy)
+    const rRope = evaluateHeliIntroPose('red', 2, 4.2);
     expect(rRope.phase).toBe('rope_deploy');
     expect(rRope.player.phase).toBe('rope_deploy');
     expect(rRope.helicopter.x).toBe(PORT_HELI_INTRO_CONFIG.redHelipadCenter.x);
     expect(rRope.helicopter.z).toBe(PORT_HELI_INTRO_CONFIG.redHelipadCenter.z);
+    expect(rRope.helicopter.doorOpen01).toBe(1);
+    expect(rRope.helicopter.jumpLightState).toBe('green');
     expect(rRope.helicopter.ropeProgress01).toBeGreaterThan(0);
     expect(rRope.helicopter.ropeProgress01).toBeLessThan(1);
     expect(rRope.helicopter.ropeLengthMeters).toBeCloseTo(
-      rRope.helicopter.y * rRope.helicopter.ropeProgress01,
+      (rRope.helicopter.y + PORT_HELI_INTRO_CONFIG.ropeBoomAnchorY) *
+        rRope.helicopter.ropeProgress01,
       5
     );
-    expect(rRope.player.x).toBe(PORT_HELI_DROP_SLOTS.red[2].x);
-    expect(rRope.player.z).toBe(PORT_HELI_DROP_SLOTS.red[2].z);
 
-    // 3. t=5.75 (descending)
-    const rDesc = evaluateHeliIntroPose('red', 3, 5.75);
+    // 2b. t=5.0 (step_out): kabinden (±1.05) harici boma (±2.35) çıkış
+    const rStep = evaluateHeliIntroPose('red', 0, 5.0);
+    expect(rStep.phase).toBe('step_out');
+    expect(rStep.player.phase).toBe('step_out');
+    expect(rStep.player.stepOutProgress01).toBeGreaterThan(0.5);
+    expect(rStep.player.stepOutProgress01).toBeLessThan(1);
+    expect(rStep.helicopter.ropeProgress01).toBe(1);
+
+    // Kızak/gövde 0 kesişme garantisi: 2.35 - 0.35 (halfWidth) = 2.00 m > 1.78 m (en dış kızak)
+    expect(
+      PORT_HELI_INTRO_CONFIG.playerRopeOffsetX - PLAYER_PHYSICS.halfWidth
+    ).toBeGreaterThan(1.78);
+
+    // 3. t=8.5 (descending): harici bomda halat tutuşu aktif, iniş ortası
+    const rDesc = evaluateHeliIntroPose('red', 3, 8.5);
     expect(rDesc.phase).toBe('descending');
     expect(rDesc.player.phase).toBe('descending');
     expect(rDesc.helicopter.ropeProgress01).toBe(1);
+    expect(rDesc.player.stepOutProgress01).toBe(1);
+    expect(rDesc.player.ropeGripActive).toBe(true);
     expect(rDesc.player.y).toBeGreaterThan(0);
-    expect(rDesc.player.y).toBeLessThan(13.4);
-    expect(rDesc.player.descentProgress01).toBeGreaterThan(0.4);
-    expect(rDesc.player.descentProgress01).toBeLessThan(0.6);
+    expect(rDesc.player.y).toBeLessThan(12.8);
+    expect(rDesc.player.descentProgress01).toBeGreaterThan(0.35);
+    expect(rDesc.player.descentProgress01).toBeLessThan(0.65);
 
-    // 4. t=8.5 (touchdown)
-    const rTouch = evaluateHeliIntroPose('red', 3, 8.5);
+    // Slot 0 tLand = 5.60 + 5.45 = 11.05 sn -> 11.25 sn'de landingImpact01 > 0
+    const rImpact = evaluateHeliIntroPose('red', 0, 11.25);
+    expect(rImpact.player.y).toBe(0);
+    expect(rImpact.player.landingImpact01).toBeGreaterThan(0.5);
+    expect(rImpact.player.ropeGripActive).toBe(false);
+
+    // 4. t=12.1 (touchdown): herkes yerde, halat toplanıyor, helikopter banked climb'a başladı
+    const rTouch = evaluateHeliIntroPose('red', 3, 12.1);
     expect(rTouch.phase).toBe('touchdown');
     expect(rTouch.player.phase).toBe('touchdown');
     expect(rTouch.player.x).toBe(PORT_HELI_DROP_SLOTS.red[3].x);
     expect(rTouch.player.y).toBe(0);
     expect(rTouch.player.z).toBe(PORT_HELI_DROP_SLOTS.red[3].z);
     expect(rTouch.player.descentProgress01).toBe(1);
+    expect(rTouch.player.ropeGripActive).toBe(false);
     expect(rTouch.helicopter.ropeProgress01).toBeGreaterThan(0);
     expect(rTouch.helicopter.ropeProgress01).toBeLessThan(1);
     expect(rTouch.helicopter.visible).toBe(true);
 
-    // 5. t=10.0 (done — helikopter uzaklaşmaya devam eder)
-    const rDone = evaluateHeliIntroPose('red', 3, 10.0);
+    // 5. t=12.5 (done — kontrol açılır, helikopter uzaklaşmaya devam eder)
+    const rDone = evaluateHeliIntroPose('red', 3, 12.5);
     expect(rDone.phase).toBe('done');
     expect(rDone.player.phase).toBe('done');
     expect(rDone.player.y).toBe(0);
@@ -1111,19 +1192,21 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN 10 sn Senkron Helikopterle İple İniş 
     expect(rDone.helicopter.ropeLengthMeters).toBe(0);
     expect(rDone.helicopter.visible).toBe(true);
     expect(rDone.helicopter.x).toBeGreaterThan(0);
+    expect(rDone.helicopter.y).toBeGreaterThan(PORT_HELI_INTRO_CONFIG.hoverAltitudeY);
 
-    // 6. t=16.0 (exfilEndSec sonrası helikopter görünmez)
-    const rGone = evaluateHeliIntroPose('red', 0, 16.0);
-    const bGone = evaluateHeliIntroPose('blue', 0, 16.0);
+    // 6. t=18.6 (exfilEndSec 18.5 sonrası helikopter görünmez)
+    const rGone = evaluateHeliIntroPose('red', 0, 18.6);
+    const bGone = evaluateHeliIntroPose('blue', 0, 18.6);
     expect(rGone.phase).toBe('done');
     expect(rGone.helicopter.visible).toBe(false);
     expect(bGone.helicopter.visible).toBe(false);
-    expect(rGone.helicopter.x).toBeCloseTo(78, 5);
-    expect(bGone.helicopter.x).toBeCloseTo(-78, 5);
+    expect(rGone.helicopter.x).toBeCloseTo(92, 5);
+    expect(bGone.helicopter.x).toBeCloseTo(-92, 5);
+    expect(rGone.helicopter.y).toBeCloseTo(42.0, 5);
     expect(rGone.helicopter.downwashIntensity).toBe(0);
   });
 
-  it('MatchEngine intro sırasında süre, bot ve aksiyonları kilitler, yaw/pitch bakışına izin verir ve 10.0 sn sonunda herkesi aynı tickte çatışmaya başlatır', () => {
+  it('MatchEngine intro sırasında süre, bot ve aksiyonları kilitler, yaw/pitch bakışına izin verir ve 12.5 sn sonunda herkesi aynı tickte çatışmaya başlatır', () => {
     let shotCount = 0;
     const engine = new MatchEngine({
       mapId: 'abandoned_port',
@@ -1145,8 +1228,8 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN 10 sn Senkron Helikopterle İple İniş 
 
     expect(engine.isIntroActive()).toBe(true);
     const initialSnap = engine.getSnapshot(100_000);
-    expect(initialSnap.introTotalMs).toBe(10_000);
-    expect(initialSnap.introRemainingMs).toBe(10_000);
+    expect(initialSnap.introTotalMs).toBe(12_500);
+    expect(initialSnap.introRemainingMs).toBe(12_500);
     expect(initialSnap.remainingSeconds).toBe(600);
     expect(initialSnap.elapsedSeconds).toBe(0);
 
@@ -1226,7 +1309,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN 10 sn Senkron Helikopterle İple İniş 
     expect(engine.isIntroActive()).toBe(true);
     expect(shotCount).toBe(0);
     const midSnap = engine.getSnapshot(now);
-    expect(midSnap.introRemainingMs).toBe(5_000);
+    expect(midSnap.introRemainingMs).toBe(7_500);
     expect(midSnap.remainingSeconds).toBe(600);
     expect(midSnap.elapsedSeconds).toBe(0);
 
@@ -1257,7 +1340,8 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN 10 sn Senkron Helikopterle İple İniş 
     ).toBe(true);
     const lateIntroState = engine.getPlayerState('late_intro_red')!;
     expect(lateIntroState.introSlotIndex).toBe(2);
-    expect(lateIntroState.y).toBeCloseTo(expectedMidPose.player.y, 2);
+    const expectedLatePose = evaluateHeliIntroPose('red', 2, 5.0);
+    expect(lateIntroState.y).toBeCloseTo(expectedLatePose.player.y, 2);
 
     expect(
       engine.replacePlayer('b_blue', {
@@ -1269,10 +1353,11 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN 10 sn Senkron Helikopterle İple İniş 
     ).toBe(true);
     const repState = engine.getPlayerState('human_rep_blue')!;
     expect(repState.introSlotIndex).toBe(1);
-    expect(repState.y).toBeCloseTo(expectedMidPose.player.y, 2);
+    const expectedRepPose = evaluateHeliIntroPose('blue', 1, 5.0);
+    expect(repState.y).toBeCloseTo(expectedRepPose.player.y, 2);
 
-    // Kalan 5.0 sn (300 tick) -> tam 10.0 sn sonunda herkes aynı tickte zemine oturur
-    for (let i = 0; i < 300; i += 1) {
+    // Kalan 7.5 sn (450 tick) -> tam 12.5 sn sonunda herkes aynı tickte zemine oturur
+    for (let i = 0; i < 450; i += 1) {
       now += Math.round(SERVER_TICK_DT * 1000);
       engine.step(SERVER_TICK_DT, now);
     }

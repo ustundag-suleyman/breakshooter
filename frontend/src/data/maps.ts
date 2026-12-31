@@ -100,7 +100,7 @@ export const MAP_CATALOG: readonly MapCatalogItem[] = [
     id: 'desert',
     name: 'TARİHİ KASABA',
     shortBadge: 'KASABA',
-    badgeTitle: 'TARİHİ KASABA · 84×104 m',
+    badgeTitle: 'TARİHİ KASABA · 105×130 m',
     coverImage: '/desert-hero-bg.webp',
     coverAlt: 'Tarihi Kasaba arenası',
     statusLabel: 'AKTİF HARİTA',
@@ -108,20 +108,20 @@ export const MAP_CATALOG: readonly MapCatalogItem[] = [
     defaultFormat: MAP_REGISTRY.desert.defaultFormat,
     defaultEndCondition: MAP_REGISTRY.desert.defaultEndCondition,
     playerSummary: '4v4 ve 6v6 için uygun (8–12 oyuncu)',
-    shortTagline: '84×104 m kale · A 2. kat teras · Mid sütunlar · B kervansaray',
+    shortTagline: '105×130 m kasaba · 6 pürüzsüz rampa · Mid çift kapı · 4 odalı Bedesten',
     specs: [
       {
         label: 'YAPI',
         value:
-          '84×104 m tarihi kasaba · A pazar & 2. kat kemerli teras, Mid sütun meydanı, B kapalı kervansaray',
+          '105×130 m tarihi kasaba · Çapraz köşe üsler, A 2. kat kemerli teras, Mid çift kapı & 4 odalı Bedesten',
       },
       {
         label: 'ROTASYON',
-        value: '3 üs çıkışı · A↔B ~9.5 sn merkez kemer & kapalı kaçış geçidi',
+        value: 'Derin L/S üs çıkışları · 6 pürüzsüz eğimli taş rampa & kemerli alt geçitler',
       },
       {
         label: 'TEMPO',
-        value: 'Açık uzun menzil (A) + keskin yakın çatışma (B)',
+        value: 'Açık uzun menzil (A/Short) + dar kıvrımlı tünel & bedesten CQB (B)',
       },
     ],
   },
@@ -129,7 +129,7 @@ export const MAP_CATALOG: readonly MapCatalogItem[] = [
     id: 'snow_base',
     name: 'KARLI ASKERİ ÜS',
     shortBadge: 'KARLI ÜS',
-    badgeTitle: 'KARLI ASKERİ ÜS · 95×115 m',
+    badgeTitle: 'KARLI ASKERİ ÜS · 105×130 m',
     coverImage: '/snow-base-hero-bg.webp',
     coverAlt: 'Karlı Askeri Üs arenası',
     statusLabel: 'AKTİF HARİTA',
@@ -137,20 +137,20 @@ export const MAP_CATALOG: readonly MapCatalogItem[] = [
     defaultFormat: MAP_REGISTRY.snow_base.defaultFormat,
     defaultEndCondition: MAP_REGISTRY.snow_base.defaultEndCondition,
     playerSummary: '4v4 ve 6v6 için uygun (8–12 oyuncu)',
-    shortTagline: '95×115 m karlı üs · Çelik köprü · Gözetleme kulesi · Doğu sığınağı',
+    shortTagline: '105×130 m karlı üs · Çelik köprü & alt hendek · Radar · 8 odalı Sığınak',
     specs: [
       {
         label: 'YAPI',
         value:
-          '95×115 m arktik üs · Radar kulesi, helipad, orta çelik köprü ve 7 odalı Doğu sığınağı',
+          '105×130 m arktik üs · Çapraz köşe üsler, Radar kulesi, 9 konteyner labirenti ve 8 odalı Doğu sığınağı',
       },
       {
         label: 'DİKEYLİK',
-        value: 'Y=3.20 m gözetleme kulesi, yüksek köprü, 2. kat karakol ve çift merdiven',
+        value: 'Y=2.75 m çelik köprü + geçilebilir alt hendek, Y=3.20 m kule/karakol & 4 pürüzsüz rampa',
       },
       {
         label: 'TEMPO',
-        value: 'Orta-uzun arktik açık hat (Batı/Köprü) + dar sığınak içi CQB (Doğu)',
+        value: 'Orta-uzun arktik açık hat (Batı/Köprü) + dar 8 odalı sığınak CQB (Doğu)',
       },
     ],
   },

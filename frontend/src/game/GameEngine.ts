@@ -68,7 +68,11 @@ import {
   resolveImpactSurface,
   resolveSurfaceMaterial,
 } from './audioSurface.ts';
-import { CharacterRig } from './CharacterRig.ts';
+import {
+  CharacterRig,
+  type CharacterRigHeliIntroState,
+  type CharacterRigPoseInput,
+} from './CharacterRig.ts';
 import { EffectsPool } from './EffectsPool.ts';
 import {
   BASE_CAMERA_FOV_DEG,
@@ -348,7 +352,7 @@ export class GameEngine {
   private lastReloadTotalMs = 1800;
   private localReloadAudioAtMs = 0;
 
-  // Terk Edilmiş Liman 10 sn helikopterle iple iniş (+ 5.5 sn uzaklaşma) durumu
+  // Çoklu harita 12.5 sn helikopterle iple iniş (+ 6.0 sn uzaklaşma = 18.5 sn) durumu
   private heliIntroScene: HeliIntroScene | null = null;
   private heliIntroStarted = false;
   private heliIntroActive = false;
@@ -358,8 +362,10 @@ export class GameEngine {
   private heliIntroRemainingMs = 0;
   private heliIntroPhase: HeliIntroPhase = 'done';
   private heliIntroSlotIndex = 0;
+  private heliDoorOpenPlayed = false;
   private heliRopeDeployPlayed = false;
   private heliRopeSlideStarted = false;
+  private heliLocalLanded = false;
   private heliTouchdownHandled = false;
   private heliEquipClickPlayed = false;
   private heliIntroInputAccumSec = 0;
@@ -512,6 +518,29 @@ export class GameEngine {
     x: 0,
     y: 0,
     z: 0,
+    vx: 0,
+    vz: 0,
+    speedHoriz: 0,
+    yaw: 0,
+    pitch: 0,
+    isCrouching: false,
+    isGrounded: true,
+    isAlive: false,
+    awaitingDeploy: false,
+    spawnProtected: false,
+  };
+  private readonly tmpRemoteHeliIntro: CharacterRigHeliIntroState = {
+    active: false,
+    phase: 'done',
+    ropeGripActive: false,
+    landingImpact01: 0,
+  };
+  private readonly tmpRigPose: CharacterRigPoseInput = {
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    vz: 0,
     speedHoriz: 0,
     yaw: 0,
     pitch: 0,
@@ -1474,11 +1503,14 @@ export class GameEngine {
         if (serverElapsedSec < PORT_HELI_INTRO_CONFIG.descentEndSec) {
           this.audio.setIntroMusicActive(true);
         }
+        if (serverElapsedSec >= PORT_HELI_INTRO_CONFIG.doorOpenStartSec) {
+          this.heliDoorOpenPlayed = true;
+        }
         if (serverElapsedSec >= PORT_HELI_INTRO_CONFIG.approachEndSec) {
           this.heliRopeDeployPlayed = true;
         }
         if (
-          serverElapsedSec >= PORT_HELI_INTRO_CONFIG.ropeDeployEndSec &&
+          serverElapsedSec >= PORT_HELI_INTRO_CONFIG.stepOutEndSec &&
           serverElapsedSec < PORT_HELI_INTRO_CONFIG.descentEndSec
         ) {
           this.heliRopeSlideStarted = true;
@@ -1486,9 +1518,10 @@ export class GameEngine {
         }
         if (serverElapsedSec >= PORT_HELI_INTRO_CONFIG.descentEndSec) {
           this.heliRopeSlideStarted = true;
+          this.heliLocalLanded = true;
           this.heliTouchdownHandled = true;
         }
-        if (serverElapsedSec >= 8.55) {
+        if (serverElapsedSec >= 12.0) {
           this.heliEquipClickPlayed = true;
         }
 
@@ -1885,33 +1918,33 @@ export class GameEngine {
     if (atm === 'snow_overcast') {
       if (isStylized) {
         this.scene.background = new THREE.Color(0x9ab0c8);
-        this.scene.fog = new THREE.Fog(0xb4c5d8, 62, 235);
+        this.scene.fog = new THREE.Fog(0xb4c5d8, 72, 265);
         this.hemiLight.color.setHex(0xcfe0f2);
         this.hemiLight.groundColor.setHex(0x6e7d90);
         this.hemiLight.intensity = 1.06;
         this.dirKeyLight.color.setHex(0xf2f6ff);
         this.dirKeyLight.intensity = 1.28;
-        this.dirKeyLight.position.set(-42, 58, 36);
+        this.dirKeyLight.position.set(-48, 68, 42);
         this.dirKeyLight.shadow.bias = -0.00055;
         this.dirKeyLight.shadow.normalBias = 0.048;
-        this.dirKeyLight.shadow.camera.left = -62;
-        this.dirKeyLight.shadow.camera.right = 62;
-        this.dirKeyLight.shadow.camera.top = 68;
-        this.dirKeyLight.shadow.camera.bottom = -68;
+        this.dirKeyLight.shadow.camera.left = -68;
+        this.dirKeyLight.shadow.camera.right = 68;
+        this.dirKeyLight.shadow.camera.top = 78;
+        this.dirKeyLight.shadow.camera.bottom = -78;
         this.dirKeyLight.shadow.camera.near = 10;
-        this.dirKeyLight.shadow.camera.far = 200;
+        this.dirKeyLight.shadow.camera.far = 235;
         this.dirFillLight.color.setHex(0x9ec2e8);
         this.dirFillLight.intensity = 0.46;
         this.dirFillLight.position.set(38, 28, -32);
       } else {
         this.scene.background = new THREE.Color(0xa3b7cc);
-        this.scene.fog = new THREE.Fog(0xb4c5d8, 70, 245);
+        this.scene.fog = new THREE.Fog(0xb4c5d8, 80, 280);
         this.hemiLight.color.setHex(0xd5e4f2);
         this.hemiLight.groundColor.setHex(0x6c7a8c);
         this.hemiLight.intensity = 1.05;
         this.dirKeyLight.color.setHex(0xf2f6ff);
         this.dirKeyLight.intensity = 1.05;
-        this.dirKeyLight.position.set(-42, 58, 36);
+        this.dirKeyLight.position.set(-48, 68, 42);
         this.dirFillLight.color.setHex(0x9ec2e8);
         this.dirFillLight.intensity = 0.34;
         this.dirFillLight.position.set(38, 28, -32);
@@ -1919,27 +1952,27 @@ export class GameEngine {
     } else if (atm === 'desert_sun') {
       if (isStylized) {
         this.scene.background = new THREE.Color(0x7cc2f2);
-        this.scene.fog = new THREE.Fog(0xe6d3b3, 56, 185);
+        this.scene.fog = new THREE.Fog(0xe6d3b3, 68, 245);
         this.hemiLight.color.setHex(0xbfe0ff);
         this.hemiLight.groundColor.setHex(0xb08b60);
         this.hemiLight.intensity = 1.02;
         this.dirKeyLight.color.setHex(0xffe8be);
         this.dirKeyLight.intensity = 1.65;
-        this.dirKeyLight.position.set(-38, 62, 30);
+        this.dirKeyLight.position.set(-46, 72, 38);
         this.dirKeyLight.shadow.bias = -0.0005;
         this.dirKeyLight.shadow.normalBias = 0.045;
-        this.dirKeyLight.shadow.camera.left = -56;
-        this.dirKeyLight.shadow.camera.right = 56;
-        this.dirKeyLight.shadow.camera.top = 62;
-        this.dirKeyLight.shadow.camera.bottom = -62;
+        this.dirKeyLight.shadow.camera.left = -66;
+        this.dirKeyLight.shadow.camera.right = 66;
+        this.dirKeyLight.shadow.camera.top = 76;
+        this.dirKeyLight.shadow.camera.bottom = -76;
         this.dirKeyLight.shadow.camera.near = 10;
-        this.dirKeyLight.shadow.camera.far = 180;
+        this.dirKeyLight.shadow.camera.far = 225;
         this.dirFillLight.color.setHex(0x8fbce8);
         this.dirFillLight.intensity = 0.46;
         this.dirFillLight.position.set(0.55, 0.45, -0.5);
       } else {
         this.scene.background = new THREE.Color(0x90c8ee);
-        this.scene.fog = new THREE.Fog(0xe2cfaf, 64, 195);
+        this.scene.fog = new THREE.Fog(0xe2cfaf, 76, 260);
         this.hemiLight.color.setHex(0xd8ecff);
         this.hemiLight.groundColor.setHex(0x8a7154);
         this.hemiLight.intensity = 1.08;
@@ -3458,25 +3491,43 @@ export class GameEngine {
         );
         this.heliIntroPhase = introPose.phase;
 
-        // Ses & olay zamanlaması (tek seferlik tetikleyiciler)
+        // Ses & olay zamanlaması (v1.7.0 4 fazlı 12.5 sn sinematik tek seferlik tetikleyiciler)
+        if (!this.heliDoorOpenPlayed && t >= PORT_HELI_INTRO_CONFIG.doorOpenStartSec) {
+          this.heliDoorOpenPlayed = true;
+          this.audio.playEquipClick();
+        }
         if (!this.heliRopeDeployPlayed && t >= PORT_HELI_INTRO_CONFIG.approachEndSec) {
           this.heliRopeDeployPlayed = true;
           this.audio.playHeliRopeDeploy();
         }
-        if (!this.heliRopeSlideStarted && t >= PORT_HELI_INTRO_CONFIG.ropeDeployEndSec) {
+        if (
+          !this.heliRopeSlideStarted &&
+          (t >= PORT_HELI_INTRO_CONFIG.stepOutEndSec || introPose.player.ropeGripActive)
+        ) {
           this.heliRopeSlideStarted = true;
           this.audio.startHeliRopeSlide();
+        }
+        // Oyuncunun kendi slotu yere bastığı anda (-0.095 m dip + yüzey iniş darbesi)
+        if (
+          !this.heliLocalLanded &&
+          (introPose.player.landingImpact01 > 0.01 ||
+            t >= PORT_HELI_INTRO_CONFIG.descentEndSec)
+        ) {
+          this.heliLocalLanded = true;
+          this.audio.stopHeliRopeSlide();
+          this.audio.playLandingImpact(0.95, {
+            surface: getDefaultMapSurface(this.mapDef.id),
+          });
+          if (!this.reducedMotion) {
+            this.cameraLandingDip = -0.095;
+          }
         }
         if (!this.heliTouchdownHandled && t >= PORT_HELI_INTRO_CONFIG.descentEndSec) {
           this.heliTouchdownHandled = true;
           this.audio.stopHeliRopeSlide();
-          this.audio.playLand(getDefaultMapSurface(this.mapDef.id), 7.0);
           this.audio.setIntroMusicActive(false);
-          if (!this.reducedMotion) {
-            this.cameraLandingDip = -CAMERA_LANDING_DIP_MAX * 1.15;
-          }
         }
-        if (!this.heliEquipClickPlayed && t >= 8.55) {
+        if (!this.heliEquipClickPlayed && t >= 12.0) {
           this.heliEquipClickPlayed = true;
           this.audio.playEquipClick();
         }
@@ -3491,23 +3542,31 @@ export class GameEngine {
           }
         }
 
-        // Helikopter kabin titreşimi (0..3.3 sn) ve iple süzülme salınımı (3.3..8.2 sn)
+        // 1P kamera hissi: Faz 1 kabin titreşimi + %25 helikopter roll, Faz 2 kapı çıkışı, Faz 3 halat salınımı & iniş roll
         let vibY = 0;
         let vibPitch = 0;
         let vibRoll = 0;
         let swayX = 0;
         if (!this.reducedMotion) {
-          if (t < PORT_HELI_INTRO_CONFIG.ropeDeployEndSec) {
-            vibY = Math.sin(t * 26) * 0.011 + Math.cos(t * 17) * 0.007;
+          if (t < PORT_HELI_INTRO_CONFIG.approachEndSec) {
+            vibY = Math.sin(t * 26) * 0.011;
             vibPitch = Math.cos(t * 23) * 0.003;
-            vibRoll = Math.sin(t * 19) * 0.004;
+            vibRoll = Math.sin(t * 19) * 0.004 + introPose.helicopter.roll * 0.25;
+          } else if (t < PORT_HELI_INTRO_CONFIG.stepOutEndSec) {
+            vibY = Math.sin(t * 22) * 0.008;
+            vibPitch = Math.cos(t * 18) * 0.0025;
+            vibRoll = introPose.helicopter.roll * 0.2;
           } else if (t < PORT_HELI_INTRO_CONFIG.descentEndSec) {
             const descentEnv = Math.sin(
               Math.max(0, Math.min(1, introPose.player.descentProgress01)) * Math.PI
             );
-            swayX = Math.sin(t * 2.8) * 0.025 * descentEnv;
-            vibRoll = Math.sin(t * 2.8) * 0.013 * descentEnv;
+            swayX = Math.sin(t * 2.9) * 0.022 * descentEnv;
+            vibRoll =
+              Math.sin(t * 2.9) * 0.012 * descentEnv +
+              introPose.player.landingImpact01 * 0.014;
             vibPitch = Math.cos(t * 4.2) * 0.005 * descentEnv;
+          } else {
+            vibRoll = introPose.player.landingImpact01 * 0.014;
           }
         }
 
@@ -3522,13 +3581,13 @@ export class GameEngine {
           vibRoll
         );
 
-        // Silah Viewmodel: 0..8.2 sn gizli (eller halatta), 8.2..9.3 sn yukarı çekiş, >= 9.3 sn hazır
+        // Silah Viewmodel: 0..11.8 sn gizli (eller kabin/halatta), 11.8..12.5 sn yukarı çekiş
         if (t < PORT_HELI_INTRO_CONFIG.descentEndSec) {
           this.viewmodel.setIntroRaiseProgress(0);
         } else {
           const raiseProgress = Math.max(
             0,
-            Math.min(1, (t - PORT_HELI_INTRO_CONFIG.descentEndSec) / 1.1)
+            Math.min(1, (t - PORT_HELI_INTRO_CONFIG.descentEndSec) / 0.7)
           );
           this.viewmodel.setIntroRaiseProgress(raiseProgress);
           this.viewmodel.setVisible(true);
@@ -3740,11 +3799,11 @@ export class GameEngine {
           this.camera.position.set(localNet.x, localNet.y + eyeY, localNet.z);
           this.camera.rotation.set(0, localNet.yaw, 0);
         } else if (this.mapDef.id === 'snow_base') {
-          this.camera.position.set(-28.0, 7.5, 22.0);
-          this.camera.lookAt(0.0, 2.2, 0.0);
+          this.camera.position.set(-34.0, 9.5, 28.0);
+          this.camera.lookAt(0.0, 2.8, 0.0);
         } else if (this.mapDef.id === 'desert') {
-          this.camera.position.set(-18.5, 4.4, -21.5);
-          this.camera.lookAt(-29.5, 2.5, 2.5);
+          this.camera.position.set(-22.0, 5.2, -19.5);
+          this.camera.lookAt(-36.0, 2.8, 2.0);
         } else if (this.mapDef.id === 'abandoned_port') {
           this.camera.position.set(-18.5, 5.2, -31.5);
           this.camera.lookAt(6.0, 2.4, 1.5);
@@ -3800,6 +3859,21 @@ export class GameEngine {
       const snapPlayers = this.latestSnapshot?.players;
       for (const [id, rig] of this.remoteRigs.entries()) {
         if (this.interpolator.sample(id, renderServerTimeMs, this.tmpPose)) {
+          this.tmpRigPose.x = this.tmpPose.x;
+          this.tmpRigPose.y = this.tmpPose.y;
+          this.tmpRigPose.z = this.tmpPose.z;
+          this.tmpRigPose.vx = this.tmpPose.vx;
+          this.tmpRigPose.vz = this.tmpPose.vz;
+          this.tmpRigPose.speedHoriz = this.tmpPose.speedHoriz;
+          this.tmpRigPose.yaw = this.tmpPose.yaw;
+          this.tmpRigPose.pitch = this.tmpPose.pitch;
+          this.tmpRigPose.isCrouching = this.tmpPose.isCrouching;
+          this.tmpRigPose.isGrounded = this.tmpPose.isGrounded;
+          this.tmpRigPose.isAlive = this.tmpPose.isAlive;
+          this.tmpRigPose.awaitingDeploy = this.tmpPose.awaitingDeploy;
+          this.tmpRigPose.spawnProtected = this.tmpPose.spawnProtected;
+          this.tmpRigPose.heliIntro = undefined;
+
           if (this.heliIntroActive && snapPlayers) {
             let remoteNet: PlayerNetState | null = null;
             for (let si = 0; si < snapPlayers.length; si += 1) {
@@ -3815,15 +3889,22 @@ export class GameEngine {
                 this.heliIntroElapsedSec,
                 this.mapDef.id
               );
-              this.tmpPose.x = rPose.player.x;
-              this.tmpPose.y = rPose.player.y;
-              this.tmpPose.z = rPose.player.z;
-              this.tmpPose.speedHoriz = 0;
-              this.tmpPose.isGrounded = rPose.player.y <= 0.05;
-              this.tmpPose.isCrouching = false;
+              this.tmpRigPose.x = rPose.player.x;
+              this.tmpRigPose.y = rPose.player.y;
+              this.tmpRigPose.z = rPose.player.z;
+              this.tmpRigPose.vx = 0;
+              this.tmpRigPose.vz = 0;
+              this.tmpRigPose.speedHoriz = 0;
+              this.tmpRigPose.isGrounded = rPose.player.y <= 0.05;
+              this.tmpRigPose.isCrouching = false;
+              this.tmpRemoteHeliIntro.active = true;
+              this.tmpRemoteHeliIntro.phase = rPose.phase;
+              this.tmpRemoteHeliIntro.ropeGripActive = rPose.player.ropeGripActive;
+              this.tmpRemoteHeliIntro.landingImpact01 = rPose.player.landingImpact01;
+              this.tmpRigPose.heliIntro = this.tmpRemoteHeliIntro;
             }
           }
-          rig.update(dt, this.tmpPose);
+          rig.update(dt, this.tmpRigPose);
           const slotMult = this.remoteMoveMults.get(id) ?? 1.0;
           const minRemoteStepSpeed = PLAYER_PHYSICS.slowWalkSpeed * slotMult + 0.25;
           if (

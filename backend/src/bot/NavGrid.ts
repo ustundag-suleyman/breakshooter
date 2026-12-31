@@ -29,6 +29,7 @@ export type NavLane =
   | 'east_yard'
   | 'quay'
   | 'base'
+  | 'conn'
   | 'site_a'
   | 'terrace'
   | 'site_b'

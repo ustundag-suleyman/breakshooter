@@ -456,7 +456,9 @@ export class MatchEngine {
       });
       internal.introSlotIndex = slotIndex;
       internal.isGrounded =
-        pose.player.phase === 'touchdown' || pose.player.phase === 'done';
+        pose.player.phase === 'touchdown' ||
+        pose.player.phase === 'done' ||
+        pose.player.y <= 1e-4;
       this.players.set(init.id, internal);
       if (internal.isBot) {
         this.botCount += 1;
@@ -538,7 +540,9 @@ export class MatchEngine {
       });
       internal.introSlotIndex = slotIndex;
       internal.isGrounded =
-        pose.player.phase === 'touchdown' || pose.player.phase === 'done';
+        pose.player.phase === 'touchdown' ||
+        pose.player.phase === 'done' ||
+        pose.player.y <= 1e-4;
       this.players.set(replacement.id, internal);
       if (internal.isBot) {
         this.botCount += 1;
@@ -1541,7 +1545,9 @@ export class MatchEngine {
         player.isCrouching = false;
         player.isAds = false;
         player.isGrounded =
-          pose.player.phase === 'touchdown' || pose.player.phase === 'done';
+          pose.player.phase === 'touchdown' ||
+          pose.player.phase === 'done' ||
+          pose.player.y <= 1e-4;
       }
 
       this.recordHistoryFrame(nowMs);

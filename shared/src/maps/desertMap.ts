@@ -3,392 +3,514 @@ import type {
   MapCollider,
   MapFutureObjectives,
   MapPatrolWaypoint,
+  MapSpawnZoneBox,
+  SmoothRampSpec,
   SpawnPoint,
 } from '../types.js';
 
 /**
- * ÇÖL KARAKOLU (desert) oynanabilir sınırları: 84.0 m × 104.0 m, Y: [0.0, 14.0] m.
- * Kaynak: design/DESERT_MAP_SPEC.md §1
+ * TARİHİ KASABA (desert) oynanabilir sınırları: 105.0 m × 130.0 m, Y: [0.0, 16.0] m.
+ * Kaynak: design/V1_7_0_MAP_REWORK_SPEC.md §1–§2
  */
 export const DESERT_MAP_BOUNDS: Readonly<MapBounds> = {
-  minX: -42.0,
-  maxX: 42.0,
+  minX: -52.5,
+  maxX: 52.5,
   minY: 0.0,
-  maxY: 14.0,
-  minZ: -52.0,
-  maxZ: 52.0,
+  maxY: 16.0,
+  minZ: -65.0,
+  maxZ: 65.0,
+} as const;
+
+export const DESERT_SPAWN_ZONES: Readonly<{
+  red: MapSpawnZoneBox;
+  blue: MapSpawnZoneBox;
+}> = {
+  red: { minX: -52.5, maxX: -22.5, minZ: -65.0, maxZ: -41.0 },
+  blue: { minX: 22.5, maxX: 52.5, minZ: 41.0, maxZ: 65.0 },
 } as const;
 
 /**
- * ÇÖL KARAKOLU — 198 çakışmasız, %100 Z-simetrik AABB çarpışma ve sahne kutusu.
- * Kaynak: design/DESERT_MAP_SPEC.md §4
+ * TARİHİ KASABA — 6 Pürüzsüz Eğimli Taş Rampa (A Terası ×2 + Mid Short ×4).
+ * Fizikte ΔY ≤ 0.25 m / ΔL = 1.0 m ardışık AABB basamaklarıyla, 3D sahnede tek parça eğimli prizmayla çizilir.
+ * Kaynak: design/V1_7_0_MAP_REWORK_SPEC.md §2.2
+ */
+export const DESERT_SMOOTH_RAMPS: readonly SmoothRampSpec[] = [
+  {
+    id: 'desert_ramp_a_n',
+    zone: 'site_a',
+    material: 'desert_stone_stair',
+    minX: -51.5,
+    maxX: -47.5,
+    minZ: -24.0,
+    maxZ: -12.0,
+    startY: 0.0,
+    endY: 3.0,
+    axis: 'z+',
+    colliderPrefix: 'a_ramp_n_',
+    curbHeight: 0.35,
+    curbMaterial: 'desert_sandstone_trim',
+  },
+  {
+    id: 'desert_ramp_a_s',
+    zone: 'site_a',
+    material: 'desert_stone_stair',
+    minX: -51.5,
+    maxX: -47.5,
+    minZ: 12.0,
+    maxZ: 24.0,
+    startY: 0.0,
+    endY: 3.0,
+    axis: 'z-',
+    colliderPrefix: 'a_ramp_s_',
+    curbHeight: 0.35,
+    curbMaterial: 'desert_sandstone_trim',
+  },
+  {
+    id: 'desert_ramp_short_wn',
+    zone: 'mid',
+    material: 'desert_stone_stair',
+    minX: -16.8,
+    maxX: -13.8,
+    minZ: -21.0,
+    maxZ: -9.0,
+    startY: 0.0,
+    endY: 2.4,
+    axis: 'z+',
+    colliderPrefix: 'mid_sw_rn_',
+    curbHeight: 0.28,
+    curbMaterial: 'desert_sandstone_trim',
+  },
+  {
+    id: 'desert_ramp_short_ws',
+    zone: 'mid',
+    material: 'desert_stone_stair',
+    minX: -16.8,
+    maxX: -13.8,
+    minZ: 9.0,
+    maxZ: 21.0,
+    startY: 0.0,
+    endY: 2.4,
+    axis: 'z-',
+    colliderPrefix: 'mid_sw_rs_',
+    curbHeight: 0.28,
+    curbMaterial: 'desert_sandstone_trim',
+  },
+  {
+    id: 'desert_ramp_short_en',
+    zone: 'mid',
+    material: 'desert_stone_stair',
+    minX: 13.8,
+    maxX: 16.8,
+    minZ: -21.0,
+    maxZ: -9.0,
+    startY: 0.0,
+    endY: 2.4,
+    axis: 'z+',
+    colliderPrefix: 'mid_se_rn_',
+    curbHeight: 0.28,
+    curbMaterial: 'desert_sandstone_trim',
+  },
+  {
+    id: 'desert_ramp_short_es',
+    zone: 'mid',
+    material: 'desert_stone_stair',
+    minX: 13.8,
+    maxX: 16.8,
+    minZ: 9.0,
+    maxZ: 21.0,
+    startY: 0.0,
+    endY: 2.4,
+    axis: 'z-',
+    colliderPrefix: 'mid_se_rs_',
+    curbHeight: 0.28,
+    curbMaterial: 'desert_sandstone_trim',
+  },
+] as const;
+
+function buildRampSteps(
+  prefix: string,
+  zone: MapCollider['zone'],
+  material: MapCollider['material'],
+  minX: number,
+  maxX: number,
+  count: number,
+  stepHeight: number,
+  startZ: number,
+  direction: 1 | -1
+): MapCollider[] {
+  const steps: MapCollider[] = [];
+  for (let i = 1; i <= count; i += 1) {
+    const idx = String(i).padStart(2, '0');
+    const maxY = Math.round(stepHeight * i * 100) / 100;
+    const minZ = direction === 1 ? startZ + (i - 1) : startZ - i;
+    const maxZ = direction === 1 ? startZ + i : startZ - (i - 1);
+    steps.push({
+      id: `${prefix}${idx}`,
+      zone,
+      category: 'ramp',
+      material,
+      minX,
+      maxX,
+      minY: 0.0,
+      maxY,
+      minZ,
+      maxZ,
+    });
+  }
+  return steps;
+}
+
+function mirror180(
+  box: MapCollider,
+  newId: string,
+  newMaterial?: MapCollider['material']
+): MapCollider {
+  return {
+    id: newId,
+    zone: box.zone,
+    category: box.category,
+    material: newMaterial ?? box.material,
+    minX: -box.maxX,
+    maxX: -box.minX,
+    minY: box.minY,
+    maxY: box.maxY,
+    minZ: -box.maxZ,
+    maxZ: -box.minZ,
+  };
+}
+
+function mirrorZ(box: MapCollider, newId: string): MapCollider {
+  return {
+    id: newId,
+    zone: box.zone,
+    category: box.category,
+    material: box.material,
+    minX: box.minX,
+    maxX: box.maxX,
+    minY: box.minY,
+    maxY: box.maxY,
+    minZ: -box.maxZ,
+    maxZ: -box.minZ,
+  };
+}
+
+// === B. Çapraz Köşe Üsler & Derin L/S-Kıvrımlı Çıkışlar (15 × 2 = 30, 180° simetrik) ===
+const DESERT_RED_BASE_COLLIDERS: readonly MapCollider[] = [
+  { id: 'base_banner_n_red', zone: 'spawn', category: 'wall', material: 'desert_spawn_red', minX: -52.5, maxX: -22.5, minY: 0.0, maxY: 5.6, minZ: -65.0, maxZ: -64.4 },
+  { id: 'base_banner_w_red', zone: 'spawn', category: 'wall', material: 'desert_spawn_red', minX: -52.5, maxX: -51.9, minY: 0.0, maxY: 5.6, minZ: -64.4, maxZ: -41.0 },
+  { id: 'base_s_wall_w_red', zone: 'spawn', category: 'wall', material: 'desert_fortress_wall', minX: -51.9, maxX: -45.2, minY: 0.0, maxY: 5.6, minZ: -42.2, maxZ: -41.0 },
+  { id: 'base_s_arch_red', zone: 'spawn', category: 'wall', material: 'desert_arch_stone', minX: -45.2, maxX: -40.8, minY: 3.6, maxY: 5.6, minZ: -42.2, maxZ: -41.0 },
+  { id: 'base_s_wall_e_red', zone: 'spawn', category: 'wall', material: 'desert_fortress_wall', minX: -40.8, maxX: -22.5, minY: 0.0, maxY: 5.6, minZ: -42.2, maxZ: -41.0 },
+  { id: 'base_e_wall_n_red', zone: 'spawn', category: 'wall', material: 'desert_fortress_wall', minX: -23.7, maxX: -22.5, minY: 0.0, maxY: 5.6, minZ: -64.4, maxZ: -56.2 },
+  { id: 'base_e_arch_red', zone: 'spawn', category: 'wall', material: 'desert_arch_stone', minX: -23.7, maxX: -22.5, minY: 3.6, maxY: 5.6, minZ: -56.2, maxZ: -51.8 },
+  { id: 'base_e_wall_s_red', zone: 'spawn', category: 'wall', material: 'desert_fortress_wall', minX: -23.7, maxX: -22.5, minY: 0.0, maxY: 5.6, minZ: -51.8, maxZ: -42.2 },
+  { id: 'base_l_baffle_s_red', zone: 'spawn', category: 'wall', material: 'desert_sandstone_wall', minX: -47.5, maxX: -36.5, minY: 0.0, maxY: 5.0, minZ: -37.2, maxZ: -36.0 },
+  { id: 'base_l_wing_s_red', zone: 'spawn', category: 'wall', material: 'desert_sandstone_wall', minX: -32.5, maxX: -31.3, minY: 0.0, maxY: 4.8, minZ: -41.0, maxZ: -34.2 },
+  { id: 'base_s_baffle_e_red', zone: 'spawn', category: 'wall', material: 'desert_sandstone_wall', minX: -18.5, maxX: -17.3, minY: 0.0, maxY: 5.2, minZ: -60.2, maxZ: -44.5 },
+  { id: 'base_s_wing_e_red', zone: 'spawn', category: 'wall', material: 'desert_sandstone_wall', minX: -17.3, maxX: -10.5, minY: 0.0, maxY: 4.8, minZ: -45.7, maxZ: -44.5 },
+  { id: 'base_corner_tower_red', zone: 'spawn', category: 'pillar', material: 'desert_fortress_wall', minX: -51.9, maxX: -48.5, minY: 0.0, maxY: 7.6, minZ: -64.4, maxZ: -61.0 },
+  { id: 'base_crate_sw_red', zone: 'spawn', category: 'cover_med', material: 'desert_wood_crate', minX: -50.8, maxX: -48.8, minY: 0.0, maxY: 1.35, minZ: -44.6, maxZ: -43.0 },
+  { id: 'base_crate_ne_red', zone: 'spawn', category: 'cover_med', material: 'desert_wood_crate', minX: -26.4, maxX: -24.6, minY: 0.0, maxY: 1.35, minZ: -63.6, maxZ: -61.6 },
+];
+
+const DESERT_BLUE_BASE_COLLIDERS: readonly MapCollider[] =
+  DESERT_RED_BASE_COLLIDERS.map((box) =>
+    mirror180(
+      box,
+      box.id.replace(/_red$/, '_blue'),
+      box.material === 'desert_spawn_red' ? 'desert_spawn_blue' : undefined
+    )
+  );
+
+// === C. Kuzey & Güney Bağlantı Koridorları (10 × 2 = 20, 180° simetrik) ===
+const DESERT_CONN_N_COLLIDERS: readonly MapCollider[] = [
+  { id: 'conn_house_w_n', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: -12.0, maxX: -2.0, minY: 0.0, maxY: 5.2, minZ: -60.5, maxZ: -53.5 },
+  { id: 'conn_house_w_roof_n', zone: 'mid', category: 'ceiling', material: 'desert_terracotta_roof', minX: -12.4, maxX: -1.6, minY: 5.2, maxY: 5.8, minZ: -60.9, maxZ: -53.1 },
+  { id: 'conn_house_e_n', zone: 'mid', category: 'wall', material: 'desert_timber_wall', minX: 6.0, maxX: 18.0, minY: 0.0, maxY: 5.2, minZ: -59.0, maxZ: -50.0 },
+  { id: 'conn_house_e_roof_n', zone: 'mid', category: 'ceiling', material: 'desert_terracotta_roof', minX: 5.6, maxX: 18.4, minY: 5.2, maxY: 5.8, minZ: -59.4, maxZ: -49.6 },
+  { id: 'conn_baffle_far_n', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 25.0, maxX: 37.0, minY: 0.0, maxY: 5.0, minZ: -58.2, maxZ: -57.0 },
+  { id: 'conn_corner_keep_n', zone: 'site_b', category: 'wall', material: 'desert_fortress_wall', minX: 43.0, maxX: 52.5, minY: 0.0, maxY: 5.6, minZ: -65.0, maxZ: -53.0 },
+  { id: 'conn_mid_div_n', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: -10.5, maxX: 4.5, minY: 0.0, maxY: 4.8, minZ: -43.2, maxZ: -42.0 },
+  { id: 'conn_arch_b_n', zone: 'site_b', category: 'wall', material: 'desert_arch_stone', minX: 37.0, maxX: 43.0, minY: 3.6, maxY: 5.0, minZ: -58.2, maxZ: -57.0 },
+  { id: 'conn_crate_mid_n', zone: 'mid', category: 'cover_med', material: 'desert_wood_crate', minX: -1.5, maxX: 1.5, minY: 0.0, maxY: 1.35, minZ: -49.5, maxZ: -47.8 },
+  { id: 'conn_sandbag_e_n', zone: 'site_b', category: 'cover_low', material: 'desert_sandbag', minX: 21.5, maxX: 24.5, minY: 0.0, maxY: 0.9, minZ: -45.0, maxZ: -44.0 },
+];
+
+const DESERT_CONN_S_COLLIDERS: readonly MapCollider[] =
+  DESERT_CONN_N_COLLIDERS.map((box) =>
+    mirror180(box, box.id.replace(/_n$/, '_s'))
+  );
+
+// === D. Batı A Bölgesi — Uzun Çarşı, A Terası & 2 Eğimli Rampa (58) ===
+const DESERT_SITE_A_Z_NORTH: readonly MapCollider[] = [
+  { id: 'a_shop_n', zone: 'site_a', category: 'wall', material: 'desert_sandstone_wall', minX: -40.5, maxX: -33.5, minY: 0.0, maxY: 4.8, minZ: -29.5, maxZ: -24.5 },
+  { id: 'a_shop_roof_n', zone: 'site_a', category: 'ceiling', material: 'desert_terracotta_roof', minX: -40.9, maxX: -33.1, minY: 4.8, maxY: 5.3, minZ: -29.9, maxZ: -24.1 },
+  { id: 'a_stall_w_n', zone: 'site_a', category: 'cover_med', material: 'desert_sandstone_trim', minX: -32.0, maxX: -25.2, minY: 0.0, maxY: 1.35, minZ: -16.6, maxZ: -15.6 },
+  { id: 'a_pillar_n', zone: 'site_a', category: 'pillar', material: 'desert_arch_stone', minX: -36.6, maxX: -35.0, minY: 0.0, maxY: 4.2, minZ: -10.8, maxZ: -9.2 },
+  { id: 'a_sandbag_out_n', zone: 'site_a', category: 'cover_low', material: 'desert_sandbag', minX: -39.8, maxX: -36.8, minY: 0.0, maxY: 0.9, minZ: -6.5, maxZ: -5.5 },
+  { id: 'a_sandbag_in_n', zone: 'site_a', category: 'cover_low', material: 'desert_sandbag', minX: -26.5, maxX: -23.5, minY: 0.0, maxY: 0.9, minZ: -8.2, maxZ: -7.2 },
+];
+
+const DESERT_SITE_A_COLLIDERS: readonly MapCollider[] = [
+  // Yükseltilmiş A Platformu (18)
+  { id: 'a_terrace_deck', zone: 'site_a', category: 'catwalk', material: 'desert_stone_floor', minX: -52.5, maxX: -42.5, minY: 2.75, maxY: 3.0, minZ: -12.0, maxZ: 12.0 },
+  { id: 'a_terrace_roof', zone: 'site_a', category: 'ceiling', material: 'desert_terracotta_roof', minX: -52.5, maxX: -42.3, minY: 6.2, maxY: 6.7, minZ: -12.2, maxZ: 12.2 },
+  { id: 'a_arcade_pier_out_n', zone: 'site_a', category: 'pillar', material: 'desert_sandstone_trim', minX: -43.7, maxX: -42.5, minY: 0.0, maxY: 2.75, minZ: -12.0, maxZ: -10.6 },
+  { id: 'a_arcade_pier_in_n', zone: 'site_a', category: 'pillar', material: 'desert_sandstone_trim', minX: -43.7, maxX: -42.5, minY: 0.0, maxY: 2.75, minZ: -4.6, maxZ: -3.2 },
+  { id: 'a_arcade_pier_in_s', zone: 'site_a', category: 'pillar', material: 'desert_sandstone_trim', minX: -43.7, maxX: -42.5, minY: 0.0, maxY: 2.75, minZ: 3.2, maxZ: 4.6 },
+  { id: 'a_arcade_pier_out_s', zone: 'site_a', category: 'pillar', material: 'desert_sandstone_trim', minX: -43.7, maxX: -42.5, minY: 0.0, maxY: 2.75, minZ: 10.6, maxZ: 12.0 },
+  { id: 'a_terrace_para_n', zone: 'site_a', category: 'cover_med', material: 'desert_sandstone_trim', minX: -43.1, maxX: -42.5, minY: 3.0, maxY: 3.92, minZ: -12.0, maxZ: -7.5 },
+  { id: 'a_terrace_para_c', zone: 'site_a', category: 'cover_med', material: 'desert_sandstone_trim', minX: -43.1, maxX: -42.5, minY: 3.0, maxY: 3.92, minZ: -3.2, maxZ: 3.2 },
+  { id: 'a_terrace_para_s', zone: 'site_a', category: 'cover_med', material: 'desert_sandstone_trim', minX: -43.1, maxX: -42.5, minY: 3.0, maxY: 3.92, minZ: 7.5, maxZ: 12.0 },
+  { id: 'a_terrace_end_n', zone: 'site_a', category: 'cover_med', material: 'desert_sandstone_trim', minX: -47.5, maxX: -43.1, minY: 3.0, maxY: 3.92, minZ: -12.0, maxZ: -11.4 },
+  { id: 'a_terrace_end_s', zone: 'site_a', category: 'cover_med', material: 'desert_sandstone_trim', minX: -47.5, maxX: -43.1, minY: 3.0, maxY: 3.92, minZ: 11.4, maxZ: 12.0 },
+  { id: 'a_terrace_col_out_n', zone: 'site_a', category: 'pillar', material: 'desert_arch_stone', minX: -43.3, maxX: -42.5, minY: 3.92, maxY: 6.2, minZ: -11.8, maxZ: -10.8 },
+  { id: 'a_terrace_col_in_n', zone: 'site_a', category: 'pillar', material: 'desert_arch_stone', minX: -43.3, maxX: -42.5, minY: 3.92, maxY: 6.2, minZ: -3.2, maxZ: -2.2 },
+  { id: 'a_terrace_col_in_s', zone: 'site_a', category: 'pillar', material: 'desert_arch_stone', minX: -43.3, maxX: -42.5, minY: 3.92, maxY: 6.2, minZ: 2.2, maxZ: 3.2 },
+  { id: 'a_terrace_col_out_s', zone: 'site_a', category: 'pillar', material: 'desert_arch_stone', minX: -43.3, maxX: -42.5, minY: 3.92, maxY: 6.2, minZ: 10.8, maxZ: 11.8 },
+  { id: 'a_terrace_crate', zone: 'site_a', category: 'cover_low', material: 'desert_wood_crate', minX: -49.0, maxX: -47.2, minY: 3.0, maxY: 3.9, minZ: -1.0, maxZ: 1.0 },
+  { id: 'a_arcade_crate_n', zone: 'site_a', category: 'cover_med', material: 'desert_wood_crate', minX: -49.8, maxX: -48.0, minY: 0.0, maxY: 1.3, minZ: -6.5, maxZ: -5.0 },
+  { id: 'a_arcade_crate_s', zone: 'site_a', category: 'cover_med', material: 'desert_wood_crate', minX: -49.8, maxX: -48.0, minY: 0.0, maxY: 1.3, minZ: 5.0, maxZ: 6.5 },
+  // Kuzey & Güney Pürüzsüz A Rampaları (24 basamak + 2 bordür = 26)
+  ...buildRampSteps('a_ramp_n_', 'site_a', 'desert_stone_stair', -51.5, -47.5, 12, 0.25, -24.0, 1),
+  ...buildRampSteps('a_ramp_s_', 'site_a', 'desert_stone_stair', -51.5, -47.5, 12, 0.25, 24.0, -1),
+  { id: 'a_ramp_curb_n', zone: 'site_a', category: 'wall', material: 'desert_sandstone_trim', minX: -47.5, maxX: -46.9, minY: 0.0, maxY: 1.45, minZ: -19.0, maxZ: -12.0 },
+  { id: 'a_ramp_curb_s', zone: 'site_a', category: 'wall', material: 'desert_sandstone_trim', minX: -47.5, maxX: -46.9, minY: 0.0, maxY: 1.45, minZ: 12.0, maxZ: 19.0 },
+  // Uzun Çarşı Dükkanları & Pazar Avlusu Siperleri (14)
+  ...DESERT_SITE_A_Z_NORTH,
+  ...DESERT_SITE_A_Z_NORTH.map((box) => mirrorZ(box, box.id.replace(/_n$/, '_s'))),
+  { id: 'a_plaza_crate_main', zone: 'site_a', category: 'cover_med', material: 'desert_wood_crate', minX: -32.2, maxX: -30.0, minY: 0.0, maxY: 1.45, minZ: -1.2, maxZ: 1.2 },
+  { id: 'a_plaza_crate_step', zone: 'site_a', category: 'cover_low', material: 'desert_wood_crate', minX: -30.0, maxX: -28.4, minY: 0.0, maxY: 0.9, minZ: -1.0, maxZ: 1.0 },
+];
+
+// === E. Orta Hat — Çift Kapı + İki Eğimli Short + Kemerli Alt Geçitler (89, %100 180° simetrik) ===
+const DESERT_MID_180_NORTH: readonly MapCollider[] = [
+  { id: 'mid_baffle_n', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: -6.5, maxX: 2.5, minY: 0.0, maxY: 4.4, minZ: -12.2, maxZ: -11.0 },
+  { id: 'mid_crate_w_n', zone: 'mid', category: 'cover_med', material: 'desert_wood_crate', minX: -8.2, maxX: -6.4, minY: 0.0, maxY: 1.35, minZ: -6.8, maxZ: -5.4 },
+  { id: 'mid_sandbag_e_n', zone: 'mid', category: 'cover_low', material: 'desert_sandbag', minX: 5.2, maxX: 8.2, minY: 0.0, maxY: 0.9, minZ: -7.0, maxZ: -6.0 },
+  { id: 'mid_pillar_c_n', zone: 'mid', category: 'pillar', material: 'desert_sandstone_trim', minX: -0.8, maxX: 0.8, minY: 0.0, maxY: 1.1, minZ: -18.0, maxZ: -16.8 },
+  { id: 'underpass_in_w_n', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: -16.8, maxX: -2.5, minY: 0.0, maxY: 3.2, minZ: -24.3, maxZ: -23.5 },
+  { id: 'underpass_in_e_n', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: 2.5, maxX: 16.8, minY: 0.0, maxY: 3.2, minZ: -24.3, maxZ: -23.5 },
+  { id: 'underpass_out_w_n', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: -16.8, maxX: -2.5, minY: 0.0, maxY: 3.2, minZ: -29.0, maxZ: -28.2 },
+  { id: 'underpass_out_e_n', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: 2.5, maxX: 16.8, minY: 0.0, maxY: 3.2, minZ: -29.0, maxZ: -28.2 },
+  { id: 'underpass_roof_n', zone: 'mid', category: 'ceiling', material: 'desert_arch_stone', minX: -16.8, maxX: 16.8, minY: 3.2, maxY: 3.9, minZ: -29.0, maxZ: -23.5 },
+];
+
+const DESERT_MID_COLLIDERS: readonly MapCollider[] = [
+  // A↔Mid ve Mid↔B Bölme Binaları & Kemerleri (14)
+  { id: 'mid_div_w_n', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: -20.0, maxX: -16.8, minY: 0.0, maxY: 5.2, minZ: -22.0, maxZ: -9.0 },
+  { id: 'mid_div_w_s', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: -20.0, maxX: -16.8, minY: 0.0, maxY: 5.2, minZ: 9.0, maxZ: 22.0 },
+  { id: 'mid_div_e_n', zone: 'mid', category: 'wall', material: 'desert_timber_wall', minX: 16.8, maxX: 20.0, minY: 0.0, maxY: 5.2, minZ: -22.0, maxZ: -9.0 },
+  { id: 'mid_div_e_s', zone: 'mid', category: 'wall', material: 'desert_timber_wall', minX: 16.8, maxX: 20.0, minY: 0.0, maxY: 5.2, minZ: 9.0, maxZ: 22.0 },
+  { id: 'mid_div_w_roof_n', zone: 'mid', category: 'ceiling', material: 'desert_terracotta_roof', minX: -20.0, maxX: -16.8, minY: 5.2, maxY: 5.8, minZ: -22.0, maxZ: -9.0 },
+  { id: 'mid_div_w_roof_s', zone: 'mid', category: 'ceiling', material: 'desert_terracotta_roof', minX: -20.0, maxX: -16.8, minY: 5.2, maxY: 5.8, minZ: 9.0, maxZ: 22.0 },
+  { id: 'mid_div_e_roof_n', zone: 'mid', category: 'ceiling', material: 'desert_terracotta_roof', minX: 16.8, maxX: 20.0, minY: 5.2, maxY: 5.8, minZ: -22.0, maxZ: -9.0 },
+  { id: 'mid_div_e_roof_s', zone: 'mid', category: 'ceiling', material: 'desert_terracotta_roof', minX: 16.8, maxX: 20.0, minY: 5.2, maxY: 5.8, minZ: 9.0, maxZ: 22.0 },
+  { id: 'mid_arch_pier_w_n', zone: 'mid', category: 'pillar', material: 'desert_arch_stone', minX: -20.0, maxX: -16.8, minY: 0.0, maxY: 3.6, minZ: -9.0, maxZ: -4.2 },
+  { id: 'mid_arch_pier_w_s', zone: 'mid', category: 'pillar', material: 'desert_arch_stone', minX: -20.0, maxX: -16.8, minY: 0.0, maxY: 3.6, minZ: 4.2, maxZ: 9.0 },
+  { id: 'mid_arch_pier_e_n', zone: 'mid', category: 'pillar', material: 'desert_arch_stone', minX: 16.8, maxX: 20.0, minY: 0.0, maxY: 3.6, minZ: -9.0, maxZ: -4.2 },
+  { id: 'mid_arch_pier_e_s', zone: 'mid', category: 'pillar', material: 'desert_arch_stone', minX: 16.8, maxX: 20.0, minY: 0.0, maxY: 3.6, minZ: 4.2, maxZ: 9.0 },
+  { id: 'mid_arch_lintel_w', zone: 'mid', category: 'wall', material: 'desert_arch_stone', minX: -20.0, maxX: -16.8, minY: 3.6, maxY: 5.2, minZ: -4.2, maxZ: 4.2 },
+  { id: 'mid_arch_lintel_e', zone: 'mid', category: 'wall', material: 'desert_arch_stone', minX: 16.8, maxX: 20.0, minY: 3.6, maxY: 5.2, minZ: -4.2, maxZ: 4.2 },
+  // Batı & Doğu Eğimli Short / Catwalk (2 platform + 4 korkuluk + 48 rampa basamağı = 54)
+  { id: 'mid_short_w_deck', zone: 'mid', category: 'catwalk', material: 'desert_stone_floor', minX: -16.8, maxX: -13.6, minY: 2.15, maxY: 2.4, minZ: -9.0, maxZ: 9.0 },
+  { id: 'mid_short_e_deck', zone: 'mid', category: 'catwalk', material: 'desert_stone_floor', minX: 13.6, maxX: 16.8, minY: 2.15, maxY: 2.4, minZ: -9.0, maxZ: 9.0 },
+  { id: 'mid_short_w_rail_n', zone: 'mid', category: 'cover_med', material: 'desert_sandstone_trim', minX: -14.1, maxX: -13.6, minY: 2.4, maxY: 3.28, minZ: -9.0, maxZ: -2.4 },
+  { id: 'mid_short_w_rail_s', zone: 'mid', category: 'cover_med', material: 'desert_sandstone_trim', minX: -14.1, maxX: -13.6, minY: 2.4, maxY: 3.28, minZ: 2.4, maxZ: 9.0 },
+  { id: 'mid_short_e_rail_n', zone: 'mid', category: 'cover_med', material: 'desert_sandstone_trim', minX: 13.6, maxX: 14.1, minY: 2.4, maxY: 3.28, minZ: -9.0, maxZ: -2.4 },
+  { id: 'mid_short_e_rail_s', zone: 'mid', category: 'cover_med', material: 'desert_sandstone_trim', minX: 13.6, maxX: 14.1, minY: 2.4, maxY: 3.28, minZ: 2.4, maxZ: 9.0 },
+  ...buildRampSteps('mid_sw_rn_', 'mid', 'desert_stone_stair', -16.8, -13.8, 12, 0.2, -21.0, 1),
+  ...buildRampSteps('mid_sw_rs_', 'mid', 'desert_stone_stair', -16.8, -13.8, 12, 0.2, 21.0, -1),
+  ...buildRampSteps('mid_se_rn_', 'mid', 'desert_stone_stair', 13.8, 16.8, 12, 0.2, -21.0, 1),
+  ...buildRampSteps('mid_se_rs_', 'mid', 'desert_stone_stair', 13.8, 16.8, 12, 0.2, 21.0, -1),
+  // Orta Çift Kapılı Meydan & Alt Geçitler (3 + 9 × 2 = 21)
+  { id: 'mid_door_w', zone: 'mid', category: 'wall', material: 'desert_arch_stone', minX: -11.2, maxX: -1.6, minY: 0.0, maxY: 4.8, minZ: -0.8, maxZ: 0.8 },
+  { id: 'mid_door_e', zone: 'mid', category: 'wall', material: 'desert_arch_stone', minX: 1.6, maxX: 11.2, minY: 0.0, maxY: 4.8, minZ: -0.8, maxZ: 0.8 },
+  { id: 'mid_door_lintel', zone: 'mid', category: 'wall', material: 'desert_arch_stone', minX: -1.6, maxX: 1.6, minY: 3.2, maxY: 4.8, minZ: -0.8, maxZ: 0.8 },
+  ...DESERT_MID_180_NORTH,
+  ...DESERT_MID_180_NORTH.map((box) => mirror180(box, box.id.replace(/_n$/, '_s'))),
+];
+
+// === F. Doğu B Bölgesi — 4 Odalı Taş Bedesten & Dar Kıvrımlı Tüneller (53, Z-simetrik) ===
+const DESERT_SITE_B_Z_NORTH: readonly MapCollider[] = [
+  // Bedesten kuzey dış duvarı (3)
+  { id: 'b_bed_wall_nw', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 24.0, maxX: 32.4, minY: 0.0, maxY: 4.2, minZ: -14.0, maxZ: -13.2 },
+  { id: 'b_bed_wall_ne', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 35.6, maxX: 44.0, minY: 0.0, maxY: 4.2, minZ: -14.0, maxZ: -13.2 },
+  { id: 'b_bed_lintel_n', zone: 'site_b', category: 'wall', material: 'desert_arch_stone', minX: 32.4, maxX: 35.6, minY: 2.8, maxY: 4.2, minZ: -14.0, maxZ: -13.2 },
+  // Bedesten batı/doğu kuzey yarı duvarları (2)
+  { id: 'b_bed_wall_wn', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 24.0, maxX: 24.8, minY: 0.0, maxY: 4.2, minZ: -13.2, maxZ: -1.6 },
+  { id: 'b_bed_wall_en', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 43.2, maxX: 44.0, minY: 0.0, maxY: 4.2, minZ: -13.2, maxZ: -1.6 },
+  // 4 Odalı İç Bölme Duvarları kuzey yarısı (4)
+  { id: 'b_bed_part_w_n', zone: 'site_b', category: 'wall', material: 'desert_timber_wall', minX: 24.8, maxX: 28.4, minY: 0.0, maxY: 4.2, minZ: -5.2, maxZ: -4.5 },
+  { id: 'b_bed_part_c_n', zone: 'site_b', category: 'wall', material: 'desert_timber_wall', minX: 31.4, maxX: 36.6, minY: 0.0, maxY: 4.2, minZ: -5.2, maxZ: -4.5 },
+  { id: 'b_bed_part_e_n', zone: 'site_b', category: 'wall', material: 'desert_timber_wall', minX: 39.6, maxX: 43.2, minY: 0.0, maxY: 4.2, minZ: -5.2, maxZ: -4.5 },
+  { id: 'b_bed_spine_n', zone: 'site_b', category: 'wall', material: 'desert_timber_wall', minX: 33.6, maxX: 34.4, minY: 0.0, maxY: 4.2, minZ: -13.2, maxZ: -9.2 },
+  // Bedesten kuzey çatı şeridi (1)
+  { id: 'b_bed_roof_n', zone: 'site_b', category: 'ceiling', material: 'desert_terracotta_roof', minX: 23.6, maxX: 44.4, minY: 4.2, maxY: 4.8, minZ: -14.4, maxZ: -4.5 },
+  // Bedesten iç & yan sokak siperleri kuzey yarısı (4)
+  { id: 'b_bed_crate_w_n', zone: 'site_b', category: 'cover_med', material: 'desert_wood_crate', minX: 26.2, maxX: 27.8, minY: 0.0, maxY: 1.35, minZ: -11.2, maxZ: -9.8 },
+  { id: 'b_bed_crate_e_n', zone: 'site_b', category: 'cover_med', material: 'desert_wood_crate', minX: 40.2, maxX: 41.8, minY: 0.0, maxY: 1.35, minZ: -11.2, maxZ: -9.8 },
+  { id: 'b_bed_sandbag_n', zone: 'site_b', category: 'cover_low', material: 'desert_sandbag', minX: 29.4, maxX: 32.2, minY: 0.0, maxY: 0.9, minZ: -3.6, maxZ: -2.8 },
+  { id: 'b_east_alley_crate_n', zone: 'site_b', category: 'cover_med', material: 'desert_wood_crate', minX: 46.5, maxX: 48.2, minY: 0.0, maxY: 1.35, minZ: -6.6, maxZ: -5.0 },
+  // Kuzey Dar Kıvrımlı Taş Tünel & Doğu Arka Sokak (10)
+  { id: 'b_tun_house_w_n', zone: 'site_b', category: 'wall', material: 'desert_timber_wall', minX: 22.0, maxX: 29.0, minY: 0.0, maxY: 4.6, minZ: -28.0, maxZ: -18.5 },
+  { id: 'b_tun_house_w_rf_n', zone: 'site_b', category: 'ceiling', material: 'desert_terracotta_roof', minX: 21.6, maxX: 29.4, minY: 4.6, maxY: 5.1, minZ: -28.4, maxZ: -18.1 },
+  { id: 'b_tun_house_e_n', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 35.0, maxX: 44.0, minY: 0.0, maxY: 4.8, minZ: -29.0, maxZ: -19.0 },
+  { id: 'b_tun_house_e_rf_n', zone: 'site_b', category: 'ceiling', material: 'desert_terracotta_roof', minX: 34.6, maxX: 44.4, minY: 4.8, maxY: 5.3, minZ: -29.4, maxZ: -18.6 },
+  { id: 'b_tun_roof_n', zone: 'site_b', category: 'ceiling', material: 'desert_arch_stone', minX: 29.0, maxX: 35.0, minY: 3.2, maxY: 3.9, minZ: -27.0, maxZ: -20.0 },
+  { id: 'b_tun_kink_w_n', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 29.0, maxX: 31.8, minY: 0.0, maxY: 3.2, minZ: -25.5, maxZ: -24.7 },
+  { id: 'b_tun_kink_e_n', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 32.2, maxX: 35.0, minY: 0.0, maxY: 3.2, minZ: -21.8, maxZ: -21.0 },
+  { id: 'b_alley_alcove_n', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 48.5, maxX: 52.5, minY: 0.0, maxY: 4.4, minZ: -24.0, maxZ: -20.0 },
+  { id: 'b_alley_crate_n', zone: 'site_b', category: 'cover_med', material: 'desert_wood_crate', minX: 22.2, maxX: 23.8, minY: 0.0, maxY: 1.35, minZ: -16.4, maxZ: -15.0 },
+  { id: 'b_alley_sandbag_n', zone: 'site_b', category: 'cover_low', material: 'desert_sandbag', minX: 31.0, maxX: 33.8, minY: 0.0, maxY: 0.9, minZ: -31.2, maxZ: -30.2 },
+];
+
+const DESERT_SITE_B_COLLIDERS: readonly MapCollider[] = [
+  ...DESERT_SITE_B_Z_NORTH,
+  ...DESERT_SITE_B_Z_NORTH.map((box) =>
+    mirrorZ(
+      box,
+      box.id.endsWith('_nw')
+        ? box.id.replace(/_nw$/, '_sw')
+        : box.id.endsWith('_ne')
+          ? box.id.replace(/_ne$/, '_se')
+          : box.id.endsWith('_wn')
+            ? box.id.replace(/_wn$/, '_ws')
+            : box.id.endsWith('_en')
+              ? box.id.replace(/_en$/, '_es')
+              : box.id.replace(/_n$/, '_s')
+    )
+  ),
+  // Orta Z = 0 elemanları (5)
+  { id: 'b_bed_lintel_w', zone: 'site_b', category: 'wall', material: 'desert_arch_stone', minX: 24.0, maxX: 24.8, minY: 2.8, maxY: 4.2, minZ: -1.6, maxZ: 1.6 },
+  { id: 'b_bed_lintel_e', zone: 'site_b', category: 'wall', material: 'desert_arch_stone', minX: 43.2, maxX: 44.0, minY: 2.8, maxY: 4.2, minZ: -1.6, maxZ: 1.6 },
+  { id: 'b_bed_roof_w', zone: 'site_b', category: 'ceiling', material: 'desert_terracotta_roof', minX: 23.6, maxX: 30.5, minY: 4.2, maxY: 4.8, minZ: -4.5, maxZ: 4.5 },
+  { id: 'b_bed_roof_e', zone: 'site_b', category: 'ceiling', material: 'desert_terracotta_roof', minX: 37.5, maxX: 44.4, minY: 4.2, maxY: 4.8, minZ: -4.5, maxZ: 4.5 },
+  { id: 'b_bed_center_crate', zone: 'site_b', category: 'cover_med', material: 'desert_wood_crate', minX: 33.0, maxX: 35.0, minY: 0.0, maxY: 1.4, minZ: -1.0, maxZ: 1.0 },
+];
+
+/**
+ * TARİHİ KASABA — 255 çakışmasız AABB çarpışma ve sahne kutusu (105×130 m).
+ * Kaynak: design/V1_7_0_MAP_REWORK_SPEC.md §2.3
  */
 export const DESERT_MAP_COLLIDERS: readonly MapCollider[] = [
-  // === Dış Kabuk (5) ===
-  { id: 'desert_shell_floor', zone: 'shell', category: 'floor', material: 'desert_sand_cobble', minX: -43.0, maxX: 43.0, minY: -0.6, maxY: 0.0, minZ: -53.0, maxZ: 53.0 },
-  { id: 'desert_shell_wall_w', zone: 'shell', category: 'wall', material: 'desert_fortress_wall', minX: -43.0, maxX: -42.0, minY: 0.0, maxY: 5.8, minZ: -52.0, maxZ: 52.0 },
-  { id: 'desert_shell_wall_e', zone: 'shell', category: 'wall', material: 'desert_fortress_wall', minX: 42.0, maxX: 43.0, minY: 0.0, maxY: 5.8, minZ: -52.0, maxZ: 52.0 },
-  { id: 'desert_shell_wall_n', zone: 'shell', category: 'wall', material: 'desert_spawn_red', minX: -43.0, maxX: 43.0, minY: 0.0, maxY: 5.8, minZ: -53.0, maxZ: -52.0 },
-  { id: 'desert_shell_wall_s', zone: 'shell', category: 'wall', material: 'desert_spawn_blue', minX: -43.0, maxX: 43.0, minY: 0.0, maxY: 5.8, minZ: 52.0, maxZ: 53.0 },
+  // === A. Dış Kabuk (5) ===
+  { id: 'desert_shell_floor', zone: 'shell', category: 'floor', material: 'desert_sand_cobble', minX: -53.5, maxX: 53.5, minY: -0.6, maxY: 0.0, minZ: -66.0, maxZ: 66.0 },
+  { id: 'desert_shell_wall_w', zone: 'shell', category: 'wall', material: 'desert_fortress_wall', minX: -53.5, maxX: -52.5, minY: 0.0, maxY: 6.2, minZ: -65.0, maxZ: 65.0 },
+  { id: 'desert_shell_wall_e', zone: 'shell', category: 'wall', material: 'desert_fortress_wall', minX: 52.5, maxX: 53.5, minY: 0.0, maxY: 6.2, minZ: -65.0, maxZ: 65.0 },
+  { id: 'desert_shell_wall_n', zone: 'shell', category: 'wall', material: 'desert_fortress_wall', minX: -53.5, maxX: 53.5, minY: 0.0, maxY: 6.2, minZ: -66.0, maxZ: -65.0 },
+  { id: 'desert_shell_wall_s', zone: 'shell', category: 'wall', material: 'desert_fortress_wall', minX: -53.5, maxX: 53.5, minY: 0.0, maxY: 6.2, minZ: 65.0, maxZ: 66.0 },
 
-  // === Kuzey/Güney Üs, 3 Çıkış, Anti-LOS & Köşe Kuleleri (38) ===
-  { id: 'base_wall_w1_n', zone: 'spawn', category: 'wall', material: 'desert_fortress_wall', minX: -42.0, maxX: -31.0, minY: 0.0, maxY: 5.2, minZ: -39.2, maxZ: -38.0 },
-  { id: 'base_wall_w1_s', zone: 'spawn', category: 'wall', material: 'desert_fortress_wall', minX: -42.0, maxX: -31.0, minY: 0.0, maxY: 5.2, minZ: 38.0, maxZ: 39.2 },
-  { id: 'base_wall_w2_n', zone: 'spawn', category: 'wall', material: 'desert_fortress_wall', minX: -26.6, maxX: -2.4, minY: 0.0, maxY: 5.2, minZ: -39.2, maxZ: -38.0 },
-  { id: 'base_wall_w2_s', zone: 'spawn', category: 'wall', material: 'desert_fortress_wall', minX: -26.6, maxX: -2.4, minY: 0.0, maxY: 5.2, minZ: 38.0, maxZ: 39.2 },
-  { id: 'base_wall_e2_n', zone: 'spawn', category: 'wall', material: 'desert_fortress_wall', minX: 2.4, maxX: 26.6, minY: 0.0, maxY: 5.2, minZ: -39.2, maxZ: -38.0 },
-  { id: 'base_wall_e2_s', zone: 'spawn', category: 'wall', material: 'desert_fortress_wall', minX: 2.4, maxX: 26.6, minY: 0.0, maxY: 5.2, minZ: 38.0, maxZ: 39.2 },
-  { id: 'base_wall_e1_n', zone: 'spawn', category: 'wall', material: 'desert_fortress_wall', minX: 31.0, maxX: 42.0, minY: 0.0, maxY: 5.2, minZ: -39.2, maxZ: -38.0 },
-  { id: 'base_wall_e1_s', zone: 'spawn', category: 'wall', material: 'desert_fortress_wall', minX: 31.0, maxX: 42.0, minY: 0.0, maxY: 5.2, minZ: 38.0, maxZ: 39.2 },
-  { id: 'base_arch_a_n', zone: 'spawn', category: 'wall', material: 'desert_arch_stone', minX: -31.0, maxX: -26.6, minY: 3.6, maxY: 5.2, minZ: -39.2, maxZ: -38.0 },
-  { id: 'base_arch_a_s', zone: 'spawn', category: 'wall', material: 'desert_arch_stone', minX: -31.0, maxX: -26.6, minY: 3.6, maxY: 5.2, minZ: 38.0, maxZ: 39.2 },
-  { id: 'base_arch_mid_n', zone: 'spawn', category: 'wall', material: 'desert_arch_stone', minX: -2.4, maxX: 2.4, minY: 3.6, maxY: 5.2, minZ: -39.2, maxZ: -38.0 },
-  { id: 'base_arch_mid_s', zone: 'spawn', category: 'wall', material: 'desert_arch_stone', minX: -2.4, maxX: 2.4, minY: 3.6, maxY: 5.2, minZ: 38.0, maxZ: 39.2 },
-  { id: 'base_arch_b_n', zone: 'spawn', category: 'wall', material: 'desert_arch_stone', minX: 26.6, maxX: 31.0, minY: 3.6, maxY: 5.2, minZ: -39.2, maxZ: -38.0 },
-  { id: 'base_arch_b_s', zone: 'spawn', category: 'wall', material: 'desert_arch_stone', minX: 26.6, maxX: 31.0, minY: 3.6, maxY: 5.2, minZ: 38.0, maxZ: 39.2 },
-  { id: 'base_baffle_a_n', zone: 'spawn', category: 'wall', material: 'desert_sandstone_wall', minX: -34.6, maxX: -23.0, minY: 0.0, maxY: 4.8, minZ: -34.4, maxZ: -33.2 },
-  { id: 'base_baffle_a_s', zone: 'spawn', category: 'wall', material: 'desert_sandstone_wall', minX: -34.6, maxX: -23.0, minY: 0.0, maxY: 4.8, minZ: 33.2, maxZ: 34.4 },
-  { id: 'base_baffle_mid_n', zone: 'spawn', category: 'wall', material: 'desert_sandstone_wall', minX: -6.2, maxX: 6.2, minY: 0.0, maxY: 4.8, minZ: -34.4, maxZ: -33.2 },
-  { id: 'base_baffle_mid_s', zone: 'spawn', category: 'wall', material: 'desert_sandstone_wall', minX: -6.2, maxX: 6.2, minY: 0.0, maxY: 4.8, minZ: 33.2, maxZ: 34.4 },
-  { id: 'base_baffle_b_n', zone: 'spawn', category: 'wall', material: 'desert_sandstone_wall', minX: 23.0, maxX: 34.6, minY: 0.0, maxY: 4.8, minZ: -34.4, maxZ: -33.2 },
-  { id: 'base_baffle_b_s', zone: 'spawn', category: 'wall', material: 'desert_sandstone_wall', minX: 23.0, maxX: 34.6, minY: 0.0, maxY: 4.8, minZ: 33.2, maxZ: 34.4 },
-  { id: 'base_inner_w_n', zone: 'spawn', category: 'wall', material: 'desert_sandstone_wall', minX: -42.0, maxX: -18.6, minY: 0.0, maxY: 5.2, minZ: -44.2, maxZ: -43.2 },
-  { id: 'base_inner_w_s', zone: 'spawn', category: 'wall', material: 'desert_sandstone_wall', minX: -42.0, maxX: -18.6, minY: 0.0, maxY: 5.2, minZ: 43.2, maxZ: 44.2 },
-  { id: 'base_inner_c_n', zone: 'spawn', category: 'wall', material: 'desert_sandstone_wall', minX: -13.8, maxX: 13.8, minY: 0.0, maxY: 5.2, minZ: -44.2, maxZ: -43.2 },
-  { id: 'base_inner_c_s', zone: 'spawn', category: 'wall', material: 'desert_sandstone_wall', minX: -13.8, maxX: 13.8, minY: 0.0, maxY: 5.2, minZ: 43.2, maxZ: 44.2 },
-  { id: 'base_inner_e_n', zone: 'spawn', category: 'wall', material: 'desert_sandstone_wall', minX: 18.6, maxX: 42.0, minY: 0.0, maxY: 5.2, minZ: -44.2, maxZ: -43.2 },
-  { id: 'base_inner_e_s', zone: 'spawn', category: 'wall', material: 'desert_sandstone_wall', minX: 18.6, maxX: 42.0, minY: 0.0, maxY: 5.2, minZ: 43.2, maxZ: 44.2 },
-  { id: 'base_inner_arch_w_n', zone: 'spawn', category: 'wall', material: 'desert_arch_stone', minX: -18.6, maxX: -13.8, minY: 3.6, maxY: 5.2, minZ: -44.2, maxZ: -43.2 },
-  { id: 'base_inner_arch_w_s', zone: 'spawn', category: 'wall', material: 'desert_arch_stone', minX: -18.6, maxX: -13.8, minY: 3.6, maxY: 5.2, minZ: 43.2, maxZ: 44.2 },
-  { id: 'base_inner_arch_e_n', zone: 'spawn', category: 'wall', material: 'desert_arch_stone', minX: 13.8, maxX: 18.6, minY: 3.6, maxY: 5.2, minZ: -44.2, maxZ: -43.2 },
-  { id: 'base_inner_arch_e_s', zone: 'spawn', category: 'wall', material: 'desert_arch_stone', minX: 13.8, maxX: 18.6, minY: 3.6, maxY: 5.2, minZ: 43.2, maxZ: 44.2 },
-  { id: 'base_crate_w_n', zone: 'spawn', category: 'cover_med', material: 'desert_wood_crate', minX: -14.0, maxX: -12.0, minY: 0.0, maxY: 1.3, minZ: -41.8, maxZ: -40.4 },
-  { id: 'base_crate_w_s', zone: 'spawn', category: 'cover_med', material: 'desert_wood_crate', minX: -14.0, maxX: -12.0, minY: 0.0, maxY: 1.3, minZ: 40.4, maxZ: 41.8 },
-  { id: 'base_crate_e_n', zone: 'spawn', category: 'cover_med', material: 'desert_wood_crate', minX: 12.0, maxX: 14.0, minY: 0.0, maxY: 1.3, minZ: -41.8, maxZ: -40.4 },
-  { id: 'base_crate_e_s', zone: 'spawn', category: 'cover_med', material: 'desert_wood_crate', minX: 12.0, maxX: 14.0, minY: 0.0, maxY: 1.3, minZ: 40.4, maxZ: 41.8 },
-  { id: 'tower_nw_base_n', zone: 'spawn', category: 'pillar', material: 'desert_fortress_wall', minX: -42.0, maxX: -38.4, minY: 0.0, maxY: 7.2, minZ: -52.0, maxZ: -48.4 },
-  { id: 'tower_nw_base_s', zone: 'spawn', category: 'pillar', material: 'desert_fortress_wall', minX: -42.0, maxX: -38.4, minY: 0.0, maxY: 7.2, minZ: 48.4, maxZ: 52.0 },
-  { id: 'tower_ne_base_n', zone: 'spawn', category: 'pillar', material: 'desert_fortress_wall', minX: 38.4, maxX: 42.0, minY: 0.0, maxY: 7.2, minZ: -52.0, maxZ: -48.4 },
-  { id: 'tower_ne_base_s', zone: 'spawn', category: 'pillar', material: 'desert_fortress_wall', minX: 38.4, maxX: 42.0, minY: 0.0, maxY: 7.2, minZ: 48.4, maxZ: 52.0 },
-
-  // === A Bölgesi 2. Kat Teras, Kemerler, 2 × 10 Basamak Merdiven & Pazar Siperleri (55) ===
-  { id: 'a_terrace_deck', zone: 'site_a', category: 'catwalk', material: 'desert_stone_floor', minX: -42.0, maxX: -35.6, minY: 3.0, maxY: 3.3, minZ: -16.0, maxZ: 16.0 },
-  { id: 'a_arcade_pier_out_n', zone: 'site_a', category: 'pillar', material: 'desert_sandstone_trim', minX: -36.8, maxX: -35.6, minY: 0.0, maxY: 3.0, minZ: -16.0, maxZ: -14.6 },
-  { id: 'a_arcade_pier_out_s', zone: 'site_a', category: 'pillar', material: 'desert_sandstone_trim', minX: -36.8, maxX: -35.6, minY: 0.0, maxY: 3.0, minZ: 14.6, maxZ: 16.0 },
-  { id: 'a_arcade_pier_mid_n', zone: 'site_a', category: 'pillar', material: 'desert_sandstone_trim', minX: -36.8, maxX: -35.6, minY: 0.0, maxY: 3.0, minZ: -8.8, maxZ: -7.4 },
-  { id: 'a_arcade_pier_mid_s', zone: 'site_a', category: 'pillar', material: 'desert_sandstone_trim', minX: -36.8, maxX: -35.6, minY: 0.0, maxY: 3.0, minZ: 7.4, maxZ: 8.8 },
-  { id: 'a_arcade_pier_in_n', zone: 'site_a', category: 'pillar', material: 'desert_sandstone_trim', minX: -36.8, maxX: -35.6, minY: 0.0, maxY: 3.0, minZ: -2.6, maxZ: -1.4 },
-  { id: 'a_arcade_pier_in_s', zone: 'site_a', category: 'pillar', material: 'desert_sandstone_trim', minX: -36.8, maxX: -35.6, minY: 0.0, maxY: 3.0, minZ: 1.4, maxZ: 2.6 },
-  { id: 'a_terrace_para_out_n', zone: 'site_a', category: 'cover_med', material: 'desert_sandstone_trim', minX: -36.2, maxX: -35.6, minY: 3.3, maxY: 4.18, minZ: -16.0, maxZ: -10.0 },
-  { id: 'a_terrace_para_out_s', zone: 'site_a', category: 'cover_med', material: 'desert_sandstone_trim', minX: -36.2, maxX: -35.6, minY: 3.3, maxY: 4.18, minZ: 10.0, maxZ: 16.0 },
-  { id: 'a_terrace_para_mid_n', zone: 'site_a', category: 'cover_med', material: 'desert_sandstone_trim', minX: -36.2, maxX: -35.6, minY: 3.3, maxY: 4.18, minZ: -6.4, maxZ: -2.0 },
-  { id: 'a_terrace_para_mid_s', zone: 'site_a', category: 'cover_med', material: 'desert_sandstone_trim', minX: -36.2, maxX: -35.6, minY: 3.3, maxY: 4.18, minZ: 2.0, maxZ: 6.4 },
-  { id: 'a_terrace_end_e_n', zone: 'site_a', category: 'cover_med', material: 'desert_sandstone_trim', minX: -38.4, maxX: -36.2, minY: 3.3, maxY: 4.18, minZ: -16.0, maxZ: -15.4 },
-  { id: 'a_terrace_end_e_s', zone: 'site_a', category: 'cover_med', material: 'desert_sandstone_trim', minX: -38.4, maxX: -36.2, minY: 3.3, maxY: 4.18, minZ: 15.4, maxZ: 16.0 },
-  { id: 'a_terrace_col_out_n', zone: 'site_a', category: 'pillar', material: 'desert_arch_stone', minX: -36.4, maxX: -35.6, minY: 4.18, maxY: 6.2, minZ: -15.4, maxZ: -14.4 },
-  { id: 'a_terrace_col_out_s', zone: 'site_a', category: 'pillar', material: 'desert_arch_stone', minX: -36.4, maxX: -35.6, minY: 4.18, maxY: 6.2, minZ: 14.4, maxZ: 15.4 },
-  { id: 'a_terrace_col_mid_n', zone: 'site_a', category: 'pillar', material: 'desert_arch_stone', minX: -36.4, maxX: -35.6, minY: 4.18, maxY: 6.2, minZ: -6.4, maxZ: -5.4 },
-  { id: 'a_terrace_col_mid_s', zone: 'site_a', category: 'pillar', material: 'desert_arch_stone', minX: -36.4, maxX: -35.6, minY: 4.18, maxY: 6.2, minZ: 5.4, maxZ: 6.4 },
-  { id: 'a_terrace_col_in_n', zone: 'site_a', category: 'pillar', material: 'desert_arch_stone', minX: -36.4, maxX: -35.6, minY: 4.18, maxY: 6.2, minZ: -2.8, maxZ: -2.0 },
-  { id: 'a_terrace_col_in_s', zone: 'site_a', category: 'pillar', material: 'desert_arch_stone', minX: -36.4, maxX: -35.6, minY: 4.18, maxY: 6.2, minZ: 2.0, maxZ: 2.8 },
-  { id: 'a_terrace_roof', zone: 'site_a', category: 'ceiling', material: 'desert_terracotta_roof', minX: -42.0, maxX: -35.4, minY: 6.2, maxY: 6.7, minZ: -16.2, maxZ: 16.2 },
-  { id: 'a_stair_s01_n', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 0.3, minZ: -26.0, maxZ: -25.0 },
-  { id: 'a_stair_s01_s', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 0.3, minZ: 25.0, maxZ: 26.0 },
-  { id: 'a_stair_s02_n', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 0.6, minZ: -25.0, maxZ: -24.0 },
-  { id: 'a_stair_s02_s', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 0.6, minZ: 24.0, maxZ: 25.0 },
-  { id: 'a_stair_s03_n', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 0.9, minZ: -24.0, maxZ: -23.0 },
-  { id: 'a_stair_s03_s', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 0.9, minZ: 23.0, maxZ: 24.0 },
-  { id: 'a_stair_s04_n', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 1.2, minZ: -23.0, maxZ: -22.0 },
-  { id: 'a_stair_s04_s', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 1.2, minZ: 22.0, maxZ: 23.0 },
-  { id: 'a_stair_s05_n', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 1.5, minZ: -22.0, maxZ: -21.0 },
-  { id: 'a_stair_s05_s', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 1.5, minZ: 21.0, maxZ: 22.0 },
-  { id: 'a_stair_s06_n', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 1.8, minZ: -21.0, maxZ: -20.0 },
-  { id: 'a_stair_s06_s', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 1.8, minZ: 20.0, maxZ: 21.0 },
-  { id: 'a_stair_s07_n', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 2.1, minZ: -20.0, maxZ: -19.0 },
-  { id: 'a_stair_s07_s', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 2.1, minZ: 19.0, maxZ: 20.0 },
-  { id: 'a_stair_s08_n', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 2.4, minZ: -19.0, maxZ: -18.0 },
-  { id: 'a_stair_s08_s', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 2.4, minZ: 18.0, maxZ: 19.0 },
-  { id: 'a_stair_s09_n', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 2.7, minZ: -18.0, maxZ: -17.0 },
-  { id: 'a_stair_s09_s', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 2.7, minZ: 17.0, maxZ: 18.0 },
-  { id: 'a_stair_s10_n', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 3.0, minZ: -17.0, maxZ: -16.0 },
-  { id: 'a_stair_s10_s', zone: 'site_a', category: 'ramp', material: 'desert_stone_stair', minX: -41.6, maxX: -38.4, minY: 0.0, maxY: 3.0, minZ: 16.0, maxZ: 17.0 },
-  { id: 'a_stair_rail_n', zone: 'site_a', category: 'wall', material: 'desert_sandstone_trim', minX: -38.4, maxX: -37.8, minY: 0.0, maxY: 1.5, minZ: -22.0, maxZ: -16.0 },
-  { id: 'a_stair_rail_s', zone: 'site_a', category: 'wall', material: 'desert_sandstone_trim', minX: -38.4, maxX: -37.8, minY: 0.0, maxY: 1.5, minZ: 16.0, maxZ: 22.0 },
-  { id: 'a_plaza_center_crate', zone: 'site_a', category: 'cover_med', material: 'desert_wood_crate', minX: -25.4, maxX: -23.6, minY: 0.0, maxY: 1.35, minZ: -0.9, maxZ: 0.9 },
-  { id: 'a_plaza_sandbag_w_n', zone: 'site_a', category: 'cover_low', material: 'desert_sandbag', minX: -31.0, maxX: -28.0, minY: 0.0, maxY: 0.88, minZ: -6.5, maxZ: -5.5 },
-  { id: 'a_plaza_sandbag_w_s', zone: 'site_a', category: 'cover_low', material: 'desert_sandbag', minX: -31.0, maxX: -28.0, minY: 0.0, maxY: 0.88, minZ: 5.5, maxZ: 6.5 },
-  { id: 'a_plaza_sandbag_e_n', zone: 'site_a', category: 'cover_low', material: 'desert_sandbag', minX: -21.0, maxX: -18.2, minY: 0.0, maxY: 0.88, minZ: -9.0, maxZ: -8.0 },
-  { id: 'a_plaza_sandbag_e_s', zone: 'site_a', category: 'cover_low', material: 'desert_sandbag', minX: -21.0, maxX: -18.2, minY: 0.0, maxY: 0.88, minZ: 8.0, maxZ: 9.0 },
-  { id: 'a_stall_crate_n_n', zone: 'site_a', category: 'cover_med', material: 'desert_wood_crate', minX: -30.4, maxX: -27.6, minY: 0.0, maxY: 1.5, minZ: -16.2, maxZ: -14.0 },
-  { id: 'a_stall_crate_n_s', zone: 'site_a', category: 'cover_med', material: 'desert_wood_crate', minX: -30.4, maxX: -27.6, minY: 0.0, maxY: 1.5, minZ: 14.0, maxZ: 16.2 },
-  { id: 'a_stall_low_n_n', zone: 'site_a', category: 'cover_low', material: 'desert_sandbag', minX: -27.6, maxX: -25.6, minY: 0.0, maxY: 0.88, minZ: -15.8, maxZ: -14.2 },
-  { id: 'a_stall_low_n_s', zone: 'site_a', category: 'cover_low', material: 'desert_sandbag', minX: -27.6, maxX: -25.6, minY: 0.0, maxY: 0.88, minZ: 14.2, maxZ: 15.8 },
-  { id: 'a_north_cover_n', zone: 'site_a', category: 'cover_med', material: 'desert_wood_crate', minX: -24.8, maxX: -22.2, minY: 0.0, maxY: 1.4, minZ: -26.4, maxZ: -24.6 },
-  { id: 'a_north_cover_s', zone: 'site_a', category: 'cover_med', material: 'desert_wood_crate', minX: -24.8, maxX: -22.2, minY: 0.0, maxY: 1.4, minZ: 24.6, maxZ: 26.4 },
-  { id: 'a_west_pillar_n', zone: 'site_a', category: 'pillar', material: 'desert_sandstone_wall', minX: -33.2, maxX: -31.4, minY: 0.0, maxY: 3.6, minZ: -25.2, maxZ: -23.4 },
-  { id: 'a_west_pillar_s', zone: 'site_a', category: 'pillar', material: 'desert_sandstone_wall', minX: -33.2, maxX: -31.4, minY: 0.0, maxY: 3.6, minZ: 23.4, maxZ: 25.2 },
-
-  // === Mid Sütunlu Meydan, Revaklı Binalar & Kapalı Bayrak Kaçış Geçitleri (46) ===
-  { id: 'mid_w_house_body_n', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: -15.2, maxX: -11.4, minY: 0.0, maxY: 4.8, minZ: -17.6, maxZ: -5.6 },
-  { id: 'mid_w_house_body_s', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: -15.2, maxX: -11.4, minY: 0.0, maxY: 4.8, minZ: 5.6, maxZ: 17.6 },
-  { id: 'mid_w_house_roof_n', zone: 'mid', category: 'ceiling', material: 'desert_terracotta_roof', minX: -15.6, maxX: -11.0, minY: 4.8, maxY: 5.4, minZ: -18.0, maxZ: -5.2 },
-  { id: 'mid_w_house_roof_s', zone: 'mid', category: 'ceiling', material: 'desert_terracotta_roof', minX: -15.6, maxX: -11.0, minY: 4.8, maxY: 5.4, minZ: 5.2, maxZ: 18.0 },
-  { id: 'mid_w_arch_pier_n', zone: 'mid', category: 'pillar', material: 'desert_arch_stone', minX: -15.2, maxX: -11.4, minY: 0.0, maxY: 3.6, minZ: -5.6, maxZ: -2.8 },
-  { id: 'mid_w_arch_pier_s', zone: 'mid', category: 'pillar', material: 'desert_arch_stone', minX: -15.2, maxX: -11.4, minY: 0.0, maxY: 3.6, minZ: 2.8, maxZ: 5.6 },
-  { id: 'mid_w_arch_lintel', zone: 'mid', category: 'wall', material: 'desert_arch_stone', minX: -15.2, maxX: -11.4, minY: 3.6, maxY: 4.8, minZ: -2.8, maxZ: 2.8 },
-  { id: 'mid_pillar_w_n', zone: 'mid', category: 'pillar', material: 'desert_arch_stone', minX: -5.4, maxX: -3.8, minY: 0.0, maxY: 4.6, minZ: -6.2, maxZ: -4.6 },
-  { id: 'mid_pillar_w_s', zone: 'mid', category: 'pillar', material: 'desert_arch_stone', minX: -5.4, maxX: -3.8, minY: 0.0, maxY: 4.6, minZ: 4.6, maxZ: 6.2 },
-  { id: 'mid_pillar_e_n', zone: 'mid', category: 'pillar', material: 'desert_arch_stone', minX: 3.8, maxX: 5.4, minY: 0.0, maxY: 4.6, minZ: -6.2, maxZ: -4.6 },
-  { id: 'mid_pillar_e_s', zone: 'mid', category: 'pillar', material: 'desert_arch_stone', minX: 3.8, maxX: 5.4, minY: 0.0, maxY: 4.6, minZ: 4.6, maxZ: 6.2 },
-  { id: 'mid_portico_w_out_n', zone: 'mid', category: 'pillar', material: 'desert_sandstone_trim', minX: -11.4, maxX: -10.2, minY: 0.0, maxY: 3.4, minZ: -15.2, maxZ: -14.0 },
-  { id: 'mid_portico_w_out_s', zone: 'mid', category: 'pillar', material: 'desert_sandstone_trim', minX: -11.4, maxX: -10.2, minY: 0.0, maxY: 3.4, minZ: 14.0, maxZ: 15.2 },
-  { id: 'mid_portico_w_in_n', zone: 'mid', category: 'pillar', material: 'desert_sandstone_trim', minX: -11.4, maxX: -10.2, minY: 0.0, maxY: 3.4, minZ: -9.2, maxZ: -8.0 },
-  { id: 'mid_portico_w_in_s', zone: 'mid', category: 'pillar', material: 'desert_sandstone_trim', minX: -11.4, maxX: -10.2, minY: 0.0, maxY: 3.4, minZ: 8.0, maxZ: 9.2 },
-  { id: 'mid_portico_e_out_n', zone: 'mid', category: 'pillar', material: 'desert_sandstone_trim', minX: 10.2, maxX: 11.4, minY: 0.0, maxY: 3.4, minZ: -15.2, maxZ: -14.0 },
-  { id: 'mid_portico_e_out_s', zone: 'mid', category: 'pillar', material: 'desert_sandstone_trim', minX: 10.2, maxX: 11.4, minY: 0.0, maxY: 3.4, minZ: 14.0, maxZ: 15.2 },
-  { id: 'mid_portico_e_in_n', zone: 'mid', category: 'pillar', material: 'desert_sandstone_trim', minX: 10.2, maxX: 11.4, minY: 0.0, maxY: 3.4, minZ: -9.2, maxZ: -8.0 },
-  { id: 'mid_portico_e_in_s', zone: 'mid', category: 'pillar', material: 'desert_sandstone_trim', minX: 10.2, maxX: 11.4, minY: 0.0, maxY: 3.4, minZ: 8.0, maxZ: 9.2 },
-  { id: 'mid_cover_center_n', zone: 'mid', category: 'cover_low', material: 'desert_sandbag', minX: -2.2, maxX: 2.2, minY: 0.0, maxY: 0.88, minZ: -12.6, maxZ: -11.6 },
-  { id: 'mid_cover_center_s', zone: 'mid', category: 'cover_low', material: 'desert_sandbag', minX: -2.2, maxX: 2.2, minY: 0.0, maxY: 0.88, minZ: 11.6, maxZ: 12.6 },
-  { id: 'mid_crate_w_n', zone: 'mid', category: 'cover_med', material: 'desert_wood_crate', minX: -8.4, maxX: -6.8, minY: 0.0, maxY: 1.35, minZ: -13.6, maxZ: -12.2 },
-  { id: 'mid_crate_w_s', zone: 'mid', category: 'cover_med', material: 'desert_wood_crate', minX: -8.4, maxX: -6.8, minY: 0.0, maxY: 1.35, minZ: 12.2, maxZ: 13.6 },
-  { id: 'mid_crate_e_n', zone: 'mid', category: 'cover_med', material: 'desert_wood_crate', minX: 6.8, maxX: 8.4, minY: 0.0, maxY: 1.35, minZ: -13.6, maxZ: -12.2 },
-  { id: 'mid_crate_e_s', zone: 'mid', category: 'cover_med', material: 'desert_wood_crate', minX: 6.8, maxX: 8.4, minY: 0.0, maxY: 1.35, minZ: 12.2, maxZ: 13.6 },
-  { id: 'passage_wall_in_w_n', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: -15.2, maxX: -2.0, minY: 0.0, maxY: 3.1, minZ: -19.0, maxZ: -18.2 },
-  { id: 'passage_wall_in_w_s', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: -15.2, maxX: -2.0, minY: 0.0, maxY: 3.1, minZ: 18.2, maxZ: 19.0 },
-  { id: 'passage_wall_in_e_n', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: 2.0, maxX: 15.2, minY: 0.0, maxY: 3.1, minZ: -19.0, maxZ: -18.2 },
-  { id: 'passage_wall_in_e_s', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: 2.0, maxX: 15.2, minY: 0.0, maxY: 3.1, minZ: 18.2, maxZ: 19.0 },
-  { id: 'passage_wall_out_w_n', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: -15.2, maxX: -2.0, minY: 0.0, maxY: 3.1, minZ: -23.4, maxZ: -22.6 },
-  { id: 'passage_wall_out_w_s', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: -15.2, maxX: -2.0, minY: 0.0, maxY: 3.1, minZ: 22.6, maxZ: 23.4 },
-  { id: 'passage_wall_out_e_n', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: 2.0, maxX: 15.2, minY: 0.0, maxY: 3.1, minZ: -23.4, maxZ: -22.6 },
-  { id: 'passage_wall_out_e_s', zone: 'mid', category: 'wall', material: 'desert_sandstone_wall', minX: 2.0, maxX: 15.2, minY: 0.0, maxY: 3.1, minZ: 22.6, maxZ: 23.4 },
-  { id: 'passage_roof_n', zone: 'mid', category: 'ceiling', material: 'desert_arch_stone', minX: -15.2, maxX: 15.2, minY: 3.1, maxY: 3.9, minZ: -23.4, maxZ: -18.2 },
-  { id: 'passage_roof_s', zone: 'mid', category: 'ceiling', material: 'desert_arch_stone', minX: -15.2, maxX: 15.2, minY: 3.1, maxY: 3.9, minZ: 18.2, maxZ: 23.4 },
-  { id: 'mid_outer_crate_w_n', zone: 'mid', category: 'cover_med', material: 'desert_wood_crate', minX: -10.8, maxX: -8.8, minY: 0.0, maxY: 1.4, minZ: -28.8, maxZ: -27.2 },
-  { id: 'mid_outer_crate_w_s', zone: 'mid', category: 'cover_med', material: 'desert_wood_crate', minX: -10.8, maxX: -8.8, minY: 0.0, maxY: 1.4, minZ: 27.2, maxZ: 28.8 },
-  { id: 'mid_outer_crate_e_n', zone: 'mid', category: 'cover_med', material: 'desert_wood_crate', minX: 8.8, maxX: 10.8, minY: 0.0, maxY: 1.4, minZ: -28.8, maxZ: -27.2 },
-  { id: 'mid_outer_crate_e_s', zone: 'mid', category: 'cover_med', material: 'desert_wood_crate', minX: 8.8, maxX: 10.8, minY: 0.0, maxY: 1.4, minZ: 27.2, maxZ: 28.8 },
-  { id: 'mid_e_house_body_n', zone: 'mid', category: 'wall', material: 'desert_timber_wall', minX: 11.4, maxX: 15.2, minY: 0.0, maxY: 4.8, minZ: -17.6, maxZ: -5.6 },
-  { id: 'mid_e_house_body_s', zone: 'mid', category: 'wall', material: 'desert_timber_wall', minX: 11.4, maxX: 15.2, minY: 0.0, maxY: 4.8, minZ: 5.6, maxZ: 17.6 },
-  { id: 'mid_e_house_roof_n', zone: 'mid', category: 'ceiling', material: 'desert_terracotta_roof', minX: 11.0, maxX: 15.6, minY: 4.8, maxY: 5.4, minZ: -18.0, maxZ: -5.2 },
-  { id: 'mid_e_house_roof_s', zone: 'mid', category: 'ceiling', material: 'desert_terracotta_roof', minX: 11.0, maxX: 15.6, minY: 4.8, maxY: 5.4, minZ: 5.2, maxZ: 18.0 },
-  { id: 'mid_e_arch_pier_n', zone: 'mid', category: 'pillar', material: 'desert_arch_stone', minX: 11.4, maxX: 15.2, minY: 0.0, maxY: 3.6, minZ: -5.6, maxZ: -2.8 },
-  { id: 'mid_e_arch_pier_s', zone: 'mid', category: 'pillar', material: 'desert_arch_stone', minX: 11.4, maxX: 15.2, minY: 0.0, maxY: 3.6, minZ: 2.8, maxZ: 5.6 },
-  { id: 'mid_e_arch_lintel', zone: 'mid', category: 'wall', material: 'desert_arch_stone', minX: 11.4, maxX: 15.2, minY: 3.6, maxY: 4.8, minZ: -2.8, maxZ: 2.8 },
-
-  // === B Bölgesi Kapalı Kervansaray & Dar Kasaba Sokakları (54) ===
-  { id: 'b_vault_ns_w_n', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 20.0, maxX: 25.4, minY: 0.0, maxY: 4.2, minZ: -10.8, maxZ: -10.0 },
-  { id: 'b_vault_ns_w_s', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 20.0, maxX: 25.4, minY: 0.0, maxY: 4.2, minZ: 10.0, maxZ: 10.8 },
-  { id: 'b_vault_ns_e_n', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 28.6, maxX: 34.0, minY: 0.0, maxY: 4.2, minZ: -10.8, maxZ: -10.0 },
-  { id: 'b_vault_ns_e_s', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 28.6, maxX: 34.0, minY: 0.0, maxY: 4.2, minZ: 10.0, maxZ: 10.8 },
-  { id: 'b_vault_ns_dl_n', zone: 'site_b', category: 'wall', material: 'desert_arch_stone', minX: 25.4, maxX: 28.6, minY: 2.7, maxY: 4.2, minZ: -10.8, maxZ: -10.0 },
-  { id: 'b_vault_ns_dl_s', zone: 'site_b', category: 'wall', material: 'desert_arch_stone', minX: 25.4, maxX: 28.6, minY: 2.7, maxY: 4.2, minZ: 10.0, maxZ: 10.8 },
-  { id: 'b_vault_w_hdr', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 20.0, maxX: 20.8, minY: 2.7, maxY: 4.2, minZ: -10.0, maxZ: 10.0 },
-  { id: 'b_vault_w_cp_n', zone: 'site_b', category: 'pillar', material: 'desert_sandstone_wall', minX: 20.0, maxX: 20.8, minY: 0.0, maxY: 2.7, minZ: -10.0, maxZ: -7.2 },
-  { id: 'b_vault_w_cp_s', zone: 'site_b', category: 'pillar', material: 'desert_sandstone_wall', minX: 20.0, maxX: 20.8, minY: 0.0, maxY: 2.7, minZ: 7.2, maxZ: 10.0 },
-  { id: 'b_vault_w_ws_n', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 20.0, maxX: 20.8, minY: 0.0, maxY: 0.9, minZ: -7.2, maxZ: -4.4 },
-  { id: 'b_vault_w_ws_s', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 20.0, maxX: 20.8, minY: 0.0, maxY: 0.9, minZ: 4.4, maxZ: 7.2 },
-  { id: 'b_vault_w_wh_n', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 20.0, maxX: 20.8, minY: 2.3, maxY: 2.7, minZ: -7.2, maxZ: -4.4 },
-  { id: 'b_vault_w_wh_s', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 20.0, maxX: 20.8, minY: 2.3, maxY: 2.7, minZ: 4.4, maxZ: 7.2 },
-  { id: 'b_vault_w_mp_n', zone: 'site_b', category: 'pillar', material: 'desert_sandstone_wall', minX: 20.0, maxX: 20.8, minY: 0.0, maxY: 2.7, minZ: -4.4, maxZ: -1.8 },
-  { id: 'b_vault_w_mp_s', zone: 'site_b', category: 'pillar', material: 'desert_sandstone_wall', minX: 20.0, maxX: 20.8, minY: 0.0, maxY: 2.7, minZ: 1.8, maxZ: 4.4 },
-  { id: 'b_vault_e_hdr', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 33.2, maxX: 34.0, minY: 2.7, maxY: 4.2, minZ: -10.0, maxZ: 10.0 },
-  { id: 'b_vault_e_cp_n', zone: 'site_b', category: 'pillar', material: 'desert_sandstone_wall', minX: 33.2, maxX: 34.0, minY: 0.0, maxY: 2.7, minZ: -10.0, maxZ: -7.2 },
-  { id: 'b_vault_e_cp_s', zone: 'site_b', category: 'pillar', material: 'desert_sandstone_wall', minX: 33.2, maxX: 34.0, minY: 0.0, maxY: 2.7, minZ: 7.2, maxZ: 10.0 },
-  { id: 'b_vault_e_ws_n', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 33.2, maxX: 34.0, minY: 0.0, maxY: 0.9, minZ: -7.2, maxZ: -4.4 },
-  { id: 'b_vault_e_ws_s', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 33.2, maxX: 34.0, minY: 0.0, maxY: 0.9, minZ: 4.4, maxZ: 7.2 },
-  { id: 'b_vault_e_wh_n', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 33.2, maxX: 34.0, minY: 2.3, maxY: 2.7, minZ: -7.2, maxZ: -4.4 },
-  { id: 'b_vault_e_wh_s', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 33.2, maxX: 34.0, minY: 2.3, maxY: 2.7, minZ: 4.4, maxZ: 7.2 },
-  { id: 'b_vault_e_mp_n', zone: 'site_b', category: 'pillar', material: 'desert_sandstone_wall', minX: 33.2, maxX: 34.0, minY: 0.0, maxY: 2.7, minZ: -4.4, maxZ: -1.8 },
-  { id: 'b_vault_e_mp_s', zone: 'site_b', category: 'pillar', material: 'desert_sandstone_wall', minX: 33.2, maxX: 34.0, minY: 0.0, maxY: 2.7, minZ: 1.8, maxZ: 4.4 },
-  { id: 'b_vault_roof', zone: 'site_b', category: 'ceiling', material: 'desert_terracotta_roof', minX: 19.6, maxX: 34.4, minY: 4.2, maxY: 4.8, minZ: -11.2, maxZ: 11.2 },
-  { id: 'b_vault_col_w_n', zone: 'site_b', category: 'pillar', material: 'desert_arch_stone', minX: 23.6, maxX: 24.8, minY: 0.0, maxY: 4.2, minZ: -5.6, maxZ: -4.4 },
-  { id: 'b_vault_col_w_s', zone: 'site_b', category: 'pillar', material: 'desert_arch_stone', minX: 23.6, maxX: 24.8, minY: 0.0, maxY: 4.2, minZ: 4.4, maxZ: 5.6 },
-  { id: 'b_vault_col_e_n', zone: 'site_b', category: 'pillar', material: 'desert_arch_stone', minX: 29.2, maxX: 30.4, minY: 0.0, maxY: 4.2, minZ: -5.6, maxZ: -4.4 },
-  { id: 'b_vault_col_e_s', zone: 'site_b', category: 'pillar', material: 'desert_arch_stone', minX: 29.2, maxX: 30.4, minY: 0.0, maxY: 4.2, minZ: 4.4, maxZ: 5.6 },
-  { id: 'b_vault_center_crate', zone: 'site_b', category: 'cover_med', material: 'desert_wood_crate', minX: 26.2, maxX: 27.8, minY: 0.0, maxY: 1.35, minZ: -0.8, maxZ: 0.8 },
-  { id: 'b_vault_sandbag_n', zone: 'site_b', category: 'cover_low', material: 'desert_sandbag', minX: 25.8, maxX: 28.2, minY: 0.0, maxY: 0.88, minZ: -6.2, maxZ: -5.4 },
-  { id: 'b_vault_sandbag_s', zone: 'site_b', category: 'cover_low', material: 'desert_sandbag', minX: 25.8, maxX: 28.2, minY: 0.0, maxY: 0.88, minZ: 5.4, maxZ: 6.2 },
-  { id: 'b_house_in_n', zone: 'site_b', category: 'wall', material: 'desert_timber_wall', minX: 19.2, maxX: 25.0, minY: 0.0, maxY: 4.6, minZ: -23.6, maxZ: -15.2 },
-  { id: 'b_house_in_s', zone: 'site_b', category: 'wall', material: 'desert_timber_wall', minX: 19.2, maxX: 25.0, minY: 0.0, maxY: 4.6, minZ: 15.2, maxZ: 23.6 },
-  { id: 'b_house_in_roof_n', zone: 'site_b', category: 'ceiling', material: 'desert_terracotta_roof', minX: 18.8, maxX: 25.4, minY: 4.6, maxY: 5.1, minZ: -24.0, maxZ: -14.8 },
-  { id: 'b_house_in_roof_s', zone: 'site_b', category: 'ceiling', material: 'desert_terracotta_roof', minX: 18.8, maxX: 25.4, minY: 4.6, maxY: 5.1, minZ: 14.8, maxZ: 24.0 },
-  { id: 'b_house_out_n', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 29.2, maxX: 37.6, minY: 0.0, maxY: 5.0, minZ: -24.8, maxZ: -15.6 },
-  { id: 'b_house_out_s', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 29.2, maxX: 37.6, minY: 0.0, maxY: 5.0, minZ: 15.6, maxZ: 24.8 },
-  { id: 'b_house_out_roof_n', zone: 'site_b', category: 'ceiling', material: 'desert_terracotta_roof', minX: 28.8, maxX: 38.0, minY: 5.0, maxY: 5.5, minZ: -25.2, maxZ: -15.2 },
-  { id: 'b_house_out_roof_s', zone: 'site_b', category: 'ceiling', material: 'desert_terracotta_roof', minX: 28.8, maxX: 38.0, minY: 5.0, maxY: 5.5, minZ: 15.2, maxZ: 25.2 },
-  { id: 'b_east_alcove_n', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 38.2, maxX: 42.0, minY: 0.0, maxY: 4.4, minZ: -11.4, maxZ: -7.8 },
-  { id: 'b_east_alcove_s', zone: 'site_b', category: 'wall', material: 'desert_sandstone_wall', minX: 38.2, maxX: 42.0, minY: 0.0, maxY: 4.4, minZ: 7.8, maxZ: 11.4 },
-  { id: 'b_alley_arch_c_n', zone: 'site_b', category: 'wall', material: 'desert_timber_wall', minX: 25.0, maxX: 29.2, minY: 3.1, maxY: 4.1, minZ: -20.0, maxZ: -18.6 },
-  { id: 'b_alley_arch_c_s', zone: 'site_b', category: 'wall', material: 'desert_timber_wall', minX: 25.0, maxX: 29.2, minY: 3.1, maxY: 4.1, minZ: 18.6, maxZ: 20.0 },
-  { id: 'b_alley_arch_e_n', zone: 'site_b', category: 'wall', material: 'desert_arch_stone', minX: 34.0, maxX: 38.2, minY: 3.1, maxY: 4.2, minZ: -10.4, maxZ: -9.0 },
-  { id: 'b_alley_arch_e_s', zone: 'site_b', category: 'wall', material: 'desert_arch_stone', minX: 34.0, maxX: 38.2, minY: 3.1, maxY: 4.2, minZ: 9.0, maxZ: 10.4 },
-  { id: 'b_alley_crate_n_n', zone: 'site_b', category: 'cover_med', material: 'desert_wood_crate', minX: 16.4, maxX: 18.0, minY: 0.0, maxY: 1.35, minZ: -13.4, maxZ: -12.0 },
-  { id: 'b_alley_crate_n_s', zone: 'site_b', category: 'cover_med', material: 'desert_wood_crate', minX: 16.4, maxX: 18.0, minY: 0.0, maxY: 1.35, minZ: 12.0, maxZ: 13.4 },
-  { id: 'b_alley_crate_e_n', zone: 'site_b', category: 'cover_med', material: 'desert_wood_crate', minX: 35.4, maxX: 37.0, minY: 0.0, maxY: 1.35, minZ: -4.6, maxZ: -3.2 },
-  { id: 'b_alley_crate_e_s', zone: 'site_b', category: 'cover_med', material: 'desert_wood_crate', minX: 35.4, maxX: 37.0, minY: 0.0, maxY: 1.35, minZ: 3.2, maxZ: 4.6 },
-  { id: 'b_alley_sandbag_out_n', zone: 'site_b', category: 'cover_low', material: 'desert_sandbag', minX: 26.0, maxX: 28.4, minY: 0.0, maxY: 0.88, minZ: -28.6, maxZ: -27.6 },
-  { id: 'b_alley_sandbag_out_s', zone: 'site_b', category: 'cover_low', material: 'desert_sandbag', minX: 26.0, maxX: 28.4, minY: 0.0, maxY: 0.88, minZ: 27.6, maxZ: 28.6 },
-  { id: 'b_east_corner_crate_n', zone: 'site_b', category: 'cover_med', material: 'desert_wood_crate', minX: 38.8, maxX: 40.6, minY: 0.0, maxY: 1.4, minZ: -28.2, maxZ: -26.6 },
-  { id: 'b_east_corner_crate_s', zone: 'site_b', category: 'cover_med', material: 'desert_wood_crate', minX: 38.8, maxX: 40.6, minY: 0.0, maxY: 1.4, minZ: 26.6, maxZ: 28.2 },
+  ...DESERT_RED_BASE_COLLIDERS,
+  ...DESERT_BLUE_BASE_COLLIDERS,
+  ...DESERT_CONN_N_COLLIDERS,
+  ...DESERT_CONN_S_COLLIDERS,
+  ...DESERT_SITE_A_COLLIDERS,
+  ...DESERT_MID_COLLIDERS,
+  ...DESERT_SITE_B_COLLIDERS,
 ] as const;
 
 /**
- * ÇÖL KARAKOLU — 16 Takım Doğuş Noktası (8 Kırmızı Kuzey + 8 Mavi Güney).
- * %100 Z-simetrik, >= 8.63 m takım içi mesafe, >= 2.50 m duvar açıklığı, 0 arena-spawn LOS.
- * Kaynak: design/DESERT_MAP_SPEC.md §5
+ * TARİHİ KASABA — 16 Çapraz Köşe Takım Doğuş Noktası (8 Kırmızı NW, 8 Mavi SE — 4v4 / 6v6, 0 LOS).
+ * Kaynak: design/V1_7_0_MAP_REWORK_SPEC.md §2.4
  */
 export const DESERT_SPAWN_POINTS: readonly SpawnPoint[] = [
-  { id: 'red_1', team: 'red', x: -35.0, y: 0.0, z: -48.0, yaw: Math.PI },
-  { id: 'red_2', team: 'red', x: -26.0, y: 0.0, z: -49.5, yaw: Math.PI },
-  { id: 'red_3', team: 'red', x: -15.0, y: 0.0, z: -48.0, yaw: Math.PI },
-  { id: 'red_4', team: 'red', x: -6.5, y: 0.0, z: -49.5, yaw: Math.PI },
-  { id: 'red_5', team: 'red', x: 6.5, y: 0.0, z: -49.5, yaw: Math.PI },
-  { id: 'red_6', team: 'red', x: 15.0, y: 0.0, z: -48.0, yaw: Math.PI },
-  { id: 'red_7', team: 'red', x: 26.0, y: 0.0, z: -49.5, yaw: Math.PI },
-  { id: 'red_8', team: 'red', x: 35.0, y: 0.0, z: -48.0, yaw: Math.PI },
-  { id: 'blue_1', team: 'blue', x: -35.0, y: 0.0, z: 48.0, yaw: 0.0 },
-  { id: 'blue_2', team: 'blue', x: -26.0, y: 0.0, z: 49.5, yaw: 0.0 },
-  { id: 'blue_3', team: 'blue', x: -15.0, y: 0.0, z: 48.0, yaw: 0.0 },
-  { id: 'blue_4', team: 'blue', x: -6.5, y: 0.0, z: 49.5, yaw: 0.0 },
-  { id: 'blue_5', team: 'blue', x: 6.5, y: 0.0, z: 49.5, yaw: 0.0 },
-  { id: 'blue_6', team: 'blue', x: 15.0, y: 0.0, z: 48.0, yaw: 0.0 },
-  { id: 'blue_7', team: 'blue', x: 26.0, y: 0.0, z: 49.5, yaw: 0.0 },
-  { id: 'blue_8', team: 'blue', x: 35.0, y: 0.0, z: 48.0, yaw: 0.0 },
+  { id: 'red_1', team: 'red', x: -46.5, y: 0.0, z: -61.8, yaw: -2.356 },
+  { id: 'red_2', team: 'red', x: -40.0, y: 0.0, z: -61.8, yaw: -2.356 },
+  { id: 'red_3', team: 'red', x: -33.5, y: 0.0, z: -61.8, yaw: -2.356 },
+  { id: 'red_4', team: 'red', x: -27.5, y: 0.0, z: -59.0, yaw: -2.356 },
+  { id: 'red_5', team: 'red', x: -49.0, y: 0.0, z: -55.5, yaw: -2.356 },
+  { id: 'red_6', team: 'red', x: -49.0, y: 0.0, z: -49.0, yaw: -2.356 },
+  { id: 'red_7', team: 'red', x: -36.5, y: 0.0, z: -45.5, yaw: -2.356 },
+  { id: 'red_8', team: 'red', x: -27.5, y: 0.0, z: -46.0, yaw: -2.356 },
+  { id: 'blue_1', team: 'blue', x: 46.5, y: 0.0, z: 61.8, yaw: 0.785 },
+  { id: 'blue_2', team: 'blue', x: 40.0, y: 0.0, z: 61.8, yaw: 0.785 },
+  { id: 'blue_3', team: 'blue', x: 33.5, y: 0.0, z: 61.8, yaw: 0.785 },
+  { id: 'blue_4', team: 'blue', x: 27.5, y: 0.0, z: 59.0, yaw: 0.785 },
+  { id: 'blue_5', team: 'blue', x: 49.0, y: 0.0, z: 55.5, yaw: 0.785 },
+  { id: 'blue_6', team: 'blue', x: 49.0, y: 0.0, z: 49.0, yaw: 0.785 },
+  { id: 'blue_7', team: 'blue', x: 36.5, y: 0.0, z: 45.5, yaw: 0.785 },
+  { id: 'blue_8', team: 'blue', x: 27.5, y: 0.0, z: 46.0, yaw: 0.785 },
 ] as const;
 
 /**
- * ÇÖL KARAKOLU — 57 Z-simetrik 2.5D bot devriye noktası (54 zemin + 3 adet 2. kat A terası).
- * Kaynak: design/DESERT_MAP_SPEC.md §6
+ * TARİHİ KASABA — 48 2.5D Çok Katlı Bot Devriye Noktası (zemin + Y=2.4m Short + Y=3.0m A Terası).
+ * Kaynak: design/V1_7_0_MAP_REWORK_SPEC.md §2.5
  */
 export const DESERT_PATROL_WAYPOINTS: readonly MapPatrolWaypoint[] = [
-  // Üs Çıkışları (6)
-  { id: 'base_exit_a_n', lane: 'base', x: -28.8, y: 0.0, z: -36.5 },
-  { id: 'base_exit_a_s', lane: 'base', x: -28.8, y: 0.0, z: 36.5 },
-  { id: 'base_exit_mid_n', lane: 'base', x: 0.0, y: 0.0, z: -36.5 },
-  { id: 'base_exit_mid_s', lane: 'base', x: 0.0, y: 0.0, z: 36.5 },
-  { id: 'base_exit_b_n', lane: 'base', x: 28.8, y: 0.0, z: -36.5 },
-  { id: 'base_exit_b_s', lane: 'base', x: 28.8, y: 0.0, z: 36.5 },
+  // Üs Çıkışları (base, 8)
+  { id: 'wp_base_s_gate_red', lane: 'base', x: -43.0, y: 0.0, z: -39.2 },
+  { id: 'wp_base_l_exit_red', lane: 'base', x: -49.5, y: 0.0, z: -35.0 },
+  { id: 'wp_base_e_gate_red', lane: 'base', x: -20.5, y: 0.0, z: -54.0 },
+  { id: 'wp_base_s_exit_red', lane: 'base', x: -14.0, y: 0.0, z: -62.2 },
+  { id: 'wp_base_n_gate_blue', lane: 'base', x: 43.0, y: 0.0, z: 39.2 },
+  { id: 'wp_base_l_exit_blue', lane: 'base', x: 49.5, y: 0.0, z: 35.0 },
+  { id: 'wp_base_w_gate_blue', lane: 'base', x: 20.5, y: 0.0, z: 54.0 },
+  { id: 'wp_base_s_exit_blue', lane: 'base', x: 14.0, y: 0.0, z: 62.2 },
 
-  // A Bölgesi Pazar Avlusu & Alt Revak (12)
-  { id: 'a_entry_out_n', lane: 'site_a', x: -36.5, y: 0.0, z: -29.0 },
-  { id: 'a_entry_out_s', lane: 'site_a', x: -36.5, y: 0.0, z: 29.0 },
-  { id: 'a_entry_in_n', lane: 'site_a', x: -19.5, y: 0.0, z: -29.0 },
-  { id: 'a_entry_in_s', lane: 'site_a', x: -19.5, y: 0.0, z: 29.0 },
-  { id: 'a_plaza_flank_n', lane: 'site_a', x: -24.0, y: 0.0, z: -18.5 },
-  { id: 'a_plaza_flank_s', lane: 'site_a', x: -24.0, y: 0.0, z: 18.5 },
-  { id: 'a_arcade_under_n', lane: 'site_a', x: -39.0, y: 0.0, z: -10.5 },
-  { id: 'a_arcade_under_s', lane: 'site_a', x: -39.0, y: 0.0, z: 10.5 },
-  { id: 'a_plaza_mid_n', lane: 'site_a', x: -26.5, y: 0.0, z: -7.0 },
-  { id: 'a_plaza_mid_s', lane: 'site_a', x: -26.5, y: 0.0, z: 7.0 },
-  { id: 'a_plaza_center_w', lane: 'site_a', x: -29.0, y: 0.0, z: 0.0 },
-  { id: 'a_plaza_center_e', lane: 'site_a', x: -19.5, y: 0.0, z: 0.0 },
+  // Kuzey/Güney Bağlantı (conn, 6)
+  { id: 'wp_conn_n_mid', lane: 'conn', x: 2.0, y: 0.0, z: -55.0 },
+  { id: 'wp_conn_n_east', lane: 'conn', x: 22.0, y: 0.0, z: -52.0 },
+  { id: 'wp_conn_n_far', lane: 'conn', x: 39.5, y: 0.0, z: -52.0 },
+  { id: 'wp_conn_s_mid', lane: 'conn', x: -2.0, y: 0.0, z: 55.0 },
+  { id: 'wp_conn_s_west', lane: 'conn', x: -22.0, y: 0.0, z: 52.0 },
+  { id: 'wp_conn_s_far', lane: 'conn', x: -39.5, y: 0.0, z: 52.0 },
 
-  // A Bölgesi Taş Merdivenler & 2. Kat Kemerli Teras (5)
-  { id: 'a_stair_bottom_n', lane: 'terrace', x: -40.0, y: 0.0, z: -27.5 },
-  { id: 'a_stair_bottom_s', lane: 'terrace', x: -40.0, y: 0.0, z: 27.5 },
-  { id: 'a_terrace_end_n', lane: 'terrace', x: -39.0, y: 3.3, z: -13.5 },
-  { id: 'a_terrace_end_s', lane: 'terrace', x: -39.0, y: 3.3, z: 13.5 },
-  { id: 'a_terrace_center', lane: 'terrace', x: -38.8, y: 3.3, z: 0.0 },
+  // Batı A & Teras (site_a / terrace, 12)
+  { id: 'wp_a_ramp_base_n', lane: 'site_a', x: -49.5, y: 0.0, z: -26.0 },
+  { id: 'wp_a_terrace_n', lane: 'terrace', x: -49.5, y: 3.0, z: -9.0 },
+  { id: 'wp_a_terrace_c', lane: 'terrace', x: -46.5, y: 3.0, z: 0.0 },
+  { id: 'wp_a_terrace_s', lane: 'terrace', x: -49.5, y: 3.0, z: 9.0 },
+  { id: 'wp_a_ramp_base_s', lane: 'site_a', x: -49.5, y: 0.0, z: 26.0 },
+  { id: 'wp_a_arcade_c', lane: 'site_a', x: -46.5, y: 0.0, z: 0.0 },
+  { id: 'wp_a_bazaar_n', lane: 'site_a', x: -35.5, y: 0.0, z: -18.0 },
+  { id: 'wp_a_bazaar_s', lane: 'site_a', x: -35.5, y: 0.0, z: 18.0 },
+  { id: 'wp_a_plaza_ne', lane: 'site_a', x: -26.5, y: 0.0, z: -11.5 },
+  { id: 'wp_a_plaza_se', lane: 'site_a', x: -26.5, y: 0.0, z: 11.5 },
+  { id: 'wp_a_plaza_e', lane: 'site_a', x: -25.5, y: 0.0, z: 0.0 },
+  { id: 'wp_a_plaza_w', lane: 'site_a', x: -36.5, y: 0.0, z: 0.0 },
 
-  // Mid Sütunlu Meydan, Kemerler & Kapalı Bayrak Kaçış Geçitleri (17)
-  { id: 'mid_approach_w_n', lane: 'mid', x: -7.0, y: 0.0, z: -29.5 },
-  { id: 'mid_approach_w_s', lane: 'mid', x: -7.0, y: 0.0, z: 29.5 },
-  { id: 'mid_approach_e_n', lane: 'mid', x: 7.0, y: 0.0, z: -29.5 },
-  { id: 'mid_approach_e_s', lane: 'mid', x: 7.0, y: 0.0, z: 29.5 },
-  { id: 'mid_passage_w_n', lane: 'mid', x: -12.0, y: 0.0, z: -20.8 },
-  { id: 'mid_passage_w_s', lane: 'mid', x: -12.0, y: 0.0, z: 20.8 },
-  { id: 'mid_passage_c_n', lane: 'mid', x: 0.0, y: 0.0, z: -20.8 },
-  { id: 'mid_passage_c_s', lane: 'mid', x: 0.0, y: 0.0, z: 20.8 },
-  { id: 'mid_passage_e_n', lane: 'mid', x: 12.0, y: 0.0, z: -20.8 },
-  { id: 'mid_passage_e_s', lane: 'mid', x: 12.0, y: 0.0, z: 20.8 },
-  { id: 'mid_square_w_n', lane: 'mid', x: -7.5, y: 0.0, z: -8.5 },
-  { id: 'mid_square_w_s', lane: 'mid', x: -7.5, y: 0.0, z: 8.5 },
-  { id: 'mid_square_e_n', lane: 'mid', x: 7.5, y: 0.0, z: -8.5 },
-  { id: 'mid_square_e_s', lane: 'mid', x: 7.5, y: 0.0, z: 8.5 },
-  { id: 'mid_center', lane: 'mid', x: 0.0, y: 0.0, z: 0.0 },
-  { id: 'mid_arch_a', lane: 'mid', x: -13.3, y: 0.0, z: 0.0 },
-  { id: 'mid_arch_b', lane: 'mid', x: 13.3, y: 0.0, z: 0.0 },
+  // Mid, Short & Alt Geçit (mid, 12)
+  { id: 'wp_mid_short_wn', lane: 'mid', x: -15.2, y: 2.4, z: -6.0 },
+  { id: 'wp_mid_short_ws', lane: 'mid', x: -15.2, y: 2.4, z: 6.0 },
+  { id: 'wp_mid_short_en', lane: 'mid', x: 15.2, y: 2.4, z: -6.0 },
+  { id: 'wp_mid_short_es', lane: 'mid', x: 15.2, y: 2.4, z: 6.0 },
+  { id: 'wp_mid_under_wn', lane: 'mid', x: -10.0, y: 0.0, z: -26.2 },
+  { id: 'wp_mid_under_cn', lane: 'mid', x: 0.0, y: 0.0, z: -26.2 },
+  { id: 'wp_mid_under_en', lane: 'mid', x: 10.0, y: 0.0, z: -26.2 },
+  { id: 'wp_mid_under_ws', lane: 'mid', x: -10.0, y: 0.0, z: 26.2 },
+  { id: 'wp_mid_under_cs', lane: 'mid', x: 0.0, y: 0.0, z: 26.2 },
+  { id: 'wp_mid_under_es', lane: 'mid', x: 10.0, y: 0.0, z: 26.2 },
+  { id: 'wp_mid_door_n', lane: 'mid', x: 0.0, y: 0.0, z: -5.5 },
+  { id: 'wp_mid_door_s', lane: 'mid', x: 0.0, y: 0.0, z: 5.5 },
 
-  // B Bölgesi Dar Sokaklar & Kapalı Kervansaray (17)
-  { id: 'b_entry_w_n', lane: 'site_b', x: 19.5, y: 0.0, z: -29.5 },
-  { id: 'b_entry_w_s', lane: 'site_b', x: 19.5, y: 0.0, z: 29.5 },
-  { id: 'b_entry_e_n', lane: 'site_b', x: 35.5, y: 0.0, z: -29.5 },
-  { id: 'b_entry_e_s', lane: 'site_b', x: 35.5, y: 0.0, z: 29.5 },
-  { id: 'b_alley_inner_n', lane: 'site_b', x: 17.2, y: 0.0, z: -18.5 },
-  { id: 'b_alley_inner_s', lane: 'site_b', x: 17.2, y: 0.0, z: 18.5 },
-  { id: 'b_alley_center_n', lane: 'site_b', x: 27.0, y: 0.0, z: -19.5 },
-  { id: 'b_alley_center_s', lane: 'site_b', x: 27.0, y: 0.0, z: 19.5 },
-  { id: 'b_alley_cross_n', lane: 'site_b', x: 27.0, y: 0.0, z: -12.8 },
-  { id: 'b_alley_cross_s', lane: 'site_b', x: 27.0, y: 0.0, z: 12.8 },
-  { id: 'b_alley_outer_n', lane: 'site_b', x: 39.8, y: 0.0, z: -19.5 },
-  { id: 'b_alley_outer_s', lane: 'site_b', x: 39.8, y: 0.0, z: 19.5 },
-  { id: 'b_vault_in_n', lane: 'site_b', x: 27.0, y: 0.0, z: -8.0 },
-  { id: 'b_vault_in_s', lane: 'site_b', x: 27.0, y: 0.0, z: 8.0 },
-  { id: 'b_vault_w', lane: 'site_b', x: 23.0, y: 0.0, z: 0.0 },
-  { id: 'b_vault_e', lane: 'site_b', x: 31.0, y: 0.0, z: 0.0 },
-  { id: 'b_east_back', lane: 'site_b', x: 38.0, y: 0.0, z: 0.0 },
+  // Doğu B Bedesten & Tüneller (site_b, 10)
+  { id: 'wp_b_entry_n', lane: 'site_b', x: 32.0, y: 0.0, z: -33.0 },
+  { id: 'wp_b_tun_n', lane: 'site_b', x: 32.0, y: 0.0, z: -23.5 },
+  { id: 'wp_b_court_n', lane: 'site_b', x: 32.0, y: 0.0, z: -16.5 },
+  { id: 'wp_b_room_nw', lane: 'site_b', x: 29.5, y: 0.0, z: -8.5 },
+  { id: 'wp_b_room_ne', lane: 'site_b', x: 38.5, y: 0.0, z: -8.5 },
+  { id: 'wp_b_room_sw', lane: 'site_b', x: 29.5, y: 0.0, z: 8.5 },
+  { id: 'wp_b_room_se', lane: 'site_b', x: 38.5, y: 0.0, z: 8.5 },
+  { id: 'wp_b_east_alley', lane: 'site_b', x: 47.5, y: 0.0, z: 0.0 },
+  { id: 'wp_b_tun_s', lane: 'site_b', x: 32.0, y: 0.0, z: 23.5 },
+  { id: 'wp_b_entry_s', lane: 'site_b', x: 32.0, y: 0.0, z: 33.0 },
 ] as const;
 
 /**
- * Gelecek fazlar (Bayrak Taşıma / CTF ve Bomba Kurma / S&D) için rezerve edilmiş salt-metadata koordinatları.
- * v1.5.0 sürümünde oyun modu mantığı eklenmez; yalnızca harita ve mimari sözleşme olarak tutulur.
- * Kaynak: design/DESERT_MAP_SPEC.md §7
+ * Gelecek CTF / Bomba (S&D) modları için salt-metadata hedef koordinatları (105×130 m).
+ * Kaynak: design/V1_7_0_MAP_REWORK_SPEC.md §2.5
  */
 export const DESERT_FUTURE_OBJECTIVES: Readonly<MapFutureObjectives> = {
   ctf: {
-    // Kuzey karakol iç avlusu tören merkezi; arena sniper ateşinden tam korumalı
-    flagRed: {
-      id: 'ctf_flag_red',
-      x: 0.0,
-      y: 0.0,
-      z: -46.5,
-      radiusMeters: 2.0,
-    },
-    // Güney karakol iç avlusu (%100 Z-simetrik)
-    flagBlue: {
-      id: 'ctf_flag_blue',
-      x: 0.0,
-      y: 0.0,
-      z: 46.5,
-      radiusMeters: 2.0,
-    },
-    // Kuzey üstü kapalı tonozlu kaçış geçidi (3.6 × 30.4 m)
-    escapeNorth: {
-      id: 'ctf_escape_north',
-      x: 0.0,
-      y: 0.0,
-      z: -20.8,
-      widthMeters: 3.6,
-      lengthMeters: 30.4,
-    },
-    // Güney üstü kapalı tonozlu kaçış geçidi (3.6 × 30.4 m)
-    escapeSouth: {
-      id: 'ctf_escape_south',
-      x: 0.0,
-      y: 0.0,
-      z: 20.8,
-      widthMeters: 3.6,
-      lengthMeters: 30.4,
-    },
+    flagRed: { id: 'ctf_flag_red', x: -37.5, y: 0.0, z: -53.0, radiusMeters: 2.0 },
+    flagBlue: { id: 'ctf_flag_blue', x: 37.5, y: 0.0, z: 53.0, radiusMeters: 2.0 },
+    escapeNorth: { id: 'ctf_escape_north', x: 0.0, y: 0.0, z: -26.2, widthMeters: 3.9, lengthMeters: 33.6 },
+    escapeSouth: { id: 'ctf_escape_south', x: 0.0, y: 0.0, z: 26.2, widthMeters: 3.9, lengthMeters: 33.6 },
   },
   snd: {
-    // A Bölgesi güneşli pazar avlusu (a_plaza_center_crate çevresi + 2. kat teras savunması)
-    bombA: {
-      id: 'snd_bomb_a',
-      x: -24.5,
-      y: 0.0,
-      z: 0.0,
-      radiusMeters: 4.5,
-    },
-    // B Bölgesi kapalı Kervansaray içi (b_vault_center_crate çevresi, 4 kapılı CQB)
-    bombB: {
-      id: 'snd_bomb_b',
-      x: 27.0,
-      y: 0.0,
-      z: 0.0,
-      radiusMeters: 4.0,
-    },
+    bombA: { id: 'snd_bomb_a', x: -31.0, y: 0.0, z: 0.0, radiusMeters: 4.8 },
+    bombB: { id: 'snd_bomb_b', x: 34.0, y: 0.0, z: 0.0, radiusMeters: 4.5 },
     attackerTeam: 'red',
     defenderTeam: 'blue',
   },
