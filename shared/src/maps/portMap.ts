@@ -577,8 +577,7 @@ export function evaluateHeliIntroPose(
   team: TeamId,
   slotIndex: number,
   elapsedSec: number,
-  mapId: MapId = 'abandoned_port',
-  landingSlot?: SpawnPoint
+  mapId: MapId = 'abandoned_port'
 ): HeliIntroPose {
   const cfg = PORT_HELI_INTRO_CONFIG;
   const dir = team === 'red' ? 1 : -1;
@@ -587,7 +586,7 @@ export function evaluateHeliIntroPose(
   const pad = team === 'red' ? pads.redHelipadCenter : pads.blueHelipadCenter;
   const safeSlotIndex = ((Math.trunc(slotIndex) % 8) + 8) % 8;
   const { side, zLocal, rowIdx } = getHeliIntroLocalSlotOffset(safeSlotIndex);
-  const slot = landingSlot ?? getHeliDropSlots(mapId)[team][safeSlotIndex];
+  const slot = getHeliDropSlots(mapId)[team][safeSlotIndex];
   const t = Number.isFinite(elapsedSec) ? Math.max(0, elapsedSec) : 0;
   const baseYaw = team === 'red' ? -Math.PI / 2 : Math.PI / 2;
   const hoverY = cfg.hoverAltitudeY;
@@ -737,28 +736,10 @@ export function evaluateHeliIntroPose(
     const roll = Math.sin(t * 1.6) * 0.022;
     const u = clamp01((t - (cfg.stepOutEndSec + slotDelay)) / slotDur);
     const s = 0.22 * u * u + 0.56 * u + 0.22 * (3 * u * u - 2 * u * u * u);
-    const descentStartWorld = transformHeliLocalToWorld(
-      hx,
-      hy,
-      hz,
-      baseYaw,
-      pitch,
-      roll,
-      side * cfg.playerRopeOffsetX,
-      cfg.playerStepOutOffsetY,
-      zLocal
-    );
-    const yStart = landingSlot ? descentStartWorld.y : hy + cfg.playerStepOutOffsetY;
+    const yStart = hy + cfg.playerStepOutOffsetY;
     const env = Math.sin(u * Math.PI);
     const swayX = Math.sin(t * 2.9 + safeSlotIndex * 1.25) * 0.065 * env;
     const swayZ = Math.cos(t * 2.5 + safeSlotIndex * 0.95) * 0.055 * env;
-    const travel = smoothstep01(u);
-    const playerX = landingSlot
-      ? descentStartWorld.x + (slot.x - descentStartWorld.x) * travel + swayX
-      : slot.x + swayX;
-    const playerZ = landingSlot
-      ? descentStartWorld.z + (slot.z - descentStartWorld.z) * travel + swayZ
-      : slot.z + swayZ;
     const phase: HeliIntroPhase = 'descending';
 
     return {
@@ -780,9 +761,9 @@ export function evaluateHeliIntroPose(
         downwashIntensity: 1.0,
       },
       player: {
-        x: playerX,
+        x: slot.x + swayX,
         y: Math.max(0, yStart * (1 - s)),
-        z: playerZ,
+        z: slot.z + swayZ,
         phase,
         stepOutProgress01: 1,
         descentProgress01: s,

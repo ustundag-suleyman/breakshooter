@@ -159,9 +159,9 @@ function connectClient(
   });
 }
 
-describe('v1.8.2 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 4 Harita CTF Geometrisi', () => {
+describe('v1.8.3 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 4 Harita CTF Geometrisi', () => {
   it('sürüm, MatchMode, GameMode, CTF_CONFIG, yardımcılar ve MVP formülü şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.8.2');
+    expect(APP_VERSION).toBe('v1.8.3');
     expect(MATCH_MODES).toEqual(['team_deathmatch', 'capture_the_flag']);
     expect(DEFAULT_MATCH_MODE).toBe('team_deathmatch');
     expect(MATCH_MODE_LABELS).toEqual({
@@ -427,8 +427,8 @@ describe('v1.8.2 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
     expect(totalCtfSpawns).toBe(64);
   });
 
-  it('CTF initial deploy uses its team pool and all heli intro ticks converge to that pool without a final-frame jump', () => {
-    const ctf = new MatchEngine({
+  it('CTF helikopter inişi standart getHeliDropSlots noktalarına TDM ile aynı sıralı slotlarda iner; skipIntro/intro-sonrası geç katılım ve respawn base-dışı ctfSpawnPoints kullanır', () => {
+    const ctfSkipIntro = new MatchEngine({
       mapId: 'abandoned_port', matchMode: 'capture_the_flag', format: '1v1',
       endCondition: 'flags_3', gameMode: 'standard', skipIntro: true,
       players: [
@@ -436,59 +436,186 @@ describe('v1.8.2 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
         { id: 'b', nickname: 'Blue', team: 'blue', weaponId: 'rifle' },
       ], nowMs: 10_000, rng: () => 0,
     });
-    for (const p of ctf.getSnapshot(10_000).players) {
+    for (const p of ctfSkipIntro.getSnapshot(10_000).players) {
       const teamPool = MAP_REGISTRY.abandoned_port.ctfSpawnPoints![p.team];
       expect(teamPool.some((sp) => sp.x === p.x && sp.z === p.z)).toBe(true);
     }
 
     for (const mapId of ['abandoned_port', 'desert', 'snow_base'] as const) {
+      const basePlayers = [
+        { id: 'r1', nickname: 'IntroRed1', team: 'red' as const, weaponId: 'rifle' as const },
+        { id: 'r2', nickname: 'IntroRed2', team: 'red' as const, weaponId: 'rifle' as const },
+        { id: 'b1', nickname: 'IntroBlue1', team: 'blue' as const, weaponId: 'rifle' as const },
+        { id: 'b2', nickname: 'IntroBlue2', team: 'blue' as const, weaponId: 'rifle' as const },
+      ];
       const introCtf = new MatchEngine({
-        mapId, matchMode: 'capture_the_flag', format: '1v1',
+        mapId, matchMode: 'capture_the_flag', format: '2v2',
         endCondition: 'flags_3', gameMode: 'standard',
-        players: [
-          { id: 'ir', nickname: 'IntroRed', team: 'red', weaponId: 'rifle' },
-          { id: 'ib', nickname: 'IntroBlue', team: 'blue', weaponId: 'rifle' },
-        ], nowMs: 20_000, rng: () => 0,
+        players: basePlayers, nowMs: 20_000, rng: () => 0,
       });
+      const introTdm = new MatchEngine({
+        mapId, matchMode: 'team_deathmatch', format: '2v2',
+        endCondition: 'kills_10', gameMode: 'standard',
+        players: basePlayers, nowMs: 20_000, rng: () => 0,
+      });
+
       let now = 20_000;
       let before = introCtf.getSnapshot(now);
       expect(before.introTotalMs).toBe(PORT_HELI_INTRO_CONFIG.durationMs);
       expect(before.introRemainingMs).toBe(PORT_HELI_INTRO_CONFIG.durationMs);
-      expect(introCtf.handleHeal('ir', now).ok).toBe(false);
+      expect(introCtf.handleHeal('r1', now).ok).toBe(false);
+      expect(
+        before.players
+          .filter((p) => p.team === 'red')
+          .map((p) => p.introSlotIndex)
+      ).toEqual([0, 1]);
+      expect(
+        before.players
+          .filter((p) => p.team === 'blue')
+          .map((p) => p.introSlotIndex)
+      ).toEqual([0, 1]);
+
       const maxDelta = new Map(before.players.map((p) => [p.id, 0]));
       const tickMs = Math.round(SERVER_TICK_DT * 1000);
       for (let tick = 0; tick < 750; tick += 1) {
         now += tickMs;
         introCtf.step(SERVER_TICK_DT, now);
+        introTdm.step(SERVER_TICK_DT, now);
+
+        // Intro ortasında geç katılım: deterministik ilk boş slot (index 2) ve TDM ile aynı konum
+        if (tick === 180) {
+          expect(
+            introCtf.addPlayer({
+              id: 'r3',
+              nickname: 'LateIntroRed',
+              team: 'red',
+              weaponId: 'rifle',
+            })
+          ).toBe(true);
+          expect(
+            introTdm.addPlayer({
+              id: 'r3',
+              nickname: 'LateIntroRed',
+              team: 'red',
+              weaponId: 'rifle',
+            })
+          ).toBe(true);
+          const ctfLate = introCtf.getPlayerState('r3')!;
+          const tdmLate = introTdm.getPlayerState('r3')!;
+          expect(ctfLate.introSlotIndex).toBe(2);
+          expect(tdmLate.introSlotIndex).toBe(2);
+          expect(ctfLate.x).toBeCloseTo(tdmLate.x, 5);
+          expect(ctfLate.y).toBeCloseTo(tdmLate.y, 5);
+          expect(ctfLate.z).toBeCloseTo(tdmLate.z, 5);
+        }
+
         const after = introCtf.getSnapshot(now);
         for (const p of after.players) {
-          const prev = before.players.find((candidate) => candidate.id === p.id)!;
+          const prev = before.players.find((candidate) => candidate.id === p.id);
+          if (!prev) continue;
           const delta = Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z);
           maxDelta.set(p.id, Math.max(maxDelta.get(p.id) ?? 0, delta));
         }
         before = after;
       }
+
       expect(introCtf.isIntroActive()).toBe(false);
+      expect(introTdm.isIntroActive()).toBe(false);
+      const tdmEndSnap = introTdm.getSnapshot(now);
       for (const p of before.players) {
         expect(maxDelta.get(p.id)).toBeLessThanOrEqual(0.9);
-        const teamPool = MAP_REGISTRY[mapId].ctfSpawnPoints![p.team];
-        expect(teamPool.some((sp) => sp.x === p.x && sp.z === p.z)).toBe(true);
+        const expectedSlot = getHeliDropSlots(mapId)[p.team][p.introSlotIndex!];
+        expect(p.x).toBe(expectedSlot.x);
+        expect(p.y).toBe(0);
+        expect(p.z).toBe(expectedSlot.z);
+
+        const tdmPeer = tdmEndSnap.players.find((tp) => tp.id === p.id)!;
+        expect(p.introSlotIndex).toBe(tdmPeer.introSlotIndex);
+        expect(p.x).toBe(tdmPeer.x);
+        expect(p.y).toBe(tdmPeer.y);
+        expect(p.z).toBe(tdmPeer.z);
       }
+
+      // Intro sonrası geç katılım: base-dışı ctfSpawnPoints havuzundan doğar
+      expect(
+        introCtf.addPlayer({
+          id: 'b3',
+          nickname: 'PostIntroLateBlue',
+          team: 'blue',
+          weaponId: 'rifle',
+        })
+      ).toBe(true);
+      const postIntroBlue = introCtf.getPlayerState('b3')!;
+      expect(postIntroBlue.introSlotIndex).toBeUndefined();
+      expect(
+        MAP_REGISTRY[mapId].ctfSpawnPoints!.blue.some(
+          (sp) => sp.x === postIntroBlue.x && sp.z === postIntroBlue.z
+        )
+      ).toBe(true);
     }
 
-    const tdmIntro = new MatchEngine({
-      mapId: 'abandoned_port', matchMode: 'team_deathmatch', format: '1v1',
-      endCondition: 'kills_10', players: [
-        { id: 'tr', nickname: 'TdmRed', team: 'red', weaponId: 'rifle' },
-        { id: 'tb', nickname: 'TdmBlue', team: 'blue', weaponId: 'rifle' },
-      ], nowMs: 30_000, rng: () => 0,
+    // Helikopter introsu bittikten sonraki ölümde (respawn) oyuncu base-dışı ctfSpawnPoints havuzunda doğar
+    let respawnNow = 40_000;
+    const heliRespawnCtf = new MatchEngine({
+      mapId: 'abandoned_port',
+      matchMode: 'capture_the_flag',
+      format: '1v1',
+      endCondition: 'flags_3',
+      gameMode: 'standard',
+      players: [
+        { id: 'hr', nickname: 'HeliRed', team: 'red', weaponId: 'rifle' },
+        { id: 'hb', nickname: 'HeliBlue', team: 'blue', weaponId: 'rifle' },
+      ],
+      colliders: WIDE_OPEN_CTF_FLOOR,
+      nowMs: respawnNow,
     });
-    const tdmEnd = stepTicks(tdmIntro, 750, 30_000);
-    for (const p of tdmIntro.getSnapshot(tdmEnd).players) {
-      expect(getHeliDropSlots('abandoned_port')[p.team].some(
-        (sp) => sp.x === p.x && sp.z === p.z
-      )).toBe(true);
+    respawnNow = stepTicks(heliRespawnCtf, 750, respawnNow);
+    expect(heliRespawnCtf.isIntroActive()).toBe(false);
+    const landedRed = heliRespawnCtf.getPlayerState('hr')!;
+    const expectedRedHeli = getHeliDropSlots('abandoned_port').red[0];
+    expect(landedRed.x).toBe(expectedRedHeli.x);
+    expect(landedRed.y).toBe(0);
+    expect(landedRed.z).toBe(expectedRedHeli.z);
+
+    expect(heliRespawnCtf.switchSlot('hb', 'knife', respawnNow).ok).toBe(true);
+    respawnNow += 3_500;
+    heliRespawnCtf.step(3.5, respawnNow);
+
+    placeCtfPlayer(heliRespawnCtf, 'hb', { x: 0, y: 0, z: 1.2 });
+    placeCtfPlayer(heliRespawnCtf, 'hr', { x: 0, y: 0, z: 0 });
+    respawnNow += 100;
+    heliRespawnCtf.step(0.1, respawnNow);
+
+    expect(
+      heliRespawnCtf.handleMelee(
+        'hb',
+        { seq: 1, clientTimeMs: respawnNow, yaw: 0, pitch: 0 },
+        respawnNow
+      )
+    ).toBe(true);
+    respawnNow += 700;
+    heliRespawnCtf.step(0.7, respawnNow);
+    expect(
+      heliRespawnCtf.handleMelee(
+        'hb',
+        { seq: 2, clientTimeMs: respawnNow, yaw: 0, pitch: 0 },
+        respawnNow
+      )
+    ).toBe(true);
+    expect(heliRespawnCtf.getPlayerState('hr')!.isAlive).toBe(false);
+    expect(heliRespawnCtf.getPlayerState('hr')!.respawnRemainingMs).toBe(15_000);
+
+    for (let s = 0; s < 16; s += 1) {
+      respawnNow += 1_000;
+      heliRespawnCtf.step(1.0, respawnNow);
     }
+    const respawnedRed = heliRespawnCtf.getPlayerState('hr')!;
+    expect(respawnedRed.isAlive).toBe(true);
+    expect(
+      MAP_REGISTRY.abandoned_port.ctfSpawnPoints!.red.some(
+        (sp) => sp.x === respawnedRed.x && sp.z === respawnedRed.z
+      )
+    ).toBe(true);
   });
 
   it('CTF rastgele doğuş: ardışık 20 respawn tek noktaya kilitlenmez ve ardışık tekrar olmaz; düşman/oyuncu yakın noktalar elenir; başlangıç slotları karıştırılır', () => {
@@ -671,9 +798,9 @@ describe('v1.8.2 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
       }
     }
 
-    // 3. Farklı maç başlangıçlarında (15 maç 1v1) ilk doğuş slotları sabit slot 0'a kilitlenmez
+    // 3. Helikoptersiz (AVM / skipIntro) CTF başlangıçlarında ilk doğuş slotları karıştırılır; helikopterli haritalarda sıralı 0..N-1 korunur
     const avmFirstRedIds = new Set<string>();
-    const portFirstRedIntroSlots = new Set<number>();
+    const desertSkipIntroRedIds = new Set<string>();
     for (let m = 0; m < 15; m += 1) {
       const avmMatch = new MatchEngine({
         mapId: 'avm_food_court',
@@ -691,6 +818,23 @@ describe('v1.8.2 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
       expect(id).toBeDefined();
       avmFirstRedIds.add(id!);
 
+      const desertSkipMatch = new MatchEngine({
+        mapId: 'desert',
+        matchMode: 'capture_the_flag',
+        format: '1v1',
+        endCondition: 'flags_3',
+        skipIntro: true,
+        players: [
+          { id: 'r1', nickname: 'R', team: 'red', weaponId: 'rifle' },
+          { id: 'b1', nickname: 'B', team: 'blue', weaponId: 'rifle' },
+        ],
+        nowMs: 1_500 + m,
+      });
+      const dr1 = desertSkipMatch.getPlayerState('r1')!;
+      const desertId = findMatchingSpawnId('desert', 'red', dr1.x, dr1.z);
+      expect(desertId).toBeDefined();
+      desertSkipIntroRedIds.add(desertId!);
+
       const portMatch = new MatchEngine({
         mapId: 'abandoned_port',
         matchMode: 'capture_the_flag',
@@ -703,15 +847,12 @@ describe('v1.8.2 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
         nowMs: 2_000 + m,
       });
       const portRed = portMatch.getPlayerState('r1')!;
-      expect(portRed.introSlotIndex).toBeDefined();
-      expect(portRed.introSlotIndex!).toBeGreaterThanOrEqual(0);
-      expect(portRed.introSlotIndex!).toBeLessThan(8);
-      portFirstRedIntroSlots.add(portRed.introSlotIndex!);
+      expect(portRed.introSlotIndex).toBe(0);
     }
     expect(avmFirstRedIds.size).toBeGreaterThanOrEqual(2);
-    expect(portFirstRedIntroSlots.size).toBeGreaterThanOrEqual(2);
+    expect(desertSkipIntroRedIds.size).toBeGreaterThanOrEqual(2);
 
-    // 4v4 CTF maç başlangıcında aynı takımdaki tüm oyuncular benzersiz karıştırılmış introSlotIndex alır
+    // 4v4 CTF helikopterli harita maç başlangıcında sıralı 0..3 introSlotIndex atanır; AVM 4v4 benzersiz karıştırılmış base-dışı noktalarda doğar
     const port4v4 = new MatchEngine({
       mapId: 'abandoned_port',
       matchMode: 'capture_the_flag',
@@ -730,22 +871,51 @@ describe('v1.8.2 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 
       nowMs: 5_000,
     });
     const snap4v4 = port4v4.getSnapshot(5_000);
-    const redSlots = new Set(
-      snap4v4.players
+    const redSlots = snap4v4.players
+      .filter((p) => p.team === 'red')
+      .map((p) => p.introSlotIndex);
+    const blueSlots = snap4v4.players
+      .filter((p) => p.team === 'blue')
+      .map((p) => p.introSlotIndex);
+    expect(redSlots).toEqual([0, 1, 2, 3]);
+    expect(blueSlots).toEqual([0, 1, 2, 3]);
+
+    const avm4v4 = new MatchEngine({
+      mapId: 'avm_food_court',
+      matchMode: 'capture_the_flag',
+      format: '4v4',
+      endCondition: 'flags_3',
+      players: [
+        { id: 'r1', nickname: 'R1', team: 'red', weaponId: 'rifle' },
+        { id: 'r2', nickname: 'R2', team: 'red', weaponId: 'rifle' },
+        { id: 'r3', nickname: 'R3', team: 'red', weaponId: 'rifle' },
+        { id: 'r4', nickname: 'R4', team: 'red', weaponId: 'rifle' },
+        { id: 'b1', nickname: 'B1', team: 'blue', weaponId: 'rifle' },
+        { id: 'b2', nickname: 'B2', team: 'blue', weaponId: 'rifle' },
+        { id: 'b3', nickname: 'B3', team: 'blue', weaponId: 'rifle' },
+        { id: 'b4', nickname: 'B4', team: 'blue', weaponId: 'rifle' },
+      ],
+      nowMs: 6_000,
+    });
+    const avmSnap4v4 = avm4v4.getSnapshot(6_000);
+    const avmRedSpawnIds = new Set(
+      avmSnap4v4.players
         .filter((p) => p.team === 'red')
-        .map((p) => p.introSlotIndex)
+        .map((p) => findMatchingSpawnId('avm_food_court', 'red', p.x, p.z))
     );
-    const blueSlots = new Set(
-      snap4v4.players
+    const avmBlueSpawnIds = new Set(
+      avmSnap4v4.players
         .filter((p) => p.team === 'blue')
-        .map((p) => p.introSlotIndex)
+        .map((p) => findMatchingSpawnId('avm_food_court', 'blue', p.x, p.z))
     );
-    expect(redSlots.size).toBe(4);
-    expect(blueSlots.size).toBe(4);
+    expect(avmRedSpawnIds.has(undefined)).toBe(false);
+    expect(avmBlueSpawnIds.has(undefined)).toBe(false);
+    expect(avmRedSpawnIds.size).toBe(4);
+    expect(avmBlueSpawnIds.size).toBe(4);
   });
 });
 
-describe('v1.8.2 RoomManager — Ortogonal MatchMode × GameMode & Sniper Modu Kilidi', () => {
+describe('v1.8.3 RoomManager — Ortogonal MatchMode × GameMode & Sniper Modu Kilidi', () => {
   it('TDM ve CTF odaları Standart, Pompalı Modu ve Sniper Modu ile kurulur; matchMode değişince endCondition otomatik uyarlanır', () => {
     const rm = new RoomManager({ enableGameLoop: false });
 
@@ -852,7 +1022,7 @@ describe('v1.8.2 RoomManager — Ortogonal MatchMode × GameMode & Sniper Modu K
   });
 });
 
-describe('v1.8.2 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Makinesi', () => {
+describe('v1.8.3 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Makinesi', () => {
   it('Sniper Modu (sniper_only) sunucu otoritesi: yalnızca Barrett M82, Bıçak ve Q İğne açık; Tabanca ve Bomba kilitli', () => {
     let now = 20_000;
     const engine = new MatchEngine({
@@ -1388,7 +1558,7 @@ describe('v1.8.2 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
   });
 });
 
-describe('v1.8.2 BotController CTF Rolleri & Sniper Modu + Socket.IO match:ctf_event', () => {
+describe('v1.8.3 BotController CTF Rolleri & Sniper Modu + Socket.IO match:ctf_event', () => {
   let server: BreakshooterServerInstance | null = null;
   const sockets: Array<Socket<ServerToClientEvents, ClientToServerEvents>> = [];
 

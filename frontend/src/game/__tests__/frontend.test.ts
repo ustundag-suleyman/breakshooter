@@ -1731,13 +1731,13 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
   });
 });
 
-describe('v1.8.2 Paylaşımlı sözleşme uyumu (Çoklu Harita, Bayrak Taşıma, AVM 1v1/2v2, Liman/Kasaba/Karlı Üs 4v4/6v6, Bitiş koşulları, Pompalı/Sniper Modu, Bot Sistemi & Silah dengesi)', () => {
-  it('v1.8.2 sürümünü, çoklu harita/mod/format/bitiş sabitlerini, varyant sözleşmesini, bot ve silah sabitlerini doğrular', () => {
+describe('v1.8.3 Paylaşımlı sözleşme uyumu (Çoklu Harita, Bayrak Taşıma, AVM 1v1/2v2, Liman/Kasaba/Karlı Üs 4v4/6v6, Bitiş koşulları, Pompalı/Sniper Modu, Bot Sistemi & Silah dengesi)', () => {
+  it('v1.8.3 sürümünü, çoklu harita/mod/format/bitiş sabitlerini, varyant sözleşmesini, bot ve silah sabitlerini doğrular', () => {
     const frontendPkg = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
-    expect(APP_VERSION).toBe('v1.8.2');
-    expect(frontendPkg.version).toBe('1.8.2');
+    expect(APP_VERSION).toBe('v1.8.3');
+    expect(frontendPkg.version).toBe('1.8.3');
     expect(MAP_IDS).toEqual([
       'avm_food_court',
       'abandoned_port',
@@ -2558,7 +2558,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v1.8.2');
+    expect(escPoligonMarkup).toContain('v1.8.3');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/150');
     expect(escPoligonMarkup).toContain('Q iğne');
     expect(escPoligonMarkup).not.toContain('/sn');
@@ -3302,7 +3302,7 @@ describe('v1.0.0 Bot Sistemi arayüz bileşenleri, rozet standardı ve katılım
   });
 });
 
-describe('v1.1.0 / v1.8.2 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Pompalı & Sniper Modu UI & Ana Sayfa Ayarlar Modalı', () => {
+describe('v1.1.0 / v1.8.3 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, Pompalı & Sniper Modu UI & Ana Sayfa Ayarlar Modalı', () => {
   it('CreateLobbyModal oyun modu seçicisini, AVM için pasif 4v4/6v6 formatlarını ve Maç Varyantı + bitiş koşullarını sunar', () => {
     const markup = renderToStaticMarkup(
       createElement(CreateLobbyModal, {
@@ -3546,7 +3546,7 @@ describe('v1.1.0 / v1.8.2 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, P
 
     const markup = renderToStaticMarkup(homeEl);
     expect(markup).toContain('AYARLAR');
-    expect(markup).toContain('v1.8.2');
+    expect(markup).toContain('v1.8.3');
     expect(markup).toContain('Fare / Dokunmatik Hassasiyeti');
     expect(markup).toContain('Ses Düzeyi');
     expect(markup).toContain('Ana Sayfa Müziği');
@@ -3604,7 +3604,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(roomBg).toContain('src="/avm-hero-bg.webp"');
   });
 
-  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.8.2 rozeti çizer', () => {
+  it('BrandMark tactical varyantı kırmızı break, beyaz shooter, 18px artı ikonu ve v1.8.3 rozeti çizer', () => {
     const markup = renderToStaticMarkup(
       createElement(BrandMark, { variant: 'tactical' })
     );
@@ -3613,7 +3613,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('brand-crosshair-plus');
     expect(markup).toContain('width="18"');
     expect(markup).toContain('height="18"');
-    expect(markup).toContain('v1.8.2');
+    expect(markup).toContain('v1.8.3');
   });
 
   it('PixelOperatorAvatar 44×44 crispEdges ve RankChevronGlyph çelik rütbe şeridini çizer', () => {
@@ -3679,7 +3679,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       '| Piksel-Art Temalı Online FPS Oyunu | Tarayıcı Tabanlı, İndirme Yok |'
     );
     expect(markup).toContain('home-subnav');
-    expect(markup).toContain('v1.8.2');
+    expect(markup).toContain('v1.8.3');
     expect(markup).toContain('NASIL OYNANIR');
 
     const subnavHtml = markup.match(/<nav[^>]*class="home-subnav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
@@ -6079,7 +6079,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 Terk Edilmiş Liman helikopterle iple iniş sekansı: 3D sahne, pistler, kesintisiz intro müziği, 3D pervane/ip sesleri ve sinematik HUD', async () => {
-    expect(APP_VERSION).toBe('v1.8.2');
+    expect(APP_VERSION).toBe('v1.8.3');
     expect(MENU_MUSIC_INTRO_GAIN).toBe(0.12);
     expect(ALL_SFX_KEYS).toContain('heli-rotor');
     expect(ALL_SFX_KEYS).toContain('heli-rope-deploy');
@@ -6561,7 +6561,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 yeni ölüm sesi önceliği/tetikleme gecikmeleri (0.04 / 0.0), 0.66 kazancı ve gerçekçi mod %20 kısılmış ayak sesi seviyeleri (0.208 / 0.24 / 0.272 / 0.32)', async () => {
-    expect(APP_VERSION).toBe('v1.8.2');
+    expect(APP_VERSION).toBe('v1.8.3');
     expect(PRIORITY_SFX_KEYS).toContain('death-fall');
     expect(SECONDARY_SFX_KEYS).not.toContain('death-fall');
     expect(PRIORITY_SFX_KEYS).toHaveLength(30);
@@ -7545,7 +7545,7 @@ describe('v1.6.0 KARLI ASKERİ ÜS (snow_base), Stilize Karakter Kalibrasyonu & 
 
 describe('v1.6.1 & v1.7.0 Çoklu Harita Helikopterle İple İniş (abandoned_port, desert, snow_base)', () => {
   it('HELI_INTRO_MAP_IDS, hasHeliIntro, getHeliIntroPads ve getHeliDropSlots sözleşmesini doğrular', () => {
-    expect(APP_VERSION).toBe('v1.8.2');
+    expect(APP_VERSION).toBe('v1.8.3');
     expect(HELI_INTRO_MAP_IDS).toEqual(['abandoned_port', 'desert', 'snow_base']);
     expect(hasHeliIntro('abandoned_port')).toBe(true);
     expect(hasHeliIntro('desert')).toBe(true);
@@ -7949,9 +7949,9 @@ describe('v1.7.0 11 Eklemli Oval/Klasik CharacterRig, Pürüzsüz Rampalar (smoo
   });
 });
 
-describe('v1.8.2 Bayrak Taşıma (CTF), Ortogonal Oyun Modu × Maç Varyantı & Sniper Modu', () => {
-  it('paylaşımlı v1.8.2 sözleşmesi, 4 harita CTF koordinatları ve Sniper Modu ekipman kilidi doğru çalışır', () => {
-    expect(APP_VERSION).toBe('v1.8.2');
+describe('v1.8.3 Bayrak Taşıma (CTF), Ortogonal Oyun Modu × Maç Varyantı & Sniper Modu', () => {
+  it('paylaşımlı v1.8.3 sözleşmesi, 4 harita CTF koordinatları ve Sniper Modu ekipman kilidi doğru çalışır', () => {
+    expect(APP_VERSION).toBe('v1.8.3');
     expect(MATCH_MODES).toEqual(['team_deathmatch', 'capture_the_flag']);
     expect(DEFAULT_MATCH_MODE).toBe('team_deathmatch');
     expect(MATCH_MODE_LABELS.capture_the_flag).toBe('Bayrak Taşıma');
@@ -8625,79 +8625,59 @@ describe('v1.8.2 Bayrak Taşıma (CTF), Ortogonal Oyun Modu × Maç Varyantı & 
     }).not.toThrow();
   });
 
-  it('CTF helikopter inişi büyük haritalarda base-dışı ctfSpawnPoints slotuna iner, TDM HELI_DROP_SLOTS ve helikopter gövdesini korur', () => {
-    // 4 haritanın tamamında takım başına 8 base-dışı CTF spawn slotu tanımlıdır
+  it('4 haritada base-dışı ctfSpawnPoints korunur ve büyük haritalarda ilk helikopter inişi standart HELI_DROP_SLOTS noktasını kullanır', () => {
+    // 4 haritanın tamamında takım başına 8 base-dışı CTF spawn slotu tanımlıdır (ölüm sonrası yeniden doğuş / AVM CTF)
     for (const mapId of MAP_IDS) {
       const def = getMapDefinition(mapId);
       expect(def.ctfSpawnPoints?.red).toHaveLength(8);
       expect(def.ctfSpawnPoints?.blue).toHaveLength(8);
     }
 
-    // Büyük haritalarda (abandoned_port, desert, snow_base) CTF vs TDM iniş noktası senkronizasyonu
+    // Büyük haritalarda (abandoned_port, desert, snow_base) standart 4 argümanlı evaluateHeliIntroPose
+    // TDM ve CTF'de ortak olarak HELI_DROP_SLOTS noktalarına iner ve helikopter gövdesi pozu aynıdır
     const heliMaps = ['abandoned_port', 'desert', 'snow_base'] as const;
     for (const mapId of heliMaps) {
-      const def = getMapDefinition(mapId);
-      const tdmSlots = getHeliDropSlots(mapId);
+      const dropSlots = getHeliDropSlots(mapId);
       for (const team of ['red', 'blue'] as const) {
-        const ctfPool = def.ctfSpawnPoints![team];
+        const refHeliPose = evaluateHeliIntroPose(
+          team,
+          0,
+          PORT_HELI_INTRO_CONFIG.durationSec,
+          mapId
+        ).helicopter;
         for (const slotIndex of [0, 3, 7]) {
-          const ctfSlot = ctfPool[slotIndex];
-          const tdmSlot = tdmSlots[team][slotIndex];
-          const ctfPose = evaluateHeliIntroPose(
-            team,
-            slotIndex,
-            PORT_HELI_INTRO_CONFIG.durationSec,
-            mapId,
-            ctfSlot
-          );
-          const tdmPose = evaluateHeliIntroPose(
+          const dropSlot = dropSlots[team][slotIndex];
+          const pose = evaluateHeliIntroPose(
             team,
             slotIndex,
             PORT_HELI_INTRO_CONFIG.durationSec,
             mapId
           );
 
-          // CTF modu: oyuncu doğrudan base-dışı ctfSpawnPoints noktasına iner (ışınlanma yok)
-          expect(ctfPose.player.x).toBeCloseTo(ctfSlot.x, 4);
-          expect(ctfPose.player.y).toBeCloseTo(ctfSlot.y, 4);
-          expect(ctfPose.player.z).toBeCloseTo(ctfSlot.z, 4);
-
-          // TDM modu: mevcut HELI_DROP_SLOTS iniş noktası değişmez
-          expect(tdmPose.player.x).toBeCloseTo(tdmSlot.x, 4);
-          expect(tdmPose.player.y).toBeCloseTo(tdmSlot.y, 4);
-          expect(tdmPose.player.z).toBeCloseTo(tdmSlot.z, 4);
-
-          // CTF ve TDM iniş noktaları farklıdır; helikopter gövdesi pozu aynıdır
-          expect(
-            Math.hypot(ctfPose.player.x - tdmPose.player.x, ctfPose.player.z - tdmPose.player.z)
-          ).toBeGreaterThan(2.0);
-          expect(ctfPose.helicopter).toEqual(tdmPose.helicopter);
+          expect(pose.player.x).toBeCloseTo(dropSlot.x, 4);
+          expect(pose.player.y).toBeCloseTo(dropSlot.y, 4);
+          expect(pose.player.z).toBeCloseTo(dropSlot.z, 4);
+          expect(pose.helicopter).toEqual(refHeliPose);
         }
       }
     }
 
     // GameEngine.ts statik sözleşme doğrulaması:
-    // - getHeliIntroLandingSlot yalnızca capture_the_flag için mapDef.ctfSpawnPoints döndürür
-    // - handleSnapshot içinde snapshot.matchMode syncHeliIntroFromSnapshot'tan önce güncellenir
-    // - 3 oyuncu pozu evaluateHeliIntroPose çağrısı 5. argüman landingSlot geçirir; .helicopter çağrısı değişmez
+    // - getHeliIntroLandingSlot override'ı bulunmaz; tüm evaluateHeliIntroPose çağrıları 4 parametreli standart inişi kullanır
     const engineSource = readFileSync(new URL('../GameEngine.ts', import.meta.url), 'utf8');
-    expect(engineSource).toContain(
-      'private getHeliIntroLandingSlot('
-    );
-    expect(engineSource).toContain("if (this.mpMatchMode !== 'capture_the_flag') return undefined;");
-    expect(engineSource).toContain('const pool = this.mapDef.ctfSpawnPoints?.[team];');
+    expect(engineSource).not.toContain('getHeliIntroLandingSlot');
 
-    const matchModeAssignIdx = engineSource.indexOf('this.mpMatchMode = snapshot.matchMode;');
-    const syncIntroCallIdx = engineSource.indexOf('this.syncHeliIntroFromSnapshot(snapshot, localNet);');
-    expect(matchModeAssignIdx).toBeGreaterThan(-1);
-    expect(syncIntroCallIdx).toBeGreaterThan(matchModeAssignIdx);
-
-    const landingSlotCalls = engineSource.match(/this\.getHeliIntroLandingSlot\(/g) ?? [];
-    expect(landingSlotCalls).toHaveLength(3);
-
-    const heliHullCall = engineSource.match(
-      /const heliPose = evaluateHeliIntroPose\(\s*myTeam,\s*0,\s*this\.heliIntroElapsedSec,\s*this\.mapDef\.id\s*\)\.helicopter;/
-    );
-    expect(heliHullCall).not.toBeNull();
+    const heliPoseCalls = [
+      ...engineSource.matchAll(/evaluateHeliIntroPose\(([^)]*)\)/g),
+    ];
+    expect(heliPoseCalls).toHaveLength(4);
+    for (const match of heliPoseCalls) {
+      const args = match[1]
+        .split(',')
+        .map((arg) => arg.trim())
+        .filter((arg) => arg.length > 0);
+      expect(args).toHaveLength(4);
+      expect(args[3]).toBe('this.mapDef.id');
+    }
   });
 });

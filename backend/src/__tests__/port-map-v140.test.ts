@@ -102,7 +102,7 @@ function connectClient(url: string): Promise<TestSocket> {
 
 describe('v1.4.0 Çoklu Harita Kayıt Defteri, Tipler ve Doğrulama', () => {
   it('MAP_REGISTRY, sürüm, materyaller, bot havuzu ve harita-format yardımcıları şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.8.2');
+    expect(APP_VERSION).toBe('v1.8.3');
     expect(HELI_INTRO_CONFIG).toBe(PORT_HELI_INTRO_CONFIG);
     expect(PORT_HELI_INTRO_CONFIG.durationMs).toBe(12_500);
     expect(PORT_HELI_INTRO_CONFIG.exfilEndSec).toBe(18.5);

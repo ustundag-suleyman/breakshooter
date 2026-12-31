@@ -397,12 +397,10 @@ export class MatchEngine {
 
     const teamIndex: Record<TeamId, number> = { red: 0, blue: 0 };
     const getInitialCtfPool = (team: TeamId): readonly SpawnPoint[] =>
-      enableHeliIntro
-        ? this.getIntroLandingSlots(team)
-        : this.mapDef.ctfSpawnPoints?.[team] ??
-          this.spawnPoints.filter((sp) => sp.team === team);
+      this.mapDef.ctfSpawnPoints?.[team] ??
+      this.spawnPoints.filter((sp) => sp.team === team);
     const shuffledSlotIndices: Record<TeamId, number[]> =
-      this.matchMode === 'capture_the_flag'
+      !enableHeliIntro && this.matchMode === 'capture_the_flag'
         ? {
             red: this.shuffleIndices(getInitialCtfPool('red').length),
             blue: this.shuffleIndices(getInitialCtfPool('blue').length),
@@ -411,21 +409,15 @@ export class MatchEngine {
 
     for (const init of options.players) {
       if (enableHeliIntro) {
-        const slots = this.getIntroLandingSlots(init.team);
-        const orderIdx = teamIndex[init.team] % slots.length;
-        const slotIndex =
-          this.matchMode === 'capture_the_flag' &&
-          shuffledSlotIndices[init.team].length === slots.length
-            ? shuffledSlotIndices[init.team][orderIdx]
-            : orderIdx;
+        const slots = getHeliDropSlots(this.mapId)[init.team];
+        const slotIndex = teamIndex[init.team] % slots.length;
         teamIndex[init.team] += 1;
         const slot = slots[slotIndex];
         const initialPose = evaluateHeliIntroPose(
           init.team,
           slotIndex,
           0,
-          this.mapId,
-          this.matchMode === 'capture_the_flag' ? slot : undefined
+          this.mapId
         );
 
         const internal = this.createInternalPlayer(init, {
@@ -583,15 +575,17 @@ export class MatchEngine {
 
     if (this.isIntroActive()) {
       const slotIndex = this.pickFreeIntroSlotIndex(init.team);
-      const slot = this.getIntroLandingSlot(init.team, slotIndex);
+      const slots = getHeliDropSlots(this.mapId)[init.team];
+      const safeSlotIndex =
+        ((Math.trunc(slotIndex) % slots.length) + slots.length) % slots.length;
+      const slot = slots[safeSlotIndex];
       const introElapsedSec =
         (this.introTotalMs - this.introRemainingMs) / 1000;
       const pose = evaluateHeliIntroPose(
         init.team,
         slotIndex,
         introElapsedSec,
-        this.mapId,
-        this.matchMode === 'capture_the_flag' ? slot : undefined
+        this.mapId
       );
       const internal = this.createInternalPlayer(init, {
         id: slot.id,
@@ -671,25 +665,27 @@ export class MatchEngine {
         existing.introSlotIndex !== undefined
           ? existing.introSlotIndex
           : this.pickFreeIntroSlotIndex(replacement.team);
-      const landingSlot = this.getIntroLandingSlot(replacement.team, slotIndex);
+      const slots = getHeliDropSlots(this.mapId)[replacement.team];
+      const safeSlotIndex =
+        ((Math.trunc(slotIndex) % slots.length) + slots.length) % slots.length;
+      const slot = slots[safeSlotIndex];
       const introElapsedSec =
         (this.introTotalMs - this.introRemainingMs) / 1000;
       const pose = evaluateHeliIntroPose(
         replacement.team,
         slotIndex,
         introElapsedSec,
-        this.mapId,
-        this.matchMode === 'capture_the_flag' ? landingSlot : undefined
+        this.mapId
       );
       const internal = this.createInternalPlayer(replacement, {
-        id: landingSlot.id,
+        id: slot.id,
         x: pose.player.x,
         y: pose.player.y,
         z: pose.player.z,
-        yaw: landingSlot.yaw,
+        yaw: slot.yaw,
       });
       internal.introSlotIndex = slotIndex;
-      internal.lastSpawnId = landingSlot.id;
+      internal.lastSpawnId = slot.id;
       internal.isGrounded =
         pose.player.phase === 'touchdown' ||
         pose.player.phase === 'done' ||
@@ -699,9 +695,9 @@ export class MatchEngine {
         this.botCount += 1;
         this.botController.registerBot(
           internal.id,
-          landingSlot.yaw,
-          landingSlot.x,
-          landingSlot.z
+          slot.yaw,
+          slot.x,
+          slot.z
         );
       }
 
@@ -1645,19 +1641,15 @@ export class MatchEngine {
             player.pitch = nextInput.pitch;
             player.lastProcessedSeq = nextInput.seq;
           }
-          const slot = this.getIntroLandingSlot(player.team, player.introSlotIndex ?? 0);
-          const pose = this.matchMode === 'capture_the_flag'
-            ? evaluateHeliIntroPose(
-                player.team,
-                player.introSlotIndex ?? 0,
-                this.introTotalMs / 1000,
-                this.mapId,
-                slot
-              )
-            : null;
-          player.x = pose?.player.x ?? slot.x;
-          player.y = pose?.player.y ?? 0;
-          player.z = pose?.player.z ?? slot.z;
+          const slots = getHeliDropSlots(this.mapId)[player.team];
+          const rawSlotIndex = player.introSlotIndex ?? 0;
+          const safeSlotIndex =
+            ((Math.trunc(rawSlotIndex) % slots.length) + slots.length) %
+            slots.length;
+          const slot = slots[safeSlotIndex];
+          player.x = slot.x;
+          player.y = 0;
+          player.z = slot.z;
           player.lastSpawnId = slot.id;
           player.vx = 0;
           player.vy = 0;
@@ -1690,10 +1682,7 @@ export class MatchEngine {
           player.team,
           slotIndex,
           introElapsedSec,
-          this.mapId,
-          this.matchMode === 'capture_the_flag'
-            ? this.getIntroLandingSlot(player.team, slotIndex)
-            : undefined
+          this.mapId
         );
         player.x = pose.player.x;
         player.y = pose.player.y;
@@ -2999,38 +2988,13 @@ export class MatchEngine {
         used.add(p.introSlotIndex);
       }
     }
-    const slotCount = this.getIntroLandingSlots(team).length;
-    if (slotCount <= 0) return 0;
-    if (this.matchMode === 'capture_the_flag') {
-      const freeIndices: number[] = [];
-      for (let i = 0; i < slotCount; i += 1) {
-        if (!used.has(i)) {
-          freeIndices.push(i);
-        }
-      }
-      if (freeIndices.length > 0) {
-        return freeIndices[this.randomIndex(freeIndices.length)];
-      }
-      return this.randomIndex(slotCount);
-    }
+    const slotCount = getHeliDropSlots(this.mapId)[team].length;
     for (let i = 0; i < slotCount; i += 1) {
       if (!used.has(i)) {
         return i;
       }
     }
     return 0;
-  }
-
-  private getIntroLandingSlots(team: TeamId): readonly SpawnPoint[] {
-    return this.matchMode === 'capture_the_flag'
-      ? this.mapDef.ctfSpawnPoints?.[team] ?? getHeliDropSlots(this.mapId)[team]
-      : getHeliDropSlots(this.mapId)[team];
-  }
-
-  private getIntroLandingSlot(team: TeamId, slotIndex: number): SpawnPoint {
-    const slots = this.getIntroLandingSlots(team);
-    const safeIndex = ((Math.trunc(slotIndex) % slots.length) + slots.length) % slots.length;
-    return slots[safeIndex];
   }
 
   private pickSpawnPoint(team: TeamId, excludePlayerId: string): SpawnPoint {
