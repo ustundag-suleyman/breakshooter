@@ -1737,7 +1737,7 @@ describe('v1.8.1 Paylaşımlı sözleşme uyumu (Çoklu Harita, Bayrak Taşıma,
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
     expect(APP_VERSION).toBe('v1.8.1');
-    expect(frontendPkg.version).toBe('1.8.0');
+    expect(frontendPkg.version).toBe('1.8.1');
     expect(MAP_IDS).toEqual([
       'avm_food_court',
       'abandoned_port',
