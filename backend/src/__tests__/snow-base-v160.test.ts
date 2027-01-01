@@ -72,8 +72,8 @@ function makeStandingState(
 }
 
 describe('v1.7.0 KARLI ASKERİ ÜS (snow_base, 105×130 m) Kayıt Defteri, Sürüm, Materyaller ve Sözleşme', () => {
-  it('APP_VERSION v1.8.5, MAP_IDS, 63 materyal, 105×130 m MAP_REGISTRY.snow_base, spawnZones ve smoothRamps şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.8.5');
+  it('APP_VERSION v1.8.6, MAP_IDS, 63 materyal, 105×130 m MAP_REGISTRY.snow_base, spawnZones ve smoothRamps şartnameyle birebirdir', () => {
+    expect(APP_VERSION).toBe('v1.8.6');
     expect(HELI_INTRO_CONFIG).toBe(PORT_HELI_INTRO_CONFIG);
     expect(MAP_IDS).toEqual([
       'avm_food_court',
@@ -162,7 +162,7 @@ describe('v1.7.0 KARLI ASKERİ ÜS (snow_base, 105×130 m) Kayıt Defteri, Sür�
 
 describe('v1.7.0 KARLI ASKERİ ÜS Geometrisi (105×130 m, 0 Çakışma, 4 Pürüzsüz Rampa, 16 Çapraz Köşe Spawn, 38 Devriye)', () => {
   it('tüm AABB kutuları benzersiz, min < max, 0 hacim çakışmalı, 14 snow_* materyalini kullanır ve 4 SmoothRampSpec basamakları ΔY <= 0.25 m ile eşleşir', () => {
-    expect(SNOW_BASE_MAP_COLLIDERS).toHaveLength(226);
+    expect(SNOW_BASE_MAP_COLLIDERS).toHaveLength(230);
 
     const ids = new Set<string>();
     const usedMaterials = new Set<string>();
@@ -767,5 +767,81 @@ describe('v1.7.0 KARLI ASKERİ ÜS — RoomManager & MatchEngine (12.5 sn Sinema
     const avmSnap = avmEngine.getSnapshot(nowStart);
     expect(avmSnap.introTotalMs).toBe(0);
     expect(avmSnap.introRemainingMs).toBe(0);
+  });
+});
+
+describe('v1.8.6 KARLI ASKERİ ÜS — Doğu Dış Koridoru Siperleri (4 collider, kalan geçiş >= 3.0 m, NavGrid bağlantısı)', () => {
+  const EAST_IDS = ['sb_east_barrier_w', 'sb_east_sandbag_e', 'sb_east_crate_w', 'sb_east_crate_e'];
+  const CORRIDOR_MIN_X = 48.0;
+  const CORRIDOR_MAX_X = 52.5;
+
+  it('4 yeni siper doğu koridorunda (X 48.0..52.5), mevcut materyalleri kullanır, aynı Z aralığında iki kenar birden dolu değildir ve her Z için serbest genişlik >= 3.0 m kalır', () => {
+    const boxes = EAST_IDS.map((id) => {
+      const box = SNOW_BASE_MAP_COLLIDERS.find((c) => c.id === id);
+      expect(box, `Missing collider ${id}`).toBeDefined();
+      return box!;
+    });
+
+    for (const box of boxes) {
+      expect(box.zone).toBe('bunker');
+      expect(SNOW_BASE_MAP_MATERIAL_IDS).toContain(box.material);
+      expect(box.minX).toBeGreaterThanOrEqual(CORRIDOR_MIN_X);
+      expect(box.maxX).toBeLessThanOrEqual(CORRIDOR_MAX_X);
+      expect(box.minZ).toBeGreaterThanOrEqual(-41.0);
+      expect(box.maxZ).toBeLessThanOrEqual(41.0);
+      expect(box.maxY).toBeLessThanOrEqual(1.35);
+    }
+
+    // Aynı Z'de batı (bunker duvarı) ve doğu (kabuk duvarı) kenarı birden dolu değil
+    const westBoxes = boxes.filter((b) => b.minX <= CORRIDOR_MIN_X + 0.01);
+    const eastBoxes = boxes.filter((b) => b.maxX >= CORRIDOR_MAX_X - 0.01);
+    expect(westBoxes).toHaveLength(2);
+    expect(eastBoxes).toHaveLength(2);
+    for (const w of westBoxes) {
+      for (const e of eastBoxes) {
+        const zOverlap = Math.min(w.maxZ, e.maxZ) - Math.max(w.minZ, e.minZ);
+        expect(zOverlap, `${w.id} / ${e.id} aynı Z'de karşılıklı`).toBeLessThanOrEqual(0);
+      }
+    }
+
+    // Her Z kesitinde koridorun kalan serbest genişliği (en geniş boşluk) >= 3.0 m
+    const blockers = SNOW_BASE_MAP_COLLIDERS.filter(
+      (c) =>
+        c.maxY > 0.1 &&
+        c.minY < 2.0 &&
+        c.maxX > CORRIDOR_MIN_X + 0.01 &&
+        c.minX < CORRIDOR_MAX_X - 0.01
+    );
+    for (let z = -41.0; z <= 41.0; z += 0.25) {
+      const intervals = blockers
+        .filter((c) => z > c.minZ && z < c.maxZ)
+        .map((c) => [Math.max(c.minX, CORRIDOR_MIN_X), Math.min(c.maxX, CORRIDOR_MAX_X)] as const)
+        .sort((a, b) => a[0] - b[0]);
+      let cursor = CORRIDOR_MIN_X;
+      let widestGap = 0;
+      for (const [lo, hi] of intervals) {
+        widestGap = Math.max(widestGap, lo - cursor);
+        cursor = Math.max(cursor, hi);
+      }
+      widestGap = Math.max(widestGap, CORRIDOR_MAX_X - cursor);
+      expect(widestGap, `Doğu koridoru Z=${z} kalan genişlik`).toBeGreaterThanOrEqual(3.0);
+    }
+  });
+
+  it('NavGrid üzerinde doğu koridoru Z -21..+21 boyunca geçilebilirdir ve iki uç (Z ±39.5) birbirine bağlıdır', () => {
+    const grid = getNavGridForMap('snow_base');
+    for (let z = -21; z <= 21; z += 1) {
+      expect(grid.isWorldWalkable(50.2, z, 0), `Doğu koridoru Z=${z} geçilemez`).toBe(true);
+    }
+
+    for (const [from, to] of [
+      [-39.5, 39.5],
+      [39.5, -39.5],
+    ] as const) {
+      const path = grid.findPath(50.2, 0, from, 50.2, 0, to);
+      expect(path.length, `Doğu koridoru Z=${from} -> Z=${to} yolu yok`).toBeGreaterThan(0);
+      const last = path[path.length - 1];
+      expect(Math.hypot(last.x - 50.2, last.z - to)).toBeLessThan(1.6);
+    }
   });
 });

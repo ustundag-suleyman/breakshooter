@@ -1128,7 +1128,7 @@ function createPortSeaTexture(): THREE.Texture {
  * 5. port_decor_skyline   (3 dev STS gemi-rıhtım vinci + 4 köşe projektör direği + batı ufuk siloları)
  * 6. port_decor_vehicles  (6 forklift teker/mast/çatal/palet/lamba + 2 kamyon teker/tampon/ayna/egzoz/far)
  * 7. port_decor_cranes    (2 RTG avlu vinci üst arabası, 4 çelik halat, sarı-siyah spreader & üst çaprazlar)
- * 8. port_decor_arch      (hangar tavan çelik makas kirişleri + 12 sanayi lambası + paslı metal pencere kayıtları)
+ * 8. port_decor_arch      (hangar tavan çelik makas kirişleri + paslı metal pencere kayıtları)
  * 9. port_decor_glass     (pencerelerin köşelerinde nişan ortasını kapatmayan yarı-şeffaf kırık cam parçaları)
  * 10. port_decor_markings (zemin sarı-siyah yükleme şeritleri, koridor yol çizgileri & üs eşik şeritleri)
  */
@@ -1692,7 +1692,7 @@ function appendPortDecorMeshes(
     const archAcc = createColorAcc();
     const glassAcc = createColorAcc();
 
-    // Hangar tavan çelik makas kirişleri & 12 sarkıt sanayi lambası (Z = -20, -12, -4, +4, +12, +20)
+    // Hangar tavan çelik makas kirişleri (Z = -20, -12, -4, +4, +12, +20)
     const trussZs = [-20, -12, -4, 4, 12, 20];
     for (const tz of trussZs) {
       // Alt & üst makas kirişi
@@ -1701,12 +1701,6 @@ function appendPortDecorMeshes(
       // Dikey kafes bağlantıları
       for (let tx = -45.5; tx <= -29.5; tx += 3.2) {
         pushColoredBox(archAcc, tx - 0.1, tx + 0.1, 6.80, 7.05, tz - 0.14, tz + 0.14, 0x3e4752, 0x343d47);
-      }
-      // Her kirişte 2 adet sarkıt sanayi lambası (loş/aydınlık refleks yüzlü)
-      for (const lx of [-42.5, -33.5]) {
-        pushColoredBox(archAcc, lx - 0.06, lx + 0.06, 6.32, 6.60, tz - 0.06, tz + 0.06, 0x2e3640, 0x2e3640);
-        pushColoredBox(archAcc, lx - 0.42, lx + 0.42, 6.20, 6.34, tz - 0.42, tz + 0.42, 0x36404b, 0x2b333d);
-        pushColoredBox(archAcc, lx - 0.30, lx + 0.30, 6.13, 6.20, tz - 0.30, tz + 0.30, 0xd8e8f5, 0xc8d8e6);
       }
     }
 
@@ -2528,7 +2522,7 @@ function appendDesertDecorMeshes(
     pushMesh('desert_decor_kilims_banners', buildColoredGeometry(acc), mat, true, true);
   }
 
-  // === 8. Testiler & Bedesten Pirinç Fenerleri (desert_decor_crates_sandbags_details) ===
+  // === 8. Testiler & Sandık/Çuval Detayları (desert_decor_crates_sandbags_details) ===
   {
     const acc = createColorAcc();
 
@@ -2541,18 +2535,6 @@ function appendDesertDecorMeshes(
     for (const [ax, az] of amphoras) {
       pushColoredBox(acc, ax - 0.2, ax + 0.2, 0.0, 0.42, az - 0.2, az + 0.2, 0xba7852, 0x9e5e3c);
       pushColoredBox(acc, ax - 0.12, ax + 0.12, 0.42, 0.56, az - 0.12, az + 0.12, 0xc78862, 0x8f5233);
-    }
-
-    // 4 odalı Bedesten içi 4 asılı pirinç fener
-    const lanterns: readonly [number, number][] = [
-      [28.5, -8.5], [39.5, -8.5],
-      [28.5, 8.5], [39.5, 8.5],
-    ];
-    for (const [lx, lz] of lanterns) {
-      pushColoredBox(acc, lx - 0.04, lx + 0.04, 3.45, 4.2, lz - 0.04, lz + 0.04, 0x4a3b2c, 0x4a3b2c);
-      pushColoredBox(acc, lx - 0.18, lx + 0.18, 3.32, 3.46, lz - 0.18, lz + 0.18, 0xb88b44, 0x916b2e);
-      pushColoredBox(acc, lx - 0.14, lx + 0.14, 3.04, 3.32, lz - 0.14, lz + 0.14, 0xf6c86e, 0xf6c86e);
-      pushColoredBox(acc, lx - 0.18, lx + 0.18, 2.94, 3.04, lz - 0.18, lz + 0.18, 0xb88b44, 0x916b2e);
     }
 
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -2756,33 +2738,6 @@ function pushColoredBeam(
   pushColoredQuad(acc, b00, b10, b11, b01, [ux, uy, uz], capHex);
 }
 
-function pushColoredOctaBeacon(
-  acc: ColorGeometryAccumulator,
-  cx: number,
-  cy: number,
-  cz: number,
-  r: number,
-  hex: number
-): void {
-  const top: [number, number, number] = [cx, cy + r, cz];
-  const bot: [number, number, number] = [cx, cy - r, cz];
-  const pxp: [number, number, number] = [cx + r, cy, cz];
-  const pxn: [number, number, number] = [cx - r, cy, cz];
-  const pzp: [number, number, number] = [cx, cy, cz + r];
-  const pzn: [number, number, number] = [cx, cy, cz - r];
-
-  const inv = 1 / Math.sqrt(3);
-  pushColoredTri(acc, pzp, pxp, top, [inv, inv, inv], hex);
-  pushColoredTri(acc, pxp, pzn, top, [inv, inv, -inv], hex);
-  pushColoredTri(acc, pzn, pxn, top, [-inv, inv, -inv], hex);
-  pushColoredTri(acc, pxn, pzp, top, [-inv, inv, inv], hex);
-
-  pushColoredTri(acc, pxp, pzp, bot, [inv, -inv, inv], hex);
-  pushColoredTri(acc, pzn, pxp, bot, [inv, -inv, -inv], hex);
-  pushColoredTri(acc, pxn, pzn, bot, [-inv, -inv, -inv], hex);
-  pushColoredTri(acc, pzp, pxn, bot, [-inv, -inv, inv], hex);
-}
-
 function pushColoredSlopedStripY(
   acc: ColorGeometryAccumulator,
   x0: number,
@@ -2877,8 +2832,6 @@ function pushColoredRidgePeak(
  * 6. snow_decor_barbed_wire        (Üs ve helipad duvar üstü eğimli direkler + 3 yatay dikenli tel hattı)
  * 7. snow_decor_roads_ground       (Kardan temizlenmiş asfalt yol ağı, Kırmızı/Mavi üs taktik çizgileri, hendek drenaj tabanı)
  * 8. snow_decor_helipad            (GB Helipad 11.2×11.2 asfalt ped, r=4.6 beyaz-gri dış çember, keskin H harfi, 4 köşe fener tabanı)
- * 9. snow_decor_emissive_lights    (Radar/kule kırmızı ikaz ışıkları, üs/sığınak/helipad sıcak amber duvar lambaları — 0 PointLight)
- * 10. snow_decor_light_halos       (Yarı-şeffaf AdditiveBlending sıcak amber / kırmızı / mavi ışık haleleri)
  */
 function buildSnowBaseDecor(
   group: THREE.Group,
@@ -3526,90 +3479,6 @@ function buildSnowBaseDecor(
     pushMesh('snow_decor_helipad', buildColoredGeometry(acc), heliMat, false, true);
   }
 
-  // === 9 & 10. Sıcak Amber Lambalar, Köprü Altı Hendek Projektörleri & Yarı-Şeffaf Haleler (0 PointLight) ===
-  {
-    const coreAcc = createColorAcc();
-    const haloAcc = createColorAcc();
-
-    const addLightFixture = (
-      x: number,
-      y: number,
-      z: number,
-      coreRadius: number,
-      haloRadius: number,
-      coreHex: number,
-      haloHex: number
-    ): void => {
-      pushColoredOctaBeacon(coreAcc, x, y, z, coreRadius, coreHex);
-      pushColoredOctaBeacon(haloAcc, x, y, z, haloRadius, haloHex);
-    };
-
-    const amberCore = 0xffd07a;
-    const amberHalo = 0xffb44c;
-    const coldFloodCore = 0xcfe8ff;
-    const coldFloodHalo = 0x7dd3fc;
-
-    // Radar Kulesi (-38, -24) ve Gözetleme Kulesi (-21.2, +10.8) kırmızı ikaz ışıkları
-    addLightFixture(-38.0, 20.6, -24.0, 0.26, 0.88, 0xff5a52, 0xff3b30);
-    addLightFixture(-21.2, 7.6, 10.8, 0.2, 0.65, 0xff5a52, 0xff3b30);
-
-    // NW Kırmızı / SE Mavi Üs arka takım fenerleri + çıkış amber lambaları
-    addLightFixture(-37.5, 3.4, -64.1, 0.24, 0.85, 0xff6b63, 0xff4b42);
-    addLightFixture(37.5, 3.4, 64.1, 0.24, 0.85, 0x7cbcff, 0x4d9bff);
-    addLightFixture(-42.9, 3.4, -40.85, 0.18, 0.72, amberCore, amberHalo);
-    addLightFixture(-22.35, 3.4, -53.9, 0.18, 0.72, amberCore, amberHalo);
-    addLightFixture(42.9, 3.4, 40.85, 0.18, 0.72, amberCore, amberHalo);
-    addLightFixture(22.35, 3.4, 53.9, 0.18, 0.72, amberCore, amberHalo);
-
-    // Köprü altı hendek yan duvarlarında soğuk projektör / amber işaret ışıkları
-    for (const sx of [-4.45, 4.45]) {
-      addLightFixture(sx, 2.05, -4.15, 0.15, 0.6, coldFloodCore, coldFloodHalo);
-      addLightFixture(sx, 2.05, 4.15, 0.15, 0.6, coldFloodCore, coldFloodHalo);
-    }
-
-    // 8 Odalı Sığınak 7 zırhlı kapı üstü sıcak amber güvenlik lambaları
-    addLightFixture(25.0, 3.7, -32.18, 0.22, 0.85, amberCore, amberHalo);
-    addLightFixture(41.0, 3.7, -32.18, 0.22, 0.85, amberCore, amberHalo);
-    addLightFixture(25.0, 3.7, 32.18, 0.22, 0.85, amberCore, amberHalo);
-    addLightFixture(41.0, 3.7, 32.18, 0.22, 0.85, amberCore, amberHalo);
-    addLightFixture(15.82, 3.7, -12.0, 0.22, 0.85, amberCore, amberHalo);
-    addLightFixture(15.82, 3.7, 0.0, 0.22, 0.85, amberCore, amberHalo);
-    addLightFixture(15.82, 3.7, 12.0, 0.22, 0.85, amberCore, amberHalo);
-
-    // 8 oda içi sıcak amber duvar aplikleri (Y = 3.0 m)
-    const bunkerSconces: readonly [number, number][] = [
-      [24.0, -24.0],
-      [39.5, -24.0],
-      [24.0, -8.5],
-      [39.5, -8.5],
-      [24.0, 8.5],
-      [39.5, 8.5],
-      [24.0, 24.0],
-      [39.5, 24.0],
-    ];
-    for (const [lx, lz] of bunkerSconces) {
-      addLightFixture(lx, 3.0, lz, 0.18, 0.78, amberCore, amberHalo);
-    }
-
-    // Operasyon Helipadi (-39, +38) 4 köşe feneri + kapı lambaları
-    for (const [ox, oz] of [[-4.9, -4.9], [4.9, -4.9], [-4.9, 4.9], [4.9, 4.9]] as const) {
-      addLightFixture(-39.0 + ox, 0.28, 38.0 + oz, 0.14, 0.52, 0xffcc70, 0xffb24a);
-    }
-    addLightFixture(-25.85, 3.1, 33.2, 0.17, 0.68, amberCore, amberHalo);
-    addLightFixture(-25.85, 3.1, 39.8, 0.17, 0.68, amberCore, amberHalo);
-
-    const coreMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-    pushMesh('snow_decor_emissive_lights', buildColoredGeometry(coreAcc), coreMat, false, false);
-
-    const haloMat = new THREE.MeshBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.17,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    pushMesh('snow_decor_light_halos', buildColoredGeometry(haloAcc), haloMat, false, false);
-  }
 }
 
 export interface BuiltMapScene {

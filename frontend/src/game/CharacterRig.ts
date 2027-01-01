@@ -851,6 +851,36 @@ function getOrCreateOperatorBodyGeometries(
         false
       );
       batch.addBox(0.204, 0.032, 0.212, 'gear', gearStrapHex, 0, 0.004, 0, 0, 0, 0, false);
+      // v1.8.6 §1.2 #4: dizlik üst kenarı takım şeridi (gear slotu -> ek draw call yok)
+      batch.addBox(
+        0.19,
+        0.02,
+        0.02,
+        'gear',
+        teamGearStripeHex,
+        0,
+        0.006 + kneePadH / 2 - 0.002,
+        -0.118,
+        0,
+        0,
+        0,
+        false
+      );
+      // v1.8.6 §1.2 #5: bot üst manşeti takım bandı (paça/bot birleşimi, kontur hariç)
+      batch.addBox(
+        0.212,
+        0.025,
+        0.258,
+        'gear',
+        teamGearStripeHex,
+        0,
+        -0.262,
+        -0.014,
+        0,
+        0,
+        0,
+        false
+      );
     } else {
       // Classic mod: sıfır-oval gömülü mafsal + sade kare dizlik (draw call bütçesi <= 22 için boot/shin'e entegre)
       batch.addBox(0.172, 0.11, 0.184, 'shin', null, 0, 0, 0.004);
@@ -1056,6 +1086,26 @@ function getOrCreateOperatorBodyGeometries(
     0,
     false
   );
+
+  // v1.8.6 §1.2 #3: yelek omuz askıları üstü ince takım kutuları (stylized; classic'te yalnızca doku)
+  if (isStylized) {
+    for (const sx of [-1, 1] as const) {
+      upperBatch.addBox(
+        0.05,
+        0.02,
+        0.24,
+        'accent',
+        null,
+        sx * 0.182,
+        0.6395,
+        0,
+        0,
+        0,
+        0,
+        false
+      );
+    }
+  }
 
   // Bel kemeri + metal toka + yan cepler + kare yaka
   const beltSlot: BodyMaterialSlot = isStylized ? 'gear' : 'vest';
@@ -1272,6 +1322,13 @@ function getOrCreateOperatorBodyGeometries(
       0,
       false
     );
+
+    // v1.8.6 §1.2 #1: kask yan takım bandı (2 küçük kutu, stylized)
+    if (isStylized) {
+      for (const sx of [-1, 1] as const) {
+        headBatch.addBox(0.02, 0.05, 0.2, 'accent', null, sx * 0.204, 0.322, 0.01, 0, 0, 0, false);
+      }
+    }
 
     // Yan kulak koruma zırh blokları + alt kulaklık çıkıntısı
     for (const side of [-1, 1] as const) {
@@ -1526,6 +1583,10 @@ function getOrCreateOperatorBodyGeometries(
       true,
       true
     );
+    // v1.8.6 §1.2 #1: kulaklık köprü bandı üstü takım şeridi (gear slotu -> ek draw call yok)
+    if (isStylized) {
+      headBatch.addBox(0.404, 0.012, 0.03, 'gear', teamGearStripeHex, 0, 0.3475, 0.058, 0, 0, 0, false);
+    }
     for (const side of [-1, 1] as const) {
       headBatch.addBeveledBlock(
         0.028,
@@ -1935,6 +1996,12 @@ function getOrCreateOperatorBodyGeometries(
       0,
       true
     );
+
+    // v1.8.6 §1.2 #2: omuz kapağı takım şeridi (upperArm pazubantı UV bandından -> ek draw call yok)
+    if (isStylized && operatorId !== 'sahin') {
+      const capStripe = remapGeometryUvV(new THREE.BoxGeometry(0.235, 0.035, 0.235), 0.4, 0.52);
+      batch.addGeometry(capStripe, 'upperArm', null, side * 0.008, -0.052, 0, 0, 0, 0, null);
+    }
 
     if (operatorId === 'sahin') {
       // §4.5 Şahin ekstra iri pahlı zırhlı omuzluklar + üst zırh + takım şeridi

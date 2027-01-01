@@ -2093,7 +2093,7 @@ function getOperatorTeamPalette(
     vestMid,
     vestDark,
     accent: isRed ? '#E03E36' : '#3B82F6',
-    accentBright: isRed ? '#FF756E' : '#7CC4FF',
+    accentBright: isRed ? '#FF5A52' : '#5CA4FF',
     accentShadow: isRed ? '#9C211C' : '#1D4ED8',
     bootBase: isRed ? '#52473E' : '#4B443E',
     bootMid: isRed ? '#63564B' : '#5B534C',
@@ -2214,6 +2214,44 @@ function generateCharacterSkin(
       Math.max(1, Math.round(h * sc)),
       color
     );
+  };
+
+  // v1.8.6 §1.2 takım rengi şeritleri: ana `accent` + üst `accentBright` + alt `accentShadow` kenar.
+  // Hedef çözünürlükte (stylized 128 / classic 64) tam sayı hesaplanır; classic'te ana şerit >= 2 px.
+  const teamBand = (
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ): void => {
+    const X = Math.round(x * sc);
+    const Y = Math.round(y * sc);
+    const W = Math.max(1, Math.round(w * sc));
+    const H = Math.max(isStylized ? 1 : 2, Math.round(h * sc));
+    const edge = isStylized ? Math.min(2, Math.floor(H / 3)) : H >= 4 ? 1 : 0;
+    px(ctx, X, Y, W, H, pal.accent);
+    if (edge > 0) {
+      px(ctx, X, Y, W, edge, pal.accentBright);
+      px(ctx, X, Y + H - edge, W, edge, pal.accentShadow);
+    }
+  };
+  // Dikey şerit: sol kenar parlak, sağ kenar gölge
+  const teamStripeV = (
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ): void => {
+    const X = Math.round(x * sc);
+    const Y = Math.round(y * sc);
+    const W = Math.max(isStylized ? 1 : 2, Math.round(w * sc));
+    const H = Math.max(1, Math.round(h * sc));
+    const edge = isStylized ? 2 : 1;
+    px(ctx, X, Y, W, H, pal.accent);
+    px(ctx, X, Y, edge, H, pal.accentBright);
+    px(ctx, X + W - edge, Y, edge, H, pal.accentShadow);
   };
 
   const finalize = (canvas: HTMLCanvasElement): THREE.CanvasTexture =>
@@ -2370,6 +2408,8 @@ function generateCharacterSkin(
     // Dikey çene kayışı
     rect(hsctx, 48, 56, 22, 72, '#343C46');
     rect(hsctx, 52, 56, 4, 72, '#4B5563');
+    // v1.8.6 §1.2 #1: kask yan takım bandı
+    teamBand(hsctx, 0, 28, 128, 14);
   } else if (operatorId === 'tilki') {
     rect(hsctx, 0, 0, 128, 48, '#4E3A2D');
     rect(hsctx, 14, 8, 38, 16, '#664E3D');
@@ -2379,6 +2419,9 @@ function generateCharacterSkin(
     // Kulaklık temas gölgesi
     rect(hsctx, 38, 48, 52, 48, '#3B4554');
     rect(hsctx, 46, 56, 36, 32, '#4F5C6E');
+    // v1.8.6 §1.2 #1: kulaklık bandı üstü takım şeridi + kulaklık alt vurgusu
+    teamBand(hsctx, 0, 38, 128, 10);
+    teamBand(hsctx, 46, 88, 36, 8);
   } else if (operatorId === 'kurt') {
     rect(hsctx, 0, 0, 128, 20, '#3D2D24');
     rect(hsctx, 20, 4, 42, 10, '#564134');
@@ -2390,8 +2433,8 @@ function generateCharacterSkin(
   } else {
     rect(hsctx, 0, 0, 128, 32, '#3E4D60');
     rect(hsctx, 18, 8, 46, 10, '#506278');
-    rect(hsctx, 0, 32, 128, 10, pal.accent);
-    rect(hsctx, 0, 32, 128, 2, pal.accentBright);
+    // v1.8.6 §1.2 #1: bere kıvrım bandı takım renginde (10 -> 14 px)
+    teamBand(hsctx, 0, 28, 128, 14);
     rect(hsctx, 0, 42, 128, 6, pal.skinDeep);
     rect(hsctx, 0, 46, 34, 38, '#4D3A2C');
     rect(hsctx, 0, 82, 128, 46, '#4D3A2C');
@@ -2475,6 +2518,13 @@ function generateCharacterSkin(
       rect(vctx, 14 + i, 12 + Math.floor(i * 0.95), 10, 6, '#333A44');
     }
   }
+  // v1.8.6 §1.2 #3: 2 dikey askı şeridi (10 px) + göğüs plakası üstü yatay bar (8 px) + bel kuşağı (6 px)
+  teamStripeV(vctx, 26, 0, 10, 128);
+  teamStripeV(vctx, 92, 0, 10, 128);
+  teamBand(vctx, 36, 36, 56, 8);
+  teamBand(vctx, 0, 114, 26, 6);
+  teamBand(vctx, 36, 114, 56, 6);
+  teamBand(vctx, 102, 114, 26, 6);
   // Dış 3 px koyu dikiş çerçevesi
   rect(vctx, 0, 0, 128, 3, '#222830');
   rect(vctx, 0, 125, 128, 3, '#222830');
@@ -2493,23 +2543,21 @@ function generateCharacterSkin(
     rect(uactx, 110, 0, 18, 128, '#D08C5E');
     rect(uactx, 38, 10, 48, 38, '#F3BC93');
     rect(uactx, 38, 84, 48, 34, '#F3BC93');
-    rect(uactx, 0, 52, 128, 2, '#181D24');
-    rect(uactx, 0, 54, 128, 24, pal.accent);
-    rect(uactx, 0, 54, 128, 3, pal.accentBright);
-    rect(uactx, 0, 75, 128, 3, pal.accentShadow);
-    rect(uactx, 0, 78, 128, 2, '#181D24');
+    rect(uactx, 0, 54, 128, 2, '#181D24');
+    teamBand(uactx, 0, 56, 128, 28);
+    rect(uactx, 0, 82, 128, 2, '#181D24');
   } else {
     drawTacticalDigitalCamo(uactx, size, pal.camo, blockSize, seedBase + 303);
     // Omuz üstü dikiş gölgesi
     rect(uactx, 0, 0, 128, 12, 'rgba(16, 20, 26, 0.42)');
     rect(uactx, 62, 0, 4, 128, 'rgba(16, 20, 26, 0.25)');
     // Yüksek görünürlüklü takım pazubantı (y: 66..90, 24 px) — ELDİVEN YOK!
-    rect(uactx, 0, 64, 128, 2, '#181D24');
-    rect(uactx, 0, 66, 128, 24, pal.accent);
-    rect(uactx, 0, 66, 128, 3, pal.accentBright);
-    rect(uactx, 0, 87, 128, 3, pal.accentShadow);
-    rect(uactx, 0, 90, 128, 2, '#181D24');
+    rect(uactx, 0, 54, 128, 2, '#181D24');
+    teamBand(uactx, 0, 56, 128, 28);
+    rect(uactx, 0, 82, 128, 2, '#181D24');
   }
+  // v1.8.6 §1.2 #2: omuz üstü ikinci ince takım şeridi (kol başına 3 ayrı şerit: omuz + pazubantı + omuz kapağı geometrisi)
+  teamBand(uactx, 0, 8, 128, 4);
   drawPanelFrameAO(uactx, size, isStylized);
 
   // =========================================================================
@@ -2525,6 +2573,9 @@ function generateCharacterSkin(
     rect(factx, 0, 19, 16, 93, '#D69468');
     rect(factx, 112, 19, 16, 93, '#D69468');
     rect(factx, 42, 28, 40, 72, '#F7C49B');
+    // v1.8.6 §1.2 #2: bileklik bandı (14 px) + ince ikinci çizgi
+    teamBand(factx, 0, 92, 128, 14);
+    teamBand(factx, 0, 84, 128, 3);
     rect(factx, 0, 112, 128, 16, '#262C35');
     rect(factx, 0, 112, 128, 3, '#3D4654');
   } else if (operatorId === 'kurt') {
@@ -2545,9 +2596,9 @@ function generateCharacterSkin(
     rect(factx, 0, 60, 128, 3, '#222830');
     rect(factx, 0, 62, 128, 66, '#536275');
     rect(factx, 0, 62, 128, 2, '#8CA0B5');
-    // İnce takım şeridi (6 px)
-    rect(factx, 0, 72, 128, 6, pal.accent);
-    rect(factx, 0, 72, 128, 2, pal.accentBright);
+    // v1.8.6 §1.2 #2: takım bileklik bandı (14 px) + ince ikinci çizgi
+    teamBand(factx, 0, 64, 128, 14);
+    teamBand(factx, 0, 52, 128, 3);
     // Yatay zırh plakası dikişleri & parlak metal kenarlar
     rect(factx, 0, 92, 128, 3, '#28303B');
     rect(factx, 0, 95, 128, 2, '#8CA0B5');
@@ -2562,6 +2613,9 @@ function generateCharacterSkin(
     rect(factx, 0, 110, 128, 18, '#3B4450');
     rect(factx, 0, 114, 128, 5, '#525E6E');
     rect(factx, 48, 113, 32, 7, '#2A313C');
+    // v1.8.6 §1.2 #2: bileklik bandı (14 px) + ince ikinci çizgi
+    teamBand(factx, 0, 84, 128, 14);
+    teamBand(factx, 0, 74, 128, 3);
   }
   drawPanelFrameAO(factx, size, isStylized);
 
@@ -2585,6 +2639,9 @@ function generateCharacterSkin(
   rect(thctx, 0, 62, 128, 2, '#14181E');
   // Dikey pantolon yan dikişi
   rect(thctx, 62, 0, 3, 128, 'rgba(16, 20, 26, 0.3)');
+  // v1.8.6 §1.2 #4: dış yan dikey takım şeridi (8 px, tüm boy) + diz üstü kayış bandı (10 px)
+  teamStripeV(thctx, 6, 0, 8, 128);
+  teamBand(thctx, 0, 100, 128, 10);
   drawPanelFrameAO(thctx, size, isStylized);
 
   // =========================================================================
@@ -2598,6 +2655,9 @@ function generateCharacterSkin(
   rect(shctx, 0, 22, 128, 2, '#14181E');
   // Pantolon yan dikişi
   rect(shctx, 62, 24, 4, 78, 'rgba(16, 20, 26, 0.32)');
+  // v1.8.6 §1.2 #5: dış dikey takım şeridi (6 px) + bilek manşeti bandı (10 px)
+  teamStripeV(shctx, 20, 24, 6, 76);
+  teamBand(shctx, 0, 84, 128, 10);
   // Altta bot üstü paça kıvrımı & lastik büzgü gölgesi (y: 100..128)
   rect(shctx, 0, 100, 128, 4, 'rgba(16, 20, 26, 0.45)');
   rect(shctx, 0, 108, 128, 4, 'rgba(255, 255, 255, 0.07)');
@@ -2661,6 +2721,8 @@ function generateCharacterSkin(
   rect(bctx, 90, 30, 32, 54, pal.bootMid);
   rect(bctx, 38, 26, 3, 64, '#2C2621');
   rect(bctx, 87, 26, 3, 64, '#2C2621');
+  // v1.8.6 §1.2 #5: üst manşet takım bandı
+  teamBand(bctx, 0, 6, 128, 12);
   // Dil & 4 sıralı net kontrastlı bağcık + metal kancalar
   rect(bctx, 41, 26, 46, 64, '#38312B');
   for (const ly of [34, 48, 62, 76]) {
@@ -2675,6 +2737,8 @@ function generateCharacterSkin(
   // Alt 38 px (y: 90..128): kalın kauçuk orta taban + dişli tırtıklı dış taban (#272C33)
   rect(bctx, 0, 90, 128, 18, '#343A43');
   rect(bctx, 0, 90, 128, 3, '#4B5360');
+  // v1.8.6 §1.2 #5: topuk takım çizgisi (4 px)
+  rect(bctx, 0, 100, 128, 4, pal.accent);
   rect(bctx, 0, 108, 128, 20, pal.bootSole);
   for (let tx = 4; tx < 124; tx += 12) {
     rect(bctx, tx, 112, 6, 14, '#3E4652');

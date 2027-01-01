@@ -378,7 +378,7 @@ const SNOW_BUNKER_COLLIDERS: readonly MapCollider[] = [
 ];
 
 /**
- * KARLI ASKERİ ÜS — 226 çakışmasız AABB çarpışma ve sahne kutusu (105×130 m).
+ * KARLI ASKERİ ÜS — 230 çakışmasız AABB çarpışma ve sahne kutusu (105×130 m).
  * Kaynak: design/V1_7_0_MAP_REWORK_SPEC.md §3.3
  */
 export const SNOW_BASE_MAP_COLLIDERS: readonly MapCollider[] = [
@@ -389,13 +389,17 @@ export const SNOW_BASE_MAP_COLLIDERS: readonly MapCollider[] = [
   { id: 'snow_shell_wall_n', zone: 'shell', category: 'wall', material: 'snow_concrete_wall', minX: -53.5, maxX: 53.5, minY: 0.0, maxY: 4.2, minZ: -66.0, maxZ: -65.0 },
   { id: 'snow_shell_wall_s', zone: 'shell', category: 'wall', material: 'snow_concrete_wall', minX: -53.5, maxX: 53.5, minY: 0.0, maxY: 4.2, minZ: 65.0, maxZ: 66.0 },
 
-  // === B. Çapraz Köşe Askeri Üsler & Kuzeydoğu Cephane Yolu (26 + 4 = 30) ===
+  // === B. Çapraz Köşe Askeri Üsler & Kuzeydoğu Cephane Yolu (26 + 4 + 4 = 34) ===
   ...SNOW_RED_BASE_COLLIDERS,
   ...SNOW_BLUE_BASE_COLLIDERS,
   { id: 'sb_ne_cont_red', zone: 'bunker', category: 'wall', material: 'snow_container_red', minX: 26.0, maxX: 32.0, minY: 0.0, maxY: 2.7, minZ: -54.5, maxZ: -51.8 },
   { id: 'sb_ne_cont_navy', zone: 'bunker', category: 'wall', material: 'snow_container_navy', minX: 38.0, maxX: 44.0, minY: 0.0, maxY: 2.7, minZ: -48.0, maxZ: -45.3 },
   { id: 'sb_ne_sandbag', zone: 'bunker', category: 'cover_low', material: 'snow_sandbag', minX: 18.0, maxX: 21.5, minY: 0.0, maxY: 0.95, minZ: -40.5, maxZ: -39.5 },
   { id: 'sb_ne_crate', zone: 'bunker', category: 'cover_med', material: 'snow_wood_crate', minX: 45.0, maxX: 47.4, minY: 0.0, maxY: 1.35, minZ: -42.0, maxZ: -40.2 },
+  { id: 'sb_east_barrier_w', zone: 'bunker', category: 'cover_med', material: 'snow_concrete_wall', minX: 48.0, maxX: 48.9, minY: 0.0, maxY: 1.35, minZ: -21.0, maxZ: -17.0 },
+  { id: 'sb_east_sandbag_e', zone: 'bunker', category: 'cover_low', material: 'snow_sandbag', minX: 51.4, maxX: 52.5, minY: 0.0, maxY: 0.95, minZ: -6.0, maxZ: -2.0 },
+  { id: 'sb_east_crate_w', zone: 'bunker', category: 'cover_med', material: 'snow_wood_crate', minX: 48.0, maxX: 49.4, minY: 0.0, maxY: 1.35, minZ: 14.0, maxZ: 15.4 },
+  { id: 'sb_east_crate_e', zone: 'bunker', category: 'cover_med', material: 'snow_wood_crate', minX: 51.1, maxX: 52.5, minY: 0.0, maxY: 1.35, minZ: 20.0, maxZ: 21.4 },
 
   ...SNOW_BRIDGE_COLLIDERS,
   ...SNOW_WEST_COLLIDERS,
