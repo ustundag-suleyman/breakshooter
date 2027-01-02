@@ -72,8 +72,8 @@ function makeStandingState(
 }
 
 describe('v1.7.0 KARLI ASKERİ ÜS (snow_base, 105×130 m) Kayıt Defteri, Sürüm, Materyaller ve Sözleşme', () => {
-  it('APP_VERSION v1.8.6, MAP_IDS, 63 materyal, 105×130 m MAP_REGISTRY.snow_base, spawnZones ve smoothRamps şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.8.6');
+  it('APP_VERSION v1.8.7, MAP_IDS, 63 materyal, 105×130 m MAP_REGISTRY.snow_base, spawnZones ve smoothRamps şartnameyle birebirdir', () => {
+    expect(APP_VERSION).toBe('v1.8.7');
     expect(HELI_INTRO_CONFIG).toBe(PORT_HELI_INTRO_CONFIG);
     expect(MAP_IDS).toEqual([
       'avm_food_court',
@@ -843,5 +843,97 @@ describe('v1.8.6 KARLI ASKERİ ÜS — Doğu Dış Koridoru Siperleri (4 collide
       const last = path[path.length - 1];
       expect(Math.hypot(last.x - 50.2, last.z - to)).toBeLessThan(1.6);
     }
+  });
+});
+
+describe('v1.8.7 KARLI ASKERİ ÜS — Harita Geometri & Mimari Hizalama Düzeltmeleri (B1–B4, 230 collider)', () => {
+  const byId = (id: string) => {
+    const found = SNOW_BASE_MAP_COLLIDERS.find((c) => c.id === id);
+    expect(found, `Missing snow_base collider: ${id}`).toBeDefined();
+    return found!;
+  };
+
+  it('B1: köprü rampaları (X -4.4..4.4) tabliye ve korkuluklarla 0.00 m hizalıdır; hendek duvarları ±4.4 düzleminde birleşir', () => {
+    const deck = byId('bridge_deck');
+    const curbW = byId('bridge_curb_w');
+    const curbE = byId('bridge_curb_e');
+    for (const id of ['snow_ramp_bridge_n', 'snow_ramp_bridge_s'] as const) {
+      const ramp = SNOW_BASE_SMOOTH_RAMPS.find((r) => r.id === id)!;
+      expect(ramp.minX).toBeCloseTo(-4.4, 5);
+      expect(ramp.maxX).toBeCloseTo(4.4, 5);
+      expect(ramp.minX).toBeCloseTo(deck.minX, 5);
+      expect(ramp.maxX).toBeCloseTo(deck.maxX, 5);
+      expect(ramp.minX).toBeCloseTo(curbW.maxX, 5);
+      expect(ramp.maxX).toBeCloseTo(curbE.minX, 5);
+    }
+    expect(byId('trench_wall_w2_n').maxX).toBeCloseTo(-4.4, 5);
+    expect(byId('trench_wall_w2_s').maxX).toBeCloseTo(-4.4, 5);
+    expect(byId('trench_wall_e1_n').minX).toBeCloseTo(4.4, 5);
+    expect(byId('trench_wall_e1_s').minX).toBeCloseTo(4.4, 5);
+  });
+
+  it('B2: wt_rail_e wt_post_se direğini tam destekler, wt_rail_sw ve snow_ramp_wt_s (X -21.6..-18.8) hizalıdır, catwalk korkulukları Z -8.2..8.4 köşeleri kapatır', () => {
+    const railE = byId('wt_rail_e');
+    const postSE = byId('wt_post_se');
+    expect(railE.maxZ).toBeCloseTo(13.6, 5);
+    expect(postSE.minY).toBeCloseTo(railE.maxY, 5);
+    expect(postSE.minX).toBeGreaterThanOrEqual(railE.minX - 1e-6);
+    expect(postSE.maxX).toBeLessThanOrEqual(railE.maxX + 1e-6);
+    expect(postSE.minZ).toBeGreaterThanOrEqual(railE.minZ - 1e-6);
+    expect(postSE.maxZ).toBeLessThanOrEqual(railE.maxZ + 1e-6);
+
+    const railSW = byId('wt_rail_sw');
+    expect(railSW.maxX).toBeCloseTo(-21.6, 5);
+
+    const rampWtS = SNOW_BASE_SMOOTH_RAMPS.find((r) => r.id === 'snow_ramp_wt_s')!;
+    expect(rampWtS.minX).toBeCloseTo(-21.6, 5);
+    expect(rampWtS.maxX).toBeCloseTo(-18.8, 5);
+    expect(rampWtS.minX).toBeCloseTo(railSW.maxX, 5);
+    expect(rampWtS.maxX).toBeCloseTo(railE.minX, 5);
+
+    for (const id of ['wt_catwalk_rail_w', 'wt_catwalk_rail_e'] as const) {
+      const rail = byId(id);
+      expect(rail.minZ).toBeCloseTo(-8.2, 5);
+      expect(rail.maxZ).toBeCloseTo(8.4, 5);
+    }
+  });
+
+  it('B3: 14 sığınak iç bölme duvarı maxY=4.8 ile tavan kirişlerine (minY=4.8) 0.00 m oturur; taktik paravanlar korunur', () => {
+    const roofMinY = byId('bunker_roof_c').minY;
+    expect(roofMinY).toBeCloseTo(4.8, 5);
+
+    const internalWalls = [
+      'bunker_spine_1',
+      'bunker_spine_2',
+      'bunker_spine_3',
+      'bunker_spine_4',
+      'bunker_spine_5',
+      'bunker_div_n1',
+      'bunker_div_n2',
+      'bunker_div_n3',
+      'bunker_div_n4',
+      'bunker_div_s1',
+      'bunker_div_s2',
+      'bunker_div_s3',
+      'bunker_div_s4',
+      'bunker_div_ce',
+    ] as const;
+    expect(internalWalls).toHaveLength(14);
+    for (const id of internalWalls) {
+      expect(byId(id).maxY, `${id} maxY`).toBeCloseTo(roofMinY, 5);
+    }
+    expect(byId('bunker_center_island').maxY).toBeCloseTo(2.5, 5);
+    expect(byId('bunker_screen_n').maxY).toBeCloseTo(3.6, 5);
+    expect(byId('bunker_screen_s').maxY).toBeCloseTo(3.6, 5);
+  });
+
+  it('B4: gh_wall_nw maxX=-19.8 ile gh_wall_ne duvarına 0.00 m birleşerek alt kat kör kuzey kapı oyuğunu kapatır; üst kat korkulukları korunur', () => {
+    const ghWallNW = byId('gh_wall_nw');
+    const ghWallNE = byId('gh_wall_ne');
+    expect(ghWallNW.maxX).toBeCloseTo(-19.8, 5);
+    expect(ghWallNW.maxX).toBeCloseTo(ghWallNE.minX, 5);
+
+    expect(byId('gh_para_nw').maxX).toBeCloseTo(-22.6, 5);
+    expect(byId('gh_para_ne').minX).toBeCloseTo(-19.8, 5);
   });
 });

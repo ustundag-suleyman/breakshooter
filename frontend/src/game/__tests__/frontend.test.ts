@@ -1777,12 +1777,12 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
 });
 
 describe('v1.8.5 Paylaşımlı sözleşme uyumu (Çoklu Harita, Bayrak Taşıma, AVM 1v1/2v2, Liman/Kasaba/Karlı Üs 4v4/6v6, Bitiş koşulları, Pompalı/Sniper Modu, Bot Sistemi & Silah dengesi)', () => {
-  it('v1.8.6 sürümünü, çoklu harita/mod/format/bitiş sabitlerini, varyant sözleşmesini, bot ve silah sabitlerini doğrular', () => {
+  it('v1.8.7 sürümünü, çoklu harita/mod/format/bitiş sabitlerini, varyant sözleşmesini, bot ve silah sabitlerini doğrular', () => {
     const frontendPkg = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
-    expect(APP_VERSION).toBe('v1.8.6');
-    expect(frontendPkg.version).toBe('1.8.6');
+    expect(APP_VERSION).toBe('v1.8.7');
+    expect(frontendPkg.version).toBe('1.8.7');
     expect(MAP_IDS).toEqual([
       'avm_food_court',
       'abandoned_port',
@@ -2603,7 +2603,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v1.8.6');
+    expect(escPoligonMarkup).toContain('v1.8.7');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/150');
     expect(escPoligonMarkup).toContain('Q iğne');
     expect(escPoligonMarkup).not.toContain('/sn');
@@ -3591,7 +3591,7 @@ describe('v1.1.0 / v1.8.5 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, P
 
     const markup = renderToStaticMarkup(homeEl);
     expect(markup).toContain('AYARLAR');
-    expect(markup).toContain('v1.8.6');
+    expect(markup).toContain('v1.8.7');
     expect(markup).toContain('Fare / Dokunmatik Hassasiyeti');
     expect(markup).toContain('Ses Düzeyi');
     expect(markup).toContain('Ana Sayfa Müziği');
@@ -3658,7 +3658,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('brand-crosshair-plus');
     expect(markup).toContain('width="18"');
     expect(markup).toContain('height="18"');
-    expect(markup).toContain('v1.8.6');
+    expect(markup).toContain('v1.8.7');
   });
 
   it('PixelOperatorAvatar 44×44 crispEdges ve RankChevronGlyph çelik rütbe şeridini çizer', () => {
@@ -3724,7 +3724,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       '| Piksel-Art Temalı Online FPS Oyunu | Tarayıcı Tabanlı, İndirme Yok |'
     );
     expect(markup).toContain('home-subnav');
-    expect(markup).toContain('v1.8.6');
+    expect(markup).toContain('v1.8.7');
     expect(markup).toContain('NASIL OYNANIR');
 
     const subnavHtml = markup.match(/<nav[^>]*class="home-subnav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
@@ -6130,7 +6130,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 Terk Edilmiş Liman helikopterle iple iniş sekansı: 3D sahne, pistler, kesintisiz intro müziği, 3D pervane/ip sesleri ve sinematik HUD', async () => {
-    expect(APP_VERSION).toBe('v1.8.6');
+    expect(APP_VERSION).toBe('v1.8.7');
     expect(MENU_MUSIC_INTRO_GAIN).toBe(0.12);
     expect(ALL_SFX_KEYS).toContain('heli-rotor');
     expect(ALL_SFX_KEYS).toContain('heli-rope-deploy');
@@ -6612,7 +6612,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 yeni ölüm sesi önceliği/tetikleme gecikmeleri (0.04 / 0.0), 0.66 kazancı ve gerçekçi mod %20 kısılmış ayak sesi seviyeleri (0.208 / 0.24 / 0.272 / 0.32)', async () => {
-    expect(APP_VERSION).toBe('v1.8.6');
+    expect(APP_VERSION).toBe('v1.8.7');
     expect(PRIORITY_SFX_KEYS).toContain('death-fall');
     expect(SECONDARY_SFX_KEYS).not.toContain('death-fall');
     expect(PRIORITY_SFX_KEYS).toHaveLength(30);
@@ -7004,6 +7004,77 @@ describe('v1.5.0 ÇÖL KARAKOLU (desert), Stilize Görsel Motor (ACES/Gölge/Ver
     }
     const desertDetails = meshByName.get('desert_decor_crates_sandbags_details')!;
     expect(geometryContainsColor(desertDetails, 0xf6c86e)).toBe(false);
+
+    // v1.8.7 §1.2: pergola duvar oturtma, Mid bölme ±24.3 korniş/quoin ve A Terası -43.1 üst kemer hizalaması
+    const hasVertexMatching = (
+      mesh: THREE.Mesh,
+      predicate: (x: number, y: number, z: number) => boolean
+    ): boolean => {
+      const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i += 1) {
+        if (predicate(pos.getX(i), pos.getY(i), pos.getZ(i))) return true;
+      }
+      return false;
+    };
+
+    const desertPergolas = meshByName.get('desert_decor_timber_pergolas')!;
+    desertPergolas.geometry.computeBoundingBox();
+    expect(desertPergolas.geometry.boundingBox!.min.x).toBeGreaterThanOrEqual(16.0);
+    expect(desertPergolas.geometry.boundingBox!.max.x).toBeGreaterThanOrEqual(52.4);
+    expect(desertPergolas.geometry.boundingBox!.max.x).toBeLessThanOrEqual(52.55);
+    expect(
+      hasVertexMatching(
+        desertPergolas,
+        (x, y, z) => x >= 52.45 && y <= 3.52 && z >= 5.0 && z <= 5.25
+      )
+    ).toBe(true);
+    expect(
+      hasVertexMatching(
+        desertPergolas,
+        (x, y, z) => x >= 52.45 && y <= 3.52 && z >= 10.25 && z <= 10.5
+      )
+    ).toBe(true);
+
+    const desertCornices = meshByName.get('desert_decor_terracotta_cornices')!;
+    for (const [xMin, xMax] of [[-20.3, -16.5], [16.5, 20.3]] as const) {
+      expect(
+        hasVertexMatching(
+          desertCornices,
+          (x, y, z) => x >= xMin && x <= xMax && y >= 5.2 && z <= -24.1 && z >= -24.6
+        )
+      ).toBe(true);
+      expect(
+        hasVertexMatching(
+          desertCornices,
+          (x, y, z) => x >= xMin && x <= xMax && y >= 5.2 && z >= 24.1 && z <= 24.6
+        )
+      ).toBe(true);
+    }
+
+    const desertQuoins = meshByName.get('desert_decor_crenellations_quoins')!;
+    for (const [qx, qz] of [
+      [-20.0, -24.3], [-16.8, -24.3], [-20.0, 24.3], [-16.8, 24.3],
+      [16.8, -24.3], [20.0, -24.3], [16.8, 24.3], [20.0, 24.3],
+    ] as const) {
+      expect(
+        hasVertexMatching(
+          desertQuoins,
+          (x, y, z) =>
+            Math.abs(x - qx) <= 0.4 && y >= 0.05 && y <= 1.0 && Math.abs(z - qz) <= 0.3
+        )
+      ).toBe(true);
+    }
+
+    const desertArches = meshByName.get('desert_decor_arches_balusters')!;
+    const archPos = desertArches.geometry.getAttribute('position') as THREE.BufferAttribute;
+    let upperTerraceArchMinX = Infinity;
+    for (let i = 0; i < archPos.count; i += 1) {
+      if (archPos.getY(i) > 5.0) {
+        upperTerraceArchMinX = Math.min(upperTerraceArchMinX, archPos.getX(i));
+      }
+    }
+    expect(upperTerraceArchMinX).toBeGreaterThanOrEqual(-43.25);
+    expect(upperTerraceArchMinX).toBeLessThanOrEqual(-43.05);
 
     const desertSky = meshByName.get('desert_decor_sky_dome')!;
     expect(desertSky.castShadow).toBe(false);
@@ -7597,6 +7668,73 @@ describe('v1.6.0 KARLI ASKERİ ÜS (snow_base), Stilize Karakter Kalibrasyonu & 
     expect(trussMat.roughness).toBe(0.56);
     expect(trussMat.metalness).toBe(0.42);
     expect(trussMesh.geometry.getAttribute('color')).toBeDefined();
+
+    // v1.8.7 §2.2: köprü rampa yan payandaları (±4.31) ve wt_ramp_s / gh_ramp_n orta ray + 5 dikey dikme
+    const bridgeTruss = meshByName.get('snow_decor_bridge_truss')!;
+    const btPos = bridgeTruss.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const hasTrussVertexNear = (tx: number, ty: number, tz: number, tol: number): boolean => {
+      for (let i = 0; i < btPos.count; i += 1) {
+        if (
+          Math.abs(btPos.getX(i) - tx) <= tol &&
+          Math.abs(btPos.getY(i) - ty) <= tol &&
+          Math.abs(btPos.getZ(i) - tz) <= tol
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+    for (const rx of [-4.31, 4.31] as const) {
+      expect(hasTrussVertexNear(rx, 0.56, -14.8, 0.12)).toBe(true);
+      expect(hasTrussVertexNear(rx, 0.56, 14.8, 0.12)).toBe(true);
+    }
+    let bridgeRampStrutMaxAbsX = 0;
+    let wtRampMinX = Infinity;
+    let wtRampMaxX = -Infinity;
+    let wtRampMinY = Infinity;
+    let ghRampMinX = Infinity;
+    let ghRampMaxX = -Infinity;
+    let ghRampMinY = Infinity;
+    for (let i = 0; i < btPos.count; i += 1) {
+      const px = btPos.getX(i);
+      const py = btPos.getY(i);
+      const pz = btPos.getZ(i);
+      if (Math.abs(pz) >= 14.0 && Math.abs(px) < 6.0) {
+        bridgeRampStrutMaxAbsX = Math.max(bridgeRampStrutMaxAbsX, Math.abs(px));
+      }
+      if (pz >= 15.5 && px < -15.0) {
+        wtRampMinX = Math.min(wtRampMinX, px);
+        wtRampMaxX = Math.max(wtRampMaxX, px);
+        wtRampMinY = Math.min(wtRampMinY, py);
+      }
+      if (pz <= -15.5 && px < -15.0) {
+        ghRampMinX = Math.min(ghRampMinX, px);
+        ghRampMaxX = Math.max(ghRampMaxX, px);
+        ghRampMinY = Math.min(ghRampMinY, py);
+      }
+    }
+    expect(bridgeRampStrutMaxAbsX).toBeGreaterThanOrEqual(4.3);
+    expect(bridgeRampStrutMaxAbsX).toBeLessThanOrEqual(4.45);
+    expect(wtRampMinX).toBeLessThanOrEqual(-21.5);
+    expect(wtRampMaxX).toBeLessThanOrEqual(-18.8);
+    expect(wtRampMinY).toBeLessThanOrEqual(0.1);
+    expect(ghRampMinX).toBeLessThanOrEqual(-22.5);
+    expect(ghRampMaxX).toBeLessThanOrEqual(-19.8);
+    expect(ghRampMinY).toBeLessThanOrEqual(0.1);
+
+    const postSteps = [0, 0.25, 0.5, 0.75, 1] as const;
+    for (const sx of [-21.51, -18.89] as const) {
+      expect(hasTrussVertexNear(sx, 0.58, 26.6, 0.06)).toBe(true);
+      for (const t of postSteps) {
+        expect(hasTrussVertexNear(sx, 0.02 + 3.2 * t, 26.6 - 13.0 * t, 0.06)).toBe(true);
+      }
+    }
+    for (const sx of [-22.51, -19.89] as const) {
+      expect(hasTrussVertexNear(sx, 0.58, -27.0, 0.06)).toBe(true);
+      for (const t of postSteps) {
+        expect(hasTrussVertexNear(sx, 0.02 + 3.2 * t, -27.0 + 13.0 * t, 0.06)).toBe(true);
+      }
+    }
     stylized.dispose();
 
     const classic = buildMapScene('snow_base', atlas, 'classic');
@@ -7719,7 +7857,7 @@ describe('v1.6.0 KARLI ASKERİ ÜS (snow_base), Stilize Karakter Kalibrasyonu & 
 
 describe('v1.6.1 & v1.7.0 Çoklu Harita Helikopterle İple İniş (abandoned_port, desert, snow_base)', () => {
   it('HELI_INTRO_MAP_IDS, hasHeliIntro, getHeliIntroPads ve getHeliDropSlots sözleşmesini doğrular', () => {
-    expect(APP_VERSION).toBe('v1.8.6');
+    expect(APP_VERSION).toBe('v1.8.7');
     expect(HELI_INTRO_MAP_IDS).toEqual(['abandoned_port', 'desert', 'snow_base']);
     expect(hasHeliIntro('abandoned_port')).toBe(true);
     expect(hasHeliIntro('desert')).toBe(true);
@@ -8125,7 +8263,7 @@ describe('v1.8.5 11 Eklemli Taktik Kare CharacterRig, Pürüzsüz Rampalar (smoo
 
 describe('v1.8.5 Bayrak Taşıma (CTF), Ortogonal Oyun Modu × Maç Varyantı & Sniper Modu', () => {
   it('paylaşımlı v1.8.5 sözleşmesi, 4 harita CTF koordinatları ve Sniper Modu ekipman kilidi doğru çalışır', () => {
-    expect(APP_VERSION).toBe('v1.8.6');
+    expect(APP_VERSION).toBe('v1.8.7');
     expect(MATCH_MODES).toEqual(['team_deathmatch', 'capture_the_flag']);
     expect(DEFAULT_MATCH_MODE).toBe('team_deathmatch');
     expect(MATCH_MODE_LABELS.capture_the_flag).toBe('Bayrak Taşıma');

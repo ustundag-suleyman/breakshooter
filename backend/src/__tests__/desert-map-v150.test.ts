@@ -73,8 +73,8 @@ function makeStandingState(
 }
 
 describe('v1.7.0 TARİHİ KASABA (desert, 105×130 m) Kayıt Defteri, Sürüm, Materyaller ve Sözleşme', () => {
-  it('APP_VERSION v1.8.6, MAP_IDS, 63 materyal, 105×130 m MAP_REGISTRY.desert, spawnZones, smoothRamps ve gelecek hedefler şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.8.6');
+  it('APP_VERSION v1.8.7, MAP_IDS, 63 materyal, 105×130 m MAP_REGISTRY.desert, spawnZones, smoothRamps ve gelecek hedefler şartnameyle birebirdir', () => {
+    expect(APP_VERSION).toBe('v1.8.7');
     expect(HELI_INTRO_CONFIG).toBe(PORT_HELI_INTRO_CONFIG);
     expect(MAP_IDS).toEqual([
       'avm_food_court',
@@ -840,5 +840,165 @@ describe('v1.7.0 TARİHİ KASABA — RoomManager & MatchEngine (12.5 sn Sinemati
     const avmSnap = avmEngine.getSnapshot(nowStart);
     expect(avmSnap.introTotalMs).toBe(0);
     expect(avmSnap.introRemainingMs).toBe(0);
+  });
+});
+
+describe('v1.8.7 TARİHİ KASABA — Harita Geometri & Mimari Hizalama Düzeltmeleri (A1–A3, 259 collider)', () => {
+  const byId = (id: string) => {
+    const found = DESERT_MAP_COLLIDERS.find((c) => c.id === id);
+    expect(found, `Missing desert collider: ${id}`).toBeDefined();
+    return found!;
+  };
+
+  it('A1: Bedesten kuzey/güney kapıları (Z ±13.2..±9.2) tamamen açıktır, b_bed_spine_n/s b_bed_part_c_n/s (Z ±5.2) ile 0.00 m T-birleşim yapar ve oyuncu X=34.0 hattından engelsiz yürür', () => {
+    expect(DESERT_MAP_COLLIDERS).toHaveLength(259);
+
+    const spineN = byId('b_bed_spine_n');
+    const spineS = byId('b_bed_spine_s');
+    const partCN = byId('b_bed_part_c_n');
+    const partCS = byId('b_bed_part_c_s');
+
+    expect(spineN.minZ).toBeCloseTo(-9.2, 5);
+    expect(spineN.maxZ).toBeCloseTo(-5.2, 5);
+    expect(spineN.maxZ).toBeCloseTo(partCN.minZ, 5);
+
+    expect(spineS.minZ).toBeCloseTo(5.2, 5);
+    expect(spineS.maxZ).toBeCloseTo(9.2, 5);
+    expect(spineS.minZ).toBeCloseTo(partCS.maxZ, 5);
+
+    const northDoorHall: AABB = {
+      minX: 32.4,
+      maxX: 35.6,
+      minY: 0.01,
+      maxY: 2.75,
+      minZ: -13.2,
+      maxZ: -9.2,
+    };
+    const southDoorHall: AABB = {
+      minX: 32.4,
+      maxX: 35.6,
+      minY: 0.01,
+      maxY: 2.75,
+      minZ: 9.2,
+      maxZ: 13.2,
+    };
+    for (const c of DESERT_MAP_COLLIDERS) {
+      expect(aabbIntersects(northDoorHall, c), `North Bedesten door blocked by ${c.id}`).toBe(false);
+      expect(aabbIntersects(southDoorHall, c), `South Bedesten door blocked by ${c.id}`).toBe(false);
+    }
+
+    // Oyuncu X=34.0 hattından kuzey ve güney kapılarından engelsiz içeri yürür
+    let northWalk = makeStandingState(34.0, 0.0, -15.0, Math.PI);
+    for (let tick = 0; tick < 50; tick += 1) {
+      northWalk = stepPlayerPhysics(
+        northWalk,
+        { forward: 1, strafe: 0, sprint: false, crouch: false, jump: false, yaw: Math.PI, pitch: 0 },
+        SERVER_TICK_DT,
+        DESERT_MAP_COLLIDERS
+      );
+      expect(northWalk.isGrounded).toBe(true);
+    }
+    expect(northWalk.x).toBeCloseTo(34.0, 3);
+    expect(northWalk.z).toBeGreaterThan(-11.0);
+    expect(northWalk.z).toBeLessThan(-9.5);
+
+    let southWalk = makeStandingState(34.0, 0.0, 15.0, 0.0);
+    for (let tick = 0; tick < 50; tick += 1) {
+      southWalk = stepPlayerPhysics(
+        southWalk,
+        { forward: 1, strafe: 0, sprint: false, crouch: false, jump: false, yaw: 0.0, pitch: 0 },
+        SERVER_TICK_DT,
+        DESERT_MAP_COLLIDERS
+      );
+      expect(southWalk.isGrounded).toBe(true);
+    }
+    expect(southWalk.x).toBeCloseTo(34.0, 3);
+    expect(southWalk.z).toBeLessThan(11.0);
+    expect(southWalk.z).toBeGreaterThan(9.5);
+  });
+
+  it('A2: A Terası rampaları batı surla (X=-52.5) 0.00 m birleşir, Mid Short rampaları deck genişliğiyle (X ±13.6..±16.8) birebir hizalıdır', () => {
+    const wallW = byId('desert_shell_wall_w');
+    const aTerrace = byId('a_terrace_deck');
+    const rampAN = DESERT_SMOOTH_RAMPS.find((r) => r.id === 'desert_ramp_a_n')!;
+    const rampAS = DESERT_SMOOTH_RAMPS.find((r) => r.id === 'desert_ramp_a_s')!;
+    expect(rampAN.minX).toBeCloseTo(-52.5, 5);
+    expect(rampAN.maxX).toBeCloseTo(-47.5, 5);
+    expect(rampAS.minX).toBeCloseTo(-52.5, 5);
+    expect(rampAS.maxX).toBeCloseTo(-47.5, 5);
+    expect(rampAN.minX).toBeCloseTo(wallW.maxX, 5);
+    expect(rampAN.minX).toBeCloseTo(aTerrace.minX, 5);
+
+    const shortWDeck = byId('mid_short_w_deck');
+    const shortEDeck = byId('mid_short_e_deck');
+    for (const id of ['desert_ramp_short_wn', 'desert_ramp_short_ws'] as const) {
+      const r = DESERT_SMOOTH_RAMPS.find((s) => s.id === id)!;
+      expect(r.minX).toBeCloseTo(shortWDeck.minX, 5);
+      expect(r.maxX).toBeCloseTo(shortWDeck.maxX, 5);
+    }
+    for (const id of ['desert_ramp_short_en', 'desert_ramp_short_es'] as const) {
+      const r = DESERT_SMOOTH_RAMPS.find((s) => s.id === id)!;
+      expect(r.minX).toBeCloseTo(shortEDeck.minX, 5);
+      expect(r.maxX).toBeCloseTo(shortEDeck.maxX, 5);
+    }
+  });
+
+  it('A3: conn_mid_div_n/s üs kanatlarıyla, mid_div_* alt geçit duvarlarıyla 0.00 m birleşir; kemer ayakları maxY=5.2, 4 mid_short taşıyıcı sütun ve A terası kolon hizalaması tamdır', () => {
+    const connN = byId('conn_mid_div_n');
+    const connS = byId('conn_mid_div_s');
+    const wingRed = byId('base_s_wing_e_red');
+    const wingBlue = byId('base_s_wing_e_blue');
+    expect(connN.minZ).toBeCloseTo(-45.7, 5);
+    expect(connN.maxZ).toBeCloseTo(-44.5, 5);
+    expect(connN.minX).toBeCloseTo(wingRed.maxX, 5);
+    expect(connN.minZ).toBeCloseTo(wingRed.minZ, 5);
+    expect(connN.maxZ).toBeCloseTo(wingRed.maxZ, 5);
+    expect(connS.minZ).toBeCloseTo(44.5, 5);
+    expect(connS.maxZ).toBeCloseTo(45.7, 5);
+    expect(connS.maxX).toBeCloseTo(wingBlue.minX, 5);
+    expect(connS.minZ).toBeCloseTo(wingBlue.minZ, 5);
+    expect(connS.maxZ).toBeCloseTo(wingBlue.maxZ, 5);
+
+    const underN = byId('underpass_in_w_n');
+    const underS = byId('underpass_in_w_s');
+    for (const id of ['mid_div_w_n', 'mid_div_e_n', 'mid_div_w_roof_n', 'mid_div_e_roof_n'] as const) {
+      expect(byId(id).minZ).toBeCloseTo(-24.3, 5);
+      expect(byId(id).minZ).toBeCloseTo(underN.minZ, 5);
+    }
+    for (const id of ['mid_div_w_s', 'mid_div_e_s', 'mid_div_w_roof_s', 'mid_div_e_roof_s'] as const) {
+      expect(byId(id).maxZ).toBeCloseTo(24.3, 5);
+      expect(byId(id).maxZ).toBeCloseTo(underS.maxZ, 5);
+    }
+
+    for (const id of ['mid_arch_pier_w_n', 'mid_arch_pier_w_s', 'mid_arch_pier_e_n', 'mid_arch_pier_e_s'] as const) {
+      expect(byId(id).maxY).toBeCloseTo(5.2, 5);
+    }
+
+    const shortWDeck = byId('mid_short_w_deck');
+    const shortEDeck = byId('mid_short_e_deck');
+    const pierSpecs = [
+      { id: 'mid_short_w_pier_n', minX: -14.3, maxX: -13.6, minZ: -5.0, maxZ: -4.2, deck: shortWDeck },
+      { id: 'mid_short_w_pier_s', minX: -14.3, maxX: -13.6, minZ: 4.2, maxZ: 5.0, deck: shortWDeck },
+      { id: 'mid_short_e_pier_n', minX: 13.6, maxX: 14.3, minZ: -5.0, maxZ: -4.2, deck: shortEDeck },
+      { id: 'mid_short_e_pier_s', minX: 13.6, maxX: 14.3, minZ: 4.2, maxZ: 5.0, deck: shortEDeck },
+    ] as const;
+    for (const spec of pierSpecs) {
+      const pier = byId(spec.id);
+      expect(pier.category).toBe('pillar');
+      expect(pier.material).toBe('desert_sandstone_trim');
+      expect(pier.minX).toBeCloseTo(spec.minX, 5);
+      expect(pier.maxX).toBeCloseTo(spec.maxX, 5);
+      expect(pier.minY).toBeCloseTo(0.0, 5);
+      expect(pier.maxY).toBeCloseTo(spec.deck.minY, 5);
+      expect(pier.minZ).toBeCloseTo(spec.minZ, 5);
+      expect(pier.maxZ).toBeCloseTo(spec.maxZ, 5);
+    }
+
+    const paraC = byId('a_terrace_para_c');
+    for (const id of ['a_terrace_col_out_n', 'a_terrace_col_in_n', 'a_terrace_col_in_s', 'a_terrace_col_out_s'] as const) {
+      const col = byId(id);
+      expect(col.minX).toBeCloseTo(-43.1, 5);
+      expect(col.minX).toBeCloseTo(paraC.minX, 5);
+    }
   });
 });

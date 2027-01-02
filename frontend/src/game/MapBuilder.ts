@@ -2242,11 +2242,11 @@ function appendDesertDecorMeshes(
     };
 
     const quoinCorners: readonly [number, number, number][] = [
-      // Mid batı & doğu bölme binaları (X: ±20..±16.8, Z: ±22..±9)
-      [-20.0, -22.0, 5.1], [-16.8, -22.0, 5.1], [-20.0, -9.0, 5.1], [-16.8, -9.0, 5.1],
-      [-20.0, 22.0, 5.1], [-16.8, 22.0, 5.1], [-20.0, 9.0, 5.1], [-16.8, 9.0, 5.1],
-      [16.8, -22.0, 5.1], [20.0, -22.0, 5.1], [16.8, -9.0, 5.1], [20.0, -9.0, 5.1],
-      [16.8, 22.0, 5.1], [20.0, 22.0, 5.1], [16.8, 9.0, 5.1], [20.0, 9.0, 5.1],
+      // Mid batı & doğu bölme binaları (X: ±20..±16.8, Z: ±24.3..±9)
+      [-20.0, -24.3, 5.1], [-16.8, -24.3, 5.1], [-20.0, -9.0, 5.1], [-16.8, -9.0, 5.1],
+      [-20.0, 24.3, 5.1], [-16.8, 24.3, 5.1], [-20.0, 9.0, 5.1], [-16.8, 9.0, 5.1],
+      [16.8, -24.3, 5.1], [20.0, -24.3, 5.1], [16.8, -9.0, 5.1], [20.0, -9.0, 5.1],
+      [16.8, 24.3, 5.1], [20.0, 24.3, 5.1], [16.8, 9.0, 5.1], [20.0, 9.0, 5.1],
       // Bedesten 4 dış köşesi (X: 24..44, Z: -14..+14)
       [24.0, -14.0, 4.1], [44.0, -14.0, 4.1], [24.0, 14.0, 4.1], [44.0, 14.0, 4.1],
       // A Uzun Çarşı dükkan köşeleri
@@ -2323,7 +2323,7 @@ function appendDesertDecorMeshes(
       addArchAlongZ(-43.7, -42.5, 2.75, z0, z1);
     }
     for (const [z0, z1] of [[-10.8, -3.2], [-2.2, 2.2], [3.2, 10.8]] as const) {
-      addArchAlongZ(-43.3, -42.5, 6.2, z0, z1);
+      addArchAlongZ(-43.1, -42.5, 6.2, z0, z1);
     }
 
     // A 2. Kat Teras balkon korkuluk sütuncukları (Y = 3.0..3.92)
@@ -2375,8 +2375,8 @@ function appendDesertDecorMeshes(
     addTerracottaCornice(-52.4, -42.3, 6.22, -12.2, 12.2);
     // Mid bölme binaları, A dükkanları & B tünel evleri (Z-simetrik)
     for (const s of [-1, 1] as const) {
-      const z0 = s === -1 ? -22.0 : 9.0;
-      const z1 = s === -1 ? -9.0 : 22.0;
+      const z0 = s === -1 ? -24.3 : 9.0;
+      const z1 = s === -1 ? -9.0 : 24.3;
       addTerracottaCornice(-20.0, -16.8, 5.22, z0, z1);
       addTerracottaCornice(16.8, 20.0, 5.22, z0, z1);
 
@@ -2416,27 +2416,25 @@ function appendDesertDecorMeshes(
     const pergolas: readonly [number, number, number, number, number][] = [
       [20.0, 24.0, 3.95, -10.5, -5.0],
       [20.0, 24.0, 3.95, 5.0, 10.5],
-      [44.0, 48.5, 3.95, -10.5, -5.0],
-      [44.0, 48.5, 3.95, 5.0, 10.5],
-      [29.0, 35.0, 3.95, -18.2, -14.2],
-      [29.0, 35.0, 3.95, 14.2, 18.2],
-      [-33.5, -26.0, 3.95, -28.0, -24.8],
-      [-33.5, -26.0, 3.95, 24.8, 28.0],
+      [44.0, 52.5, 3.95, -10.5, -5.0],
+      [44.0, 52.5, 3.95, 5.0, 10.5],
     ];
     for (const [x0, x1, y, z0, z1] of pergolas) {
       pushColoredBox(acc, x0, x1, y, y + 0.22, z0, z0 + 0.24, 0x5e422e, 0x4a3323);
       pushColoredBox(acc, x0, x1, y, y + 0.22, z1 - 0.24, z1, 0x5e422e, 0x4a3323);
       for (let z = z0 + 0.5; z <= z1 - 0.4; z += 0.72) {
-        pushColoredBox(acc, x0 - 0.1, x1 + 0.1, y + 0.22, y + 0.34, z - 0.09, z + 0.09, 0x6b4c35, 0x4a3323);
+        pushColoredBox(acc, x0, x1, y + 0.22, y + 0.34, z - 0.09, z + 0.09, 0x6b4c35, 0x4a3323);
       }
       pushColoredBox(acc, x0, x0 + 0.48, y - 0.46, y, z0 + 0.04, z0 + 0.2, 0x4a3323, 0x3b281b);
+      pushColoredBox(acc, x1 - 0.48, x1, y - 0.46, y, z0 + 0.04, z0 + 0.2, 0x4a3323, 0x3b281b);
+      pushColoredBox(acc, x0, x0 + 0.48, y - 0.46, y, z1 - 0.2, z1 - 0.04, 0x4a3323, 0x3b281b);
       pushColoredBox(acc, x1 - 0.48, x1, y - 0.46, y, z1 - 0.2, z1 - 0.04, 0x4a3323, 0x3b281b);
     }
 
     // Mid doğu ahşap cephe mertekleri (X = 16.8..20.0)
     for (const s of [-1, 1] as const) {
-      const z0 = s === -1 ? -21.2 : 9.8;
-      const z1 = s === -1 ? -9.8 : 21.2;
+      const z0 = s === -1 ? -23.5 : 9.8;
+      const z1 = s === -1 ? -9.8 : 23.5;
       for (let z = z0; z <= z1; z += 2.0) {
         pushColoredBox(acc, 16.35, 16.85, 4.05, 4.28, z - 0.11, z + 0.11, 0x5e422e, 0x4a3323);
         pushColoredBox(acc, 19.95, 20.45, 4.05, 4.28, z - 0.11, z + 0.11, 0x5e422e, 0x4a3323);
@@ -2823,7 +2821,7 @@ function pushColoredRidgePeak(
 }
 
 /**
- * SNOW_BASE_SPEC_V1_6_0.md §4.1 — KARLI ASKERİ ÜS (`snow_base`) 3D Dekor Katmanı (10 statik mesh → toplam 24 <= 26 draw call):
+ * SNOW_BASE_SPEC_V1_6_0.md §4.1 + v1.8.6/v1.8.7 — KARLI ASKERİ ÜS (`snow_base`) 3D Dekor Katmanı (8 statik mesh → toplam 22 <= 26 draw call):
  * 1. snow_decor_sky_dome           (r=115 SphereGeometry, BackSide, depthTest/depthWrite=false, renderOrder=-1000)
  * 2. snow_decor_outer_terrain      (harita dışı arktik kar tepeleri + Doğu/KD dik bazalt kaya uçurumu & kar çıkıntıları)
  * 3. snow_decor_radar_tower        (KB Radar Kulesi: 3 kat X-kafes + Y=10.5 gözlem balkonu + dev kavisli parabolik çanak + anten)
@@ -3169,11 +3167,12 @@ function buildSnowBaseDecor(
       }
       pushColoredBeam(acc, [bx, 2.75, -4.8], [bx, 6.85, -4.8], 0.14, trussDark);
       pushColoredBeam(acc, [bx, 2.75, 4.8], [bx, 6.85, 4.8], 0.14, trussDark);
-      // Rampa yan eğimli destek payandaları
-      pushColoredBeam(acc, [bx, 6.85, -4.8], [bx, 2.1, -8.2], 0.12, trussMid);
-      pushColoredBeam(acc, [bx, 6.85, 4.8], [bx, 2.1, 8.2], 0.12, trussMid);
-      pushColoredBeam(acc, [bx, 2.1, -8.2], [bx, 0.55, -14.8], 0.09, trussDark);
-      pushColoredBeam(acc, [bx, 2.1, 8.2], [bx, 0.55, 14.8], 0.09, trussDark);
+      // Rampa yan eğimli destek payandaları (rampa bordürü orta ekseni rx = ±4.31)
+      const rx = bx < 0 ? -4.31 : 4.31;
+      pushColoredBeam(acc, [bx, 6.85, -4.8], [rx, 2.2, -8.2], 0.12, trussMid);
+      pushColoredBeam(acc, [bx, 6.85, 4.8], [rx, 2.2, 8.2], 0.12, trussMid);
+      pushColoredBeam(acc, [rx, 2.2, -8.2], [rx, 0.56, -14.8], 0.09, trussDark);
+      pushColoredBeam(acc, [rx, 2.2, 8.2], [rx, 0.56, 14.8], 0.09, trussDark);
     }
 
     // Köprü üst giriş kemer çaprazları (Y = 6.85 m, Z = -4.8, 0, +4.8)
@@ -3202,12 +3201,27 @@ function buildSnowBaseDecor(
     pushColoredBeam(acc, [-23.7, 0.3, 13.3], [-18.7, 2.8, 13.3], 0.07, trussDark);
     pushColoredBeam(acc, [-18.7, 0.3, 13.3], [-23.7, 2.8, 13.3], 0.07, trussDark);
 
-    // Gözetleme Güney rampası (wt_ramp_s: X[-21.2,-18.4], Z[13.6,26.6]) & Karakol Kuzey rampası (gh_ramp_n: X[-22.6,-19.8], Z[-27.0,-14.0]) korkulukları
-    for (const sx of [-21.12, -18.48]) {
+    // Gözetleme Güney rampası (wt_ramp_s: X[-21.6,-18.8], Z[13.6,26.6]) & Karakol Kuzey rampası (gh_ramp_n: X[-22.6,-19.8], Z[-27.0,-14.0]) korkulukları + dikey dikmeleri
+    const postSteps = [0, 0.25, 0.5, 0.75, 1] as const;
+    for (const sx of [-21.51, -18.89]) {
       pushColoredBeam(acc, [sx, 0.95, 26.6], [sx, 4.05, 13.6], 0.055, trussHi);
+      pushColoredBeam(acc, [sx, 0.58, 26.6], [sx, 3.65, 13.6], 0.032, trussMid);
+      for (const t of postSteps) {
+        const z = 26.6 - 13.0 * t;
+        const y0 = 0.02 + 3.2 * t;
+        const y1 = 0.95 + 3.1 * t;
+        pushColoredBeam(acc, [sx, y0, z], [sx, y1, z], 0.045, trussDark);
+      }
     }
-    for (const sx of [-22.52, -19.88]) {
+    for (const sx of [-22.51, -19.89]) {
       pushColoredBeam(acc, [sx, 0.95, -27.0], [sx, 4.05, -14.0], 0.055, trussHi);
+      pushColoredBeam(acc, [sx, 0.58, -27.0], [sx, 3.65, -14.0], 0.032, trussMid);
+      for (const t of postSteps) {
+        const z = -27.0 + 13.0 * t;
+        const y0 = 0.02 + 3.2 * t;
+        const y1 = 0.95 + 3.1 * t;
+        pushColoredBeam(acc, [sx, y0, z], [sx, y1, z], 0.045, trussDark);
+      }
     }
 
     const trussMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -3615,8 +3629,8 @@ function buildCollidersScene(
  * Seçili harita (AVM FOOD COURT, TERK EDİLMİŞ LİMAN, TARİHİ KASABA veya KARLI ASKERİ ÜS) için statik 3D sahneyi kurar.
  * - `avm_food_court`: 58 AABB → en fazla 14 statik draw call (`mall_ceiling_grid` daima `castShadow=false`)
  * - `abandoned_port`: 297 AABB (22 materyal) + 10 birleştirilmiş PortDecorSpec mesh = 32 statik draw call (`port_fence_chainlink` daima `castShadow=false`)
- * - `desert`: 198 AABB (13 materyal) + 10 birleştirilmiş DesertDecorSpec mesh = 23 statik draw call (`<= 23`)
- * - `snow_base`: 171 AABB (14 materyal) + 10 birleştirilmiş SnowBaseDecor mesh = 24 statik draw call (`<= 26`)
+ * - `desert`: 259 AABB (13 materyal) + 10 birleştirilmiş DesertDecorSpec mesh = 23 statik draw call (`<= 23`)
+ * - `snow_base`: 230 AABB (14 materyal) + 8 birleştirilmiş SnowBaseDecor mesh = 22 statik draw call (`<= 26`)
  */
 export function buildMapScene(
   mapId: MapId,
