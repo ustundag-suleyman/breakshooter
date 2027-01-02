@@ -11,6 +11,7 @@ import {
   getFirearmAdsZoomFactor,
   getFirearmConfig,
   isRestrictedGameMode,
+  isSlotAllowedInGameMode,
   type EquipmentSlot,
   type FirearmId,
   type GameMode,
@@ -24,6 +25,9 @@ import {
 } from '@breakshooter/shared';
 
 export const BASE_CAMERA_FOV_DEG = 75;
+export const SPRINT_FOV_BONUS_DEG = 3;
+export const SLIDE_FOV_BONUS_DEG = 5;
+export const SLIDE_CAMERA_ROLL_RAD = (7 * Math.PI) / 180;
 export const ADS_CAMERA_FOV_DEG = BASE_CAMERA_FOV_DEG / ADS_ZOOM_FACTOR; // 60° (uyumluluk sabiti)
 export const ADS_SENSITIVITY_MULTIPLIER = 1 / ADS_ZOOM_FACTOR; // 0.80 (uyumluluk sabiti)
 export const SNIPER_SCOPE_ADS_THRESHOLD = 0.55;
@@ -52,34 +56,36 @@ export const CAMERA_BOB_DAMP_RATE = 12;
 export const WALK_BOB_MIN_SPEED = 0.15;
 export const FOOTSTEP_MIN_SPEED = 0.8;
 
-export type WalkCameraBobStance = 'walk' | 'slowWalk' | 'crouch';
+export type WalkCameraBobStance = 'walk' | 'sprint' | 'crouch' | 'slide';
 
-/** v0.7.4 + v1.3.0 + v1.4.0: MPT-76 tam hızda +25.12 (~29.9 px); UZI tam hızda +8.98 (~19.53 px, +%30); Barrett M82 yürürken geniş hip-fire açılımı (~42 px). */
+/** v0.7.4 + v1.3.0 + v1.4.0 + v1.9.0: Hareket hızına bağlı dinamik nişangâh açılımı (walkSpeed = 4.95 m/s, kaymada çömelme bonusu uygulanmaz). */
 export function computeCrosshairMoveSpreadPx(
   weaponId: WeaponId,
   activeSlot: EquipmentSlot,
   isCrouching: boolean,
-  speed: number
+  speed: number,
+  isSliding = false
 ): number {
+  const crouchBonus = isCrouching && !isSliding;
   if (activeSlot === 'primary' && weaponId === 'rifle') {
     const moveRatio = !Number.isFinite(speed) || speed < 0.15
       ? 0
-      : Math.min(1, speed / PLAYER_PHYSICS.walkSpeed);
-    return isCrouching ? -2 + 25.12 * moveRatio * 0.75 : 25.12 * moveRatio;
+      : Math.min(1.15, speed / PLAYER_PHYSICS.walkSpeed);
+    return crouchBonus ? -2 + 25.12 * moveRatio * 0.75 : 25.12 * moveRatio;
   }
   if (activeSlot === 'primary' && weaponId === 'smg') {
     const moveRatio = !Number.isFinite(speed) || speed < 0.15
       ? 0
-      : Math.min(1, speed / PLAYER_PHYSICS.walkSpeed);
-    return isCrouching ? -2 + 8.98 * moveRatio * 0.75 : 8.98 * moveRatio;
+      : Math.min(1.15, speed / PLAYER_PHYSICS.walkSpeed);
+    return crouchBonus ? -2 + 8.98 * moveRatio * 0.75 : 8.98 * moveRatio;
   }
   if (activeSlot === 'primary' && weaponId === 'sniper') {
     const moveRatio = !Number.isFinite(speed) || speed < 0.15
       ? 0
-      : Math.min(1, speed / PLAYER_PHYSICS.walkSpeed);
-    return isCrouching ? -3 + 18 * moveRatio : 22 * moveRatio;
+      : Math.min(1.15, speed / PLAYER_PHYSICS.walkSpeed);
+    return crouchBonus ? -3 + 18 * moveRatio : 22 * moveRatio;
   }
-  return isCrouching ? -2 : Math.min(6, speed * 0.7);
+  return crouchBonus ? -2 : Math.min(6, speed * 0.7);
 }
 
 /** v0.7.4: Tek formül görünür nişangah boşluğu (hipfire: baseGap + spreadPx * 0.85, ADS uyumlu). */
@@ -106,23 +112,29 @@ export interface WalkCameraBobAmplitude {
 export const WALK_CAMERA_BOB_AMPLITUDES: Readonly<
   Record<WalkCameraBobStance, WalkCameraBobAmplitude>
 > = {
+  sprint: {
+    vertical: 0.032,
+    horizontal: 0.017,
+    roll: 0.0085,
+    pitch: 0.0042,
+  },
   walk: {
     vertical: 0.024,
     horizontal: 0.012,
     roll: 0.006,
     pitch: 0.003,
   },
-  slowWalk: {
-    vertical: 0.014,
-    horizontal: 0.007,
-    roll: 0.0035,
-    pitch: 0.0018,
-  },
   crouch: {
     vertical: 0.011,
     horizontal: 0.006,
     roll: 0.0028,
     pitch: 0.0014,
+  },
+  slide: {
+    vertical: 0,
+    horizontal: 0,
+    roll: 0,
+    pitch: 0,
   },
 } as const;
 
@@ -143,10 +155,11 @@ export interface WalkCameraBobPose {
 }
 
 /**
- * v0.5 Saf, test edilebilir yürüyüş kamerası baş salınımı hesaplayıcısı (DESIGN_SYSTEM.md §6.5):
- * - walk: ±0.024 / ±0.012 / ±0.0060 / ±0.0030
- * - slowWalk (Shift -%30): ±0.014 / ±0.007 / ±0.0035 / ±0.0018
- * - crouch: ±0.011 / ±0.006 / ±0.0028 / ±0.0014
+ * v1.9.0 Saf, test edilebilir yürüyüş/koşu kamerası baş salınımı hesaplayıcısı:
+ * - sprint: ±0.032 / ±0.017 / ±0.0085 / ±0.0042 (ref 6.1875 m/s)
+ * - walk: ±0.024 / ±0.012 / ±0.0060 / ±0.0030 (ref 4.95 m/s)
+ * - crouch: ±0.011 / ±0.006 / ±0.0028 / ±0.0014 (ref 2.80 m/s)
+ * - slide: 0 (ayrı 7° yönlü slideRoll uygulanır)
  * - ADS açıkken %75 sönümleme (1 - 0.75 * adsBlend)
  * - Dururken, havada veya prefers-reduced-motion: reduce iken tam 0.
  */
@@ -154,6 +167,7 @@ export function evaluateWalkCameraBob(input: WalkCameraBobInput): WalkCameraBobP
   if (
     input.reducedMotion ||
     !input.isGrounded ||
+    input.stance === 'slide' ||
     !Number.isFinite(input.speedHoriz) ||
     input.speedHoriz <= WALK_BOB_MIN_SPEED
   ) {
@@ -163,8 +177,8 @@ export function evaluateWalkCameraBob(input: WalkCameraBobInput): WalkCameraBobP
   const refSpeed =
     input.stance === 'crouch'
       ? PLAYER_PHYSICS.crouchSpeed
-      : input.stance === 'slowWalk'
-        ? PLAYER_PHYSICS.slowWalkSpeed
+      : input.stance === 'sprint'
+        ? PLAYER_PHYSICS.sprintSpeed
         : PLAYER_PHYSICS.walkSpeed;
 
   const speedScale = clamp01(input.speedHoriz / Math.max(0.1, refSpeed));
@@ -185,9 +199,9 @@ export function evaluateWalkCameraBob(input: WalkCameraBobInput): WalkCameraBobP
 }
 
 /**
- * v0.7.1 Yalnızca normal ayakta yürürken ('walk') ve yerde en az FOOTSTEP_MIN_SPEED
- * hızıyla hareket edilirken ayak sesi çalınır; Shift yavaş yürüme ('slowWalk') ve
- * C/Ctrl eğilme ('crouch') tamamen sessizdir.
+ * v1.9.0 Yalnızca normal ayakta yürürken ('walk') ve hızlı koşarken ('sprint') yerde
+ * en az FOOTSTEP_MIN_SPEED hızıyla hareket edilirken ayak sesi çalınır;
+ * çömelme ('crouch') tek sessiz harekettir ve kayma ('slide') sürtünme sesi kullanır.
  */
 export function shouldPlayFootstep(
   stance: WalkCameraBobStance,
@@ -195,11 +209,80 @@ export function shouldPlayFootstep(
   horizSpeed: number
 ): boolean {
   return (
-    stance === 'walk' &&
+    (stance === 'walk' || stance === 'sprint') &&
     isGrounded &&
     Number.isFinite(horizSpeed) &&
     horizSpeed >= FOOTSTEP_MIN_SPEED
   );
+}
+
+/**
+ * v1.9.0 Kayma yönüne uyumlu 1P kamera yatış açısı (radyan, ~±7°; ADS'de yarıya iner, reducedMotion'da 0).
+ */
+export function computeSlideCameraRollRad(
+  yaw: number,
+  slideDirX: number,
+  slideDirZ: number,
+  adsBlend: number,
+  reducedMotion: boolean
+): number {
+  if (reducedMotion) return 0;
+  const rightX = Math.cos(yaw);
+  const rightZ = -Math.sin(yaw);
+  const slideRightDot = slideDirX * rightX + slideDirZ * rightZ;
+  const rollSign = Math.abs(slideRightDot) > 0.25 ? -Math.sign(slideRightDot) : -1;
+  return rollSign * SLIDE_CAMERA_ROLL_RAD * (1 - 0.5 * clamp01(adsBlend));
+}
+
+/**
+ * v1.9.0 Dinamik hedef kamera FOV değeri (ADS önceliklidir; reducedMotion'da sprint/slide bonusu 0°).
+ */
+export function computeDynamicTargetFovDeg(
+  adsEligible: boolean,
+  activeZoomFactor: number,
+  isSprinting: boolean,
+  isSliding: boolean,
+  reducedMotion: boolean
+): number {
+  if (adsEligible) {
+    return BASE_CAMERA_FOV_DEG / Math.max(1, activeZoomFactor);
+  }
+  if (reducedMotion) {
+    return BASE_CAMERA_FOV_DEG;
+  }
+  if (isSliding) {
+    return BASE_CAMERA_FOV_DEG + SLIDE_FOV_BONUS_DEG;
+  }
+  if (isSprinting) {
+    return BASE_CAMERA_FOV_DEG + SPRINT_FOV_BONUS_DEG;
+  }
+  return BASE_CAMERA_FOV_DEG;
+}
+
+/**
+ * v1.9.0 G tuşu ile el bombası hızlı ele alma / tekrar basınca önceki slota dönme çözücüsü.
+ */
+export function resolveGrenadeToggleSlot(
+  activeSlot: EquipmentSlot,
+  previousNonGrenadeSlot: EquipmentSlot,
+  grenades: number,
+  gameMode: GameMode = 'standard'
+): { nextSlot: EquipmentSlot | null; nextPreviousSlot: EquipmentSlot } {
+  if (!isSlotAllowedInGameMode(gameMode, 'grenade')) {
+    return { nextSlot: null, nextPreviousSlot: previousNonGrenadeSlot };
+  }
+  if (activeSlot === 'grenade') {
+    const fallbackSlot: EquipmentSlot =
+      previousNonGrenadeSlot !== 'grenade' &&
+      isSlotAllowedInGameMode(gameMode, previousNonGrenadeSlot)
+        ? previousNonGrenadeSlot
+        : 'primary';
+    return { nextSlot: fallbackSlot, nextPreviousSlot: fallbackSlot };
+  }
+  if (grenades > 0) {
+    return { nextSlot: 'grenade', nextPreviousSlot: activeSlot };
+  }
+  return { nextSlot: null, nextPreviousSlot: previousNonGrenadeSlot };
 }
 
 /**
@@ -301,13 +384,10 @@ export function cycleEquipmentSlot(
 }
 
 /**
- * Masaüstü eğilme girdisini çözümler: C aç/kapa (toggle) veya Ctrl basılı tutma (hold).
+ * v1.9.0 Masaüstü eğilme girdisini çözümler: yalnızca Ctrl aç/kapa (toggle).
  */
-export function resolveDesktopCrouchInput(
-  crouchToggled: boolean,
-  ctrlHeld: boolean
-): boolean {
-  return crouchToggled || ctrlHeld;
+export function resolveDesktopCrouchInput(crouchToggled: boolean): boolean {
+  return Boolean(crouchToggled);
 }
 
 export interface AdsEligibilityInput {

@@ -24,29 +24,63 @@ const GRENADE_REST_VY_THRESHOLD = 0.6;
 const GRENADE_STOP_SPEED_THRESHOLD = 0.05;
 const GRENADE_ROLL_FRICTION_RATE = 5.0;
 
-export function getPlayerHeight(isCrouching: boolean): number {
-  return isCrouching ? PLAYER_PHYSICS.crouchingHeight : PLAYER_PHYSICS.standingHeight;
+export function getPlayerHeight(isCrouching: boolean, isSliding = false): number {
+  return isSliding
+    ? PLAYER_PHYSICS.slidingHeight
+    : isCrouching
+      ? PLAYER_PHYSICS.crouchingHeight
+      : PLAYER_PHYSICS.standingHeight;
 }
 
-export function getPlayerEyeHeight(isCrouching: boolean): number {
-  return isCrouching ? PLAYER_PHYSICS.crouchingEyeHeight : PLAYER_PHYSICS.standingEyeHeight;
+export function getPlayerEyeHeight(isCrouching: boolean, isSliding = false): number {
+  return isSliding
+    ? PLAYER_PHYSICS.slidingEyeHeight
+    : isCrouching
+      ? PLAYER_PHYSICS.crouchingEyeHeight
+      : PLAYER_PHYSICS.standingEyeHeight;
 }
 
 export function getPlayerAABB(
   x: number,
   y: number,
   z: number,
-  isCrouching: boolean
+  isCrouching: boolean,
+  isSliding = false
 ): AABB {
   const hw = PLAYER_PHYSICS.halfWidth;
   return {
     minX: x - hw,
     maxX: x + hw,
     minY: y,
-    maxY: y + getPlayerHeight(isCrouching),
+    maxY: y + getPlayerHeight(isCrouching, isSliding),
     minZ: z - hw,
     maxZ: z + hw,
   };
+}
+
+/**
+ * BO7 Omnimovement Slide anlık yatay hızını deterministik polinom eğrisiyle hesaplar.
+ * Ağır silahlar (Sniper 0.75x) ve CTF bayrak taşıyıcısı (×0.90) hız ölçeğini korur;
+ * hafif ekipmanlar 8.0 m/s üst sınırında kalır.
+ */
+export function evaluateSlideSpeed(
+  slideRemainingSec: number,
+  moveSpeedMultiplier = 1.0
+): number {
+  const safeRem = Number.isFinite(slideRemainingSec) ? slideRemainingSec : 0;
+  const r = Math.max(0, Math.min(1, safeRem / PLAYER_PHYSICS.slideDurationSec));
+  const curve =
+    PLAYER_PHYSICS.slideEndSpeed +
+    (PLAYER_PHYSICS.slideStartSpeed - PLAYER_PHYSICS.slideEndSpeed) *
+      r *
+      (0.35 + 0.65 * r);
+  const mult = Math.min(
+    1.0,
+    Number.isFinite(moveSpeedMultiplier) && moveSpeedMultiplier > 0
+      ? moveSpeedMultiplier
+      : 1.0
+  );
+  return curve * mult;
 }
 
 /**
@@ -335,19 +369,46 @@ function stepSinglePhysicsTick(
 ): PlayerPhysicsState {
   const yaw = normalizeYaw(input.yaw);
   const pitch = clampPitch(input.pitch);
-
-  // 1. Eğilme / üst boşluk kontrolüyle kalkma
-  let isCrouching = state.isCrouching;
-  if (input.crouch) {
-    isCrouching = true;
-  } else if (isCrouching && canStandUp(state.x, state.y, state.z, colliders)) {
-    isCrouching = false;
-  }
-
   const hw = PLAYER_PHYSICS.halfWidth;
-  const height = getPlayerHeight(isCrouching);
 
-  // 2. Yatay hareket hızı (eğilme > Shift yavaş yürüme (-%30) > normal yürüyüş; hızlı koşma kaldırıldı)
+  const speedMult =
+    Number.isFinite(state.moveSpeedMultiplier) && state.moveSpeedMultiplier > 0
+      ? state.moveSpeedMultiplier
+      : 1.0;
+
+  let stamina = Number.isFinite(state.stamina)
+    ? Math.max(0, Math.min(PLAYER_PHYSICS.maxStamina, state.stamina))
+    : PLAYER_PHYSICS.maxStamina;
+  let sprintExhausted = Boolean(state.sprintExhausted);
+  let staminaRegenDelayRemaining = Number.isFinite(state.staminaRegenDelayRemaining)
+    ? Math.max(0, state.staminaRegenDelayRemaining)
+    : 0;
+  let isCrouching = Boolean(state.isCrouching);
+  let isSprinting = Boolean(state.isSprinting);
+  let isSliding = Boolean(state.isSliding);
+  let slideRemainingSec = Number.isFinite(state.slideRemainingSec)
+    ? Math.max(0, state.slideRemainingSec)
+    : 0;
+  let slideCooldownRemaining = Number.isFinite(state.slideCooldownRemaining)
+    ? Math.max(0, state.slideCooldownRemaining)
+    : 0;
+  let slideDirX = Number.isFinite(state.slideDirX) ? state.slideDirX : 0;
+  let slideDirZ = Number.isFinite(state.slideDirZ) ? state.slideDirZ : 0;
+  let sprintSuppressRemaining = Number.isFinite(state.sprintSuppressRemaining)
+    ? Math.max(0, state.sprintSuppressRemaining)
+    : 0;
+
+  const wasGrounded = state.isGrounded;
+  const wasSliding = isSliding;
+  const wasSprinting = isSprinting;
+
+  // Adım 0 — Sayaçlar & Ateş/Bıçak/Bomba Sprint Bastırma
+  slideCooldownRemaining = Math.max(0, slideCooldownRemaining - dt);
+  sprintSuppressRemaining = input.firing
+    ? PLAYER_PHYSICS.fireSprintSuppressSec
+    : Math.max(0, sprintSuppressRemaining - dt);
+
+  // Adım 1 — İstek Vektörü (wishX, wishZ, wishLen)
   const rawForward = Number.isFinite(input.forward)
     ? Math.max(-1, Math.min(1, input.forward))
     : 0;
@@ -368,34 +429,177 @@ function stepSinglePhysicsTick(
     wishZ /= wishLen;
   }
 
-  // 2b. Shift yavaş yürüme (-%30) ve ADS (-%20); sprint ve stamina tüketimi kaldırıldı
   const hasMoveInput = wishLen > 0.01;
   const effectiveAds = Boolean(input.ads);
-  const isSlowWalking = !isCrouching && input.walk === true && hasMoveInput;
 
-  const stamina = PLAYER_PHYSICS.maxStamina;
-  const sprintExhausted = false;
-  const staminaRegenDelayRemaining = 0;
+  // Adım 2 — Aktif Kayma (isSliding === true) Kontrolü & İptaller
+  let slideJumped = false;
+  let prevSlideSpeed = 0;
 
-  const baseSpeed = isCrouching
-    ? PLAYER_PHYSICS.crouchSpeed
-    : isSlowWalking
-      ? PLAYER_PHYSICS.walkSpeed * PLAYER_PHYSICS.slowWalkSpeedMultiplier
-      : PLAYER_PHYSICS.walkSpeed;
+  if (wasSliding) {
+    const slideElapsed = PLAYER_PHYSICS.slideDurationSec - slideRemainingSec;
+    prevSlideSpeed = evaluateSlideSpeed(slideRemainingSec, speedMult);
+    let slideEnded = false;
 
-  const speedMult =
-    Number.isFinite(state.moveSpeedMultiplier) && state.moveSpeedMultiplier > 0
-      ? state.moveSpeedMultiplier
-      : 1.0;
+    if (input.jump && wasGrounded) {
+      if (canStandUp(state.x, state.y, state.z, colliders)) {
+        isSliding = false;
+        isCrouching = false;
+        isSprinting = false;
+        slideRemainingSec = 0;
+        slideCooldownRemaining = PLAYER_PHYSICS.slideCooldownSec;
+        slideJumped = true;
+        slideEnded = true;
+      }
+    }
 
-  const adsMult = effectiveAds ? PLAYER_PHYSICS.adsMoveSpeedMultiplier : 1.0;
+    if (
+      !slideEnded &&
+      input.slide === true &&
+      slideElapsed + 1e-6 >= PLAYER_PHYSICS.slideCancelGraceSec
+    ) {
+      isSliding = false;
+      isSprinting = false;
+      slideRemainingSec = 0;
+      slideCooldownRemaining = PLAYER_PHYSICS.slideCooldownSec;
+      isCrouching = !canStandUp(state.x, state.y, state.z, colliders);
+      slideEnded = true;
+    }
 
-  let vx = wishX * baseSpeed * speedMult * adsMult;
-  let vz = wishZ * baseSpeed * speedMult * adsMult;
+    if (!slideEnded && input.crouch) {
+      isSliding = false;
+      isSprinting = false;
+      slideRemainingSec = 0;
+      slideCooldownRemaining = PLAYER_PHYSICS.slideCooldownSec;
+      isCrouching = true;
+      slideEnded = true;
+    }
 
-  // 3. Zıplama + sabit yerçekimi için tam kinematik dikey entegrasyon (dt-bağımsız 1.068m tepe)
-  const wasGrounded = state.isGrounded;
-  const jumped = Boolean(input.jump && wasGrounded);
+    if (!slideEnded) {
+      slideRemainingSec -= dt;
+      if (slideRemainingSec <= 0) {
+        isSliding = false;
+        isSprinting = false;
+        slideRemainingSec = 0;
+        slideCooldownRemaining = PLAYER_PHYSICS.slideCooldownSec;
+        isCrouching = !canStandUp(state.x, state.y, state.z, colliders);
+      }
+    }
+  }
+
+  // Adım 3 — Çömelme & Otomatik Kalkma (Kayma aktif değilken)
+  if (!wasSliding) {
+    const wantsAutoStand = Boolean(input.sprint || (input.jump && wasGrounded));
+    if (isCrouching && (!input.crouch || wantsAutoStand)) {
+      if (canStandUp(state.x, state.y, state.z, colliders)) {
+        isCrouching = false;
+      } else {
+        isCrouching = true;
+      }
+    } else if (!isCrouching && input.crouch) {
+      isCrouching = true;
+    }
+  }
+
+  // Adım 4 — Sprint & Slide Başlatma (Kayma aktif değilken)
+  if (!isSliding && !slideJumped) {
+    const sprintBlockedByCombat =
+      effectiveAds || Boolean(input.firing) || sprintSuppressRemaining > 0;
+    const canSprint =
+      wasGrounded &&
+      !isCrouching &&
+      input.sprint === true &&
+      hasMoveInput &&
+      !sprintBlockedByCombat &&
+      !sprintExhausted &&
+      stamina > 0;
+
+    if (
+      !wasSliding &&
+      input.slide === true &&
+      wasGrounded &&
+      (wasSprinting || canSprint) &&
+      !isCrouching &&
+      !sprintBlockedByCombat &&
+      slideCooldownRemaining <= 0 &&
+      stamina >= PLAYER_PHYSICS.slideStaminaCost &&
+      hasMoveInput
+    ) {
+      isSliding = true;
+      isSprinting = false;
+      isCrouching = false;
+      slideRemainingSec = PLAYER_PHYSICS.slideDurationSec;
+      slideDirX = wishX / wishLen;
+      slideDirZ = wishZ / wishLen;
+      stamina = Math.max(0, stamina - PLAYER_PHYSICS.slideStaminaCost);
+      staminaRegenDelayRemaining = PLAYER_PHYSICS.staminaRegenDelaySec;
+      if (stamina <= 0) {
+        sprintExhausted = true;
+      }
+    } else {
+      isSprinting = canSprint;
+    }
+  } else {
+    isSprinting = false;
+  }
+
+  // Adım 5 — Stamina Güncelleme
+  if (isSliding) {
+    staminaRegenDelayRemaining = PLAYER_PHYSICS.staminaRegenDelaySec;
+  } else if (isSprinting) {
+    stamina = Math.max(0, stamina - PLAYER_PHYSICS.staminaDrainPerSec * dt);
+    staminaRegenDelayRemaining = PLAYER_PHYSICS.staminaRegenDelaySec;
+    if (stamina <= 0) {
+      sprintExhausted = true;
+      isSprinting = false;
+    }
+  } else {
+    if (staminaRegenDelayRemaining > 0) {
+      staminaRegenDelayRemaining = Math.max(0, staminaRegenDelayRemaining - dt);
+    } else if (stamina < PLAYER_PHYSICS.maxStamina) {
+      stamina = Math.min(
+        PLAYER_PHYSICS.maxStamina,
+        stamina + PLAYER_PHYSICS.staminaRegenPerSec * dt
+      );
+      if (
+        sprintExhausted &&
+        stamina >= PLAYER_PHYSICS.staminaExhaustedRecoveryThreshold
+      ) {
+        sprintExhausted = false;
+      }
+    }
+  }
+
+  // Adım 6 — Yatay Hız Hesabı
+  let vx: number;
+  let vz: number;
+
+  if (isSliding) {
+    const slideSpeed = evaluateSlideSpeed(slideRemainingSec, speedMult);
+    vx = slideDirX * slideSpeed;
+    vz = slideDirZ * slideSpeed;
+  } else if (slideJumped) {
+    const maxJumpSpeed =
+      PLAYER_PHYSICS.walkSpeed * PLAYER_PHYSICS.slideJumpMaxSpeedMultiplier * speedMult;
+    const jumpHorizSpeed = Math.min(prevSlideSpeed, maxJumpSpeed);
+    const hasDir = Math.hypot(slideDirX, slideDirZ) > 1e-6;
+    vx = (hasDir ? slideDirX : wishX) * jumpHorizSpeed;
+    vz = (hasDir ? slideDirZ : wishZ) * jumpHorizSpeed;
+  } else {
+    const baseSpeed = isCrouching
+      ? PLAYER_PHYSICS.crouchSpeed
+      : isSprinting
+        ? PLAYER_PHYSICS.sprintSpeed
+        : PLAYER_PHYSICS.walkSpeed;
+    const adsMult = effectiveAds ? PLAYER_PHYSICS.adsMoveSpeedMultiplier : 1.0;
+    vx = wishX * baseSpeed * speedMult * adsMult;
+    vz = wishZ * baseSpeed * speedMult * adsMult;
+  }
+
+  // Adım 7 — Zıplama + Eksen Bazlı AABB Çarpışma, Step-Up/Step-Down & Duvar/Boşluk Kesmesi
+  let height = getPlayerHeight(isCrouching, isSliding);
+  const jumped =
+    slideJumped || Boolean(input.jump && wasGrounded && !isCrouching && !isSliding);
   let vy = Number.isFinite(state.vy) ? state.vy : 0;
   let isGrounded = wasGrounded;
 
@@ -408,11 +612,12 @@ function stepSinglePhysicsTick(
   const dy = 0.5 * (vy + nextVy) * dt;
   vy = nextVy;
 
+  const prevX = state.x;
+  const prevZ = state.z;
   let x = state.x;
   let y = state.y;
   let z = state.z;
 
-  // 4 & 5. Eksen bazlı AABB yatay kayma + yerdeyken basamak çıkma (step-up <= maxStepHeight)
   const dx = vx * dt;
   const dz = vz * dt;
   const allowStepUp = wasGrounded && !jumped && (dx !== 0 || dz !== 0);
@@ -487,7 +692,20 @@ function stepSinglePhysicsTick(
   vx = chosenVx;
   vz = chosenVz;
 
-  // 6. Eksen bazlı AABB çözümü: Y ekseni
+  // Duvar çarpması erken kayma kesmesi
+  if (
+    isSliding &&
+    dt > 0 &&
+    Math.hypot(x - prevX, z - prevZ) / dt < PLAYER_PHYSICS.slideWallAbortMinSpeed
+  ) {
+    isSliding = false;
+    slideRemainingSec = 0;
+    slideCooldownRemaining = PLAYER_PHYSICS.slideCooldownSec;
+    isCrouching = !canStandUp(x, y, z, colliders);
+    height = getPlayerHeight(isCrouching, isSliding);
+  }
+
+  // Eksen bazlı AABB çözümü: Y ekseni
   const prevY = y;
   let nextY = prevY + dy;
   isGrounded = false;
@@ -522,7 +740,7 @@ function stepSinglePhysicsTick(
   }
   y = nextY;
 
-  // 6b. Basamak/rampa inme kenetlenmesi (step-down snap <= maxStepHeight)
+  // Basamak/rampa inme kenetlenmesi (step-down snap <= maxStepHeight)
   if (!isGrounded && wasGrounded && !jumped && vy <= 0) {
     const supportY = findHighestSupportY(x, z, prevY, hw, colliders);
     if (
@@ -535,6 +753,22 @@ function stepSinglePhysicsTick(
       vy = 0;
       isGrounded = true;
     }
+  }
+
+  // Yüksek kenardan boşluğa düşüşte kayma iptali ve havada sprint sıfırlaması
+  if (!isGrounded) {
+    isSprinting = false;
+    if (isSliding) {
+      isSliding = false;
+      slideRemainingSec = 0;
+      slideCooldownRemaining = PLAYER_PHYSICS.slideCooldownSec;
+      isCrouching = !canStandUp(x, y, z, colliders);
+    }
+  }
+
+  if (!isSliding) {
+    slideDirX = 0;
+    slideDirZ = 0;
   }
 
   return {
@@ -552,6 +786,13 @@ function stepSinglePhysicsTick(
     stamina,
     sprintExhausted,
     staminaRegenDelayRemaining,
+    isSprinting,
+    isSliding,
+    slideRemainingSec,
+    slideCooldownRemaining,
+    slideDirX,
+    slideDirZ,
+    sprintSuppressRemaining,
   };
 }
 
@@ -569,9 +810,6 @@ export function stepPlayerPhysics(
       ...state,
       yaw: normalizeYaw(input.yaw),
       pitch: clampPitch(input.pitch),
-      stamina: PLAYER_PHYSICS.maxStamina,
-      sprintExhausted: false,
-      staminaRegenDelayRemaining: 0,
     };
   }
 
@@ -584,7 +822,8 @@ export function stepPlayerPhysics(
   const subDt = clampedDt / substeps;
   let current = state;
   for (let i = 0; i < substeps; i += 1) {
-    current = stepSinglePhysicsTick(current, input, subDt, colliders);
+    const subInput = i === 0 || !input.slide ? input : { ...input, slide: false };
+    current = stepSinglePhysicsTick(current, subInput, subDt, colliders);
   }
   return current;
 }
@@ -825,9 +1064,10 @@ export function raycastPlayerBox(
   dir: Vec3,
   maxDist: number,
   playerPos: Vec3,
-  isCrouching: boolean
+  isCrouching: boolean,
+  isSliding = false
 ): RaycastHit | null {
-  const box = getPlayerAABB(playerPos.x, playerPos.y, playerPos.z, isCrouching);
+  const box = getPlayerAABB(playerPos.x, playerPos.y, playerPos.z, isCrouching, isSliding);
   return raycastAABB(origin, dir, maxDist, box);
 }
 
@@ -837,9 +1077,11 @@ export function raycastPlayerBox(
 export function classifyPlayerHitZone(
   hitY: number,
   playerBaseY: number,
-  isCrouching: boolean
+  isCrouching: boolean,
+  isSliding = false
 ): HitZone {
-  const bounds = isCrouching ? PLAYER_HIT_ZONES.crouching : PLAYER_HIT_ZONES.standing;
+  const bounds =
+    isCrouching || isSliding ? PLAYER_HIT_ZONES.crouching : PLAYER_HIT_ZONES.standing;
   const relY = hitY - playerBaseY;
   if (relY + HIT_ZONE_EPS >= bounds.upperMaxY) {
     return 'head';
@@ -928,7 +1170,8 @@ export function computeEffectiveSpreadRad(
   isCrouching: boolean,
   isGrounded = true,
   horizontalSpeed = 0,
-  isAds = false
+  isAds = false,
+  isSliding = false
 ): number {
   if (!isGrounded) {
     let effectiveSpread = weapon.baseSpreadRad * weapon.airSpreadMultiplier;
@@ -941,14 +1184,15 @@ export function computeEffectiveSpreadRad(
   const safeSpeed =
     Number.isFinite(horizontalSpeed) && horizontalSpeed > 0 ? horizontalSpeed : 0;
   const speedRatio =
-    safeSpeed < 0.15 ? 0 : Math.min(1, safeSpeed / PLAYER_PHYSICS.walkSpeed);
+    safeSpeed < 0.15 ? 0 : Math.min(1.15, safeSpeed / PLAYER_PHYSICS.walkSpeed);
 
   if (isAds && weapon.adsSpreadRad !== undefined) {
     return weapon.adsSpreadRad + (weapon.moveSpreadRad ?? 0) * speedRatio * 0.25;
   }
 
-  const base = isCrouching ? weapon.baseSpreadRad * 0.75 : weapon.baseSpreadRad;
-  const crouchMoveFactor = isCrouching ? 0.75 : 1.0;
+  const crouchBonus = isCrouching && !isSliding;
+  const base = crouchBonus ? weapon.baseSpreadRad * 0.75 : weapon.baseSpreadRad;
+  const crouchMoveFactor = crouchBonus ? 0.75 : 1.0;
   return base + (weapon.moveSpreadRad ?? 0) * speedRatio * crouchMoveFactor;
 }
 
@@ -964,14 +1208,16 @@ export function generatePelletDirections(
   isGrounded = true,
   rng: () => number = Math.random,
   horizontalSpeed = 0,
-  isAds = false
+  isAds = false,
+  isSliding = false
 ): Vec3[] {
   const effectiveSpread = computeEffectiveSpreadRad(
     weapon,
     isCrouching,
     isGrounded,
     horizontalSpeed,
-    isAds
+    isAds,
+    isSliding
   );
 
   if (weapon.pellets <= 1) {

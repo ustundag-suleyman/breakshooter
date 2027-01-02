@@ -728,6 +728,8 @@ export class ViewmodelController {
   private currentWeapon: WeaponId = 'rifle';
   private activeSlot: EquipmentSlot = 'primary';
   private adsBlend = 0;
+  private sprintBlend = 0;
+  private slideBlend = 0;
   private recoilZ = 0;
   private recoilPitch = 0;
   private pistolSlideKickZ = 0;
@@ -838,7 +840,7 @@ export class ViewmodelController {
 
     this.root.add(this.healInjector.group);
 
-    this.applyTransform(0, 0, false, false);
+    this.applyTransform(0, 0, false, false, false);
   }
 
   public setScopeHidden(hidden: boolean): void {
@@ -1080,7 +1082,8 @@ export class ViewmodelController {
     moveSpeed: number,
     isGrounded: boolean,
     isCrouching: boolean,
-    isSlowWalking = false,
+    isSprinting = false,
+    isSliding = false,
     strafeInput = 0,
     verticalVel = 0
   ): void {
@@ -1127,6 +1130,19 @@ export class ViewmodelController {
       this.drawElapsedSec = Math.min(this.drawTotalSec, this.drawElapsedSec + dt);
     }
 
+    // v1.9.0 Sprint (giriş 14 rad/s, ateş/ADS hızlı çıkış 26 rad/s) & Slide (16 rad/s) poz geçişleri
+    const targetSprint =
+      isSprinting && !isSliding && !this.reloadActive && this.adsBlend < 0.05 ? 1 : 0;
+    const sprintRate = targetSprint > this.sprintBlend ? 14 : 26;
+    this.sprintBlend += (targetSprint - this.sprintBlend) * (1 - Math.exp(-sprintRate * dt));
+    if (targetSprint === 0 && this.sprintBlend < 0.003) this.sprintBlend = 0;
+    if (targetSprint === 1 && this.sprintBlend > 0.997) this.sprintBlend = 1;
+
+    const targetSlide = isSliding ? 1 : 0;
+    this.slideBlend += (targetSlide - this.slideBlend) * (1 - Math.exp(-16 * dt));
+    if (targetSlide === 0 && this.slideBlend < 0.003) this.slideBlend = 0;
+    if (targetSlide === 1 && this.slideBlend > 0.997) this.slideBlend = 1;
+
     // Kritik sönümlü mouse sway yayı
     const swayAlpha = 1 - Math.exp(-SWAY_RATE * dt);
     this.swayX += (this.swayTargetX - this.swayX) * swayAlpha;
@@ -1160,13 +1176,13 @@ export class ViewmodelController {
     }
     this.wasGrounded = isGrounded;
 
-    // Figure-8 normal / yavaş yürüme / eğilme fazı (DESIGN_SYSTEM.md §6.3)
-    if (isGrounded && moveSpeed > 0.35) {
-      const freq = isCrouching ? 5.2 : isSlowWalking ? 6.3 : 9.0;
+    // v1.9.0 Figure-8 bob frekansları (crouch 5.2 / walk 8.6 / sprint 11.8 / slide 0)
+    if (!isSliding && isGrounded && moveSpeed > 0.35) {
+      const freq = isCrouching ? 5.2 : isSprinting ? 11.8 : 8.6;
       this.bobPhase += dt * freq;
     }
 
-    this.applyTransform(moveSpeed, isGrounded ? 1 : 0, isCrouching, isSlowWalking);
+    this.applyTransform(moveSpeed, isGrounded ? 1 : 0, isCrouching, isSprinting, isSliding);
   }
 
   private getDrawOffsets(): { y: number; pitch: number } {
@@ -1297,13 +1313,14 @@ export class ViewmodelController {
     moveSpeed: number,
     groundFactor: number,
     isCrouching: boolean,
-    isSlowWalking: boolean
+    isSprinting: boolean,
+    isSliding: boolean
   ): void {
     const displaySlot: EquipmentSlot =
       this.grenadeThrowAnimRemSec > 0 ? 'grenade' : this.activeSlot;
 
     const motionScale = this.reducedMotion ? 0.3 : 1.0;
-    const speedFactor = groundFactor * Math.min(1, moveSpeed / 5.5);
+    const speedFactor = groundFactor * Math.min(1.25, moveSpeed / 4.95);
     const baseDraw = this.getDrawOffsets();
     const healDrop = this.getHealWeaponOffsets();
     const introRaise = this.getIntroRaiseOffsets();
@@ -1315,12 +1332,12 @@ export class ViewmodelController {
     this.applyHealInjectorTransform();
 
     if (displaySlot === 'knife') {
-      this.applyKnifeTransform(speedFactor, isCrouching, isSlowWalking, motionScale, draw);
+      this.applyKnifeTransform(speedFactor, isCrouching, isSprinting, isSliding, motionScale, draw);
       return;
     }
 
     if (displaySlot === 'grenade') {
-      this.applyGrenadeTransform(speedFactor, isCrouching, isSlowWalking, motionScale, draw);
+      this.applyGrenadeTransform(speedFactor, isCrouching, isSprinting, isSliding, motionScale, draw);
       return;
     }
 
@@ -1329,7 +1346,8 @@ export class ViewmodelController {
       activeFirearmId,
       speedFactor,
       isCrouching,
-      isSlowWalking,
+      isSprinting,
+      isSliding,
       motionScale,
       draw
     );
@@ -1338,13 +1356,14 @@ export class ViewmodelController {
   private applyKnifeTransform(
     speedFactor: number,
     isCrouching: boolean,
-    isSlowWalking: boolean,
+    isSprinting: boolean,
+    isSliding: boolean,
     motionScale: number,
     draw: { y: number; pitch: number }
   ): void {
     const grp = this.knifeModel.group;
     const bobAmp =
-      (isCrouching ? 0.005 : isSlowWalking ? 0.0065 : 0.011) *
+      (isSliding ? 0 : isCrouching ? 0.005 : isSprinting ? 0.0145 : 0.011) *
       speedFactor *
       motionScale *
       VIEWMODEL_SCALE;
@@ -1405,13 +1424,14 @@ export class ViewmodelController {
   private applyGrenadeTransform(
     speedFactor: number,
     isCrouching: boolean,
-    isSlowWalking: boolean,
+    isSprinting: boolean,
+    isSliding: boolean,
     motionScale: number,
     draw: { y: number; pitch: number }
   ): void {
     const grp = this.grenadeModel.group;
     const bobAmp =
-      (isCrouching ? 0.0045 : isSlowWalking ? 0.0055 : 0.009) *
+      (isSliding ? 0 : isCrouching ? 0.0045 : isSprinting ? 0.012 : 0.009) *
       speedFactor *
       motionScale *
       VIEWMODEL_SCALE;
@@ -1464,7 +1484,8 @@ export class ViewmodelController {
     id: FirearmId,
     speedFactor: number,
     isCrouching: boolean,
-    isSlowWalking: boolean,
+    isSprinting: boolean,
+    isSliding: boolean,
     motionScale: number,
     draw: { y: number; pitch: number }
   ): void {
@@ -1478,10 +1499,35 @@ export class ViewmodelController {
     const bobDamp = (1 - 0.72 * effectiveAds) * motionScale;
     const dipDamp = (1 - 0.55 * effectiveAds) * motionScale;
 
-    const baseBobAmp = isCrouching ? 0.006 : isSlowWalking ? 0.007 : 0.012;
+    const baseBobAmp = isSliding
+      ? 0
+      : isCrouching
+        ? 0.006
+        : isSprinting
+          ? 0.0155
+          : 0.012;
     const bobX = Math.sin(this.bobPhase) * baseBobAmp * speedFactor * bobDamp * VIEWMODEL_SCALE;
     const bobY =
       -Math.abs(Math.cos(this.bobPhase)) * baseBobAmp * speedFactor * bobDamp * VIEWMODEL_SCALE;
+
+    // v1.9.0 Sprint taşıma eğimi & BO7 Slide taktik canted tutuşu (ADS/reload sırasında sıfırlanır)
+    const poseDamp = this.reloadActive ? 0 : 1 - effectiveAds;
+    const sprintPose = this.sprintBlend * poseDamp * (this.reducedMotion ? 0.4 : 1.0);
+    const slidePose = this.slideBlend * poseDamp * (this.reducedMotion ? 0.4 : 1.0);
+
+    const sprintPosX = -0.022 * VIEWMODEL_SCALE * sprintPose;
+    const sprintPosY = -0.028 * VIEWMODEL_SCALE * sprintPose;
+    const sprintPosZ = 0.018 * VIEWMODEL_SCALE * sprintPose;
+    const sprintRotX = -0.18 * sprintPose;
+    const sprintRotY = 0.24 * sprintPose;
+    const sprintRotZ = 0.16 * sprintPose;
+
+    const slidePosX = -0.018 * VIEWMODEL_SCALE * slidePose;
+    const slidePosY = -0.028 * VIEWMODEL_SCALE * slidePose;
+    const slidePosZ = 0.01 * VIEWMODEL_SCALE * slidePose;
+    const slideRotX = 0.03 * slidePose;
+    const slideRotY = 0.06 * slidePose;
+    const slideRotZ = -0.28 * slidePose;
 
     const baseX = spec.restPos.x + (spec.adsPos.x - spec.restPos.x) * effectiveAds;
     const baseY = spec.restPos.y + (spec.adsPos.y - spec.restPos.y) * effectiveAds;
@@ -1699,20 +1745,32 @@ export class ViewmodelController {
     const effectiveRecoilPitch = this.recoilPitch * (1 - 0.22 * effectiveAds);
 
     grp.position.set(
-      baseX + bobX + this.swayX * swayDamp + reloadX,
+      baseX + bobX + this.swayX * swayDamp + reloadX + sprintPosX + slidePosX,
       baseY +
         bobY +
         this.swayY * swayDamp +
         (this.airRiseY + this.landingDipY) * dipDamp +
         draw.y +
         this.deathDropY +
-        reloadY,
-      baseZ + this.recoilZ + reloadZ
+        reloadY +
+        sprintPosY +
+        slidePosY,
+      baseZ + this.recoilZ + reloadZ + sprintPosZ + slidePosZ
     );
     grp.rotation.set(
-      adsRotX + effectiveRecoilPitch + draw.pitch + this.deathDropPitch + reloadPitch,
-      adsRotY,
-      adsRotZ + (this.swayRoll + this.strafeRoll) * swayDamp + reloadRoll
+      adsRotX +
+        effectiveRecoilPitch +
+        draw.pitch +
+        this.deathDropPitch +
+        reloadPitch +
+        sprintRotX +
+        slideRotX,
+      adsRotY + sprintRotY + slideRotY,
+      adsRotZ +
+        (this.swayRoll + this.strafeRoll) * swayDamp +
+        reloadRoll +
+        sprintRotZ +
+        slideRotZ
     );
 
     if (model.magazinePart) {

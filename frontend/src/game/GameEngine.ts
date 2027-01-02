@@ -87,6 +87,7 @@ import {
   CAMERA_LANDING_DIP_MAX,
   DEATH_FALL_REDUCED_SOUND_AT_SEC,
   DEATH_FALL_SOUND_AT_SEC,
+  FOOTSTEP_MIN_SPEED,
   SNIPER_ADS_SENSITIVITY_MULTIPLIER,
   SNIPER_SCOPE_ADS_THRESHOLD,
   WHEEL_MIN_DELTA_Y,
@@ -95,13 +96,16 @@ import {
   computeDamageCornerDecaySec,
   computeDamageCornerPeak,
   computeCrosshairMoveSpreadPx,
+  computeDynamicTargetFovDeg,
   computeReloadShellCount,
+  computeSlideCameraRollRad,
   cycleEquipmentSlot,
   evaluateDeathFall1P,
   evaluateWalkCameraBob,
   formatHitZoneLabel,
   getSlotMoveSpeedMultiplier,
   resolveDesktopCrouchInput,
+  resolveGrenadeToggleSlot,
   shouldPlayFootstep,
   type WalkCameraBobStance,
 } from './equipment.ts';
@@ -157,7 +161,12 @@ export interface HudTelemetry {
   respawnRemainingMs: number;
   isCrouching: boolean;
   isGrounded: boolean;
-  isSlowWalking: boolean;
+  isSprinting: boolean;
+  isSliding: boolean;
+  stamina: number;
+  maxStamina: number;
+  sprintExhausted: boolean;
+  slideCooldownRemaining: number;
   weaponId: WeaponId;
   pendingWeaponId: WeaponId;
   activeSlot: EquipmentSlot;
@@ -267,7 +276,8 @@ const TOUCH_LOOK_RAD_PER_PX = 0.0044;
 const MAX_MOUSE_SPIKE_PX = 320;
 const POINTER_LOCK_IGNORE_INITIAL_EVENTS = 2;
 const HUD_PUSH_INTERVAL_SEC = 0.05; // ~20 Hz React HUD senkronu
-const STEP_STRIDE_METERS = 2.05;
+const WALK_STEP_STRIDE_METERS = 2.0;
+const SPRINT_STEP_STRIDE_METERS = 1.82;
 const DRY_FIRE_COOLDOWN_MS = 260;
 const AIR_CROSSHAIR_SPREAD_PX = 20;
 const ADS_LERP_RATE = 30; // ~95 ms pürüzsüz silah bazlı FOV geçişi
@@ -359,6 +369,7 @@ export class GameEngine {
   private readonly remoteRigs = new Map<string, CharacterRig>();
   private readonly remoteGrenades = new Map<string, RemoteGrenadeTrack>();
   private readonly remoteStepDistances = new Map<string, number>();
+  private readonly remoteSlidingStates = new Map<string, boolean>();
   private readonly remoteMoveMults = new Map<string, number>();
   private readonly colliderById = new Map<string, MapCollider>();
   private latestSnapshot: MatchSnapshot | null = null;
@@ -474,16 +485,21 @@ export class GameEngine {
   private touchFiring = false;
   private touchForward = 0;
   private touchStrafe = 0;
+  private touchSprint = false;
   private touchCrouch = false;
   private touchJump = false;
   private crouchToggled = false;
+  private slidePressQueued = false;
+  private previousNonGrenadeSlot: EquipmentSlot = 'primary';
+  private localFireSprintSuppressSec = 0;
   private readonly keys = new Set<string>();
   private yaw: number;
   private pitch = 0;
   private smoothEyeHeight: number = PLAYER_PHYSICS.standingEyeHeight;
   private smoothBaseY: number | null = null;
+  private smoothSlideRoll = 0;
+  private prevLocalSliding = false;
   private prevStepCameraGrounded = true;
-  private isCurrentlySlowWalking = false;
 
   // v0.5 yürüyüş kamerası baş salınımı & yere iniş oturması
   private walkBobPhase = 0;
@@ -580,6 +596,10 @@ export class GameEngine {
     yaw: 0,
     pitch: 0,
     isCrouching: false,
+    isSprinting: false,
+    isSliding: false,
+    slideDirX: 0,
+    slideDirZ: 0,
     isGrounded: true,
     isAlive: false,
     awaitingDeploy: false,
@@ -601,6 +621,10 @@ export class GameEngine {
     yaw: 0,
     pitch: 0,
     isCrouching: false,
+    isSprinting: false,
+    isSliding: false,
+    slideDirX: 0,
+    slideDirZ: 0,
     isGrounded: true,
     isAlive: false,
     awaitingDeploy: false,
@@ -732,6 +756,13 @@ export class GameEngine {
       stamina: PLAYER_PHYSICS.maxStamina,
       sprintExhausted: false,
       staminaRegenDelayRemaining: 0,
+      isSprinting: false,
+      isSliding: false,
+      slideRemainingSec: 0,
+      slideCooldownRemaining: 0,
+      slideDirX: 0,
+      slideDirZ: 0,
+      sprintSuppressRemaining: 0,
     };
     this.smoothBaseY = defaultSpawn.y;
     this.prevStepCameraGrounded = true;
@@ -815,10 +846,12 @@ export class GameEngine {
     if (!enabled) {
       this.touchForward = 0;
       this.touchStrafe = 0;
+      this.touchSprint = false;
       this.touchCrouch = false;
       this.touchJump = false;
       this.touchFiring = false;
       this.touchAdsHeld = false;
+      this.slidePressQueued = false;
       this.semiAutoShotConsumed = false;
     } else if (this.pointerLocked) {
       this.exitPointerLock();
@@ -828,9 +861,15 @@ export class GameEngine {
     }
   }
 
-  public setTouchMove(forward: number, strafe: number, _sprint = false): void {
+  public setTouchMove(forward: number, strafe: number, sprint = false): void {
     this.touchForward = Math.max(-1, Math.min(1, forward));
     this.touchStrafe = Math.max(-1, Math.min(1, strafe));
+    this.touchSprint = Boolean(sprint);
+  }
+
+  public triggerTouchSlide(): void {
+    if (this.inputBlocked || this.deathFallActive || this.heliIntroActive) return;
+    this.slidePressQueued = true;
   }
 
   public setTouchCrouch(crouching: boolean): void {
@@ -899,6 +938,8 @@ export class GameEngine {
     if (blocked) {
       this.keys.clear();
       this.crouchToggled = false;
+      this.slidePressQueued = false;
+      this.localFireSprintSuppressSec = 0;
       this.firingHeld = false;
       this.adsHeld = false;
       this.touchAdsHeld = false;
@@ -909,6 +950,7 @@ export class GameEngine {
       this.semiAutoShotConsumed = false;
       this.touchForward = 0;
       this.touchStrafe = 0;
+      this.touchSprint = false;
       this.touchJump = false;
     }
   }
@@ -970,6 +1012,7 @@ export class GameEngine {
     const cfg = WEAPONS[weaponId];
     this.poligonWeaponId = weaponId;
     this.poligonActiveSlot = 'primary';
+    this.previousNonGrenadeSlot = 'primary';
     this.poligonAmmo = cfg.magazineSize;
     this.poligonReserveAmmo = cfg.reserveAmmo;
     this.poligonPistolAmmo = PISTOL_CONFIG.magazineSize;
@@ -999,6 +1042,12 @@ export class GameEngine {
         return;
       }
       if (this.poligonActiveSlot === slot) return;
+
+      if (slot === 'grenade' && this.poligonActiveSlot !== 'grenade') {
+        this.previousNonGrenadeSlot = this.poligonActiveSlot;
+      } else if (slot !== 'grenade') {
+        this.previousNonGrenadeSlot = slot;
+      }
 
       this.poligonActiveSlot = slot;
       this.poligonIsReloading = false;
@@ -1032,6 +1081,12 @@ export class GameEngine {
     const currentSlot = this.getEffectiveMpActiveSlot(localNet);
     if (currentSlot === slot) return;
 
+    if (slot === 'grenade' && currentSlot !== 'grenade') {
+      this.previousNonGrenadeSlot = currentSlot;
+    } else if (slot !== 'grenade') {
+      this.previousNonGrenadeSlot = slot;
+    }
+
     this.mpLocalActiveSlot = slot;
     this.mpSlotGraceUntilMs = performance.now() + 240;
     this.semiAutoShotConsumed = false;
@@ -1046,6 +1101,47 @@ export class GameEngine {
     this.viewmodel.setReloadState(false, 0);
     this.callbacks.onSendSwitchSlot?.(slot);
     this.pushHudTelemetry();
+  }
+
+  private triggerGrenadeToggle(): void {
+    if (
+      this.inputBlocked ||
+      this.deathFallActive ||
+      this.heliIntroActive ||
+      this.grenadeThrowAnimRemSec > 0 ||
+      this.isLocalHealing()
+    ) {
+      return;
+    }
+
+    if (this.mode === 'poligon') {
+      const res = resolveGrenadeToggleSlot(
+        this.poligonActiveSlot,
+        this.previousNonGrenadeSlot,
+        this.poligonGrenadeStock,
+        'standard'
+      );
+      this.previousNonGrenadeSlot = res.nextPreviousSlot;
+      if (res.nextSlot) {
+        this.switchSlot(res.nextSlot);
+      }
+      return;
+    }
+
+    const localNet = this.getLocalNetPlayer();
+    if (!localNet || !localNet.isAlive || localNet.awaitingDeploy) return;
+    const currentSlot = this.getEffectiveMpActiveSlot(localNet);
+    const availableGrenades = this.getEffectiveMpGrenades(localNet);
+    const res = resolveGrenadeToggleSlot(
+      currentSlot,
+      this.previousNonGrenadeSlot,
+      availableGrenades,
+      this.mpGameMode
+    );
+    this.previousNonGrenadeSlot = res.nextPreviousSlot;
+    if (res.nextSlot) {
+      this.switchSlot(res.nextSlot);
+    }
   }
 
   private getEffectiveMpActiveSlot(localNet: PlayerNetState): EquipmentSlot {
@@ -1215,6 +1311,13 @@ export class GameEngine {
     this.adsHeld = false;
     this.touchAdsHeld = false;
     this.crouchToggled = false;
+    this.slidePressQueued = false;
+    this.localFireSprintSuppressSec = 0;
+    this.smoothSlideRoll = 0;
+    if (this.prevLocalSliding) {
+      this.prevLocalSliding = false;
+      this.audio.stopSlide('local', true);
+    }
     this.semiAutoShotConsumed = false;
     this.mpLocalHealActive = false;
     this.mpLocalHealElapsedSec = 0;
@@ -1325,12 +1428,20 @@ export class GameEngine {
         }
 
         this.mpLocalActiveSlot = 'primary';
+        this.previousNonGrenadeSlot = 'primary';
         this.mpSlotGraceUntilMs = 0;
         this.mpGrenadeThrowLockUntilMs = 0;
         this.mpLocalHealActive = false;
         this.mpLocalHealElapsedSec = 0;
         this.mpHealGraceUntilMs = 0;
         this.crouchToggled = false;
+        this.slidePressQueued = false;
+        this.localFireSprintSuppressSec = 0;
+        this.smoothSlideRoll = 0;
+        if (this.prevLocalSliding) {
+          this.prevLocalSliding = false;
+          this.audio.stopSlide('local', true);
+        }
         this.grenadeThrowAnimRemSec = 0;
         this.adsHeld = false;
         this.touchAdsHeld = false;
@@ -1351,6 +1462,13 @@ export class GameEngine {
           stamina: PLAYER_PHYSICS.maxStamina,
           sprintExhausted: false,
           staminaRegenDelayRemaining: 0,
+          isSprinting: false,
+          isSliding: false,
+          slideRemainingSec: 0,
+          slideCooldownRemaining: 0,
+          slideDirX: 0,
+          slideDirZ: 0,
+          sprintSuppressRemaining: 0,
         });
         if (localNet.awaitingDeploy) {
           this.yaw = localNet.yaw;
@@ -1372,6 +1490,11 @@ export class GameEngine {
         if (!wasInitialized || !prevAlive) {
           this.resetLocalDeathFall();
           this.crouchToggled = false;
+          this.slidePressQueued = false;
+          this.localFireSprintSuppressSec = 0;
+          this.smoothSlideRoll = 0;
+          this.prevLocalSliding = false;
+          this.previousNonGrenadeSlot = 'primary';
           this.mpLocalHealActive = false;
           this.mpLocalHealElapsedSec = 0;
           this.mpHealGraceUntilMs = 0;
@@ -1380,7 +1503,10 @@ export class GameEngine {
             this.yaw = localNet.yaw;
             this.pitch = 0;
           }
-          this.smoothEyeHeight = getPlayerEyeHeight(localNet.isCrouching);
+          this.smoothEyeHeight = getPlayerEyeHeight(
+            localNet.isCrouching,
+            Boolean(localNet.isSliding)
+          );
           this.smoothBaseY = localNet.y;
           this.prevStepCameraGrounded = localNet.isGrounded;
           this.mpLocalActiveSlot = localNet.activeSlot ?? 'primary';
@@ -1405,11 +1531,18 @@ export class GameEngine {
             ),
             stamina: localNet.stamina ?? PLAYER_PHYSICS.maxStamina,
             sprintExhausted: Boolean(localNet.sprintExhausted),
-            staminaRegenDelayRemaining: 0,
+            staminaRegenDelayRemaining: localNet.staminaRegenDelayRemaining ?? 0,
+            isSprinting: Boolean(localNet.isSprinting),
+            isSliding: Boolean(localNet.isSliding),
+            slideRemainingSec: localNet.slideRemainingSec ?? 0,
+            slideCooldownRemaining: localNet.slideCooldownRemaining ?? 0,
+            slideDirX: localNet.slideDirX ?? 0,
+            slideDirZ: localNet.slideDirZ ?? 0,
+            sprintSuppressRemaining: localNet.sprintSuppressRemaining ?? 0,
           });
         } else if (justExitedIntro) {
           // Çatışma anı: oyuncuyu zemin slotuna oturt ama kamera açısını (this.yaw / this.pitch) KORU
-          this.smoothEyeHeight = getPlayerEyeHeight(localNet.isCrouching);
+          this.smoothEyeHeight = getPlayerEyeHeight(localNet.isCrouching, false);
           this.smoothBaseY = localNet.y;
           this.prevStepCameraGrounded = true;
           this.mpLocalActiveSlot = localNet.activeSlot ?? 'primary';
@@ -1433,6 +1566,13 @@ export class GameEngine {
             stamina: localNet.stamina ?? PLAYER_PHYSICS.maxStamina,
             sprintExhausted: false,
             staminaRegenDelayRemaining: 0,
+            isSprinting: false,
+            isSliding: false,
+            slideRemainingSec: 0,
+            slideCooldownRemaining: 0,
+            slideDirX: 0,
+            slideDirZ: 0,
+            sprintSuppressRemaining: 0,
           });
         } else if (!this.heliIntroActive) {
           if (performance.now() >= this.mpSlotGraceUntilMs) {
@@ -1529,7 +1669,9 @@ export class GameEngine {
         rig.dispose();
         this.remoteRigs.delete(id);
         this.remoteStepDistances.delete(id);
+        this.remoteSlidingStates.delete(id);
         this.remoteMoveMults.delete(id);
+        this.audio.stopSlide(id, false);
       }
     }
 
@@ -2267,6 +2409,8 @@ export class GameEngine {
     if (!locked) {
       this.keys.clear();
       this.crouchToggled = false;
+      this.slidePressQueued = false;
+      this.localFireSprintSuppressSec = 0;
       this.firingHeld = false;
       this.adsHeld = false;
       this.adsBlend = 0;
@@ -2280,6 +2424,8 @@ export class GameEngine {
   private readonly onWindowBlur = (): void => {
     this.keys.clear();
     this.crouchToggled = false;
+    this.slidePressQueued = false;
+    this.localFireSprintSuppressSec = 0;
     this.firingHeld = false;
     this.adsHeld = false;
     this.touchAdsHeld = false;
@@ -2364,6 +2510,10 @@ export class GameEngine {
         this.switchSlot('grenade');
         return;
       }
+      if (e.code === 'KeyG' && !e.repeat) {
+        this.triggerGrenadeToggle();
+        return;
+      }
       if (e.code === 'KeyQ' && !e.repeat) {
         this.triggerHeal();
         return;
@@ -2378,8 +2528,13 @@ export class GameEngine {
 
     this.keys.add(e.code);
 
-    // v0.7 #2: C tuşu aç/kapa (toggle) eğilme; Ctrl basılı tutma yedeği readMoveInput içinde korunur
-    if (e.code === 'KeyC' && !e.repeat && !this.deathFallActive && !this.heliIntroActive) {
+    // v1.9.0: Ctrl tek başına aç/kapa (toggle) çömelme tuşudur (C artık yalnızca Slide tetikler)
+    if (
+      (e.code === 'ControlLeft' || e.code === 'ControlRight') &&
+      !e.repeat &&
+      !this.deathFallActive &&
+      !this.heliIntroActive
+    ) {
       if (this.mode === 'poligon') {
         this.crouchToggled = !this.crouchToggled;
         return;
@@ -2388,6 +2543,25 @@ export class GameEngine {
       if (localNet && localNet.isAlive && !localNet.awaitingDeploy) {
         this.crouchToggled = !this.crouchToggled;
       }
+      return;
+    }
+
+    // v1.9.0: C tuşu edge-triggered BO7 Omnimovement Slide (koşarken kay, kayarken iptal)
+    if (e.code === 'KeyC' && !e.repeat && !this.deathFallActive && !this.heliIntroActive) {
+      if (this.mode === 'poligon') {
+        this.slidePressQueued = true;
+        return;
+      }
+      const localNet = this.getLocalNetPlayer();
+      if (localNet && localNet.isAlive && !localNet.awaitingDeploy) {
+        this.slidePressQueued = true;
+      }
+      return;
+    }
+
+    // v1.9.0: G tuşu el bombasını hızlı ele al / tekrar basınca önceki slota dön
+    if (e.code === 'KeyG' && !e.repeat && !this.deathFallActive && !this.heliIntroActive) {
+      this.triggerGrenadeToggle();
       return;
     }
 
@@ -2611,6 +2785,7 @@ export class GameEngine {
     if (nowPerfMs < this.mpNextMeleeAtMs) return;
     this.mpNextMeleeAtMs = nowPerfMs + KNIFE_CONFIG.cooldownMs;
     this.meleeSwingHudRemSec = 0.22;
+    this.localFireSprintSuppressSec = PLAYER_PHYSICS.fireSprintSuppressSec;
 
     this.viewmodel.triggerMelee();
     this.audio.playMeleeSwing(1.0);
@@ -2621,13 +2796,16 @@ export class GameEngine {
     if (nowPerfMs < this.poligonNextMeleeAtMs) return;
     this.poligonNextMeleeAtMs = nowPerfMs + KNIFE_CONFIG.cooldownMs;
     this.meleeSwingHudRemSec = 0.22;
+    this.localFireSprintSuppressSec = PLAYER_PHYSICS.fireSprintSuppressSec;
 
     this.viewmodel.triggerMelee();
     this.audio.playMeleeSwing(1.0);
 
     const origin: Vec3 = {
       x: this.poligonState.x,
-      y: this.poligonState.y + getPlayerEyeHeight(this.poligonState.isCrouching),
+      y:
+        this.poligonState.y +
+        getPlayerEyeHeight(this.poligonState.isCrouching, this.poligonState.isSliding),
       z: this.poligonState.z,
     };
     const aimDir = getAimDirection(this.yaw, this.pitch);
@@ -2698,6 +2876,7 @@ export class GameEngine {
 
     this.mpGrenadeThrowLockUntilMs = nowPerfMs + 450;
     this.grenadeThrowAnimRemSec = GRENADE_CONFIG.throwAnimMs / 1000;
+    this.localFireSprintSuppressSec = PLAYER_PHYSICS.fireSprintSuppressSec;
     this.mpLocalActiveSlot = 'primary';
     this.mpSlotGraceUntilMs = nowPerfMs + 350;
     this.adsHeld = false;
@@ -2718,6 +2897,7 @@ export class GameEngine {
     // Poligon'da stok patlamaya kadar 0 kalır; böylece havadayken ikinci bomba atılamaz.
     this.poligonGrenadeStock = 0;
     this.grenadeThrowAnimRemSec = GRENADE_CONFIG.throwAnimMs / 1000;
+    this.localFireSprintSuppressSec = PLAYER_PHYSICS.fireSprintSuppressSec;
     this.poligonActiveSlot = 'primary';
     this.poligonState.moveSpeedMultiplier = getSlotMoveSpeedMultiplier(
       this.poligonWeaponId,
@@ -2729,7 +2909,9 @@ export class GameEngine {
 
     const eyeOrigin: Vec3 = {
       x: this.poligonState.x,
-      y: this.poligonState.y + getPlayerEyeHeight(this.poligonState.isCrouching),
+      y:
+        this.poligonState.y +
+        getPlayerEyeHeight(this.poligonState.isCrouching, this.poligonState.isSliding),
       z: this.poligonState.z,
     };
     const spawn = createThrownGrenadeState(
@@ -2943,7 +3125,7 @@ export class GameEngine {
     const st = this.prediction.getState();
     const origin: Vec3 = {
       x: st.x,
-      y: st.y + getPlayerEyeHeight(st.isCrouching),
+      y: st.y + getPlayerEyeHeight(st.isCrouching, st.isSliding),
       z: st.z,
     };
     const dir = getAimDirection(this.yaw, this.pitch);
@@ -2965,7 +3147,8 @@ export class GameEngine {
           dir,
           wallHit.distance,
           { x: pos.x, y: pos.y, z: pos.z },
-          pos.isCrouching
+          pos.isCrouching,
+          Boolean(pos.isSliding)
         );
         if (hit && hit.distance < wallHit.distance) {
           return;
@@ -3022,6 +3205,7 @@ export class GameEngine {
     }
 
     this.mpNextShotAtMs = nowPerfMs + 1000 / firearm.fireRatePerSec;
+    this.localFireSprintSuppressSec = PLAYER_PHYSICS.fireSprintSuppressSec;
 
     this.audio.playShot(firearmId, 1.0);
     this.predictLocalWallImpactSound(firearmId);
@@ -3089,6 +3273,7 @@ export class GameEngine {
       this.poligonAmmo -= 1;
     }
     this.poligonNextShotAtMs = nowPerfMs + 1000 / weapon.fireRatePerSec;
+    this.localFireSprintSuppressSec = PLAYER_PHYSICS.fireSprintSuppressSec;
 
     this.audio.playShot(firearmId, 1.0);
     this.viewmodel.triggerFire();
@@ -3123,7 +3308,9 @@ export class GameEngine {
 
     const origin: Vec3 = {
       x: this.poligonState.x,
-      y: this.poligonState.y + getPlayerEyeHeight(this.poligonState.isCrouching),
+      y:
+        this.poligonState.y +
+        getPlayerEyeHeight(this.poligonState.isCrouching, this.poligonState.isSliding),
       z: this.poligonState.z,
     };
 
@@ -3143,7 +3330,8 @@ export class GameEngine {
       this.poligonState.isGrounded,
       Math.random,
       Math.hypot(this.poligonState.vx, this.poligonState.vz),
-      isPoligonAdsShot
+      isPoligonAdsShot,
+      this.poligonState.isSliding
     );
 
     let totalDamageDealt = 0;
@@ -3275,7 +3463,6 @@ export class GameEngine {
   private readMoveInput(): {
     forward: number;
     strafe: number;
-    walk: boolean;
     sprint: boolean;
     crouch: boolean;
     jump: boolean;
@@ -3286,15 +3473,14 @@ export class GameEngine {
       this.deathFallActive ||
       this.heliIntroActive
     ) {
-      return { forward: 0, strafe: 0, walk: false, sprint: false, crouch: false, jump: false };
+      return { forward: 0, strafe: 0, sprint: false, crouch: false, jump: false };
     }
 
     if (this.touchMode) {
       return {
         forward: this.touchForward,
         strafe: this.touchStrafe,
-        walk: false,
-        sprint: false,
+        sprint: this.touchSprint,
         crouch: this.touchCrouch,
         jump: this.touchJump,
       };
@@ -3306,12 +3492,11 @@ export class GameEngine {
     const strafe =
       (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
       (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
-    const walk = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    const ctrlHeld = this.keys.has('ControlLeft') || this.keys.has('ControlRight');
-    const crouch = resolveDesktopCrouchInput(this.crouchToggled, ctrlHeld);
+    const sprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const crouch = resolveDesktopCrouchInput(this.crouchToggled);
     const jump = this.keys.has('Space');
 
-    return { forward, strafe, walk, sprint: false, crouch, jump };
+    return { forward, strafe, sprint, crouch, jump };
   }
 
   private getLocalNetPlayer(): PlayerNetState | null {
@@ -3418,6 +3603,9 @@ export class GameEngine {
     if (this.meleeSwingHudRemSec > 0) {
       this.meleeSwingHudRemSec = Math.max(0, this.meleeSwingHudRemSec - dt);
     }
+    if (this.localFireSprintSuppressSec > 0) {
+      this.localFireSprintSuppressSec = Math.max(0, this.localFireSprintSuppressSec - dt);
+    }
 
     // Basılı tutarak sürekli ateş / bıçak (M1911 yarı otomatik olduğundan semiAutoShotConsumed korur)
     const wantFire = this.touchMode ? this.touchFiring : this.firingHeld;
@@ -3434,7 +3622,10 @@ export class GameEngine {
     // 60 Hz sabit adımlı fizik
     this.physicsAccumSec = Math.min(0.1, this.physicsAccumSec + dt);
     const move = this.readMoveInput();
+    const isFiringForPhysics = Boolean(wantFire || this.localFireSprintSuppressSec > 0);
     let localGrounded = true;
+    let localSprinting = false;
+    let localSliding = false;
     let adsEligible = false;
     let activeZoomFactor = 1.0;
     let forceHudPush = false;
@@ -3509,30 +3700,43 @@ export class GameEngine {
 
       while (this.physicsAccumSec >= SERVER_TICK_DT) {
         this.physicsAccumSec -= SERVER_TICK_DT;
+        const slideEdge = this.slidePressQueued;
+        this.slidePressQueued = false;
         this.poligonState = stepPlayerPhysics(
           this.poligonState,
           {
             forward: move.forward,
             strafe: move.strafe,
-            walk: move.walk,
-            sprint: false,
+            walk: false,
+            sprint: move.sprint,
             crouch: move.crouch,
             jump: move.jump,
+            slide: slideEdge,
             ads: adsEligible,
+            firing: isFiringForPhysics,
             yaw: this.yaw,
             pitch: this.pitch,
           },
           SERVER_TICK_DT,
           this.mapDef.colliders
         );
+        if (
+          !this.poligonState.isCrouching &&
+          (move.sprint || move.jump || this.poligonState.isSliding)
+        ) {
+          this.crouchToggled = false;
+          move.crouch = false;
+          if (this.touchMode && this.touchCrouch) {
+            this.touchCrouch = false;
+          }
+        }
         this.stepPoligonGrenades(SERVER_TICK_DT);
       }
 
       localGrounded = this.poligonState.isGrounded;
+      localSprinting = this.poligonState.isSprinting;
+      localSliding = this.poligonState.isSliding;
       const horizSpeed = Math.hypot(this.poligonState.vx, this.poligonState.vz);
-      const isSlowWalking =
-        !this.poligonState.isCrouching && move.walk && horizSpeed > 0.1;
-      this.isCurrentlySlowWalking = isSlowWalking;
 
       this.updateWalkCameraAndFootsteps(
         dt,
@@ -3543,9 +3747,9 @@ export class GameEngine {
         this.poligonState.vy,
         this.poligonState.isGrounded,
         this.poligonState.isCrouching,
-        isSlowWalking,
-        move.crouch,
-        move.walk
+        this.poligonState.isSprinting,
+        this.poligonState.isSliding,
+        move.crouch
       );
 
       this.updateFirstPersonCamera(
@@ -3554,7 +3758,10 @@ export class GameEngine {
         this.poligonState.y,
         this.poligonState.z,
         this.poligonState.isCrouching,
-        this.poligonState.isGrounded
+        this.poligonState.isSliding,
+        this.poligonState.isGrounded,
+        this.poligonState.slideDirX,
+        this.poligonState.slideDirZ
       );
 
       const reloadTotal =
@@ -3575,7 +3782,8 @@ export class GameEngine {
         horizSpeed,
         this.poligonState.isGrounded,
         this.poligonState.isCrouching,
-        isSlowWalking,
+        this.poligonState.isSprinting,
+        this.poligonState.isSliding,
         move.strafe,
         this.poligonState.vy
       );
@@ -3606,7 +3814,7 @@ export class GameEngine {
 
       if (this.heliIntroActive) {
         this.physicsAccumSec = 0;
-        this.isCurrentlySlowWalking = false;
+        this.slidePressQueued = false;
         adsEligible = false;
         activeZoomFactor = 1.0;
 
@@ -3721,7 +3929,7 @@ export class GameEngine {
           this.viewmodel.setIntroRaiseProgress(raiseProgress);
           this.viewmodel.setVisible(true);
         }
-        this.viewmodel.update(dt, 0, true, false, false, 0, 0);
+        this.viewmodel.update(dt, 0, true, false, false, false, 0, 0);
 
         // İniş sırasında etrafa bakış açısını periyodik olarak sunucuya ilet (~20 Hz)
         this.heliIntroInputAccumSec += dt;
@@ -3736,14 +3944,16 @@ export class GameEngine {
             walk: false,
             crouch: false,
             jump: false,
+            slide: false,
             ads: false,
+            firing: false,
             yaw: this.yaw,
             pitch: this.pitch,
           });
         }
       } else if (this.deathFallActive) {
         this.physicsAccumSec = 0;
-        this.isCurrentlySlowWalking = false;
+        this.slidePressQueued = false;
         adsEligible = false;
         activeZoomFactor = 1.0;
 
@@ -3784,7 +3994,7 @@ export class GameEngine {
           fall.weaponDropPitch,
           fall.weaponVisible
         );
-        this.viewmodel.update(dt, 0, true, false, false, 0, 0);
+        this.viewmodel.update(dt, 0, true, false, false, false, 0, 0);
         forceHudPush = true;
 
         if (fall.progress01 >= 1) {
@@ -3836,21 +4046,36 @@ export class GameEngine {
         );
         while (this.physicsAccumSec >= SERVER_TICK_DT) {
           this.physicsAccumSec -= SERVER_TICK_DT;
+          const slideEdge = this.slidePressQueued;
+          this.slidePressQueued = false;
           const packet = this.prediction.applyLocalStep(
             {
               dt: SERVER_TICK_DT,
               forward: move.forward,
               strafe: move.strafe,
-              walk: move.walk,
-              sprint: false,
+              walk: false,
+              sprint: move.sprint,
               crouch: move.crouch,
               jump: move.jump,
+              slide: slideEdge,
               ads: adsEligible,
+              firing: isFiringForPhysics,
               yaw: this.yaw,
               pitch: this.pitch,
             },
             speedMult
           );
+          const steppedState = this.prediction.getState();
+          if (
+            !steppedState.isCrouching &&
+            (move.sprint || move.jump || steppedState.isSliding)
+          ) {
+            this.crouchToggled = false;
+            move.crouch = false;
+            if (this.touchMode && this.touchCrouch) {
+              this.touchCrouch = false;
+            }
+          }
           this.callbacks.onSendInput?.(packet);
         }
 
@@ -3859,9 +4084,8 @@ export class GameEngine {
         const pos = this.prediction.getRenderPosition();
         const horizSpeed = Math.hypot(st.vx, st.vz);
         localGrounded = st.isGrounded;
-
-        const isSlowWalking = !st.isCrouching && move.walk && horizSpeed > 0.1;
-        this.isCurrentlySlowWalking = isSlowWalking;
+        localSprinting = st.isSprinting;
+        localSliding = st.isSliding;
 
         this.updateWalkCameraAndFootsteps(
           dt,
@@ -3872,9 +4096,9 @@ export class GameEngine {
           st.vy,
           st.isGrounded,
           st.isCrouching,
-          isSlowWalking,
-          move.crouch,
-          move.walk
+          st.isSprinting,
+          st.isSliding,
+          move.crouch
         );
         this.updateFirstPersonCamera(
           dt,
@@ -3882,7 +4106,10 @@ export class GameEngine {
           pos.y,
           pos.z,
           st.isCrouching,
-          st.isGrounded
+          st.isSliding,
+          st.isGrounded,
+          st.slideDirX,
+          st.slideDirZ
         );
 
         const reloadProgress = localNet.isReloading
@@ -3898,13 +4125,19 @@ export class GameEngine {
           horizSpeed,
           st.isGrounded,
           st.isCrouching,
-          isSlowWalking,
+          st.isSprinting,
+          st.isSliding,
           move.strafe,
           st.vy
         );
       } else {
         this.physicsAccumSec = 0;
-        this.isCurrentlySlowWalking = false;
+        this.slidePressQueued = false;
+        this.smoothSlideRoll = 0;
+        if (this.prevLocalSliding) {
+          this.prevLocalSliding = false;
+          this.audio.stopSlide('local', true);
+        }
         this.resetWalkCameraState();
         adsEligible = false;
         activeZoomFactor = 1.0;
@@ -4006,6 +4239,10 @@ export class GameEngine {
           this.tmpRigPose.yaw = this.tmpPose.yaw;
           this.tmpRigPose.pitch = this.tmpPose.pitch;
           this.tmpRigPose.isCrouching = this.tmpPose.isCrouching;
+          this.tmpRigPose.isSprinting = this.tmpPose.isSprinting;
+          this.tmpRigPose.isSliding = this.tmpPose.isSliding;
+          this.tmpRigPose.slideDirX = this.tmpPose.slideDirX;
+          this.tmpRigPose.slideDirZ = this.tmpPose.slideDirZ;
           this.tmpRigPose.isGrounded = this.tmpPose.isGrounded;
           this.tmpRigPose.isAlive = this.tmpPose.isAlive;
           this.tmpRigPose.awaitingDeploy = this.tmpPose.awaitingDeploy;
@@ -4035,6 +4272,10 @@ export class GameEngine {
               this.tmpRigPose.speedHoriz = 0;
               this.tmpRigPose.isGrounded = rPose.player.y <= 0.05;
               this.tmpRigPose.isCrouching = false;
+              this.tmpRigPose.isSprinting = false;
+              this.tmpRigPose.isSliding = false;
+              this.tmpRigPose.slideDirX = 0;
+              this.tmpRigPose.slideDirZ = 0;
               this.tmpRemoteHeliIntro.active = true;
               this.tmpRemoteHeliIntro.phase = rPose.phase;
               this.tmpRemoteHeliIntro.ropeGripActive = rPose.player.ropeGripActive;
@@ -4043,40 +4284,80 @@ export class GameEngine {
             }
           }
           rig.update(dt, this.tmpRigPose);
-          const slotMult = this.remoteMoveMults.get(id) ?? 1.0;
-          const minRemoteStepSpeed = PLAYER_PHYSICS.slowWalkSpeed * slotMult + 0.25;
-          if (
+
+          // v1.9.0 Uzak oyuncu 3D kayma sürtünme sesi (24 m menzil, cancel'da yumuşak kesim)
+          const wasRemoteSliding = this.remoteSlidingStates.get(id) ?? false;
+          const isRemoteSliding =
             !this.heliIntroActive &&
             this.tmpPose.isAlive &&
             !this.tmpPose.awaitingDeploy &&
-            this.tmpPose.isGrounded &&
-            !this.tmpPose.isCrouching &&
-            this.tmpPose.speedHoriz >= minRemoteStepSpeed
-          ) {
-            const distToCam = Math.hypot(
-              this.tmpPose.x - this.camera.position.x,
-              this.tmpPose.y - this.camera.position.y,
-              this.tmpPose.z - this.camera.position.z
-            );
-            if (distToCam <= 22) {
-              const accum =
-                (this.remoteStepDistances.get(id) ?? 0) + this.tmpPose.speedHoriz * dt;
-              if (accum >= STEP_STRIDE_METERS) {
-                this.remoteStepDistances.set(id, accum % STEP_STRIDE_METERS);
-                const surface = resolveSurfaceMaterial(
-                  this.tmpPose.x,
-                  this.tmpPose.y,
-                  this.tmpPose.z,
-                  this.mapDef
-                );
-                this.audio.playFootstep('walk', {
+            this.tmpPose.isSliding;
+          const distToCam = Math.hypot(
+            this.tmpPose.x - this.camera.position.x,
+            this.tmpPose.y - this.camera.position.y,
+            this.tmpPose.z - this.camera.position.z
+          );
+          if (!wasRemoteSliding && isRemoteSliding) {
+            if (distToCam <= 24) {
+              const surface = resolveSurfaceMaterial(
+                this.tmpPose.x,
+                this.tmpPose.y,
+                this.tmpPose.z,
+                this.mapDef
+              );
+              this.audio.playSlideStart(
+                surface,
+                {
                   position: {
                     x: this.tmpPose.x,
                     y: this.tmpPose.y,
                     z: this.tmpPose.z,
                   },
                   surface,
-                  maxDistance: 22,
+                  maxDistance: 24,
+                },
+                id
+              );
+            }
+          } else if (wasRemoteSliding && !isRemoteSliding) {
+            this.audio.stopSlide(id, true);
+          }
+          this.remoteSlidingStates.set(id, isRemoteSliding);
+
+          // v1.9.0 Uzak oyuncu 3D yürüyüş (22 m) & sprint (28 m) ayak sesi; crouch ve slide sessiz
+          if (
+            !this.heliIntroActive &&
+            this.tmpPose.isAlive &&
+            !this.tmpPose.awaitingDeploy &&
+            this.tmpPose.isGrounded &&
+            !this.tmpPose.isCrouching &&
+            !this.tmpPose.isSliding &&
+            this.tmpPose.speedHoriz >= FOOTSTEP_MIN_SPEED
+          ) {
+            const isRemoteSprint = this.tmpPose.isSprinting;
+            const maxDist = isRemoteSprint ? 28 : 22;
+            const stride = isRemoteSprint
+              ? SPRINT_STEP_STRIDE_METERS
+              : WALK_STEP_STRIDE_METERS;
+            if (distToCam <= maxDist) {
+              const accum =
+                (this.remoteStepDistances.get(id) ?? 0) + this.tmpPose.speedHoriz * dt;
+              if (accum >= stride) {
+                this.remoteStepDistances.set(id, accum % stride);
+                const surface = resolveSurfaceMaterial(
+                  this.tmpPose.x,
+                  this.tmpPose.y,
+                  this.tmpPose.z,
+                  this.mapDef
+                );
+                this.audio.playFootstep(isRemoteSprint ? 'sprint' : 'walk', {
+                  position: {
+                    x: this.tmpPose.x,
+                    y: this.tmpPose.y,
+                    z: this.tmpPose.z,
+                  },
+                  surface,
+                  maxDistance: maxDist,
                 });
               } else {
                 this.remoteStepDistances.set(id, accum);
@@ -4122,10 +4403,23 @@ export class GameEngine {
     }
     this.viewmodel.setScopeHidden(sniperScopeActive);
 
-    const targetFov = adsEligible
-      ? BASE_CAMERA_FOV_DEG / Math.max(1, activeZoomFactor)
-      : BASE_CAMERA_FOV_DEG;
-    this.currentFov += (targetFov - this.currentFov) * adsStep;
+    const targetFov = computeDynamicTargetFovDeg(
+      adsEligible,
+      activeZoomFactor,
+      localSprinting,
+      localSliding,
+      this.reducedMotion
+    );
+    const fovRate =
+      adsEligible || this.adsBlend > 0.05
+        ? adsRate
+        : localSliding
+          ? 18
+          : localSprinting
+            ? 10
+            : 12;
+    const fovStep = 1 - Math.exp(-fovRate * dt);
+    this.currentFov += (targetFov - this.currentFov) * fovStep;
     if (Math.abs(this.currentFov - targetFov) < 0.02) {
       this.currentFov = targetFov;
     }
@@ -4255,10 +4549,19 @@ export class GameEngine {
     verticalVel: number,
     isGrounded: boolean,
     isCrouching: boolean,
-    isSlowWalking: boolean,
-    inputCrouch: boolean,
-    inputWalk: boolean
+    isSprinting: boolean,
+    isSliding: boolean,
+    inputCrouch: boolean
   ): void {
+    // 0. v1.9.0 Yerel BO7 Kayma sürtünme sesi (başlangıçta başlat, bitiş/iptalde 60 ms yumuşak kes)
+    if (!this.prevLocalSliding && isSliding) {
+      const slideSurface = resolveSurfaceMaterial(x, y, z, this.mapDef);
+      this.audio.playSlideStart(slideSurface, undefined, 'local');
+    } else if (this.prevLocalSliding && !isSliding) {
+      this.audio.stopSlide('local', true);
+    }
+    this.prevLocalSliding = isSliding;
+
     // 1. Havadan yere iniş oturması (cameraLandingDip, max -0.055 m) + zemin bazlı iniş darbe sesi
     if (!isGrounded) {
       if (verticalVel < 0) {
@@ -4291,35 +4594,41 @@ export class GameEngine {
     }
     this.cameraWasGrounded = isGrounded;
 
-    // 2. Adım fazı ilerlemesi & yalnızca normal ayakta yürürken zemin bazlı ayak sesi
-    // (120/144 Hz sub-tick sızıntısını önlemek için fizik durumuna ek olarak o karedeki
-    // crouch/walk girdisi de dikkate alınır; Shift yavaş yürüme ve C/Ctrl eğilme sessizdir.)
-    const stance: WalkCameraBobStance = isCrouching
-      ? 'crouch'
-      : isSlowWalking
-        ? 'slowWalk'
-        : 'walk';
-    const footstepStance: WalkCameraBobStance =
-      isCrouching || inputCrouch
+    // 2. Adım fazı ilerlemesi & zemin bazlı yürüyüş (2.0 m) / sprint (1.82 m) ayak sesi;
+    // crouch oyundaki tek sessiz harekettir, slide sürtünme sesi kullanır.
+    const stance: WalkCameraBobStance = isSliding
+      ? 'slide'
+      : isCrouching
         ? 'crouch'
-        : isSlowWalking || inputWalk
-          ? 'slowWalk'
+        : isSprinting
+          ? 'sprint'
+          : 'walk';
+    const footstepStance: WalkCameraBobStance = isSliding
+      ? 'slide'
+      : isCrouching || inputCrouch
+        ? 'crouch'
+        : isSprinting
+          ? 'sprint'
           : 'walk';
 
-    if (isGrounded && horizSpeed > 0.15) {
+    if (!isSliding && isGrounded && horizSpeed > 0.15) {
+      const stride =
+        footstepStance === 'sprint' ? SPRINT_STEP_STRIDE_METERS : WALK_STEP_STRIDE_METERS;
       const prevBucket = Math.floor((this.walkBobPhase - 0.75 * Math.PI) / Math.PI);
-      this.walkBobPhase += dt * (horizSpeed / STEP_STRIDE_METERS) * Math.PI;
+      this.walkBobPhase += dt * (horizSpeed / stride) * Math.PI;
       const nextBucket = Math.floor((this.walkBobPhase - 0.75 * Math.PI) / Math.PI);
       if (
         nextBucket > prevBucket &&
         shouldPlayFootstep(footstepStance, isGrounded, horizSpeed)
       ) {
         const stepSurface = resolveSurfaceMaterial(x, y, z, this.mapDef);
-        this.audio.playFootstep('walk', { surface: stepSurface });
+        this.audio.playFootstep(footstepStance === 'sprint' ? 'sprint' : 'walk', {
+          surface: stepSurface,
+        });
       }
     }
 
-    // 3. Yürüyüş kamerası hedef salınımı & yumuşak başlama/durma sönümü (exp(-12 * dt))
+    // 3. Yürüyüş/koşu kamerası hedef salınımı & yumuşak başlama/durma sönümü (exp(-12 * dt))
     const targetBob = evaluateWalkCameraBob({
       phase: this.walkBobPhase,
       speedHoriz: horizSpeed,
@@ -4346,10 +4655,31 @@ export class GameEngine {
     y: number,
     z: number,
     isCrouching: boolean,
-    isGrounded: boolean
+    isSliding: boolean,
+    isGrounded: boolean,
+    slideDirX: number,
+    slideDirZ: number
   ): void {
-    const targetEye = getPlayerEyeHeight(isCrouching);
-    this.smoothEyeHeight += (targetEye - this.smoothEyeHeight) * Math.min(1, dt * 16);
+    const targetEye = getPlayerEyeHeight(isCrouching, isSliding);
+    const eyeRate = isSliding ? 18 : 16;
+    this.smoothEyeHeight += (targetEye - this.smoothEyeHeight) * Math.min(1, dt * eyeRate);
+
+    // v1.9.0 Yönlü BO7 kayma kamera yatışı (~±7°, reducedMotion'da 0, bitince 14 rad/s toparlanma)
+    const targetSlideRoll = isSliding
+      ? computeSlideCameraRollRad(
+          this.yaw,
+          slideDirX,
+          slideDirZ,
+          this.adsBlend,
+          this.reducedMotion
+        )
+      : 0;
+    const slideRollRate = isSliding ? 18 : 14;
+    this.smoothSlideRoll +=
+      (targetSlideRoll - this.smoothSlideRoll) * (1 - Math.exp(-slideRollRate * dt));
+    if (!isSliding && Math.abs(this.smoothSlideRoll) < 0.0005) {
+      this.smoothSlideRoll = 0;
+    }
 
     // 1P Basamak Kamera Yumuşatması: yerdeyken |Δy| <= 0.38 m basamak geçişlerinde ~60 ms yumuşatma,
     // doğuş / teleport / zıplama / yüksek düşüşte anında oturma.
@@ -4390,7 +4720,7 @@ export class GameEngine {
     this.camera.rotation.set(
       clampPitch(this.pitch + this.camBobPitch + shakePitch),
       this.yaw,
-      this.camBobRoll + shakeRoll
+      this.camBobRoll + this.smoothSlideRoll + shakeRoll
     );
   }
 
@@ -4411,7 +4741,8 @@ export class GameEngine {
         this.poligonWeaponId,
         this.poligonActiveSlot,
         this.poligonState.isCrouching,
-        speed
+        speed,
+        this.poligonState.isSliding
       );
       const reloadTotal =
         this.poligonReloadSlot === 'pistol'
@@ -4431,7 +4762,12 @@ export class GameEngine {
         respawnRemainingMs: 0,
         isCrouching: this.poligonState.isCrouching,
         isGrounded: this.poligonState.isGrounded,
-        isSlowWalking: this.isCurrentlySlowWalking,
+        isSprinting: this.poligonState.isSprinting,
+        isSliding: this.poligonState.isSliding,
+        stamina: this.poligonState.stamina,
+        maxStamina: PLAYER_PHYSICS.maxStamina,
+        sprintExhausted: this.poligonState.sprintExhausted,
+        slideCooldownRemaining: this.poligonState.slideCooldownRemaining,
         weaponId: this.poligonWeaponId,
         pendingWeaponId: this.poligonWeaponId,
         activeSlot: this.poligonActiveSlot,
@@ -4526,9 +4862,11 @@ export class GameEngine {
       activeWeaponId,
       effectiveSlot,
       predState.isCrouching,
-      speed
+      speed,
+      predState.isSliding
     );
     const dmgOpacity = Math.max(0, Math.min(1, this.damageIndicatorRemSec / 0.55));
+    const mpAliveActive = Boolean(localNet?.isAlive && !localNet.awaitingDeploy);
 
     this.callbacks.onHudUpdate({
       mode: 'multiplayer',
@@ -4541,9 +4879,14 @@ export class GameEngine {
       awaitingDeploy: localNet?.awaitingDeploy ?? false,
       deployRemainingMs: localNet?.deployRemainingMs ?? 0,
       respawnRemainingMs: localNet?.respawnRemainingMs ?? 0,
-      isCrouching: localNet?.isAlive ? predState.isCrouching : false,
-      isGrounded: localNet?.isAlive ? predState.isGrounded : true,
-      isSlowWalking: localNet?.isAlive ? this.isCurrentlySlowWalking : false,
+      isCrouching: mpAliveActive ? predState.isCrouching : false,
+      isGrounded: mpAliveActive ? predState.isGrounded : true,
+      isSprinting: mpAliveActive ? predState.isSprinting : false,
+      isSliding: mpAliveActive ? predState.isSliding : false,
+      stamina: mpAliveActive ? predState.stamina : PLAYER_PHYSICS.maxStamina,
+      maxStamina: PLAYER_PHYSICS.maxStamina,
+      sprintExhausted: mpAliveActive ? predState.sprintExhausted : false,
+      slideCooldownRemaining: mpAliveActive ? predState.slideCooldownRemaining : 0,
       weaponId: activeWeaponId,
       pendingWeaponId: localNet?.pendingWeaponId ?? activeWeaponId,
       activeSlot: effectiveSlot,
@@ -4993,6 +5336,12 @@ export class GameEngine {
     }
 
     this.audio.cancelReload();
+    this.audio.stopSlide('local', false);
+    for (const id of this.remoteSlidingStates.keys()) {
+      this.audio.stopSlide(id, false);
+    }
+    this.remoteSlidingStates.clear();
+    this.prevLocalSliding = false;
     this.audio.setIntroMusicActive(false);
     this.audio.setMapAmbience(null);
     this.disposeHeliIntroScene();

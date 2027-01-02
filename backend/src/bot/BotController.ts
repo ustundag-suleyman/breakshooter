@@ -6,6 +6,7 @@ import {
   DEFAULT_MATCH_MODE,
   GRENADE_CONFIG,
   KNIFE_CONFIG,
+  PLAYER_PHYSICS,
   VALIDATION,
   WEAPONS,
   clampPitch,
@@ -69,6 +70,12 @@ export interface BotPlayerView {
   actionLockUntilMs: number;
   nextShotAllowedAtMs: number;
   carryingFlag?: TeamId | null;
+  stamina?: number;
+  sprintExhausted?: boolean;
+  isSprinting?: boolean;
+  isSliding?: boolean;
+  slideCooldownRemaining?: number;
+  sprintSuppressRemaining?: number;
 }
 
 export interface BotCtfFlagView {
@@ -154,6 +161,11 @@ interface BotBrain {
   inputSeq: number;
   shootSeq: number;
   lastWaypointId: string | null;
+  wantsSprint: boolean;
+  sprintDecisionHoldMs: number;
+  slideDecisionCooldownMs: number;
+  lastDamagedAtMs: number;
+  lastFireActionMs: number;
 }
 
 const DECISION_INTERVAL_MS = 80; // ~12.5 Hz karar döngüsü
@@ -312,6 +324,11 @@ export class BotController {
       inputSeq: 0,
       shootSeq: 0,
       lastWaypointId: null,
+      wantsSprint: false,
+      sprintDecisionHoldMs: 0,
+      slideDecisionCooldownMs: 600,
+      lastDamagedAtMs: -Infinity,
+      lastFireActionMs: -Infinity,
     });
   }
 
@@ -354,6 +371,11 @@ export class BotController {
     existing.stuckTimerMs = 0;
     existing.stuckRecoveryTimerMs = 0;
     existing.stuckRecoveryTarget = null;
+    existing.wantsSprint = false;
+    existing.sprintDecisionHoldMs = 0;
+    existing.slideDecisionCooldownMs = 600;
+    existing.lastDamagedAtMs = -Infinity;
+    existing.lastFireActionMs = -Infinity;
   }
 
   /**
@@ -403,6 +425,8 @@ export class BotController {
   ): void {
     const brain = this.brains.get(victimId);
     if (!brain) return;
+    brain.lastDamagedAtMs = nowMs;
+    brain.sprintDecisionHoldMs = 0;
     brain.alertPos = {
       x: attackerX,
       y: attackerY,
@@ -475,6 +499,14 @@ export class BotController {
         0,
         brain.grenadeCheckCooldownMs - dtMs
       );
+      brain.sprintDecisionHoldMs = Math.max(
+        0,
+        brain.sprintDecisionHoldMs - dtMs
+      );
+      brain.slideDecisionCooldownMs = Math.max(
+        0,
+        brain.slideDecisionCooldownMs - dtMs
+      );
       if (brain.stuckRecoveryTimerMs > 0) {
         brain.stuckRecoveryTimerMs = Math.max(
           0,
@@ -516,13 +548,15 @@ export class BotController {
         approachValue(bot.pitch, brain.desiredPitch, maxPitchStep)
       );
 
-      // Hareket girdisi hesapla
+      // Hareket girdisi hesapla (v1.9.0 zorluk bazlı sprint & taktik slide dahil)
       const move = this.computeMovementInput(
         bot,
         brain,
         visibleEnemy,
         nextYaw,
+        nextPitch,
         dtMs,
+        nowMs,
         activeCtfState
       );
 
@@ -532,10 +566,12 @@ export class BotController {
         dt: clampedInputDt,
         forward: move.forward,
         strafe: move.strafe,
-        sprint: false,
+        sprint: move.sprint,
         walk: false,
         crouch: false,
         jump: false,
+        slide: move.slide,
+        firing: move.firing,
         ads: move.ads,
         yaw: nextYaw,
         pitch: nextPitch,
@@ -753,6 +789,7 @@ export class BotController {
         const started = bridge.heal(bot.id, nowMs);
         if (started) {
           brain.state = 'HEAL_RETREAT';
+          brain.sprintDecisionHoldMs = 0;
           brain.retreatDir = this.computeRetreatDirection(
             bot,
             visibleEnemy ?? brain.lastKnownEnemyPos
@@ -814,7 +851,9 @@ export class BotController {
                 },
                 nowMs
               );
-              if (!thrown) {
+              if (thrown) {
+                brain.lastFireActionMs = nowMs;
+              } else {
                 bridge.switchSlot(bot.id, 'primary', nowMs);
               }
               return visibleEnemy;
@@ -1121,7 +1160,7 @@ export class BotController {
         const yawErr = Math.abs(normalizeYaw(brain.desiredYaw - currentYaw));
         if (yawErr <= KNIFE_CONFIG.coneHalfAngleRad * 1.1) {
           brain.shootSeq += 1;
-          bridge.melee?.(
+          const swung = bridge.melee?.(
             bot.id,
             {
               seq: brain.shootSeq,
@@ -1131,6 +1170,9 @@ export class BotController {
             },
             nowMs
           );
+          if (swung) {
+            brain.lastFireActionMs = nowMs;
+          }
         }
       }
       return;
@@ -1191,6 +1233,10 @@ export class BotController {
       nowMs
     );
 
+    if (fired) {
+      brain.lastFireActionMs = nowMs;
+    }
+
     if (fired && bot.activeSlot === 'primary' && bot.weaponId !== 'shotgun') {
       if (isSniperPrimary) {
         brain.burstShotsRemaining = 1;
@@ -1207,14 +1253,280 @@ export class BotController {
     }
   }
 
+  private isReadyToFireOrSuppressed(
+    bot: BotPlayerView,
+    brain: BotBrain,
+    visibleEnemy: BotPlayerView | null,
+    currentYaw: number,
+    currentPitch: number,
+    nowMs: number
+  ): boolean {
+    if (
+      (bot.sprintSuppressRemaining ?? 0) > 0 ||
+      nowMs - brain.lastFireActionMs < PLAYER_PHYSICS.fireSprintSuppressSec * 1000
+    ) {
+      return true;
+    }
+
+    if (!visibleEnemy || bot.isHealing || nowMs < bot.actionLockUntilMs) {
+      return false;
+    }
+
+    if (nowMs - brain.targetFirstSeenMs < this.config.reactionTimeMs) {
+      return false;
+    }
+
+    if (bot.activeSlot === 'knife') {
+      const dist = Math.hypot(
+        visibleEnemy.x - bot.x,
+        visibleEnemy.y - bot.y,
+        visibleEnemy.z - bot.z
+      );
+      const yawErr = Math.abs(normalizeYaw(brain.desiredYaw - currentYaw));
+      return (
+        dist <= KNIFE_CONFIG.rangeMeters &&
+        yawErr <= KNIFE_CONFIG.coneHalfAngleRad * 1.1
+      );
+    }
+
+    if (bot.activeSlot !== 'primary' && bot.activeSlot !== 'pistol') {
+      return false;
+    }
+    if (!isSlotAllowedInGameMode(this.gameMode, bot.activeSlot)) {
+      return false;
+    }
+    if (bot.isReloading || nowMs < bot.nextShotAllowedAtMs) {
+      return false;
+    }
+    const ammo = bot.activeSlot === 'pistol' ? bot.pistolAmmo : bot.ammo;
+    if (ammo <= 0) {
+      return false;
+    }
+
+    const isSniperPrimary =
+      bot.activeSlot === 'primary' && bot.weaponId === 'sniper';
+    const dist = Math.hypot(visibleEnemy.x - bot.x, visibleEnemy.z - bot.z);
+    if (isSniperPrimary && dist >= 6.0 && bot.isAds === false) {
+      return false;
+    }
+    if (brain.burstPauseRemainingMs > 0 && (dist > 6.5 || isSniperPrimary)) {
+      return false;
+    }
+
+    const yawErr = Math.abs(normalizeYaw(brain.desiredYaw - currentYaw));
+    const pitchErr = Math.abs(brain.desiredPitch - currentPitch);
+    const yawTolerance = isSniperPrimary
+      ? Math.max(0.08, this.config.aimSpreadRad * 1.6)
+      : Math.max(0.16, this.config.aimSpreadRad * 2.4);
+    const pitchTolerance = isSniperPrimary ? 0.16 : 0.28;
+    return yawErr <= yawTolerance && pitchErr <= pitchTolerance;
+  }
+
+  private getRemainingPathDistance(bot: BotPlayerView, brain: BotBrain): number {
+    if (brain.pathIndex >= brain.path.length) return 0;
+    let total = 0;
+    let prevX = bot.x;
+    let prevZ = bot.z;
+    for (let i = brain.pathIndex; i < brain.path.length; i += 1) {
+      const pt = brain.path[i];
+      total += Math.hypot(pt.x - prevX, pt.z - prevZ);
+      prevX = pt.x;
+      prevZ = pt.z;
+    }
+    return total;
+  }
+
+  private evaluateBotSprint(
+    bot: BotPlayerView,
+    brain: BotBrain,
+    visibleEnemy: BotPlayerView | null,
+    moveLen: number,
+    ads: boolean,
+    firingOrSuppressed: boolean,
+    nowMs: number
+  ): boolean {
+    const stamina = bot.stamina ?? PLAYER_PHYSICS.maxStamina;
+    const exhausted = Boolean(bot.sprintExhausted);
+    const sliding = Boolean(bot.isSliding);
+
+    if (
+      ads ||
+      firingOrSuppressed ||
+      !bot.isGrounded ||
+      exhausted ||
+      sliding ||
+      brain.stuckRecoveryTimerMs > 0 ||
+      moveLen <= 0.1 ||
+      stamina <= 0
+    ) {
+      if (exhausted) {
+        brain.wantsSprint = false;
+        brain.sprintDecisionHoldMs = 0;
+      }
+      return false;
+    }
+
+    const remainingDist = this.getRemainingPathDistance(bot, brain);
+
+    // 1. CTF Bayrak Taşıyıcı (üsse kaçış rotası, rezerv aranmaz)
+    const isCarrierEscape =
+      brain.ctfRole === 'CARRIER' && brain.pathIndex < brain.path.length;
+    // 2. İyileşme veya ateş altında düşük can kaçışı (rezerv aranmaz)
+    const isUrgentRetreat =
+      brain.state === 'HEAL_RETREAT' ||
+      (nowMs - brain.lastDamagedAtMs <= 1200 && bot.hp <= 60);
+
+    if (isCarrierEscape || isUrgentRetreat) {
+      if (brain.sprintDecisionHoldMs <= 0) {
+        brain.wantsSprint =
+          this.rng() <= Math.min(1, this.config.sprintTendency * 1.4);
+        brain.sprintDecisionHoldMs = 1000 + this.rng() * 1200;
+      }
+      return brain.wantsSprint;
+    }
+
+    // Rutin bağlamlarda zorluk stamina rezervine uyulur
+    if (stamina <= this.config.sprintStaminaReserve) {
+      brain.wantsSprint = false;
+      return false;
+    }
+
+    // 3. CTF rol intikali (hedef > 7.0 m)
+    const isCtfLongTransit =
+      (brain.ctfRole === 'DEFENDER_INTERCEPT' ||
+        brain.ctfRole === 'ESCORT' ||
+        brain.ctfRole === 'ATTACKER') &&
+      remainingDist > 7.0;
+
+    // 4. Yakın menzil kovalama (shotgun / smg / knife, hedef > range.maxDist)
+    const isCloseRangeChase =
+      brain.state === 'ENGAGE' &&
+      visibleEnemy !== null &&
+      (bot.weaponId === 'shotgun' ||
+        bot.weaponId === 'smg' ||
+        bot.activeSlot === 'knife') &&
+      Math.hypot(
+        visibleEnemy.x - bot.x,
+        visibleEnemy.y - bot.y,
+        visibleEnemy.z - bot.z
+      ) > this.getCombatRange(bot).maxDist;
+
+    // 5. Uzun mesafe devriye / alarm araştırma (kalan rota >= 7.5 m)
+    const isLongPatrolOrInvestigate =
+      (brain.state === 'PATROL' || brain.state === 'INVESTIGATE') &&
+      remainingDist >= 7.5;
+
+    if (isCtfLongTransit || isCloseRangeChase || isLongPatrolOrInvestigate) {
+      if (brain.sprintDecisionHoldMs <= 0) {
+        brain.wantsSprint = this.rng() <= this.config.sprintTendency;
+        brain.sprintDecisionHoldMs = 1000 + this.rng() * 1200;
+      }
+      return brain.wantsSprint;
+    }
+
+    brain.wantsSprint = false;
+    return false;
+  }
+
+  private evaluateBotSlide(
+    bot: BotPlayerView,
+    brain: BotBrain,
+    visibleEnemy: BotPlayerView | null,
+    moveDirX: number,
+    moveDirZ: number,
+    moveLen: number,
+    wantsSprintNow: boolean,
+    ads: boolean,
+    firingOrSuppressed: boolean,
+    nowMs: number
+  ): boolean {
+    if (Boolean(bot.isSliding)) {
+      return false;
+    }
+
+    const stamina = bot.stamina ?? PLAYER_PHYSICS.maxStamina;
+    if (
+      !bot.isGrounded ||
+      Boolean(bot.sprintExhausted) ||
+      !(Boolean(bot.isSprinting) || wantsSprintNow) ||
+      ads ||
+      firingOrSuppressed ||
+      stamina < PLAYER_PHYSICS.slideStaminaCost ||
+      (bot.slideCooldownRemaining ?? 0) > 0 ||
+      brain.slideDecisionCooldownMs > 0 ||
+      moveLen <= 0.1
+    ) {
+      return false;
+    }
+
+    const enemyDist = visibleEnemy
+      ? Math.hypot(
+          visibleEnemy.x - bot.x,
+          visibleEnemy.y - bot.y,
+          visibleEnemy.z - bot.z
+        )
+      : Infinity;
+
+    const contactPeek =
+      visibleEnemy !== null &&
+      nowMs - brain.targetFirstSeenMs <= 260 &&
+      enemyDist >= 4.5 &&
+      enemyDist <= 18.0 &&
+      !(bot.activeSlot === 'primary' && bot.weaponId === 'sniper');
+
+    const evasiveDamage = nowMs - brain.lastDamagedAtMs <= 450;
+
+    const gapClose =
+      visibleEnemy !== null &&
+      (bot.weaponId === 'shotgun' ||
+        bot.weaponId === 'smg' ||
+        bot.activeSlot === 'knife') &&
+      enemyDist >= 5.0 &&
+      enemyDist <= 9.5;
+
+    if (!contactPeek && !evasiveDamage && !gapClose) {
+      return false;
+    }
+
+    // Anti-duvar doğrulaması: kayma yönünde en az 3.2 m engelsiz yürünebilir hat
+    const clearSlidePath = this.navGrid.hasWalkableLineOfSight(
+      bot.x,
+      bot.z,
+      bot.x + moveDirX * 3.2,
+      bot.z + moveDirZ * 3.2,
+      bot.y,
+      bot.y
+    );
+    if (!clearSlidePath) {
+      return false;
+    }
+
+    if (this.rng() <= this.config.slideChance) {
+      brain.slideDecisionCooldownMs = this.config.slideDecisionCooldownMs;
+      return true;
+    }
+
+    brain.slideDecisionCooldownMs = 900;
+    return false;
+  }
+
   private computeMovementInput(
     bot: BotPlayerView,
     brain: BotBrain,
     visibleEnemy: BotPlayerView | null,
     currentYaw: number,
+    currentPitch: number,
     dtMs: number,
+    nowMs: number,
     ctfState: BotCtfState | null = null
-  ): { forward: number; strafe: number; ads: boolean } {
+  ): {
+    forward: number;
+    strafe: number;
+    ads: boolean;
+    sprint: boolean;
+    slide: boolean;
+    firing: boolean;
+  } {
     let moveWorldX = 0;
     let moveWorldZ = 0;
     let wantsMove = false;
@@ -1433,13 +1745,52 @@ export class BotController {
       brain.stuckTimerMs = 0;
     }
 
+    const firing = this.isReadyToFireOrSuppressed(
+      bot,
+      brain,
+      visibleEnemy,
+      currentYaw,
+      currentPitch,
+      nowMs
+    );
+
     const moveLen = Math.hypot(moveWorldX, moveWorldZ);
     if (moveLen < 1e-4) {
-      return { forward: 0, strafe: 0, ads };
+      return {
+        forward: 0,
+        strafe: 0,
+        ads,
+        sprint: false,
+        slide: false,
+        firing,
+      };
     }
 
     const nx = moveWorldX / moveLen;
     const nz = moveWorldZ / moveLen;
+
+    const sprint = this.evaluateBotSprint(
+      bot,
+      brain,
+      visibleEnemy,
+      moveLen,
+      ads,
+      firing,
+      nowMs
+    );
+
+    const slide = this.evaluateBotSlide(
+      bot,
+      brain,
+      visibleEnemy,
+      nx,
+      nz,
+      moveLen,
+      sprint,
+      ads,
+      firing,
+      nowMs
+    );
 
     // Dünya yönünü bot'un mevcut yaw eksenine izdüşür
     const fwdX = -Math.sin(currentYaw);
@@ -1450,7 +1801,14 @@ export class BotController {
     const forward = Math.max(-1, Math.min(1, nx * fwdX + nz * fwdZ));
     const strafe = Math.max(-1, Math.min(1, nx * rightX + nz * rightZ));
 
-    return { forward, strafe, ads };
+    return {
+      forward,
+      strafe,
+      ads,
+      sprint: Boolean(bot.isSliding) ? false : sprint,
+      slide: Boolean(bot.isSliding) ? false : slide,
+      firing,
+    };
   }
 
   private followPath(
@@ -1597,12 +1955,13 @@ export class BotController {
 
     const botEye: Vec3 = {
       x: bot.x,
-      y: bot.y + getPlayerEyeHeight(bot.isCrouching),
+      y: bot.y + getPlayerEyeHeight(bot.isCrouching, Boolean(bot.isSliding)),
       z: bot.z,
     };
 
-    const chestY = enemy.y + (enemy.isCrouching ? 0.65 : 1.05);
-    const headY = enemy.y + (enemy.isCrouching ? 1.02 : 1.52);
+    const enemyLow = enemy.isCrouching || Boolean(enemy.isSliding);
+    const chestY = enemy.y + (enemyLow ? 0.65 : 1.05);
+    const headY = enemy.y + (enemyLow ? 1.02 : 1.52);
 
     return (
       this.hasClearRay(botEye, { x: enemy.x, y: chestY, z: enemy.z }) ||
@@ -1618,9 +1977,11 @@ export class BotController {
     bot: BotPlayerView,
     enemy: BotPlayerView
   ): { yaw: number; pitch: number } {
-    const botEyeY = bot.y + getPlayerEyeHeight(bot.isCrouching);
-    const chestY = enemy.y + (enemy.isCrouching ? 0.65 : 1.05);
-    const headY = enemy.y + (enemy.isCrouching ? 1.02 : 1.52);
+    const botEyeY =
+      bot.y + getPlayerEyeHeight(bot.isCrouching, Boolean(bot.isSliding));
+    const enemyLow = enemy.isCrouching || Boolean(enemy.isSliding);
+    const chestY = enemy.y + (enemyLow ? 0.65 : 1.05);
+    const headY = enemy.y + (enemyLow ? 1.02 : 1.52);
     const targetY = chestY + (headY - chestY) * this.config.headAimBias;
 
     const dx = enemy.x - bot.x;
@@ -1646,7 +2007,7 @@ export class BotController {
     // Yakın önünde duvar/sütun varsa bomba geri sekip kendi patlama menziline düşer — fırlatma
     const botEye: Vec3 = {
       x: bot.x,
-      y: bot.y + getPlayerEyeHeight(bot.isCrouching),
+      y: bot.y + getPlayerEyeHeight(bot.isCrouching, Boolean(bot.isSliding)),
       z: bot.z,
     };
     const dx = target.x - bot.x;

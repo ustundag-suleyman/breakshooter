@@ -169,6 +169,13 @@ interface InternalPlayer {
   stamina: number;
   sprintExhausted: boolean;
   staminaRegenDelayRemaining: number;
+  isSprinting: boolean;
+  isSliding: boolean;
+  slideRemainingSec: number;
+  slideCooldownRemaining: number;
+  slideDirX: number;
+  slideDirZ: number;
+  sprintSuppressRemaining: number;
   nextShotAllowedAtMs: number;
   nextMeleeAllowedAtMs: number;
   actionLockUntilMs: number;
@@ -227,6 +234,7 @@ interface PlayerPoseRecord {
   y: number;
   z: number;
   isCrouching: boolean;
+  isSliding: boolean;
   isAlive: boolean;
 }
 
@@ -544,6 +552,13 @@ export class MatchEngine {
       stamina: PLAYER_PHYSICS.maxStamina,
       sprintExhausted: false,
       staminaRegenDelayRemaining: 0,
+      isSprinting: false,
+      isSliding: false,
+      slideRemainingSec: 0,
+      slideCooldownRemaining: 0,
+      slideDirX: 0,
+      slideDirZ: 0,
+      sprintSuppressRemaining: 0,
       nextShotAllowedAtMs: 0,
       nextMeleeAllowedAtMs: 0,
       actionLockUntilMs: 0,
@@ -1121,6 +1136,8 @@ export class MatchEngine {
     // Atış onaylandı: nişan açısını güncelle, mermiyi düş, ateşli silahlar arası ortak atış hızı kilidini kur
     shooter.yaw = packet.yaw;
     shooter.pitch = packet.pitch;
+    shooter.isSprinting = false;
+    shooter.sprintSuppressRemaining = PLAYER_PHYSICS.fireSprintSuppressSec;
     if (isPistol) {
       shooter.pistolAmmo -= 1;
     } else {
@@ -1151,7 +1168,7 @@ export class MatchEngine {
 
     const origin: Vec3 = {
       x: shooter.x,
-      y: shooter.y + getPlayerEyeHeight(shooter.isCrouching),
+      y: shooter.y + getPlayerEyeHeight(shooter.isCrouching, shooter.isSliding),
       z: shooter.z,
     };
 
@@ -1164,7 +1181,8 @@ export class MatchEngine {
       shooter.isGrounded,
       this.rng,
       shooterHorizontalSpeed,
-      effectiveShotAds
+      effectiveShotAds,
+      shooter.isSliding
     );
 
     const rewoundPoses = this.getRewoundPoses(packet.clientTimeMs, nowMs, shooter.ping);
@@ -1201,6 +1219,7 @@ export class MatchEngine {
           y: candidate.y,
           z: candidate.z,
           isCrouching: candidate.isCrouching,
+          isSliding: candidate.isSliding,
           isAlive: candidate.isAlive,
         };
         if (!pose.isAlive) continue;
@@ -1211,7 +1230,8 @@ export class MatchEngine {
           dir,
           closestDist,
           { x: pose.x, y: pose.y, z: pose.z },
-          pose.isCrouching
+          pose.isCrouching,
+          pose.isSliding
         );
 
         if (hit && hit.distance < closestDist) {
@@ -1226,7 +1246,8 @@ export class MatchEngine {
         const hitZone = classifyPlayerHitZone(
           closestPoint.y,
           closestVictimPose.y,
-          closestVictimPose.isCrouching
+          closestVictimPose.isCrouching,
+          closestVictimPose.isSliding
         );
 
         hits.push({
@@ -1353,6 +1374,8 @@ export class MatchEngine {
 
     attacker.yaw = packet.yaw;
     attacker.pitch = packet.pitch;
+    attacker.isSprinting = false;
+    attacker.sprintSuppressRemaining = PLAYER_PHYSICS.fireSprintSuppressSec;
     attacker.nextMeleeAllowedAtMs = nowMs + KNIFE_CONFIG.cooldownMs;
 
     if (attacker.spawnProtected) {
@@ -1362,7 +1385,7 @@ export class MatchEngine {
 
     const origin: Vec3 = {
       x: attacker.x,
-      y: attacker.y + getPlayerEyeHeight(attacker.isCrouching),
+      y: attacker.y + getPlayerEyeHeight(attacker.isCrouching, attacker.isSliding),
       z: attacker.z,
     };
     const aimDir = getAimDirection(packet.yaw, packet.pitch);
@@ -1386,11 +1409,12 @@ export class MatchEngine {
         y: candidate.y,
         z: candidate.z,
         isCrouching: candidate.isCrouching,
+        isSliding: candidate.isSliding,
         isAlive: candidate.isAlive,
       };
       if (!pose.isAlive) continue;
 
-      const targetHeight = getPlayerHeight(pose.isCrouching);
+      const targetHeight = getPlayerHeight(pose.isCrouching, pose.isSliding);
       const targetY = Math.max(
         pose.y + 0.1,
         Math.min(pose.y + targetHeight, origin.y)
@@ -1494,6 +1518,8 @@ export class MatchEngine {
 
     thrower.yaw = packet.yaw;
     thrower.pitch = packet.pitch;
+    thrower.isSprinting = false;
+    thrower.sprintSuppressRemaining = PLAYER_PHYSICS.fireSprintSuppressSec;
     thrower.grenades -= 1;
     thrower.activeSlot = 'primary';
     thrower.actionLockUntilMs = nowMs + GRENADE_CONFIG.throwAnimMs;
@@ -1510,7 +1536,7 @@ export class MatchEngine {
 
     const eyeOrigin: Vec3 = {
       x: thrower.x,
-      y: thrower.y + getPlayerEyeHeight(thrower.isCrouching),
+      y: thrower.y + getPlayerEyeHeight(thrower.isCrouching, thrower.isSliding),
       z: thrower.z,
     };
     const spawnState = createThrownGrenadeState(
@@ -1657,6 +1683,16 @@ export class MatchEngine {
           player.isCrouching = false;
           player.isAds = false;
           player.isGrounded = true;
+          player.stamina = PLAYER_PHYSICS.maxStamina;
+          player.sprintExhausted = false;
+          player.staminaRegenDelayRemaining = 0;
+          player.isSprinting = false;
+          player.isSliding = false;
+          player.slideRemainingSec = 0;
+          player.slideCooldownRemaining = 0;
+          player.slideDirX = 0;
+          player.slideDirZ = 0;
+          player.sprintSuppressRemaining = 0;
           player.spawnProtected = true;
           player.spawnProtectionRemainingMs =
             PLAYER_PHYSICS.spawnProtectionSeconds * 1000;
@@ -1692,6 +1728,13 @@ export class MatchEngine {
         player.vz = 0;
         player.isCrouching = false;
         player.isAds = false;
+        player.isSprinting = false;
+        player.isSliding = false;
+        player.slideRemainingSec = 0;
+        player.slideCooldownRemaining = 0;
+        player.slideDirX = 0;
+        player.slideDirZ = 0;
+        player.sprintSuppressRemaining = 0;
         player.isGrounded =
           pose.player.phase === 'touchdown' ||
           pose.player.phase === 'done' ||
@@ -1830,14 +1873,23 @@ export class MatchEngine {
               isCrouching: player.isCrouching,
               isGrounded: player.isGrounded,
               moveSpeedMultiplier,
-              stamina: PLAYER_PHYSICS.maxStamina,
-              sprintExhausted: false,
-              staminaRegenDelayRemaining: 0,
+              stamina: player.stamina,
+              sprintExhausted: player.sprintExhausted,
+              staminaRegenDelayRemaining: player.staminaRegenDelayRemaining,
+              isSprinting: player.isSprinting,
+              isSliding: player.isSliding,
+              slideRemainingSec: player.slideRemainingSec,
+              slideCooldownRemaining: player.slideCooldownRemaining,
+              slideDirX: player.slideDirX,
+              slideDirZ: player.slideDirZ,
+              sprintSuppressRemaining: player.sprintSuppressRemaining,
             },
             {
               ...nextInput,
-              sprint: false,
-              walk: nextInput.walk === true,
+              sprint: nextInput.sprint === true,
+              walk: false,
+              slide: nextInput.slide === true,
+              firing: nextInput.firing === true,
               ads: effectiveAds,
             },
             nextInput.dt,
@@ -1854,9 +1906,16 @@ export class MatchEngine {
           player.pitch = nextState.pitch;
           player.isCrouching = nextState.isCrouching;
           player.isGrounded = nextState.isGrounded;
-          player.stamina = PLAYER_PHYSICS.maxStamina;
-          player.sprintExhausted = false;
-          player.staminaRegenDelayRemaining = 0;
+          player.stamina = nextState.stamina;
+          player.sprintExhausted = nextState.sprintExhausted;
+          player.staminaRegenDelayRemaining = nextState.staminaRegenDelayRemaining;
+          player.isSprinting = nextState.isSprinting;
+          player.isSliding = nextState.isSliding;
+          player.slideRemainingSec = nextState.slideRemainingSec;
+          player.slideCooldownRemaining = nextState.slideCooldownRemaining;
+          player.slideDirX = nextState.slideDirX;
+          player.slideDirZ = nextState.slideDirZ;
+          player.sprintSuppressRemaining = nextState.sprintSuppressRemaining;
           player.lastProcessedSeq = nextInput.seq;
         }
       } else {
@@ -1876,9 +1935,16 @@ export class MatchEngine {
             isCrouching: player.isCrouching,
             isGrounded: player.isGrounded,
             moveSpeedMultiplier,
-            stamina: PLAYER_PHYSICS.maxStamina,
-            sprintExhausted: false,
-            staminaRegenDelayRemaining: 0,
+            stamina: player.stamina,
+            sprintExhausted: player.sprintExhausted,
+            staminaRegenDelayRemaining: player.staminaRegenDelayRemaining,
+            isSprinting: player.isSprinting,
+            isSliding: player.isSliding,
+            slideRemainingSec: player.slideRemainingSec,
+            slideCooldownRemaining: player.slideCooldownRemaining,
+            slideDirX: player.slideDirX,
+            slideDirZ: player.slideDirZ,
+            sprintSuppressRemaining: player.sprintSuppressRemaining,
           },
           {
             forward: 0,
@@ -1887,6 +1953,8 @@ export class MatchEngine {
             walk: false,
             crouch: player.isCrouching,
             jump: false,
+            slide: false,
+            firing: false,
             ads: effectiveAds,
             yaw: player.yaw,
             pitch: player.pitch,
@@ -1903,9 +1971,16 @@ export class MatchEngine {
         player.vz = idleState.vz;
         player.isCrouching = idleState.isCrouching;
         player.isGrounded = idleState.isGrounded;
-        player.stamina = PLAYER_PHYSICS.maxStamina;
-        player.sprintExhausted = false;
-        player.staminaRegenDelayRemaining = 0;
+        player.stamina = idleState.stamina;
+        player.sprintExhausted = idleState.sprintExhausted;
+        player.staminaRegenDelayRemaining = idleState.staminaRegenDelayRemaining;
+        player.isSprinting = idleState.isSprinting;
+        player.isSliding = idleState.isSliding;
+        player.slideRemainingSec = idleState.slideRemainingSec;
+        player.slideCooldownRemaining = idleState.slideCooldownRemaining;
+        player.slideDirX = idleState.slideDirX;
+        player.slideDirZ = idleState.slideDirZ;
+        player.sprintSuppressRemaining = idleState.sprintSuppressRemaining;
       }
     }
 
@@ -2505,7 +2580,7 @@ export class MatchEngine {
         minX: candidate.x - hw - r,
         maxX: candidate.x + hw + r,
         minY: candidate.y - r,
-        maxY: candidate.y + getPlayerHeight(candidate.isCrouching) + r,
+        maxY: candidate.y + getPlayerHeight(candidate.isCrouching, candidate.isSliding) + r,
         minZ: candidate.z - hw - r,
         maxZ: candidate.z + hw + r,
       };
@@ -2532,8 +2607,9 @@ export class MatchEngine {
     blastOrigin: Vec3,
     victim: InternalPlayer
   ): boolean {
-    const chestY = victim.y + (victim.isCrouching ? 0.65 : 0.95);
-    const headY = victim.y + getPlayerEyeHeight(victim.isCrouching);
+    const lowStance = victim.isCrouching || victim.isSliding;
+    const chestY = victim.y + (lowStance ? 0.65 : 0.95);
+    const headY = victim.y + getPlayerEyeHeight(victim.isCrouching, victim.isSliding);
     const sampleTargets: Vec3[] = [
       { x: victim.x, y: chestY, z: victim.z },
       { x: victim.x, y: headY, z: victim.z },
@@ -2607,7 +2683,7 @@ export class MatchEngine {
         continue;
       }
 
-      const victimHeight = getPlayerHeight(victim.isCrouching);
+      const victimHeight = getPlayerHeight(victim.isCrouching, victim.isSliding);
       const clampedY = Math.max(
         victim.y,
         Math.min(victim.y + victimHeight, grenade.y)
@@ -2730,6 +2806,13 @@ export class MatchEngine {
     victim.vx = 0;
     victim.vy = 0;
     victim.vz = 0;
+    victim.isSprinting = false;
+    victim.isSliding = false;
+    victim.slideRemainingSec = 0;
+    victim.slideCooldownRemaining = 0;
+    victim.slideDirX = 0;
+    victim.slideDirZ = 0;
+    victim.sprintSuppressRemaining = 0;
     victim.inputQueue.length = 0;
     victim.deaths += 1;
     victim.lastDeath = {
@@ -2948,6 +3031,13 @@ export class MatchEngine {
     player.stamina = PLAYER_PHYSICS.maxStamina;
     player.sprintExhausted = false;
     player.staminaRegenDelayRemaining = 0;
+    player.isSprinting = false;
+    player.isSliding = false;
+    player.slideRemainingSec = 0;
+    player.slideCooldownRemaining = 0;
+    player.slideDirX = 0;
+    player.slideDirZ = 0;
+    player.sprintSuppressRemaining = 0;
     player.nextShotAllowedAtMs = 0;
     player.nextMeleeAllowedAtMs = 0;
     player.actionLockUntilMs = 0;
@@ -3158,6 +3248,7 @@ export class MatchEngine {
         y: p.y,
         z: p.z,
         isCrouching: p.isCrouching,
+        isSliding: p.isSliding,
         isAlive: p.isAlive,
       });
     }
@@ -3229,6 +3320,7 @@ export class MatchEngine {
         y: prevPose.y + (nextPose.y - prevPose.y) * alpha,
         z: prevPose.z + (nextPose.z - prevPose.z) * alpha,
         isCrouching: alpha < 0.5 ? prevPose.isCrouching : nextPose.isCrouching,
+        isSliding: alpha < 0.5 ? prevPose.isSliding : nextPose.isSliding,
         isAlive: prevPose.isAlive && nextPose.isAlive,
       });
     }
@@ -3273,6 +3365,14 @@ export class MatchEngine {
       reloadRemainingMs: Math.round(p.reloadRemainingMs),
       stamina: round3(p.stamina),
       sprintExhausted: p.sprintExhausted,
+      staminaRegenDelayRemaining: round3(p.staminaRegenDelayRemaining),
+      isSprinting: p.isSprinting,
+      isSliding: p.isSliding,
+      slideDirX: round3(p.slideDirX),
+      slideDirZ: round3(p.slideDirZ),
+      slideRemainingSec: round3(p.slideRemainingSec),
+      slideCooldownRemaining: round3(p.slideCooldownRemaining),
+      sprintSuppressRemaining: round3(p.sprintSuppressRemaining),
       spawnProtected: p.spawnProtected,
       spawnProtectionRemainingMs: Math.round(p.spawnProtectionRemainingMs),
       respawnRemainingMs: Math.round(p.respawnRemainingMs),

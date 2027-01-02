@@ -42,6 +42,7 @@ import {
   classifyPlayerHitZone,
   computeEffectiveSpreadRad,
   createThrownGrenadeState,
+  evaluateSlideSpeed,
   generatePelletDirections,
   getAimDirection,
   getCombatSourceMeta,
@@ -95,13 +96,20 @@ function makeStandingState(
     stamina: PLAYER_PHYSICS.maxStamina,
     sprintExhausted: false,
     staminaRegenDelayRemaining: 0,
+    isSprinting: false,
+    isSliding: false,
+    slideRemainingSec: 0,
+    slideCooldownRemaining: 0,
+    slideDirX: 0,
+    slideDirZ: 0,
+    sprintSuppressRemaining: 0,
     ...overrides,
   };
 }
 
-describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
-  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v0.9.1 sabitleri içerir', () => {
-    expect(APP_VERSION).toBe('v1.8.7');
+describe('AVM Harita Geometrisi, v1.9.0 Sabitleri ve Bütünlüğü', () => {
+  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v1.9.0 sabitleri içerir', () => {
+    expect(APP_VERSION).toBe('v1.9.0');
     expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '4v4', '6v6']);
     expect(AVM_MATCH_FORMATS).toEqual(['1v1', '2v2']);
     expect(FORMAT_TEAM_CAPACITY).toEqual({
@@ -299,7 +307,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(KNIFE_CONFIG.damage).toBe(50);
     expect(KNIFE_CONFIG.rangeMeters).toBe(2.3);
     expect(KNIFE_CONFIG.cooldownMs).toBe(625);
-    expect(KNIFE_CONFIG.moveSpeedMultiplier).toBe(1.12);
+    expect(KNIFE_CONFIG.moveSpeedMultiplier).toBe(1.2);
 
     expect(GRENADE_CONFIG.maxCarry).toBe(1);
     expect(GRENADE_CONFIG.refillOnRespawn).toBe(true);
@@ -325,10 +333,23 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(RATE_LIMITS.healMaxPerSecond).toBe(4);
     expect(RATE_LIMITS.healBurst).toBe(3);
 
-    expect(PLAYER_PHYSICS.walkSpeed).toBe(5.5);
-    expect(PLAYER_PHYSICS.slowWalkSpeedMultiplier).toBe(0.7);
-    expect(PLAYER_PHYSICS.slowWalkSpeed).toBe(3.85);
-    expect(PLAYER_PHYSICS.crouchSpeed).toBe(3.0);
+    expect(PLAYER_PHYSICS.walkSpeed).toBe(4.95);
+    expect(PLAYER_PHYSICS.sprintSpeedMultiplier).toBe(1.25);
+    expect(PLAYER_PHYSICS.sprintSpeed).toBe(6.1875);
+    expect(PLAYER_PHYSICS.crouchSpeed).toBe(2.8);
+    expect(PLAYER_PHYSICS.slidingHeight).toBe(1.25);
+    expect(PLAYER_PHYSICS.slidingEyeHeight).toBe(0.95);
+    expect(PLAYER_PHYSICS.staminaDrainPerSec).toBe(25);
+    expect(PLAYER_PHYSICS.staminaRegenPerSec).toBe(25);
+    expect(PLAYER_PHYSICS.staminaRegenDelaySec).toBe(0.8);
+    expect(PLAYER_PHYSICS.staminaExhaustedRecoveryThreshold).toBe(20);
+    expect(PLAYER_PHYSICS.slideDurationSec).toBe(0.65);
+    expect(PLAYER_PHYSICS.slideStartSpeed).toBe(8.0);
+    expect(PLAYER_PHYSICS.slideEndSpeed).toBe(2.5);
+    expect(PLAYER_PHYSICS.slideStaminaCost).toBe(20);
+    expect(PLAYER_PHYSICS.slideCooldownSec).toBe(0.8);
+    expect(PLAYER_PHYSICS.slideCancelGraceSec).toBe(0.12);
+    expect(PLAYER_PHYSICS.fireSprintSuppressSec).toBe(0.22);
     expect(PLAYER_PHYSICS.adsMoveSpeedMultiplier).toBe(0.8);
     expect(PLAYER_PHYSICS.maxStepHeight).toBe(0.36);
     expect(PLAYER_PHYSICS.spawnProtectionSeconds).toBe(3.0);
@@ -367,7 +388,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
     expect(WEAPONS.sniper.zoneDamage).toEqual({ head: 100, upper: 70, lower: 60 });
     expect(WEAPONS.sniper.magazineSize).toBe(5);
     expect(WEAPONS.sniper.reserveAmmo).toBe(30);
-    expect(WEAPONS.sniper.moveSpeedMultiplier).toBe(0.72);
+    expect(WEAPONS.sniper.moveSpeedMultiplier).toBe(0.75);
 
     expect(PISTOL_CONFIG).toEqual({
       id: 'pistol',
@@ -382,7 +403,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
       magazineSize: 7,
       reserveAmmo: 28,
       reloadSeconds: 1.35,
-      moveSpeedMultiplier: 1.08,
+      moveSpeedMultiplier: 1.15,
       adsZoomFactor: 1.15,
       baseSpreadRad: 0.008,
       airSpreadMultiplier: 2.6,
@@ -592,7 +613,7 @@ describe('AVM Harita Geometrisi, v0.9.1 Sabitleri ve Bütünlüğü', () => {
   });
 });
 
-describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplama, Yavaş Yürüme, AABB Kayma)', () => {
+describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplama, v1.9.0 Sprint/Slide, AABB Kayma)', () => {
   it('eğilme boy ve göz yüksekliğini düşürür; sprint hız artışı vermez ve stamina harcanmaz', () => {
     expect(getPlayerHeight(false)).toBe(1.8);
     expect(getPlayerEyeHeight(false)).toBe(1.62);
@@ -612,7 +633,7 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
     expect(crouchedSprint.stamina).toBe(PLAYER_PHYSICS.maxStamina);
     expect(crouchedSprint.sprintExhausted).toBe(false);
 
-    // v0.6: sprint: true gönderilse dahi normal yürüyüş hızı (5.5 m/s) tavanı korunur ve stamina 100 kalır
+    // v1.9.0: ayakta sprint: true -> 6.1875 m/s hızlı koşma ve stamina düşüşü
     const standingSprint = stepPlayerPhysics(
       start,
       { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, yaw: Math.PI, pitch: 0 },
@@ -620,8 +641,12 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
       AVM_MAP_COLLIDERS
     );
     expect(standingSprint.isCrouching).toBe(false);
-    expect(Math.abs(standingSprint.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed, 3);
-    expect(standingSprint.stamina).toBe(PLAYER_PHYSICS.maxStamina);
+    expect(standingSprint.isSprinting).toBe(true);
+    expect(Math.abs(standingSprint.vz)).toBeCloseTo(PLAYER_PHYSICS.sprintSpeed, 3);
+    expect(standingSprint.stamina).toBeCloseTo(
+      PLAYER_PHYSICS.maxStamina - PLAYER_PHYSICS.staminaDrainPerSec * SERVER_TICK_DT,
+      4
+    );
     expect(standingSprint.sprintExhausted).toBe(false);
   });
 
@@ -790,26 +815,21 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
     expect(state.z).toBeLessThan(0.9);
   });
 
-  it('v0.6 sprint/stamina tamamen kaldırıldı: sprint: true hız artırmaz (5.5 m/s tavanı) ve stamina hep 100 / yorgunluk false kalır', () => {
+  it('v1.9.0 Omnimovement Sprint & Stamina: 4.0 sn kesintisiz sprint 100 -> 0 tüketir, exhausted kilitler, 0.8 sn gecikme sonrası %20 eşiğinde açılır ve 4.0 sn tam dolar', () => {
     const openFloor: AABB[] = [
       { minX: -200, maxX: 200, minY: -0.5, maxY: 0, minZ: -200, maxZ: 200 },
     ];
 
-    // Başlangıçta düşük stamina / sprintExhausted verilse bile fizik her zaman 100 / false / 0 döner
-    let state = makeStandingState(0, 0, 0, 0, {
-      stamina: 25,
-      sprintExhausted: true,
-      staminaRegenDelayRemaining: 1.5,
-    });
+    let state = makeStandingState(0, 0, 0, 0);
 
-    for (let i = 0; i < 180; i += 1) {
+    // 2.0 sn (120 tick) sprint -> stamina 50, hız 6.1875 m/s
+    for (let i = 0; i < 120; i += 1) {
       state = stepPlayerPhysics(
         state,
         {
           forward: 1,
           strafe: 0,
           sprint: true,
-          walk: false,
           crouch: false,
           jump: false,
           yaw: 0,
@@ -819,11 +839,119 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
         openFloor
       );
     }
-
-    expect(Math.hypot(state.vx, state.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed, 4);
-    expect(state.stamina).toBe(PLAYER_PHYSICS.maxStamina);
+    expect(state.isSprinting).toBe(true);
+    expect(Math.hypot(state.vx, state.vz)).toBeCloseTo(PLAYER_PHYSICS.sprintSpeed, 4);
+    expect(state.stamina).toBeCloseTo(50, 1);
     expect(state.sprintExhausted).toBe(false);
-    expect(state.staminaRegenDelayRemaining).toBe(0);
+
+    // 2.0 sn daha (toplam 4.0 sn = 240 tick) sprint -> stamina 0, sprintExhausted true, walkSpeed'e düşer
+    for (let i = 0; i < 120; i += 1) {
+      state = stepPlayerPhysics(
+        state,
+        {
+          forward: 1,
+          strafe: 0,
+          sprint: true,
+          crouch: false,
+          jump: false,
+          yaw: 0,
+          pitch: 0,
+        },
+        SERVER_TICK_DT,
+        openFloor
+      );
+    }
+    expect(state.stamina).toBeCloseTo(0, 3);
+    expect(state.sprintExhausted).toBe(true);
+    expect(state.isSprinting).toBe(false);
+    expect(state.staminaRegenDelayRemaining).toBeCloseTo(
+      PLAYER_PHYSICS.staminaRegenDelaySec,
+      2
+    );
+
+    // İlk 0.75 sn (45 tick): regen delay henüz bitmedi -> stamina 0, sprint açılmaz
+    for (let i = 0; i < 45; i += 1) {
+      state = stepPlayerPhysics(
+        state,
+        {
+          forward: 1,
+          strafe: 0,
+          sprint: true,
+          crouch: false,
+          jump: false,
+          yaw: 0,
+          pitch: 0,
+        },
+        SERVER_TICK_DT,
+        openFloor
+      );
+    }
+    expect(state.stamina).toBeCloseTo(0, 3);
+    expect(state.sprintExhausted).toBe(true);
+    expect(state.isSprinting).toBe(false);
+    expect(Math.hypot(state.vx, state.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed, 4);
+
+    // Toplam 1.40 sn (39 tick daha) -> delay bitti, ~15 stamina doldu ama %20 altında olduğu için hâlâ exhausted!
+    for (let i = 0; i < 39; i += 1) {
+      state = stepPlayerPhysics(
+        state,
+        {
+          forward: 1,
+          strafe: 0,
+          sprint: false,
+          crouch: false,
+          jump: false,
+          yaw: 0,
+          pitch: 0,
+        },
+        SERVER_TICK_DT,
+        openFloor
+      );
+    }
+    expect(state.stamina).toBeGreaterThan(10);
+    expect(state.stamina).toBeLessThan(20);
+    expect(state.sprintExhausted).toBe(true);
+
+    // 0.30 sn daha (18 tick) -> stamina >= 20 -> sprintExhausted false!
+    for (let i = 0; i < 18; i += 1) {
+      state = stepPlayerPhysics(
+        state,
+        {
+          forward: 1,
+          strafe: 0,
+          sprint: false,
+          crouch: false,
+          jump: false,
+          yaw: 0,
+          pitch: 0,
+        },
+        SERVER_TICK_DT,
+        openFloor
+      );
+    }
+    expect(state.stamina).toBeGreaterThanOrEqual(
+      PLAYER_PHYSICS.staminaExhaustedRecoveryThreshold
+    );
+    expect(state.sprintExhausted).toBe(false);
+
+    // 4.0 sn dinlenme -> stamina 100
+    for (let i = 0; i < 240; i += 1) {
+      state = stepPlayerPhysics(
+        state,
+        {
+          forward: 0,
+          strafe: 0,
+          sprint: false,
+          crouch: false,
+          jump: false,
+          yaw: 0,
+          pitch: 0,
+        },
+        SERVER_TICK_DT,
+        openFloor
+      );
+    }
+    expect(state.stamina).toBeCloseTo(PLAYER_PHYSICS.maxStamina, 3);
   });
 
   it('duvara çapraz yürürken AABB eksen kayması çalışır ve duvardan geçilmez', () => {
@@ -943,7 +1071,7 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
     expect(sprintAdsState.stamina).toBe(PLAYER_PHYSICS.maxStamina);
     expect(sprintAdsState.sprintExhausted).toBe(false);
 
-    // 4. Tabanca hız çarpanı (1.08) + ADS (0.80) birlikte çarpılır
+    // 4. Tabanca hız çarpanı (1.15) + ADS (0.80) birlikte çarpılır
     const pistolAds = stepPlayerPhysics(
       makeStandingState(0, 0, 0, 0, {
         moveSpeedMultiplier: PISTOL_CONFIG.moveSpeedMultiplier,
@@ -968,7 +1096,7 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
       4
     );
 
-    // 5. v1.7.1 Barrett M82 (sniper) hız çarpanı (0.72) -> normal yürüyüş 3.96 m/s, ADS 3.168 m/s
+    // 5. v1.9.0 Barrett M82 (sniper) hız çarpanı (0.75) -> normal yürüyüş 3.7125 m/s, ADS 2.97 m/s
     const sniperWalk = stepPlayerPhysics(
       makeStandingState(0, 0, 0, 0, {
         moveSpeedMultiplier: WEAPONS.sniper.moveSpeedMultiplier,
@@ -986,8 +1114,8 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
       SERVER_TICK_DT,
       openFloor
     );
-    expect(Math.abs(sniperWalk.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed * 0.72, 4);
-    expect(Math.abs(sniperWalk.vz)).toBeCloseTo(3.96, 4);
+    expect(Math.abs(sniperWalk.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed * 0.75, 4);
+    expect(Math.abs(sniperWalk.vz)).toBeCloseTo(3.7125, 4);
 
     const sniperAds = stepPlayerPhysics(
       makeStandingState(0, 0, 0, 0, {
@@ -1012,15 +1140,15 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
         PLAYER_PHYSICS.adsMoveSpeedMultiplier,
       4
     );
-    expect(Math.abs(sniperAds.vz)).toBeCloseTo(3.168, 4);
+    expect(Math.abs(sniperAds.vz)).toBeCloseTo(2.97, 4);
   });
 
-  it('v0.6 Shift yavaş yürüme (walk: true): tüm yönlerde %70 hız (3.85 m/s), ADS ile 3.08 m/s ve eğilmede crouchSpeed (3.0 m/s) önceliği', () => {
+  it('v1.9.0 Omnimovement Sprint: tüm 8 yönde 6.1875 m/s, eski walk: true yoksayılır ve ateş/ADS sprinti anında keser', () => {
     const openFloor: AABB[] = [
       { minX: -200, maxX: 200, minY: -0.5, maxY: 0, minZ: -200, maxZ: 200 },
     ];
 
-    // 1. Tüm 8 yönde (W, S, A, D, W+A, W+D, S+A, S+D) walk: true -> tam 0.70x = 3.85 m/s, stamina hep 100
+    // 1. Tüm 8 yönde (W, S, A, D, W+A, W+D, S+A, S+D) sprint: true -> 6.1875 m/s
     const directions: Array<{ forward: number; strafe: number }> = [
       { forward: 1, strafe: 0 },
       { forward: -1, strafe: 0 },
@@ -1032,7 +1160,7 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
       { forward: -1, strafe: 1 },
     ];
     for (const move of directions) {
-      const slow = stepPlayerPhysics(
+      const sp = stepPlayerPhysics(
         makeStandingState(0, 0, 0, 0),
         {
           forward: move.forward,
@@ -1048,17 +1176,13 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
         SERVER_TICK_DT,
         openFloor
       );
-      expect(Math.hypot(slow.vx, slow.vz)).toBeCloseTo(PLAYER_PHYSICS.slowWalkSpeed, 4);
-      expect(Math.hypot(slow.vx, slow.vz)).toBeCloseTo(
-        PLAYER_PHYSICS.walkSpeed * PLAYER_PHYSICS.slowWalkSpeedMultiplier,
-        4
-      );
-      expect(slow.stamina).toBe(PLAYER_PHYSICS.maxStamina);
-      expect(slow.sprintExhausted).toBe(false);
+      expect(sp.isSprinting).toBe(true);
+      expect(Math.hypot(sp.vx, sp.vz)).toBeCloseTo(PLAYER_PHYSICS.sprintSpeed, 4);
+      expect(sp.stamina).toBeLessThan(PLAYER_PHYSICS.maxStamina);
     }
 
-    // 2. walk: true + ads: true -> 5.5 * 0.7 * 0.8 = 3.08 m/s
-    const slowAds = stepPlayerPhysics(
+    // 2. Eski walk: true gönderilse bile yavaş yürüme yok -> normal walkSpeed (4.95 m/s)
+    const legacyWalk = stepPlayerPhysics(
       makeStandingState(0, 0, 0, 0),
       {
         forward: 1,
@@ -1067,25 +1191,6 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
         walk: true,
         crouch: false,
         jump: false,
-        ads: true,
-        yaw: 0,
-        pitch: 0,
-      },
-      SERVER_TICK_DT,
-      openFloor
-    );
-    expect(Math.hypot(slowAds.vx, slowAds.vz)).toBeCloseTo(3.08, 4);
-
-    // 3. crouch: true + walk: true -> crouchSpeed (3.0 m/s) önceliklidir, ekstra 0.70 ile çarpılmaz
-    const crouchSlow = stepPlayerPhysics(
-      makeStandingState(0, 0, 0, 0, { isCrouching: true }),
-      {
-        forward: 1,
-        strafe: 0,
-        sprint: false,
-        walk: true,
-        crouch: true,
-        jump: false,
         ads: false,
         yaw: 0,
         pitch: 0,
@@ -1093,39 +1198,18 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
       SERVER_TICK_DT,
       openFloor
     );
-    expect(Math.hypot(crouchSlow.vx, crouchSlow.vz)).toBeCloseTo(PLAYER_PHYSICS.crouchSpeed, 4);
+    expect(Math.hypot(legacyWalk.vx, legacyWalk.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed, 4);
 
-    // 4. crouch: true + walk: true + ads: true -> 3.0 * 0.8 = 2.4 m/s
-    const crouchSlowAds = stepPlayerPhysics(
-      makeStandingState(0, 0, 0, 0, { isCrouching: true }),
+    // 3. firing: true sprint'i anında keser ve 0.22 sn bastırma uygular
+    const firingSprint = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0, { isSprinting: true }),
       {
         forward: 1,
         strafe: 0,
-        sprint: false,
-        walk: true,
-        crouch: true,
-        jump: false,
-        ads: true,
-        yaw: 0,
-        pitch: 0,
-      },
-      SERVER_TICK_DT,
-      openFloor
-    );
-    expect(Math.hypot(crouchSlowAds.vx, crouchSlowAds.vz)).toBeCloseTo(2.4, 4);
-
-    // 5. Silah hız bonusu (Tabanca 1.08) + walk: true -> 5.5 * 0.7 * 1.08
-    const pistolSlow = stepPlayerPhysics(
-      makeStandingState(0, 0, 0, 0, {
-        moveSpeedMultiplier: PISTOL_CONFIG.moveSpeedMultiplier,
-      }),
-      {
-        forward: 1,
-        strafe: 0,
-        sprint: false,
-        walk: true,
+        sprint: true,
         crouch: false,
         jump: false,
+        firing: true,
         ads: false,
         yaw: 0,
         pitch: 0,
@@ -1133,13 +1217,43 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
       SERVER_TICK_DT,
       openFloor
     );
-    expect(Math.hypot(pistolSlow.vx, pistolSlow.vz)).toBeCloseTo(
-      PLAYER_PHYSICS.slowWalkSpeed * PISTOL_CONFIG.moveSpeedMultiplier,
+    expect(firingSprint.isSprinting).toBe(false);
+    expect(firingSprint.sprintSuppressRemaining).toBeCloseTo(
+      PLAYER_PHYSICS.fireSprintSuppressSec,
       4
     );
+    expect(Math.hypot(firingSprint.vx, firingSprint.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed, 4);
+
+    // 4. Silah çarpanları sprint hızıyla çarpılır (Tabanca 1.15, Bıçak 1.20, SMG 1.10, Sniper 0.75)
+    for (const mult of [
+      WEAPONS.smg.moveSpeedMultiplier,
+      PISTOL_CONFIG.moveSpeedMultiplier,
+      KNIFE_CONFIG.moveSpeedMultiplier,
+      WEAPONS.sniper.moveSpeedMultiplier,
+    ]) {
+      const spWeapon = stepPlayerPhysics(
+        makeStandingState(0, 0, 0, 0, { moveSpeedMultiplier: mult }),
+        {
+          forward: 1,
+          strafe: 0,
+          sprint: true,
+          crouch: false,
+          jump: false,
+          ads: false,
+          yaw: 0,
+          pitch: 0,
+        },
+        SERVER_TICK_DT,
+        openFloor
+      );
+      expect(Math.hypot(spWeapon.vx, spWeapon.vz)).toBeCloseTo(
+        PLAYER_PHYSICS.sprintSpeed * mult,
+        4
+      );
+    }
   });
 
-  it('v0.6 sanitizePlayerInput strict boolean doğrulaması (ads, walk yalnızca true kabul edilir; sprint her zaman false)', () => {
+  it('v1.9.0 sanitizePlayerInput strict boolean doğrulaması (sprint, slide, ads, firing yalnızca true kabul edilir; walk her zaman false)', () => {
     const base = {
       seq: 1,
       dt: SERVER_TICK_DT,
@@ -1155,29 +1269,36 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
     const strictRejected = sanitizePlayerInput({
       ...base,
       ads: 'false' as unknown as boolean,
-      walk: 'true' as unknown as boolean,
-      sprint: true,
+      walk: true,
+      sprint: 'true' as unknown as boolean,
+      slide: 'true' as unknown as boolean,
+      firing: 1 as unknown as boolean,
     });
     expect(strictRejected?.ads).toBe(false);
     expect(strictRejected?.walk).toBe(false);
     expect(strictRejected?.sprint).toBe(false);
+    expect(strictRejected?.slide).toBe(false);
+    expect(strictRejected?.firing).toBe(false);
 
     const strictValid = sanitizePlayerInput({
       ...base,
       ads: true,
       walk: true,
       sprint: true,
+      slide: true,
+      firing: true,
     });
     expect(strictValid?.ads).toBe(true);
-    expect(strictValid?.walk).toBe(true);
-    expect(strictValid?.sprint).toBe(false);
+    expect(strictValid?.walk).toBe(false);
+    expect(strictValid?.sprint).toBe(true);
+    expect(strictValid?.slide).toBe(true);
+    expect(strictValid?.firing).toBe(true);
 
-    expect(sanitizePlayerInput({ ...base, ads: undefined, walk: undefined })?.ads).toBe(false);
-    expect(sanitizePlayerInput({ ...base, ads: undefined, walk: undefined })?.walk).toBe(false);
+    expect(sanitizePlayerInput({ ...base, ads: undefined, slide: undefined })?.ads).toBe(false);
+    expect(sanitizePlayerInput({ ...base, ads: undefined, slide: undefined })?.slide).toBe(false);
     expect(sanitizePlayerInput({ ...base, ads: 'true' as unknown as boolean })?.ads).toBe(false);
     expect(sanitizePlayerInput({ ...base, ads: 1 as unknown as boolean })?.ads).toBe(false);
-    expect(sanitizePlayerInput({ ...base, walk: 1 as unknown as boolean })?.walk).toBe(false);
-    expect(sanitizePlayerInput({ ...base, walk: {} as unknown as boolean })?.walk).toBe(false);
+    expect(sanitizePlayerInput({ ...base, slide: {} as unknown as boolean })?.slide).toBe(false);
     expect(sanitizePlayerInput({ ...base, ads: [] as unknown as boolean })?.ads).toBe(false);
   });
 });
@@ -1251,7 +1372,7 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     const angleOf = (dir: { x: number; y: number; z: number }) =>
       Math.acos(Math.max(-1, Math.min(1, dir.x * baseDir.x + dir.y * baseDir.y + dir.z * baseDir.z)));
 
-    // Sarsılmaz MPT-76 efektif dağılım değerleri
+    // Sarsılmaz MPT-76 efektif dağılım değerleri (v1.9.0 walkSpeed = 4.95, crouchSpeed = 2.8, speedRatio tavanı 1.15)
     const rifleCrouchStill = computeEffectiveSpreadRad(WEAPONS.rifle, true, true, 0);
     const rifleStandStill = computeEffectiveSpreadRad(WEAPONS.rifle, false, true, 0);
     const rifleDeadzone = computeEffectiveSpreadRad(WEAPONS.rifle, false, true, 0.14);
@@ -1261,12 +1382,6 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
       true,
       PLAYER_PHYSICS.crouchSpeed
     );
-    const rifleSlowWalk = computeEffectiveSpreadRad(
-      WEAPONS.rifle,
-      false,
-      true,
-      PLAYER_PHYSICS.slowWalkSpeed
-    );
     const rifleFullWalk = computeEffectiveSpreadRad(
       WEAPONS.rifle,
       false,
@@ -1274,6 +1389,14 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
       PLAYER_PHYSICS.walkSpeed
     );
     const rifleOverCap = computeEffectiveSpreadRad(WEAPONS.rifle, false, true, 8.5);
+    const rifleSlide = computeEffectiveSpreadRad(
+      WEAPONS.rifle,
+      true,
+      true,
+      PLAYER_PHYSICS.walkSpeed,
+      false,
+      true
+    );
     const rifleAirborne = computeEffectiveSpreadRad(
       WEAPONS.rifle,
       false,
@@ -1290,10 +1413,11 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(rifleCrouchStill).toBeCloseTo(0.0045, 6);
     expect(rifleStandStill).toBeCloseTo(0.006, 6);
     expect(rifleDeadzone).toBeCloseTo(0.006, 6);
-    expect(rifleCrouchMove).toBeCloseTo(0.0045 + 0.01521 * (3.0 / 5.5) * 0.75, 6);
-    expect(rifleSlowWalk).toBeCloseTo(0.016647, 6);
+    expect(rifleCrouchMove).toBeCloseTo(0.0045 + 0.01521 * (2.8 / 4.95) * 0.75, 6);
     expect(rifleFullWalk).toBeCloseTo(0.02121, 6);
-    expect(rifleOverCap).toBeCloseTo(0.02121, 6);
+    expect(rifleOverCap).toBeCloseTo(0.006 + 0.01521 * 1.15, 6);
+    // Kayarken (isSliding = true) çömelme %25 isabet bonusu uygulanmaz
+    expect(rifleSlide).toBeCloseTo(rifleFullWalk, 6);
     expect(rifleAirborne).toBeCloseTo(0.032, 6);
     expect(rifleAirCrouch).toBeCloseTo(0.032, 6);
 
@@ -1301,14 +1425,14 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(computeEffectiveSpreadRad(WEAPONS.rifle, false, true, -3)).toBeCloseTo(0.006, 6);
     expect(computeEffectiveSpreadRad(WEAPONS.rifle, false, true, Number.NaN)).toBeCloseTo(0.006, 6);
 
-    // Sıkı sıralama: eğilip sabit < ayakta sabit < eğilip yürüyüş < Shift yavaş yürüyüş < tam hız yürüyüş < hava
+    // Sıkı sıralama: eğilip sabit < ayakta sabit < eğilip yürüyüş < tam hız yürüyüş < üst hız tavanı < hava
     expect(rifleCrouchStill).toBeLessThan(rifleStandStill);
     expect(rifleStandStill).toBeLessThan(rifleCrouchMove);
-    expect(rifleCrouchMove).toBeLessThan(rifleSlowWalk);
-    expect(rifleSlowWalk).toBeLessThan(rifleFullWalk);
-    expect(rifleFullWalk).toBeLessThan(rifleAirborne);
+    expect(rifleCrouchMove).toBeLessThan(rifleFullWalk);
+    expect(rifleFullWalk).toBeLessThan(rifleOverCap);
+    expect(rifleOverCap).toBeLessThan(rifleAirborne);
 
-    // generatePelletDirections geriye dönük uyumluluk (6. parametre opsiyonel) ve yatay hız yayılımı
+    // generatePelletDirections geriye dönük uyumluluk ve yatay hız yayılımı
     const [pDefault] = generatePelletDirections(baseDir, WEAPONS.rifle, false, true, maxRng);
     const [pCrouchMove] = generatePelletDirections(
       baseDir,
@@ -1317,14 +1441,6 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
       true,
       maxRng,
       PLAYER_PHYSICS.crouchSpeed
-    );
-    const [pSlowWalk] = generatePelletDirections(
-      baseDir,
-      WEAPONS.rifle,
-      false,
-      true,
-      maxRng,
-      PLAYER_PHYSICS.slowWalkSpeed
     );
     const [pFullWalk] = generatePelletDirections(
       baseDir,
@@ -1344,18 +1460,11 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     );
     expect(angleOf(pDefault)).toBeCloseTo(0.006, 4);
     expect(angleOf(pCrouchMove)).toBeCloseTo(rifleCrouchMove, 4);
-    expect(angleOf(pSlowWalk)).toBeCloseTo(0.016647, 4);
     expect(angleOf(pFullWalk)).toBeCloseTo(0.02121, 4);
     expect(angleOf(pAir)).toBeCloseTo(0.032, 4);
 
     // Kwc M11 Uzi yürürken moveSpreadRad (0.01085) uygular: tam hızda 0.014 + 0.01085 = 0.02485 rad (1.775x)
     const smgStandStill = computeEffectiveSpreadRad(WEAPONS.smg, false, true, 0);
-    const smgSlowWalk = computeEffectiveSpreadRad(
-      WEAPONS.smg,
-      false,
-      true,
-      PLAYER_PHYSICS.slowWalkSpeed
-    );
     const smgFullWalk = computeEffectiveSpreadRad(
       WEAPONS.smg,
       false,
@@ -1369,10 +1478,9 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
       PLAYER_PHYSICS.crouchSpeed
     );
     expect(smgStandStill).toBeCloseTo(0.014, 6);
-    expect(smgSlowWalk).toBeCloseTo(0.014 + 0.01085 * (3.85 / 5.5), 6);
     expect(smgFullWalk).toBeCloseTo(0.02485, 6);
     expect(smgFullWalk / smgStandStill).toBeCloseTo(1.775, 4);
-    expect(smgCrouchMove).toBeCloseTo(0.014 * 0.75 + 0.01085 * (3.0 / 5.5) * 0.75, 6);
+    expect(smgCrouchMove).toBeCloseTo(0.014 * 0.75 + 0.01085 * (2.8 / 4.95) * 0.75, 6);
 
     const [smgMovingPellet] = generatePelletDirections(
       baseDir,
@@ -1391,7 +1499,7 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
         6
       );
       expect(
-        computeEffectiveSpreadRad(otherWeapon, false, true, PLAYER_PHYSICS.slowWalkSpeed)
+        computeEffectiveSpreadRad(otherWeapon, false, true, PLAYER_PHYSICS.sprintSpeed)
       ).toBeCloseTo(otherWeapon.baseSpreadRad, 6);
       expect(
         computeEffectiveSpreadRad(otherWeapon, false, true, PLAYER_PHYSICS.walkSpeed)
@@ -1689,5 +1797,316 @@ describe('El Bombası Fiziği (stepGrenadePhysics) ve Hasar Düşüşü (calcula
       }
     }
     expect(hitCeiling).toBe(true);
+  });
+});
+
+describe('v1.9.0 BO7 Omnimovement Slide, Otomatik Kalkma & Hitbox/Göz Sözleşmesi', () => {
+  const openFloor: AABB[] = [
+    { minX: -200, maxX: 200, minY: -0.5, maxY: 0, minZ: -200, maxZ: 200 },
+  ];
+
+  it('evaluateSlideSpeed polinom eğrisi (8.0 -> 2.5 m/s) ve ağır/hafif silah ölçeği şartnameyle birebirdir', () => {
+    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec, 1.0)).toBeCloseTo(8.0, 5);
+    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec * 0.5, 1.0)).toBeCloseTo(4.35625, 4);
+    expect(evaluateSlideSpeed(0, 1.0)).toBeCloseTo(2.5, 5);
+    // Ağır silah (Sniper 0.75) ve CTF taşıyıcı (0.90) ölçeklenir; hafif ekipmanlar (1.15/1.20) 8.0 tavanında kalır
+    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec, 0.75)).toBeCloseTo(6.0, 5);
+    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec, 0.9)).toBeCloseTo(7.2, 5);
+    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec, 1.2)).toBeCloseTo(8.0, 5);
+    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec, 1.15)).toBeCloseTo(8.0, 5);
+  });
+
+  it('çömelirken Shift ve Space üst boşluk varsa otomatik ayağa kaldırır, alçak tavanda çömelmiş bırakır', () => {
+    const lowCeiling: AABB[] = [
+      ...openFloor,
+      { minX: -3, maxX: 3, minY: 1.5, maxY: 2.2, minZ: -3, maxZ: 3 },
+    ];
+
+    // Açık alanda çömelirken Shift -> ayağa kalkıp sprint açar
+    const standSprint = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0, { isCrouching: true }),
+      { forward: 1, strafe: 0, sprint: true, crouch: true, jump: false, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(standSprint.isCrouching).toBe(false);
+    expect(standSprint.isSprinting).toBe(true);
+
+    // Açık alanda çömelirken Space -> ayağa kalkıp zıplar
+    const standJump = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0, { isCrouching: true }),
+      { forward: 0, strafe: 0, sprint: false, crouch: true, jump: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(standJump.isCrouching).toBe(false);
+    expect(standJump.isGrounded).toBe(false);
+    expect(standJump.vy).toBeGreaterThan(5.0);
+
+    // Alçak tavanda çömelirken Shift veya Space -> çömelmiş kalır, sprint veya zıplama engellenir
+    const blockedSprint = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0, { isCrouching: true }),
+      { forward: 1, strafe: 0, sprint: true, crouch: true, jump: false, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      lowCeiling
+    );
+    expect(blockedSprint.isCrouching).toBe(true);
+    expect(blockedSprint.isSprinting).toBe(false);
+
+    const blockedJump = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0, { isCrouching: true }),
+      { forward: 0, strafe: 0, sprint: false, crouch: true, jump: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      lowCeiling
+    );
+    expect(blockedJump.isCrouching).toBe(true);
+    expect(blockedJump.isGrounded).toBe(true);
+  });
+
+  it('Slide yalnızca yerde+sprintte tetiklenir; 20 stamina keser, 0.65 sn ~3.02 m kilitli yönde kayar, 360° yaw ve ateş/ADS kaymayı kesmez', () => {
+    // 1. Normal yürürken (sprint: false), dururken, havada ve stamina < 20 iken C -> no-op
+    const walkSlide = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0),
+      { forward: 1, strafe: 0, sprint: false, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(walkSlide.isSliding).toBe(false);
+    expect(walkSlide.stamina).toBe(100);
+
+    const airSlide = stepPlayerPhysics(
+      makeStandingState(0, 1.0, 0, 0, { isGrounded: false, isSprinting: true }),
+      { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(airSlide.isSliding).toBe(false);
+
+    const lowStaminaSlide = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0, { stamina: 19, isSprinting: true }),
+      { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(lowStaminaSlide.isSliding).toBe(false);
+
+    // 2. Yan (strafe = +1, +X yönü) omnimovement slide: tetikle, 20 stamina düşer, 360° yaw + ADS + firing kaymayı kesmez
+    let state = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0),
+      { forward: 0, strafe: 1, sprint: true, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(state.isSliding).toBe(true);
+    expect(state.isSprinting).toBe(false);
+    expect(state.stamina).toBeCloseTo(80, 3);
+    expect(state.slideDirX).toBeCloseTo(1, 5);
+    expect(state.slideDirZ).toBeCloseTo(0, 5);
+    expect(Math.hypot(state.vx, state.vz)).toBeCloseTo(8.0, 3);
+
+    // Kayma boyunca kamera 180° dönsün, WASD ters verilsin, ADS + firing aktif olsun -> yön +X kilitli, stamina donuk kalır
+    let ticks = 1;
+    while (state.isSliding && ticks < 80) {
+      state = stepPlayerPhysics(
+        state,
+        {
+          forward: -1,
+          strafe: -1,
+          sprint: false,
+          crouch: false,
+          jump: false,
+          slide: false,
+          ads: true,
+          firing: true,
+          yaw: Math.PI * 0.75,
+          pitch: 0.1,
+        },
+        SERVER_TICK_DT,
+        openFloor
+      );
+      ticks += 1;
+      if (state.isSliding) {
+        expect(state.stamina).toBeCloseTo(80, 3);
+        expect(state.vx).toBeGreaterThan(2.0);
+        expect(Math.abs(state.vz)).toBeLessThan(1e-4);
+      }
+    }
+    expect(state.isSliding).toBe(false);
+    expect(state.isCrouching).toBe(false);
+    expect(state.x).toBeGreaterThan(2.85);
+    expect(state.x).toBeLessThan(3.25);
+    expect(state.slideCooldownRemaining).toBeCloseTo(PLAYER_PHYSICS.slideCooldownSec, 2);
+
+    // 3. 0.8 sn anti-spam cooldown boyunca tekrar kayma tetiklenmez
+    const spamSlide = stepPlayerPhysics(
+      state,
+      { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(spamSlide.isSliding).toBe(false);
+  });
+
+  it('Slide-Jump (Space), C ile iptal (0.12 sn grace sonrası), Ctrl çömelerek iptal, duvar/boşluk erken kesimi ve alçak tavan bitişi', () => {
+    // 1. C ile iptal: 0.12 sn grace içinde iptal etmez; >= 0.12 sn sonra iptal edip ayağa kalkar
+    let sCancel = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0),
+      { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    // 0.05 sn (3 tick) içinde C basımı yoksayılır
+    for (let i = 0; i < 3; i += 1) {
+      sCancel = stepPlayerPhysics(
+        sCancel,
+        { forward: 1, strafe: 0, sprint: false, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+        SERVER_TICK_DT,
+        openFloor
+      );
+    }
+    expect(sCancel.isSliding).toBe(true);
+
+    // 0.15 sn'ye ulaşınca C ile iptal
+    for (let i = 0; i < 6; i += 1) {
+      sCancel = stepPlayerPhysics(
+        sCancel,
+        { forward: 1, strafe: 0, sprint: false, crouch: false, jump: false, slide: false, yaw: 0, pitch: 0 },
+        SERVER_TICK_DT,
+        openFloor
+      );
+    }
+    sCancel = stepPlayerPhysics(
+      sCancel,
+      { forward: 1, strafe: 0, sprint: false, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(sCancel.isSliding).toBe(false);
+    expect(sCancel.isCrouching).toBe(false);
+    expect(sCancel.slideCooldownRemaining).toBeCloseTo(PLAYER_PHYSICS.slideCooldownSec, 2);
+
+    // 2. Slide-Jump (Space): kaymayı keser, zıplar, yatay momentum walkSpeed * 1.15 tavanlı
+    let sJump = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0),
+      { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    sJump = stepPlayerPhysics(
+      sJump,
+      { forward: 1, strafe: 0, sprint: false, crouch: false, jump: true, slide: false, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(sJump.isSliding).toBe(false);
+    expect(sJump.isCrouching).toBe(false);
+    expect(sJump.isGrounded).toBe(false);
+    expect(Math.hypot(sJump.vx, sJump.vz)).toBeLessThanOrEqual(
+      PLAYER_PHYSICS.walkSpeed * PLAYER_PHYSICS.slideJumpMaxSpeedMultiplier + 1e-3
+    );
+    expect(sJump.slideCooldownRemaining).toBeCloseTo(PLAYER_PHYSICS.slideCooldownSec, 2);
+
+    // 3. Ctrl ile çömelerek iptal
+    let sCrouch = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0),
+      { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    sCrouch = stepPlayerPhysics(
+      sCrouch,
+      { forward: 1, strafe: 0, sprint: false, crouch: true, jump: false, slide: false, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(sCrouch.isSliding).toBe(false);
+    expect(sCrouch.isCrouching).toBe(true);
+    expect(sCrouch.slideCooldownRemaining).toBeCloseTo(PLAYER_PHYSICS.slideCooldownSec, 2);
+
+    // 4. Duvara tam çarpınca kayma erken kesilir
+    const wallArena: AABB[] = [
+      ...openFloor,
+      { minX: -5, maxX: 5, minY: 0, maxY: 3, minZ: -1.2, maxZ: -0.8 },
+    ];
+    let sWall = stepPlayerPhysics(
+      makeStandingState(0, 0, -0.45, 0),
+      { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      wallArena
+    );
+    // İlk tick duvara dayanır (veya ikinci tick 0 hızla iptal olur)
+    if (sWall.isSliding) {
+      sWall = stepPlayerPhysics(
+        sWall,
+        { forward: 1, strafe: 0, sprint: false, crouch: false, jump: false, slide: false, yaw: 0, pitch: 0 },
+        SERVER_TICK_DT,
+        wallArena
+      );
+    }
+    expect(sWall.isSliding).toBe(false);
+    expect(sWall.slideCooldownRemaining).toBeGreaterThan(0.7);
+
+    // 5. Yüksek platform kenarından boşluğa düşüşte kayma iptal olur
+    const highLedge: AABB[] = [
+      { minX: -5, maxX: 5, minY: 0, maxY: 2.0, minZ: -0.5, maxZ: 5 },
+    ];
+    let sLedge = stepPlayerPhysics(
+      makeStandingState(0, 2.0, 0.0, 0),
+      { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      highLedge
+    );
+    for (let i = 0; i < 12 && sLedge.isSliding; i += 1) {
+      sLedge = stepPlayerPhysics(
+        sLedge,
+        { forward: 1, strafe: 0, sprint: false, crouch: false, jump: false, slide: false, yaw: 0, pitch: 0 },
+        SERVER_TICK_DT,
+        highLedge
+      );
+    }
+    expect(sLedge.isGrounded).toBe(false);
+    expect(sLedge.isSliding).toBe(false);
+
+    // 6. Alçak tavan altında kayma bitince canStandUp === false -> çömelmiş kalır
+    const lowTunnel: AABB[] = [
+      ...openFloor,
+      { minX: -5, maxX: 5, minY: 1.5, maxY: 2.2, minZ: -10, maxZ: 2 },
+    ];
+    let sTunnel = stepPlayerPhysics(
+      makeStandingState(0, 0, 2.4, 0),
+      { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      lowTunnel
+    );
+    for (let i = 0; i < 50; i += 1) {
+      sTunnel = stepPlayerPhysics(
+        sTunnel,
+        { forward: 1, strafe: 0, sprint: false, crouch: false, jump: false, slide: false, yaw: 0, pitch: 0 },
+        SERVER_TICK_DT,
+        lowTunnel
+      );
+    }
+    expect(sTunnel.isSliding).toBe(false);
+    expect(sTunnel.isCrouching).toBe(true);
+  });
+
+  it('kayma hitbox (1.25 m), göz yüksekliği (0.95 m), raycastPlayerBox ve classifyPlayerHitZone sözleşmesi', () => {
+    expect(getPlayerHeight(false, true)).toBe(1.25);
+    expect(getPlayerEyeHeight(false, true)).toBe(0.95);
+    expect(getPlayerEyeHeight(true, false)).toBe(1.06);
+    expect(getPlayerEyeHeight(false, false)).toBe(1.62);
+
+    const slideBox = getPlayerAABB(0, 0, 0, false, true);
+    expect(slideBox.maxY).toBe(1.25);
+
+    // y = 1.50 yüksekliğinden yatay ışın ayaktakini vurur ama kayanı ıskalar
+    const dir = { x: 0, y: 0, z: 1 };
+    expect(raycastPlayerBox({ x: 0, y: 1.5, z: -5 }, dir, 10, { x: 0, y: 0, z: 0 }, false, false)).not.toBeNull();
+    expect(raycastPlayerBox({ x: 0, y: 1.5, z: -5 }, dir, 10, { x: 0, y: 0, z: 0 }, false, true)).toBeNull();
+
+    // y = 1.05 kayan oyuncuda kafa bölgesidir (>= 0.90)
+    expect(classifyPlayerHitZone(1.05, 0, false, true)).toBe('head');
+    expect(classifyPlayerHitZone(0.65, 0, false, true)).toBe('upper');
+    expect(classifyPlayerHitZone(0.3, 0, false, true)).toBe('lower');
   });
 });

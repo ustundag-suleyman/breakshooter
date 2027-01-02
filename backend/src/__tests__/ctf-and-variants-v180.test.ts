@@ -161,7 +161,7 @@ function connectClient(
 
 describe('v1.8.5 Ortogonal Mod × Varyant Sözleşmesi, Sabitler, Doğrulama ve 4 Harita CTF Geometrisi', () => {
   it('sürüm, MatchMode, GameMode, CTF_CONFIG, yardımcılar ve MVP formülü şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.8.7');
+    expect(APP_VERSION).toBe('v1.9.0');
     expect(MATCH_MODES).toEqual(['team_deathmatch', 'capture_the_flag']);
     expect(DEFAULT_MATCH_MODE).toBe('team_deathmatch');
     expect(MATCH_MODE_LABELS).toEqual({
@@ -1204,7 +1204,7 @@ describe('v1.8.5 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
       snapNextPing.ctf?.blueFlag.carrierPingZ
     );
 
-    // 4. Mavi oyuncu da Kırmızı bayrağı alır (Barrett M82 hızı 5.5 * 0.72 * 0.90 = 3.564 m/s)
+    // 4. Mavi oyuncu da Kırmızı bayrağı alır (Barrett M82 hızı 4.95 * 0.75 * 0.90 = 3.34125 m/s)
     ({ now, seq: bSeq } = movePlayer(engine, 'b1', bSeq, 20, 0, now));
     expect(engine.getPlayerState('b1')!.carryingFlag).toBe('red');
     ({ now, seq: bSeq } = movePlayer(engine, 'b1', bSeq, 2, Math.PI, now));
@@ -1216,8 +1216,8 @@ describe('v1.8.5 MatchEngine — Sniper Modu Sunucu Otoritesi & Tam CTF Durum Ma
     );
 
     // 5. Kırmızı oyuncu kendi üs kaidesine (-22.75) kadar koşar; Kırmızı bayrak Mavi'de olduğundan teslim ENGELLENİR
-    ({ now, seq: bSeq } = movePlayer(engine, 'b1', bSeq, 90, Math.PI, now)); // b1 -> z ≈ -16.0 (redBase'den > 6 m uzakta)
-    ({ now, seq: rSeq } = movePlayer(engine, 'r1', rSeq, 420, 0, now)); // r1 -> z ≈ -23.39 (redBase <= 2.0 m içinde)
+    ({ now, seq: bSeq } = movePlayer(engine, 'b1', bSeq, 90, Math.PI, now)); // b1 -> redBase'den > 6 m uzakta
+    ({ now, seq: rSeq } = movePlayer(engine, 'r1', rSeq, 475, 0, now)); // r1 -> redBase <= 2.0 m içinde
     const atRedBase = engine.getPlayerState('r1')!;
     expect(Math.abs(atRedBase.z - -22.75)).toBeLessThan(2.0);
     expect(engine.getScores()).toEqual({ red: 0, blue: 0 });

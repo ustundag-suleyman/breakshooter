@@ -44,10 +44,12 @@ const QUALITY_OPTIONS: readonly { value: GraphicsQuality; label: string }[] = [
 
 const KEYBIND_SUMMARY_ITEMS: readonly { label: string; keys: readonly string[] }[] = [
   { label: 'Hareket', keys: ['WASD'] },
-  { label: 'Yavaş Yürü', keys: ['Shift'] },
-  { label: 'Zıpla', keys: ['Space'] },
-  { label: 'Eğil', keys: ['C', 'Ctrl'] },
+  { label: 'Hızlı Koş', keys: ['Shift'] },
+  { label: 'Kayma (Slide)', keys: ['C'] },
+  { label: 'Eğil (Sessiz)', keys: ['Ctrl'] },
+  { label: 'Zıpla / Slide-Jump', keys: ['Space'] },
   { label: 'Ateş / Nişan', keys: ['Sol', 'Sağ Tık'] },
+  { label: 'El Bombası', keys: ['G', '4'] },
   { label: 'Şarjör', keys: ['R'] },
   { label: 'Can İğnesi (+50 HP)', keys: ['Q'] },
   { label: 'Ekipman', keys: ['1-4', 'Scroll'] },
@@ -296,7 +298,7 @@ export function EscSettingsModal({
       {mode === 'poligon' && poligonWeaponId && onSelectPoligonWeapon && (
         <div className="settings-row">
           <span className="field-label">
-            Poligon Silahı (1-4 ana silah · 5 M1911 · 6 bıçak · 7 bomba · Q iğne · Scroll)
+            Poligon Silahı (1-4 ana silah · 5 M1911 · 6 bıçak · 7/G bomba · Q iğne · Scroll)
           </span>
           <WeaponCardGrid
             selectedWeaponId={poligonWeaponId}

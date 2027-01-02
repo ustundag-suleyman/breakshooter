@@ -28,7 +28,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v1.8.7' as const;
+export const APP_VERSION = 'v1.9.0' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -398,6 +398,10 @@ export const BOT_DIFFICULTY_CONFIG: Readonly<
     fovHalfAngleRad: (55 * Math.PI) / 180,
     visionRangeMeters: 30,
     headAimBias: 0.15,
+    sprintTendency: 0.35,
+    sprintStaminaReserve: 40,
+    slideChance: 0.1,
+    slideDecisionCooldownMs: 4800,
   },
   medium: {
     id: 'medium',
@@ -415,6 +419,10 @@ export const BOT_DIFFICULTY_CONFIG: Readonly<
     fovHalfAngleRad: (60 * Math.PI) / 180,
     visionRangeMeters: 38,
     headAimBias: 0.38,
+    sprintTendency: 0.7,
+    sprintStaminaReserve: 25,
+    slideChance: 0.35,
+    slideDecisionCooldownMs: 2600,
   },
   hard: {
     id: 'hard',
@@ -432,6 +440,10 @@ export const BOT_DIFFICULTY_CONFIG: Readonly<
     fovHalfAngleRad: (65 * Math.PI) / 180,
     visionRangeMeters: 44,
     headAimBias: 0.62,
+    sprintTendency: 0.95,
+    sprintStaminaReserve: 10,
+    slideChance: 0.65,
+    slideDecisionCooldownMs: 1500,
   },
 } as const;
 
@@ -548,7 +560,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     magazineSize: 5,
     reserveAmmo: 30,
     reloadSeconds: 2.6,
-    moveSpeedMultiplier: 0.72,
+    moveSpeedMultiplier: 0.75,
     adsZoomFactor: 3.2,
     adsSpreadRad: 0.0006,
     baseSpreadRad: 0.045,
@@ -585,7 +597,7 @@ export const PISTOL_CONFIG: Readonly<PistolConfig> = {
   magazineSize: 7,
   reserveAmmo: 28,
   reloadSeconds: 1.35,
-  moveSpeedMultiplier: 1.08,
+  moveSpeedMultiplier: 1.15,
   adsZoomFactor: 1.15,
   baseSpreadRad: 0.008,
   airSpreadMultiplier: 2.6,
@@ -617,7 +629,7 @@ export const KNIFE_CONFIG: Readonly<KnifeConfig> = {
   rangeMeters: 2.3,
   cooldownMs: 625,
   coneHalfAngleRad: (22 * Math.PI) / 180,
-  moveSpeedMultiplier: 1.12,
+  moveSpeedMultiplier: 1.2,
 } as const;
 
 export const GRENADE_CONFIG: Readonly<GrenadeConfig> = {
@@ -726,15 +738,30 @@ export const PLAYER_PHYSICS = {
   standingEyeHeight: 1.62,
   crouchingHeight: 1.25,
   crouchingEyeHeight: 1.06,
-  walkSpeed: 5.5,
-  slowWalkSpeedMultiplier: 0.7,
-  slowWalkSpeed: 3.85,
-  crouchSpeed: 3.0,
+  slidingHeight: 1.25,
+  slidingEyeHeight: 0.95,
+  walkSpeed: 4.95,
+  sprintSpeedMultiplier: 1.25,
+  sprintSpeed: 6.1875,
+  crouchSpeed: 2.8,
   adsMoveSpeedMultiplier: 0.8,
   jumpVelocity: 6.2,
   gravity: 18.0,
   maxStepHeight: 0.36,
   maxStamina: 100,
+  staminaDrainPerSec: 25,
+  staminaRegenPerSec: 25,
+  staminaRegenDelaySec: 0.8,
+  staminaExhaustedRecoveryThreshold: 20,
+  slideDurationSec: 0.65,
+  slideStartSpeed: 8.0,
+  slideEndSpeed: 2.5,
+  slideStaminaCost: 20,
+  slideCooldownSec: 0.8,
+  slideCancelGraceSec: 0.12,
+  slideWallAbortMinSpeed: 1.0,
+  slideJumpMaxSpeedMultiplier: 1.15,
+  fireSprintSuppressSec: 0.22,
   respawnSeconds: 5.0,
   spawnProtectionSeconds: 3.0,
   poligonTargetRespawnSeconds: 3.0,

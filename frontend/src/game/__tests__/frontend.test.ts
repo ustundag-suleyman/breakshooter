@@ -34,7 +34,10 @@ import {
 } from '../../components/PixelOperatorAvatar.tsx';
 import { QuickNicknameModal } from '../../components/QuickNicknameModal.tsx';
 import { ScoreboardOverlay } from '../../components/ScoreboardOverlay.tsx';
-import { TabletTouchControls } from '../../components/TabletTouchControls.tsx';
+import {
+  JOYSTICK_SPRINT_THRESHOLD,
+  TabletTouchControls,
+} from '../../components/TabletTouchControls.tsx';
 import { WaitingLobbyView } from '../../components/WaitingLobbyView.tsx';
 import { WeaponCardGrid } from '../../components/WeaponCardGrid.tsx';
 import { WeaponPixelSprite } from '../../components/WeaponPixelSprite.tsx';
@@ -173,6 +176,7 @@ import { EffectsPool } from '../EffectsPool.ts';
 import {
   ADS_CAMERA_FOV_DEG,
   ADS_SENSITIVITY_MULTIPLIER,
+  BASE_CAMERA_FOV_DEG,
   CAMERA_LANDING_DIP_MAX,
   DEATH_FALL_3P_ANGLE_RAD,
   DEATH_FALL_3P_STAY_END_SEC,
@@ -186,12 +190,17 @@ import {
   DEATH_FALL_REDUCED_SOUND_AT_SEC,
   DEATH_FALL_SOUND_AT_SEC,
   FOOTSTEP_MIN_SPEED,
+  SLIDE_CAMERA_ROLL_RAD,
+  SLIDE_FOV_BONUS_DEG,
+  SPRINT_FOV_BONUS_DEG,
   WALK_CAMERA_BOB_AMPLITUDES,
   canUseAds,
   computeDamageCornerDecaySec,
   computeDamageCornerPeak,
   computeCrosshairMoveSpreadPx,
   computeCrosshairGapPx,
+  computeDynamicTargetFovDeg,
+  computeSlideCameraRollRad,
   getWeaponDisplayName,
   computeKdRatio,
   computeReloadShellCount,
@@ -205,6 +214,7 @@ import {
   getAvailableEquipmentSlots,
   getSlotMoveSpeedMultiplier,
   resolveDesktopCrouchInput,
+  resolveGrenadeToggleSlot,
   shouldPlayFootstep,
   sortMatchStatsAndPickMvp,
 } from '../equipment.ts';
@@ -305,6 +315,13 @@ function makePhysicsState(overrides: Partial<PlayerPhysicsState> = {}): PlayerPh
     stamina: PLAYER_PHYSICS.maxStamina,
     sprintExhausted: false,
     staminaRegenDelayRemaining: 0,
+    isSprinting: false,
+    isSliding: false,
+    slideRemainingSec: 0,
+    slideCooldownRemaining: 0,
+    slideDirX: 0,
+    slideDirZ: 0,
+    sprintSuppressRemaining: 0,
     ...overrides,
   };
 }
@@ -346,6 +363,14 @@ function makeNetPlayer(overrides: Partial<PlayerNetState> = {}): PlayerNetState 
     reloadRemainingMs: 0,
     stamina: PLAYER_PHYSICS.maxStamina,
     sprintExhausted: false,
+    staminaRegenDelayRemaining: 0,
+    isSprinting: false,
+    isSliding: false,
+    slideDirX: 0,
+    slideDirZ: 0,
+    slideRemainingSec: 0,
+    slideCooldownRemaining: 0,
+    sprintSuppressRemaining: 0,
     spawnProtected: false,
     spawnProtectionRemainingMs: 0,
     respawnRemainingMs: 0,
@@ -457,7 +482,7 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.5 Shift -%30 
     expect(controller.getState().z).toBeCloseTo(predictedZ, 2);
   });
 
-  it('Shift (walk: true) tüm yönlerde -%30 yavaş yürüme (3.85 m/s) uygular, ADS ile birleşir (3.08 m/s) ve eğilme önceliklidir (3.0 m/s)', () => {
+  it('Shift (sprint: true) 360° tüm yönlerde +%25 hızlı koşu (6.1875 m/s) uygular, stamina tüketir ve ADS/ateş anında keser', () => {
     const dirs: ReadonlyArray<{ forward: number; strafe: number }> = [
       { forward: 1, strafe: 0 },
       { forward: -1, strafe: 0 },
@@ -474,8 +499,8 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.5 Shift -%30 
           dt: SERVER_TICK_DT,
           forward: dir.forward,
           strafe: dir.strafe,
-          walk: true,
-          sprint: false,
+          walk: false,
+          sprint: true,
           crouch: false,
           jump: false,
           ads: false,
@@ -484,24 +509,23 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.5 Shift -%30 
         },
         1.0
       );
-      expect(pkt.walk).toBe(true);
-      expect(pkt.sprint).toBe(false);
+      expect(pkt.sprint).toBe(true);
       const speed = Math.hypot(ctrl.getState().vx, ctrl.getState().vz);
-      expect(speed).toBeCloseTo(PLAYER_PHYSICS.slowWalkSpeed, 4);
-      expect(ctrl.getState().stamina).toBe(100);
-      expect(ctrl.getState().sprintExhausted).toBe(false);
+      expect(speed).toBeCloseTo(PLAYER_PHYSICS.sprintSpeed, 4);
+      expect(ctrl.getState().isSprinting).toBe(true);
+      expect(ctrl.getState().stamina).toBeLessThan(PLAYER_PHYSICS.maxStamina);
     }
 
-    // Shift + ADS birlikte: 5.5 * 0.7 * 0.8 = 3.08 m/s
-    const adsWalkCtrl = new LocalPredictionController(makePhysicsState());
-    adsWalkCtrl.reconcile(makeNetPlayer({ lastProcessedSeq: 0 }));
-    const adsWalkPkt = adsWalkCtrl.applyLocalStep(
+    // ADS açıkken sprint anında kesilir ve ADS yürüme hızı (4.95 * 0.8 = 3.96 m/s) uygulanır
+    const adsCtrl = new LocalPredictionController(makePhysicsState());
+    adsCtrl.reconcile(makeNetPlayer({ lastProcessedSeq: 0 }));
+    adsCtrl.applyLocalStep(
       {
         dt: SERVER_TICK_DT,
         forward: 1,
         strafe: 0,
-        walk: true,
-        sprint: false,
+        walk: false,
+        sprint: true,
         crouch: false,
         jump: false,
         ads: true,
@@ -510,24 +534,21 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.5 Shift -%30 
       },
       1.0
     );
-    expect(adsWalkPkt.walk).toBe(true);
-    expect(adsWalkPkt.ads).toBe(true);
-    expect(Math.hypot(adsWalkCtrl.getState().vx, adsWalkCtrl.getState().vz)).toBeCloseTo(
-      PLAYER_PHYSICS.walkSpeed *
-        PLAYER_PHYSICS.slowWalkSpeedMultiplier *
-        PLAYER_PHYSICS.adsMoveSpeedMultiplier,
+    expect(adsCtrl.getState().isSprinting).toBe(false);
+    expect(Math.hypot(adsCtrl.getState().vx, adsCtrl.getState().vz)).toBeCloseTo(
+      PLAYER_PHYSICS.walkSpeed * PLAYER_PHYSICS.adsMoveSpeedMultiplier,
       4
     );
 
-    // Eğilme + Shift durumunda eğilme hızı (3.0 m/s) önceliklidir, ekstra yavaşlatmaz
-    const crouchWalkCtrl = new LocalPredictionController(makePhysicsState());
-    crouchWalkCtrl.reconcile(makeNetPlayer({ lastProcessedSeq: 0 }));
-    crouchWalkCtrl.applyLocalStep(
+    // Çömelme (sprint kapalı) hızı 2.80 m/s'dir
+    const crouchCtrl = new LocalPredictionController(makePhysicsState());
+    crouchCtrl.reconcile(makeNetPlayer({ lastProcessedSeq: 0 }));
+    crouchCtrl.applyLocalStep(
       {
         dt: SERVER_TICK_DT,
         forward: 1,
         strafe: 0,
-        walk: true,
+        walk: false,
         sprint: false,
         crouch: true,
         jump: false,
@@ -537,62 +558,101 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.5 Shift -%30 
       },
       1.0
     );
-    expect(Math.hypot(crouchWalkCtrl.getState().vx, crouchWalkCtrl.getState().vz)).toBeCloseTo(
+    expect(crouchCtrl.getState().isCrouching).toBe(true);
+    expect(Math.hypot(crouchCtrl.getState().vx, crouchCtrl.getState().vz)).toBeCloseTo(
       PLAYER_PHYSICS.crouchSpeed,
       4
     );
   });
 
-  it('hızlı koşma (sprint: true) artık hız artışı sağlamaz; ADS açıkken yatay hız %20 düşer (4.4 m/s)', () => {
+  it('v1.9.0 LocalPredictionController BO7 Slide + Slide-Cancel ve stamina sunucu mutabakatını sıfır kaymayla yapar', () => {
     const ctrl = new LocalPredictionController(makePhysicsState());
-    ctrl.reconcile(makeNetPlayer({ lastProcessedSeq: 0 }));
+    ctrl.reconcile(makeNetPlayer({ x: 0, y: 0, z: -13.5, lastProcessedSeq: 0 }));
 
-    ctrl.applyLocalStep(
+    // 1. Önce 1 tick sprint başlat, sonra 2. tick'te C (slide: true) tetikle
+    const p1 = ctrl.applyLocalStep(
       {
         dt: SERVER_TICK_DT,
         forward: 1,
         strafe: 0,
-        walk: false,
         sprint: true,
         crouch: false,
         jump: false,
+        slide: false,
         ads: false,
         yaw: Math.PI,
         pitch: 0,
       },
       1.0
     );
-    expect(Math.hypot(ctrl.getState().vx, ctrl.getState().vz)).toBeCloseTo(
-      PLAYER_PHYSICS.walkSpeed,
-      4
-    );
-    expect(ctrl.getState().stamina).toBe(100);
-    expect(ctrl.getState().sprintExhausted).toBe(false);
-
-    const adsCtrl = new LocalPredictionController(makePhysicsState());
-    adsCtrl.reconcile(makeNetPlayer({ lastProcessedSeq: 0 }));
-    adsCtrl.applyLocalStep(
+    const p2 = ctrl.applyLocalStep(
       {
         dt: SERVER_TICK_DT,
         forward: 1,
         strafe: 0,
-        walk: false,
-        sprint: false,
+        sprint: true,
         crouch: false,
         jump: false,
-        ads: true,
+        slide: true,
+        ads: false,
         yaw: Math.PI,
         pitch: 0,
       },
       1.0
     );
-    expect(Math.hypot(adsCtrl.getState().vx, adsCtrl.getState().vz)).toBeCloseTo(
-      PLAYER_PHYSICS.walkSpeed * PLAYER_PHYSICS.adsMoveSpeedMultiplier,
-      4
+    expect(p1.seq).toBe(1);
+    expect(p2.slide).toBe(true);
+    expect(ctrl.getState().isSliding).toBe(true);
+    expect(ctrl.getState().stamina).toBeLessThanOrEqual(80);
+    expect(Math.hypot(ctrl.getState().vx, ctrl.getState().vz)).toBeGreaterThan(6.5);
+
+    // 2. Sunucudan kayma başlangıç snapshot'ı gelince stamina/slide alanları sıfır sapmayla mutabık kalır
+    const snapState = { ...ctrl.getState() };
+    ctrl.reconcile(
+      makeNetPlayer({
+        x: snapState.x,
+        y: snapState.y,
+        z: snapState.z,
+        vx: snapState.vx,
+        vy: snapState.vy,
+        vz: snapState.vz,
+        isSprinting: snapState.isSprinting,
+        isSliding: snapState.isSliding,
+        slideDirX: snapState.slideDirX,
+        slideDirZ: snapState.slideDirZ,
+        slideRemainingSec: snapState.slideRemainingSec,
+        slideCooldownRemaining: snapState.slideCooldownRemaining,
+        stamina: snapState.stamina,
+        sprintExhausted: snapState.sprintExhausted,
+        staminaRegenDelayRemaining: snapState.staminaRegenDelayRemaining,
+        sprintSuppressRemaining: snapState.sprintSuppressRemaining,
+        lastProcessedSeq: p2.seq,
+      })
     );
+    expect(ctrl.getState().isSliding).toBe(true);
+    expect(ctrl.getState().stamina).toBeCloseTo(snapState.stamina, 3);
+
+    // 3. Space ile Slide-Jump iptali -> kayma biter, cooldown 0.8 sn başlar
+    ctrl.applyLocalStep(
+      {
+        dt: SERVER_TICK_DT,
+        forward: 1,
+        strafe: 0,
+        sprint: false,
+        crouch: false,
+        jump: true,
+        slide: false,
+        ads: false,
+        yaw: Math.PI,
+        pitch: 0,
+      },
+      1.0
+    );
+    expect(ctrl.getState().isSliding).toBe(false);
+    expect(ctrl.getState().slideCooldownRemaining).toBeGreaterThan(0.7);
   });
 
-  it('mutabakatta M1911 (+8%), bıçak (+12%), bomba (1.0) ve ana silah hız çarpanlarını uygular', () => {
+  it('mutabakatta M1911 (+15%), bıçak (+20%), bomba (1.0), SMG (+10%) ve Sniper (0.75) hız çarpanlarını uygular', () => {
     const controller = new LocalPredictionController(makePhysicsState());
 
     controller.reconcile(makeNetPlayer({ activeSlot: 'pistol', weaponId: 'rifle' }));
@@ -608,14 +668,36 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.5 Shift -%30 
     expect(controller.getState().moveSpeedMultiplier).toBe(WEAPONS.smg.moveSpeedMultiplier);
 
     controller.reconcile(makeNetPlayer({ activeSlot: 'primary', weaponId: 'sniper' }));
-    expect(controller.getState().moveSpeedMultiplier).toBe(0.72);
+    expect(controller.getState().moveSpeedMultiplier).toBe(0.75);
     expect(controller.getState().moveSpeedMultiplier).toBe(WEAPONS.sniper.moveSpeedMultiplier);
   });
 
-  it('diğer oyuncuları iki snapshot arasında pürüzsüz interpole eder ve doğuş sıçramasını anında uygular', () => {
+  it('diğer oyuncuları iki snapshot arasında pürüzsüz interpole eder, sprint/slide alanlarını taşır ve doğuş sıçramasını anında uygular', () => {
     const interp = new RemotePlayerInterpolator();
-    interp.pushSnapshot(1000, [makeNetPlayer({ id: 'enemy', x: 0, z: 0, yaw: 0 })]);
-    interp.pushSnapshot(1100, [makeNetPlayer({ id: 'enemy', x: 0.6, z: 0.8, yaw: Math.PI / 2 })]);
+    interp.pushSnapshot(1000, [
+      makeNetPlayer({
+        id: 'enemy',
+        x: 0,
+        z: 0,
+        yaw: 0,
+        isSprinting: false,
+        isSliding: true,
+        slideDirX: 0,
+        slideDirZ: -1,
+      }),
+    ]);
+    interp.pushSnapshot(1100, [
+      makeNetPlayer({
+        id: 'enemy',
+        x: 0.6,
+        z: 0.8,
+        yaw: Math.PI / 2,
+        isSprinting: false,
+        isSliding: true,
+        slideDirX: 1,
+        slideDirZ: 0,
+      }),
+    ]);
 
     const out: InterpolatedRemotePose = {
       x: 0,
@@ -625,6 +707,10 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.5 Shift -%30 
       yaw: 0,
       pitch: 0,
       isCrouching: false,
+      isSprinting: false,
+      isSliding: false,
+      slideDirX: 0,
+      slideDirZ: 0,
       isGrounded: true,
       isAlive: false,
       awaitingDeploy: false,
@@ -636,11 +722,18 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.5 Shift -%30 
     expect(out.x).toBeCloseTo(0.3, 3);
     expect(out.z).toBeCloseTo(0.4, 3);
     expect(out.yaw).toBeCloseTo(Math.PI / 4, 3);
+    expect(out.isSliding).toBe(true);
+    expect(out.slideDirX).toBeCloseTo(0.5, 3);
+    expect(out.slideDirZ).toBeCloseTo(-0.5, 3);
 
-    interp.pushSnapshot(1200, [makeNetPlayer({ id: 'enemy', x: 10, z: 20, yaw: Math.PI })]);
+    interp.pushSnapshot(1200, [
+      makeNetPlayer({ id: 'enemy', x: 10, z: 20, yaw: Math.PI, isSprinting: true, isSliding: false }),
+    ]);
     interp.sample('enemy', 1150, out);
     expect(out.x).toBe(10);
     expect(out.z).toBe(20);
+    expect(out.isSprinting).toBe(true);
+    expect(out.isSliding).toBe(false);
   });
 });
 
@@ -700,25 +793,25 @@ describe('v0.4 1P/3P Pixel-Art Tisaş M1911, Silahlar, TurboDuty Kinematiği ve 
     // Tisaş M1911 slot geçişi -> draw animasyonu sıfırdan başlar
     vm.setActiveSlot('pistol');
     expect(vm.getDrawProgress()).toBe(0);
-    vm.update(0.09, 5.5, true, false, false, 1, 0);
+    vm.update(0.09, 4.95, true, false, false, false, 1, 0);
     expect(vm.getDrawProgress()).toBeCloseTo(0.5, 2);
-    vm.update(0.12, 5.5, true, false, false, 1, 0);
+    vm.update(0.12, 4.95, true, false, false, false, 1, 0);
     expect(vm.getDrawProgress()).toBe(1);
 
     // Mouse sway tepki verir ve hareketsizken sıfıra sönümlenir
     vm.pushLookDelta(35, -20);
-    vm.update(0.016, 0, true, false, false, 0, 0);
+    vm.update(0.016, 0, true, false, false, false, 0, 0);
     const swayAfterMove = vm.getSwayOffsets();
     expect(Math.abs(swayAfterMove.x)).toBeGreaterThan(0);
     expect(Math.abs(swayAfterMove.roll)).toBeGreaterThan(0);
 
     // M1911 ateş & 1.35 sn şarjör animasyonu (mag drop + slide pull)
     vm.triggerFire();
-    vm.update(0.016, 0, true, false, false, 0, 0);
+    vm.update(0.016, 0, true, false, false, false, 0, 0);
     vm.setReloadState(true, 0.35);
-    vm.update(0.016, 0, true, false, false, 0, 0);
+    vm.update(0.016, 0, true, false, false, false, 0, 0);
     vm.setReloadState(true, 0.8);
-    vm.update(0.016, 0, true, false, false, 0, 0);
+    vm.update(0.016, 0, true, false, false, false, 0, 0);
     vm.setReloadState(false, 0);
 
     // v0.7 Beretta DT11 6 fişek kırmızı 12 cal yükleme
@@ -751,14 +844,14 @@ describe('v0.4 1P/3P Pixel-Art Tisaş M1911, Silahlar, TurboDuty Kinematiği ve 
     vm.update(0.016, 0, true, false);
     expect(vm.isHealInjectorVisible()).toBe(false);
 
-    // Bıçak & El Bombası
+    // Bıçak & El Bombası (sprint & slide pozları dahil)
     vm.setActiveSlot('knife');
     vm.triggerMelee();
-    vm.update(0.1, 6.0, true, false, true, -1, 0);
+    vm.update(0.1, 6.1875, true, false, true, false, -1, 0);
     vm.setActiveSlot('grenade');
     vm.triggerGrenadeThrow();
     vm.setActiveSlot('primary');
-    vm.update(0.3, 0, true, false, false, 0, 0);
+    vm.update(0.3, 8.0, true, false, false, true, 0, 0);
 
     vm.dispose();
   });
@@ -1343,12 +1436,10 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     atlas.dispose();
   });
 
-  it('v0.7 C aç/kapa eğilme (resolveDesktopCrouchInput), Beretta 1..6 fişek, slot hız çarpanları ve belirgin 4 köşe hasar eğrisini doğru hesaplar', () => {
-    // v0.7 #2: C toggle + Ctrl hold yedeği
-    expect(resolveDesktopCrouchInput(false, false)).toBe(false);
-    expect(resolveDesktopCrouchInput(true, false)).toBe(true);
-    expect(resolveDesktopCrouchInput(false, true)).toBe(true);
-    expect(resolveDesktopCrouchInput(true, true)).toBe(true);
+  it('v1.9.0 Ctrl toggle eğilme (resolveDesktopCrouchInput), Beretta 1..6 fişek, yeni slot hız çarpanları ve belirgin 4 köşe hasar eğrisini doğru hesaplar', () => {
+    // v1.9.0: Yalnızca Ctrl aç/kapa (toggle) eğilme
+    expect(resolveDesktopCrouchInput(false)).toBe(false);
+    expect(resolveDesktopCrouchInput(true)).toBe(true);
 
     // v0.7 #3: Beretta 6 fişek (1..6)
     expect(computeReloadShellCount('shotgun', 0, 30)).toBe(6);
@@ -1357,11 +1448,11 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     expect(computeReloadShellCount('shotgun', 0, 2)).toBe(2);
     expect(computeReloadShellCount('pistol', 3, 14)).toBe(4);
 
-    expect(getSlotMoveSpeedMultiplier('rifle', 'pistol')).toBe(1.08);
-    expect(getSlotMoveSpeedMultiplier('rifle', 'knife')).toBe(1.12);
+    expect(getSlotMoveSpeedMultiplier('rifle', 'pistol')).toBe(1.15);
+    expect(getSlotMoveSpeedMultiplier('rifle', 'knife')).toBe(1.2);
     expect(getSlotMoveSpeedMultiplier('smg', 'grenade')).toBe(1.0);
     expect(getSlotMoveSpeedMultiplier('smg', 'primary')).toBe(1.1);
-    expect(getSlotMoveSpeedMultiplier('sniper', 'primary')).toBe(0.72);
+    expect(getSlotMoveSpeedMultiplier('sniper', 'primary')).toBe(0.75);
 
     // v0.7 #4: Belirginleştirilmiş 4 köşe kırmızı hasar eğrisi
     expect(computeDamageCornerPeak(0)).toBeCloseTo(0.58, 4);
@@ -1401,7 +1492,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     expect(empty.mvp).toBeNull();
   });
 
-  it('v0.5 evaluateWalkCameraBob dururken/havada/reducedMotion iken 0, walk > slowWalk > crouch sıralaması ve ADS %75 sönümü üretir', () => {
+  it('v1.9.0 evaluateWalkCameraBob dururken/havada/slide/reducedMotion iken 0, sprint > walk > crouch sıralaması ve ADS %75 sönümü üretir', () => {
     expect(CAMERA_LANDING_DIP_MAX).toBeCloseTo(0.055, 4);
 
     // Dururken -> tam 0
@@ -1420,9 +1511,21 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     expect(
       evaluateWalkCameraBob({
         phase: Math.PI / 4,
-        speedHoriz: 5.5,
+        speedHoriz: 4.95,
         isGrounded: false,
         stance: 'walk',
+        adsBlend: 0,
+        reducedMotion: false,
+      })
+    ).toEqual({ offsetX: 0, offsetY: 0, rollRad: 0, pitchRad: 0 });
+
+    // Kayma ('slide') -> tam 0 (ayrı ±7° slideRoll uygulanır)
+    expect(
+      evaluateWalkCameraBob({
+        phase: Math.PI / 4,
+        speedHoriz: 8.0,
+        isGrounded: true,
+        stance: 'slide',
         adsBlend: 0,
         reducedMotion: false,
       })
@@ -1432,7 +1535,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     expect(
       evaluateWalkCameraBob({
         phase: Math.PI / 4,
-        speedHoriz: 5.5,
+        speedHoriz: 4.95,
         isGrounded: true,
         stance: 'walk',
         adsBlend: 0,
@@ -1440,20 +1543,20 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
       })
     ).toEqual({ offsetX: 0, offsetY: 0, rollRad: 0, pitchRad: 0 });
 
-    // Tepe fazlarında walk > slowWalk > crouch ve tam tasarım genlikleri
+    // Tepe fazlarında sprint > walk > crouch ve tam tasarım genlikleri
+    const sprintVert = evaluateWalkCameraBob({
+      phase: Math.PI / 4,
+      speedHoriz: PLAYER_PHYSICS.sprintSpeed,
+      isGrounded: true,
+      stance: 'sprint',
+      adsBlend: 0,
+      reducedMotion: false,
+    });
     const walkVert = evaluateWalkCameraBob({
       phase: Math.PI / 4,
       speedHoriz: PLAYER_PHYSICS.walkSpeed,
       isGrounded: true,
       stance: 'walk',
-      adsBlend: 0,
-      reducedMotion: false,
-    });
-    const slowVert = evaluateWalkCameraBob({
-      phase: Math.PI / 4,
-      speedHoriz: PLAYER_PHYSICS.slowWalkSpeed,
-      isGrounded: true,
-      stance: 'slowWalk',
       adsBlend: 0,
       reducedMotion: false,
     });
@@ -1466,30 +1569,29 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
       reducedMotion: false,
     });
 
+    expect(sprintVert.offsetY).toBeCloseTo(WALK_CAMERA_BOB_AMPLITUDES.sprint.vertical, 5);
+    expect(sprintVert.pitchRad).toBeCloseTo(WALK_CAMERA_BOB_AMPLITUDES.sprint.pitch, 5);
     expect(walkVert.offsetY).toBeCloseTo(WALK_CAMERA_BOB_AMPLITUDES.walk.vertical, 5);
     expect(walkVert.pitchRad).toBeCloseTo(WALK_CAMERA_BOB_AMPLITUDES.walk.pitch, 5);
-    expect(slowVert.offsetY).toBeCloseTo(WALK_CAMERA_BOB_AMPLITUDES.slowWalk.vertical, 5);
-    expect(slowVert.pitchRad).toBeCloseTo(WALK_CAMERA_BOB_AMPLITUDES.slowWalk.pitch, 5);
     expect(crouchVert.offsetY).toBeCloseTo(WALK_CAMERA_BOB_AMPLITUDES.crouch.vertical, 5);
     expect(crouchVert.pitchRad).toBeCloseTo(WALK_CAMERA_BOB_AMPLITUDES.crouch.pitch, 5);
 
-    expect(walkVert.offsetY).toBeGreaterThan(slowVert.offsetY);
-    expect(slowVert.offsetY).toBeGreaterThan(crouchVert.offsetY);
-    expect(walkVert.offsetY).toBeLessThanOrEqual(0.025);
+    expect(sprintVert.offsetY).toBeGreaterThan(walkVert.offsetY);
+    expect(walkVert.offsetY).toBeGreaterThan(crouchVert.offsetY);
 
+    const sprintHoriz = evaluateWalkCameraBob({
+      phase: 0,
+      speedHoriz: PLAYER_PHYSICS.sprintSpeed,
+      isGrounded: true,
+      stance: 'sprint',
+      adsBlend: 0,
+      reducedMotion: false,
+    });
     const walkHoriz = evaluateWalkCameraBob({
       phase: 0,
       speedHoriz: PLAYER_PHYSICS.walkSpeed,
       isGrounded: true,
       stance: 'walk',
-      adsBlend: 0,
-      reducedMotion: false,
-    });
-    const slowHoriz = evaluateWalkCameraBob({
-      phase: 0,
-      speedHoriz: PLAYER_PHYSICS.slowWalkSpeed,
-      isGrounded: true,
-      stance: 'slowWalk',
       adsBlend: 0,
       reducedMotion: false,
     });
@@ -1502,14 +1604,14 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
       reducedMotion: false,
     });
 
+    expect(sprintHoriz.offsetX).toBeCloseTo(0.017, 5);
+    expect(sprintHoriz.rollRad).toBeCloseTo(0.0085, 5);
     expect(walkHoriz.offsetX).toBeCloseTo(0.012, 5);
     expect(walkHoriz.rollRad).toBeCloseTo(0.006, 5);
-    expect(slowHoriz.offsetX).toBeCloseTo(0.007, 5);
-    expect(slowHoriz.rollRad).toBeCloseTo(0.0035, 5);
     expect(crouchHoriz.offsetX).toBeCloseTo(0.006, 5);
     expect(crouchHoriz.rollRad).toBeCloseTo(0.0028, 5);
-    expect(walkHoriz.offsetX).toBeGreaterThan(slowHoriz.offsetX);
-    expect(slowHoriz.offsetX).toBeGreaterThan(crouchHoriz.offsetX);
+    expect(sprintHoriz.offsetX).toBeGreaterThan(walkHoriz.offsetX);
+    expect(walkHoriz.offsetX).toBeGreaterThan(crouchHoriz.offsetX);
 
     // ADS açıkken (adsBlend = 1) tüm bileşenler tam %75 sönümlenir (× 0.25)
     const walkAdsVert = evaluateWalkCameraBob({
@@ -1539,25 +1641,26 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     expect(formatHitZoneLabel('lower')).toBe('Alt Gövde');
   });
 
-  it('v0.7.1 shouldPlayFootstep yalnızca normal ayakta yürürken yerde ve yeterli hızda true döner; slowWalk ve crouch her zaman false', () => {
+  it('v1.9.0 shouldPlayFootstep walk ve sprint için yerde ve yeterli hızda true döner; crouch ve slide her zaman false', () => {
     expect(FOOTSTEP_MIN_SPEED).toBe(0.8);
 
-    // Normal ayakta yürüme, yerde ve yeterli hız -> true
+    // Normal ayakta yürüme & hızlı koşu, yerde ve yeterli hız -> true
     expect(shouldPlayFootstep('walk', true, FOOTSTEP_MIN_SPEED)).toBe(true);
     expect(shouldPlayFootstep('walk', true, PLAYER_PHYSICS.walkSpeed)).toBe(true);
+    expect(shouldPlayFootstep('sprint', true, PLAYER_PHYSICS.sprintSpeed)).toBe(true);
 
-    // Shift yavaş yürüme ('slowWalk') -> her zaman false
-    expect(shouldPlayFootstep('slowWalk', true, PLAYER_PHYSICS.slowWalkSpeed)).toBe(false);
-    expect(shouldPlayFootstep('slowWalk', true, PLAYER_PHYSICS.walkSpeed)).toBe(false);
-    expect(shouldPlayFootstep('slowWalk', false, PLAYER_PHYSICS.slowWalkSpeed)).toBe(false);
-
-    // C/Ctrl eğilme ('crouch') -> her zaman false
+    // Ctrl eğilme ('crouch') -> tek sessiz hareket, her zaman false
     expect(shouldPlayFootstep('crouch', true, PLAYER_PHYSICS.crouchSpeed)).toBe(false);
     expect(shouldPlayFootstep('crouch', true, PLAYER_PHYSICS.walkSpeed)).toBe(false);
     expect(shouldPlayFootstep('crouch', false, PLAYER_PHYSICS.crouchSpeed)).toBe(false);
 
+    // Kayma ('slide') -> sürtünme sesi kullanır, ayak sesi her zaman false
+    expect(shouldPlayFootstep('slide', true, PLAYER_PHYSICS.slideStartSpeed)).toBe(false);
+    expect(shouldPlayFootstep('slide', false, PLAYER_PHYSICS.slideStartSpeed)).toBe(false);
+
     // Havada -> false
     expect(shouldPlayFootstep('walk', false, PLAYER_PHYSICS.walkSpeed)).toBe(false);
+    expect(shouldPlayFootstep('sprint', false, PLAYER_PHYSICS.sprintSpeed)).toBe(false);
 
     // Düşük veya geçersiz hız -> false
     expect(shouldPlayFootstep('walk', true, 0)).toBe(false);
@@ -1568,7 +1671,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
     expect(shouldPlayFootstep('walk', true, Number.POSITIVE_INFINITY)).toBe(false);
   });
 
-  it('AudioEngine.playFootstep walk duruşunda 0.14625 / 0.18525 tepe kazancı üretir; slowWalk ve crouch 0 düğüm üretir, iniş darbesi korunur', () => {
+  it('AudioEngine.playFootstep walk (0.14625/0.18525) ve sprint (1.32x/1.08x) üretir; crouch 0 düğüm üretir, playSlideStart/stopSlide ve iniş darbesi çalışır', () => {
     type MockOscillator = {
       type: OscillatorType;
       frequency: {
@@ -1676,9 +1779,8 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
 
     vi.stubGlobal('window', { AudioContext: audioContextCtor });
     try {
-      // İlk koruma: bağlam henüz açılmamışken slowWalk/crouch AudioContext bile oluşturmaz
+      // İlk koruma: bağlam henüz açılmamışken crouch AudioContext bile oluşturmaz
       const coldAudio = new AudioEngine();
-      coldAudio.playFootstep('slowWalk');
       coldAudio.playFootstep('crouch');
       expect(audioContextCtor).not.toHaveBeenCalled();
 
@@ -1689,8 +1791,7 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
 
       clearRecordedNodes();
 
-      // Shift yavaş yürüme ve C/Ctrl eğilme -> 0 ses düğümü
-      audio.playFootstep('slowWalk');
+      // Ctrl eğilme ('crouch') -> 0 ses düğümü
       audio.playFootstep('crouch');
       expect(createOscillator).not.toHaveBeenCalled();
       expect(createBufferSource).not.toHaveBeenCalled();
@@ -1746,6 +1847,26 @@ describe('v0.4 4 Slot Scroll, Silah Bazlı ADS FOV, 1P/3P Ölüm Yere Düşme ve
       );
       expect(gains[1].gain.setValueAtTime).toHaveBeenCalledWith(0.18525, 1.0);
 
+      // Sprint ('sprint') -> 1.32x kazanç ve 1.08x perde
+      clearRecordedNodes();
+      audio.playFootstep('sprint');
+      expect(createOscillator).toHaveBeenCalledTimes(1);
+      expect(createBufferSource).toHaveBeenCalledTimes(1);
+      expect(gains[0].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.14625 * 1.32, 6);
+      expect(gains[1].gain.setValueAtTime.mock.calls[0][0]).toBeCloseTo(0.18525 * 1.32, 6);
+
+      // BO7 Kayma (playSlideStart / stopSlide) -> 3 katman (darbe + sürtünme + yerel whoosh) ve 60 ms yumuşak fade-out
+      clearRecordedNodes();
+      audio.playSlideStart('metal');
+      expect(createOscillator).toHaveBeenCalledTimes(1);
+      expect(createBufferSource).toHaveBeenCalledTimes(2);
+      expect(createBiquadFilter).toHaveBeenCalledTimes(2);
+      expect(filters[0].type).toBe('bandpass');
+      expect(filters[0].Q.value).toBe(2.4);
+      expect(filters[0].frequency.setValueAtTime).toHaveBeenCalledWith(1650, 1.0);
+      audio.stopSlide();
+      expect(gains[0].gain.setTargetAtTime).toHaveBeenCalledWith(0.0001, 1.0, 0.018);
+
       // Havadan yere iniş darbe sesi (playLandingImpact) kazançları ve düğümleriyle aynen korunur
       clearRecordedNodes();
       audio.playLandingImpact(0.75);
@@ -1777,12 +1898,12 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
 });
 
 describe('v1.8.5 Paylaşımlı sözleşme uyumu (Çoklu Harita, Bayrak Taşıma, AVM 1v1/2v2, Liman/Kasaba/Karlı Üs 4v4/6v6, Bitiş koşulları, Pompalı/Sniper Modu, Bot Sistemi & Silah dengesi)', () => {
-  it('v1.8.7 sürümünü, çoklu harita/mod/format/bitiş sabitlerini, varyant sözleşmesini, bot ve silah sabitlerini doğrular', () => {
+  it('v1.9.0 sürümünü, çoklu harita/mod/format/bitiş sabitlerini, varyant sözleşmesini, bot ve silah sabitlerini doğrular', () => {
     const frontendPkg = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
-    expect(APP_VERSION).toBe('v1.8.7');
-    expect(frontendPkg.version).toBe('1.8.7');
+    expect(APP_VERSION).toBe('v1.9.0');
+    expect(frontendPkg.version).toBe('1.9.0');
     expect(MAP_IDS).toEqual([
       'avm_food_court',
       'abandoned_port',
@@ -1902,10 +2023,11 @@ describe('v1.8.5 Paylaşımlı sözleşme uyumu (Çoklu Harita, Bayrak Taşıma,
     expect(GAME_MODE_DESCRIPTIONS.shotgun_only).toContain('Sadece Pompalı');
     expect(GAME_MODE_DESCRIPTIONS.sniper_only).toContain('Sadece Sniper');
 
-    expect(PLAYER_PHYSICS.walkSpeed).toBe(5.5);
-    expect(PLAYER_PHYSICS.slowWalkSpeedMultiplier).toBe(0.7);
-    expect(PLAYER_PHYSICS.slowWalkSpeed).toBeCloseTo(3.85, 4);
-    expect(PLAYER_PHYSICS.crouchSpeed).toBe(3.0);
+    expect(PLAYER_PHYSICS.walkSpeed).toBe(4.95);
+    expect(PLAYER_PHYSICS.sprintSpeedMultiplier).toBe(1.25);
+    expect(PLAYER_PHYSICS.sprintSpeed).toBeCloseTo(6.1875, 4);
+    expect(PLAYER_PHYSICS.crouchSpeed).toBe(2.8);
+    expect(PLAYER_PHYSICS.slidingEyeHeight).toBe(0.95);
     expect(PLAYER_PHYSICS.adsMoveSpeedMultiplier).toBe(0.8);
     expect(PLAYER_PHYSICS.spawnProtectionSeconds).toBe(3.0);
 
@@ -1941,13 +2063,13 @@ describe('v1.8.5 Paylaşımlı sözleşme uyumu (Çoklu Harita, Bayrak Taşıma,
     expect(calculateWeaponDamage(WEAPONS.smg, 5, 'upper')).toBe(12);
     expect(calculateWeaponDamage(WEAPONS.smg, 5, 'lower')).toBe(10);
 
-    // v1.7.1 silah dengesi: Barrett M82 100/70/60, 5/30 & moveSpeedMultiplier 0.72 (-%20)
+    // v1.9.0 silah dengesi: Barrett M82 100/70/60, 5/30 & moveSpeedMultiplier 0.75
     expect(WEAPONS.sniper.damagePerPellet).toBe(70);
     expect(WEAPONS.sniper.zoneDamage).toEqual({ head: 100, upper: 70, lower: 60 });
     expect(WEAPONS.sniper.magazineSize).toBe(5);
     expect(WEAPONS.sniper.reserveAmmo).toBe(30);
-    expect(WEAPONS.sniper.moveSpeedMultiplier).toBe(0.72);
-    expect(getSlotMoveSpeedMultiplier('sniper', 'primary')).toBe(0.72);
+    expect(WEAPONS.sniper.moveSpeedMultiplier).toBe(0.75);
+    expect(getSlotMoveSpeedMultiplier('sniper', 'primary')).toBe(0.75);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'head')).toBe(100);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'upper')).toBe(70);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'lower')).toBe(60);
@@ -2036,7 +2158,9 @@ function makeTestHud(overrides: Partial<HudTelemetry> = {}): HudTelemetry {
   return {
     mode: 'poligon', matchMode: 'team_deathmatch', gameMode: 'standard', fps: 60, hp: 42, maxHp: 100, isAlive: true,
     awaitingDeploy: false, deployRemainingMs: 0, respawnRemainingMs: 0,
-    isCrouching: false, isGrounded: true, isSlowWalking: false,
+    isCrouching: false, isGrounded: true, isSprinting: false, isSliding: false,
+    stamina: PLAYER_PHYSICS.maxStamina, maxStamina: PLAYER_PHYSICS.maxStamina,
+    sprintExhausted: false, slideCooldownRemaining: 0,
     weaponId: 'rifle', pendingWeaponId: 'rifle',
     activeSlot: 'primary', grenades: 1, healCharges: 1, isHealing: false, healProgress: 0,
     healCornerOpacity: 0, healToastSeq: 0, healToastAmount: 30, adsBlend: 0,
@@ -2212,17 +2336,15 @@ describe('v0.7.4 MPT-76 hareket artısı (+%30), 160×160 nişangah tuvali ve Po
     expect(crouchStill).toBe(-2);
     expect(computeCrosshairGapPx(8.5, crouchStill, 0)).toBeCloseTo(6.8, 3);
 
-    // Eğilip yürüme (3.0 m/s) -> ~15.53 px
+    // Eğilip yürüme (2.80 m/s) -> çömelme bonusu uygulanır
     const crouchWalk = computeCrosshairMoveSpreadPx('rifle', 'primary', true, PLAYER_PHYSICS.crouchSpeed);
-    expect(crouchWalk).toBeCloseTo(-2 + 25.12 * (3.0 / 5.5) * 0.75, 4);
-    expect(computeCrosshairGapPx(8.5, crouchWalk, 0)).toBeCloseTo(15.535, 2);
+    expect(crouchWalk).toBeCloseTo(-2 + 25.12 * (2.8 / 4.95) * 0.75, 4);
 
-    // Shift yavaş yürüme (3.85 m/s) -> ~23.45 px
-    const slowWalk = computeCrosshairMoveSpreadPx('rifle', 'primary', false, PLAYER_PHYSICS.slowWalkSpeed);
-    expect(slowWalk).toBeCloseTo(17.584, 3);
-    expect(computeCrosshairGapPx(8.5, slowWalk, 0)).toBeCloseTo(23.446, 2);
+    // Kayma sırasında (isSliding: true) çömelme bonusu uygulanmaz
+    const slideSpread = computeCrosshairMoveSpreadPx('rifle', 'primary', false, PLAYER_PHYSICS.walkSpeed, true);
+    expect(slideSpread).toBeCloseTo(25.12, 4);
 
-    // Tam hız (5.5 m/s) -> moveSpread 25.12, hipfire gap 29.852 px (kabul 29-31 px)
+    // Tam yürüme hızı (4.95 m/s) -> moveSpread 25.12, hipfire gap 29.852 px (kabul 29-31 px)
     const fullSpeedSpread = computeCrosshairMoveSpreadPx('rifle', 'primary', false, PLAYER_PHYSICS.walkSpeed);
     expect(fullSpeedSpread).toBeCloseTo(25.12, 4);
     const fullSpeedGap = computeCrosshairGapPx(8.5, fullSpeedSpread, 0);
@@ -2234,18 +2356,26 @@ describe('v0.7.4 MPT-76 hareket artısı (+%30), 160×160 nişangah tuvali ve Po
     expect(computeCrosshairGapPx(5.5, 0, 1)).toBeCloseTo(5.5, 3);
     expect(computeCrosshairGapPx(5.5, fullSpeedSpread, 1)).toBeCloseTo(5.5 + 25.12 * 0.55, 3);
 
-    // v1.4.0 UZI yürürken +%30 nişangâh genişlemesi (~19.53 px = taban 11.0 px'in 1.775x'i)
+    // v1.4.0 / v1.9.0 UZI yürürken (4.95 m/s) +%30 nişangâh genişlemesi (~19.53 px)
     expect(computeCrosshairMoveSpreadPx('smg', 'primary', false, 0)).toBe(0);
-    expect(computeCrosshairMoveSpreadPx('smg', 'primary', false, 5.5)).toBeCloseTo(8.98, 4);
-    expect(11.0 + computeCrosshairMoveSpreadPx('smg', 'primary', false, 5.5) * 0.95).toBeCloseTo(19.531, 3);
+    expect(computeCrosshairMoveSpreadPx('smg', 'primary', false, PLAYER_PHYSICS.walkSpeed)).toBeCloseTo(8.98, 4);
+    expect(
+      11.0 + computeCrosshairMoveSpreadPx('smg', 'primary', false, PLAYER_PHYSICS.walkSpeed) * 0.95
+    ).toBeCloseTo(19.531, 3);
     expect(computeCrosshairMoveSpreadPx('smg', 'primary', true, 0)).toBe(-2);
     expect(
       computeCrosshairMoveSpreadPx('smg', 'primary', true, PLAYER_PHYSICS.crouchSpeed)
-    ).toBeCloseTo(-2 + 8.98 * (3.0 / 5.5) * 0.75, 4);
+    ).toBeCloseTo(-2 + 8.98 * (2.8 / 4.95) * 0.75, 4);
 
-    // Pompalı ve tabanca slotu değişmez
-    expect(computeCrosshairMoveSpreadPx('shotgun', 'primary', false, 5.5)).toBeCloseTo(3.85, 5);
-    expect(computeCrosshairMoveSpreadPx('rifle', 'pistol', false, 5.5)).toBeCloseTo(3.85, 5);
+    // Pompalı ve tabanca slotu
+    expect(computeCrosshairMoveSpreadPx('shotgun', 'primary', false, PLAYER_PHYSICS.walkSpeed)).toBeCloseTo(
+      PLAYER_PHYSICS.walkSpeed * 0.7,
+      5
+    );
+    expect(computeCrosshairMoveSpreadPx('rifle', 'pistol', false, PLAYER_PHYSICS.walkSpeed)).toBeCloseTo(
+      PLAYER_PHYSICS.walkSpeed * 0.7,
+      5
+    );
   });
 
   it('DynamicCrosshair 160×160 (c=80) tuvalinde MPT-76 tam hız boşluğunu kırpılmasız çizer', () => {
@@ -2424,7 +2554,7 @@ describe('v0.7.4 arkaplansız yeşil + ve çapraz şırınga HUD yapısı', () =
 });
 
 describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, tek kaynaklı Esc kapanışı ve taktik mini harita', () => {
-  it('HowToPlayModal karbon modal içinde 9 kontrol ve 6 kısayolu eksiksiz sunar; kapalıyken boş döner', () => {
+  it('HowToPlayModal karbon modal içinde v1.9.0 11 kontrol ve 6 kısayolu eksiksiz sunar; kapalıyken boş döner', () => {
     const closedMarkup = renderToStaticMarkup(
       createElement(HowToPlayModal, { open: false, onClose: () => undefined })
     );
@@ -2440,25 +2570,33 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     expect(openMarkup).toContain('Kontroller ve kısayollar');
     expect(openMarkup).toContain('Anladım');
 
-    // 9 kontrol + notlar
+    // v1.9.0: 11 kontrol + notlar
     const controlItems = openMarkup.match(/class="how-to-play-item(?:\s|")/g) ?? [];
-    expect(controlItems.length).toBe(9);
+    expect(controlItems.length).toBe(11);
     expect(openMarkup).toContain('Hareket');
+    expect(openMarkup).toContain('4 yön + çapraz hareket');
     expect(openMarkup).toContain('<kbd>W</kbd>');
     expect(openMarkup).toContain('<kbd>A</kbd>');
     expect(openMarkup).toContain('<kbd>S</kbd>');
     expect(openMarkup).toContain('<kbd>D</kbd>');
-    expect(openMarkup).toContain('Normal yürüyüşten -%30 yavaş');
+    expect(openMarkup).toContain('Hızlı Koş');
+    expect(openMarkup).toContain('Her yöne +%25 hız · Stamina tüketir · Ateş/ADS keser');
     expect(openMarkup).toContain('<kbd>Shift</kbd>');
-    expect(openMarkup).toContain('Havada dağılım artar');
-    expect(openMarkup).toContain('<kbd>Space</kbd>');
-    expect(openMarkup).toContain('C aç/kapa · Ctrl basılı tut');
+    expect(openMarkup).toContain('Kayma (Slide)');
+    expect(openMarkup).toContain('Koşarken her yöne kay · Space / C ile kes · Ateş &amp; ADS serbest');
     expect(openMarkup).toContain('<kbd>C</kbd>');
+    expect(openMarkup).toContain('Eğil (Sessiz)');
+    expect(openMarkup).toContain('Aç/kapa · Tek sessiz hareket · Shift/Space ile kalk');
     expect(openMarkup).toContain('<kbd>Ctrl</kbd>');
+    expect(openMarkup).toContain('Havada dağılım artar · Kayarken Slide-Jump');
+    expect(openMarkup).toContain('<kbd>Space</kbd>');
     expect(openMarkup).toContain('Her doğuşta 1 el bombası');
     expect(openMarkup).toContain('<kbd>Sol Tık</kbd>');
     expect(openMarkup).toContain('1.10x–3.20x (Barrett M82 Tam Ekran Dürbün) · -%20 hız');
     expect(openMarkup).toContain('<kbd>Sağ Tık</kbd>');
+    expect(openMarkup).toContain('El Bombası');
+    expect(openMarkup).toContain('Hızlı ele al / tekrar basınca önceki silaha dön');
+    expect(openMarkup).toContain('<kbd>G</kbd>');
     expect(openMarkup).toContain('Silah / M1911 / Bıçak / Bomba');
     expect(openMarkup).toContain('<kbd>Scroll</kbd>');
     expect(openMarkup).toContain('Yedek mermi sınırlı');
@@ -2469,11 +2607,12 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     expect(openMarkup).toContain('<kbd>Q</kbd>');
     expect(openMarkup).not.toContain('<kbd>E</kbd>');
 
-    // 5 kısayol (eski [Q] Hızlı Geçiş kaldırıldı)
+    // 6 kısayol (Slot + G Bomba + Tab + F + M + Esc)
     const shortcuts = openMarkup.match(/class="how-to-play-shortcut"/g) ?? [];
-    expect(shortcuts.length).toBe(5);
+    expect(shortcuts.length).toBe(6);
     expect(openMarkup).toContain('<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd>');
     expect(openMarkup).toContain('Slot');
+    expect(openMarkup).toContain('<kbd>G</kbd><span>Bomba</span>');
     expect(openMarkup).not.toContain('Hızlı Geçiş');
     expect(openMarkup).toContain('<kbd>Tab</kbd><span>Skor</span>');
     expect(openMarkup).toContain('<kbd>F</kbd><span>Tam Ekran</span>');
@@ -2603,7 +2742,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v1.8.7');
+    expect(escPoligonMarkup).toContain('v1.9.0');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/150');
     expect(escPoligonMarkup).toContain('Q iğne');
     expect(escPoligonMarkup).not.toContain('/sn');
@@ -3469,6 +3608,7 @@ describe('v1.1.0 / v1.8.5 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, P
     expect(hudMarkup).toContain('[3]');
     expect(hudMarkup).not.toContain('[2]');
     expect(hudMarkup).not.toContain('[4]');
+    expect(hudMarkup).not.toContain('[4/G]');
     expect(hudMarkup).toContain('>Q</span>');
     expect(hudMarkup).not.toContain('>E</span>');
 
@@ -3591,7 +3731,7 @@ describe('v1.1.0 / v1.8.5 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, P
 
     const markup = renderToStaticMarkup(homeEl);
     expect(markup).toContain('AYARLAR');
-    expect(markup).toContain('v1.8.7');
+    expect(markup).toContain('v1.9.0');
     expect(markup).toContain('Fare / Dokunmatik Hassasiyeti');
     expect(markup).toContain('Ses Düzeyi');
     expect(markup).toContain('Ana Sayfa Müziği');
@@ -3658,7 +3798,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('brand-crosshair-plus');
     expect(markup).toContain('width="18"');
     expect(markup).toContain('height="18"');
-    expect(markup).toContain('v1.8.7');
+    expect(markup).toContain('v1.9.0');
   });
 
   it('PixelOperatorAvatar 44×44 crispEdges ve RankChevronGlyph çelik rütbe şeridini çizer', () => {
@@ -3724,7 +3864,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       '| Piksel-Art Temalı Online FPS Oyunu | Tarayıcı Tabanlı, İndirme Yok |'
     );
     expect(markup).toContain('home-subnav');
-    expect(markup).toContain('v1.8.7');
+    expect(markup).toContain('v1.9.0');
     expect(markup).toContain('NASIL OYNANIR');
 
     const subnavHtml = markup.match(/<nav[^>]*class="home-subnav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
@@ -5610,10 +5750,9 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       });
       expect(bufferSources[0].buffer?.key).toBe('wall-impact-concrete');
 
-      // 5. slowWalk ve crouch her iki modda da 0 ses üretir
+      // 5. crouch her iki modda da 0 ses üretir
       bufferSources.length = 0;
       oscillators.length = 0;
-      audio.playFootstep('slowWalk', { surface: 'metal' });
       audio.playFootstep('crouch', { surface: 'asphalt' });
       expect(bufferSources).toHaveLength(0);
       expect(oscillators).toHaveLength(0);
@@ -6130,7 +6269,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 Terk Edilmiş Liman helikopterle iple iniş sekansı: 3D sahne, pistler, kesintisiz intro müziği, 3D pervane/ip sesleri ve sinematik HUD', async () => {
-    expect(APP_VERSION).toBe('v1.8.7');
+    expect(APP_VERSION).toBe('v1.9.0');
     expect(MENU_MUSIC_INTRO_GAIN).toBe(0.12);
     expect(ALL_SFX_KEYS).toContain('heli-rotor');
     expect(ALL_SFX_KEYS).toContain('heli-rope-deploy');
@@ -6612,7 +6751,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 yeni ölüm sesi önceliği/tetikleme gecikmeleri (0.04 / 0.0), 0.66 kazancı ve gerçekçi mod %20 kısılmış ayak sesi seviyeleri (0.208 / 0.24 / 0.272 / 0.32)', async () => {
-    expect(APP_VERSION).toBe('v1.8.7');
+    expect(APP_VERSION).toBe('v1.9.0');
     expect(PRIORITY_SFX_KEYS).toContain('death-fall');
     expect(SECONDARY_SFX_KEYS).not.toContain('death-fall');
     expect(PRIORITY_SFX_KEYS).toHaveLength(30);
@@ -6794,13 +6933,16 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
       expect(bufferSources[0].buffer?.key).toMatch(/^step-metal-/);
       expect(gains[0].gain.value).toBeCloseTo(0.32, 4);
 
-      // slowWalk ve crouch yine 0 ses
+      // crouch yine 0 ses; sprint 1.32x kazanç üretir
       bufferSources.length = 0;
       gains.length = 0;
-      audio.playFootstep('slowWalk', { surface: 'metal' });
       audio.playFootstep('crouch', { surface: 'tile', position: { x: 2, y: 0, z: 0 } });
       expect(bufferSources).toHaveLength(0);
       expect(gains).toHaveLength(0);
+
+      audio.playFootstep('sprint', { surface: 'tile' });
+      expect(bufferSources).toHaveLength(1);
+      expect(gains[0].gain.value).toBeCloseTo(0.208 * 1.32, 4);
 
       // Klasik Sentez playDeathFall yedeği korunur
       audio.setAudioMode('classic');
@@ -7857,7 +7999,7 @@ describe('v1.6.0 KARLI ASKERİ ÜS (snow_base), Stilize Karakter Kalibrasyonu & 
 
 describe('v1.6.1 & v1.7.0 Çoklu Harita Helikopterle İple İniş (abandoned_port, desert, snow_base)', () => {
   it('HELI_INTRO_MAP_IDS, hasHeliIntro, getHeliIntroPads ve getHeliDropSlots sözleşmesini doğrular', () => {
-    expect(APP_VERSION).toBe('v1.8.7');
+    expect(APP_VERSION).toBe('v1.9.0');
     expect(HELI_INTRO_MAP_IDS).toEqual(['abandoned_port', 'desert', 'snow_base']);
     expect(hasHeliIntro('abandoned_port')).toBe(true);
     expect(hasHeliIntro('desert')).toBe(true);
@@ -8263,7 +8405,7 @@ describe('v1.8.5 11 Eklemli Taktik Kare CharacterRig, Pürüzsüz Rampalar (smoo
 
 describe('v1.8.5 Bayrak Taşıma (CTF), Ortogonal Oyun Modu × Maç Varyantı & Sniper Modu', () => {
   it('paylaşımlı v1.8.5 sözleşmesi, 4 harita CTF koordinatları ve Sniper Modu ekipman kilidi doğru çalışır', () => {
-    expect(APP_VERSION).toBe('v1.8.7');
+    expect(APP_VERSION).toBe('v1.9.0');
     expect(MATCH_MODES).toEqual(['team_deathmatch', 'capture_the_flag']);
     expect(DEFAULT_MATCH_MODE).toBe('team_deathmatch');
     expect(MATCH_MODE_LABELS.capture_the_flag).toBe('Bayrak Taşıma');
@@ -8373,6 +8515,7 @@ describe('v1.8.5 Bayrak Taşıma (CTF), Ortogonal Oyun Modu × Maç Varyantı & 
     expect(sniperHudMarkup).toContain('[3]');
     expect(sniperHudMarkup).not.toContain('[2]');
     expect(sniperHudMarkup).not.toContain('[4]');
+    expect(sniperHudMarkup).not.toContain('[4/G]');
 
     const sniperTouchMarkup = renderToStaticMarkup(
       createElement(TabletTouchControls, {
@@ -8405,8 +8548,8 @@ describe('v1.8.5 Bayrak Taşıma (CTF), Ortogonal Oyun Modu × Maç Varyantı & 
 
   it('CTF taşıyıcı %10 hız cezası (×0.90) getSlotMoveSpeedMultiplier ve LocalPredictionController.reconcile ile birebir uygulanır', () => {
     expect(getSlotMoveSpeedMultiplier('rifle', 'primary', true)).toBeCloseTo(0.9, 5);
-    expect(getSlotMoveSpeedMultiplier('sniper', 'primary', true)).toBeCloseTo(0.72 * 0.9, 5);
-    expect(getSlotMoveSpeedMultiplier('rifle', 'knife', true)).toBeCloseTo(1.12 * 0.9, 5);
+    expect(getSlotMoveSpeedMultiplier('sniper', 'primary', true)).toBeCloseTo(0.75 * 0.9, 5);
+    expect(getSlotMoveSpeedMultiplier('rifle', 'knife', true)).toBeCloseTo(1.2 * 0.9, 5);
 
     const ctrl = new LocalPredictionController(makePhysicsState());
     ctrl.reconcile(
@@ -8425,7 +8568,7 @@ describe('v1.8.5 Bayrak Taşıma (CTF), Ortogonal Oyun Modu × Maç Varyantı & 
         carryingFlag: 'blue',
       })
     );
-    expect(ctrl.getState().moveSpeedMultiplier).toBeCloseTo(0.648, 5);
+    expect(ctrl.getState().moveSpeedMultiplier).toBeCloseTo(0.675, 5);
   });
 
   it('CtfFlagVisuals 4 haritada beacon tavanını korur, düşmüş bayrak eğimi/ışığını açar ve CharacterRig sırt bayrağı iki stilde de çalışır', () => {
@@ -8991,5 +9134,292 @@ describe('v1.8.5 Bayrak Taşıma (CTF), Ortogonal Oyun Modu × Maç Varyantı & 
       expect(args).toHaveLength(4);
       expect(args[3]).toBe('this.mapDef.id');
     }
+  });
+});
+
+describe('v1.9.0 Hareket, Sprint/Stamina, BO7 Omnimovement Slide, G Bomba, 3P Slide Pozu, HUD Stamina & Tablet Kontrolleri', () => {
+  it('computeSlideCameraRollRad yönlü ±7° roll, ADS yarı sönüm ve reducedMotion = 0 üretir', () => {
+    expect(SLIDE_CAMERA_ROLL_RAD).toBeCloseTo((7 * Math.PI) / 180, 5);
+    expect(SPRINT_FOV_BONUS_DEG).toBe(3);
+    expect(SLIDE_FOV_BONUS_DEG).toBe(5);
+
+    // İleri kayma (yaw = 0, slideDir = (0, -1)) -> tutarlı -7°
+    expect(computeSlideCameraRollRad(0, 0, -1, 0, false)).toBeCloseTo(-SLIDE_CAMERA_ROLL_RAD, 5);
+    // Sağa kayma (yaw = 0, right = (1, 0), slideDir = (1, 0)) -> -7°
+    expect(computeSlideCameraRollRad(0, 1, 0, 0, false)).toBeCloseTo(-SLIDE_CAMERA_ROLL_RAD, 5);
+    // Sola kayma (yaw = 0, slideDir = (-1, 0)) -> +7°
+    expect(computeSlideCameraRollRad(0, -1, 0, 0, false)).toBeCloseTo(SLIDE_CAMERA_ROLL_RAD, 5);
+    // ADS açıkken (adsBlend = 1) -> yarıya iner (±3.5°)
+    expect(computeSlideCameraRollRad(0, -1, 0, 1, false)).toBeCloseTo(
+      SLIDE_CAMERA_ROLL_RAD * 0.5,
+      5
+    );
+    // reducedMotion -> daima 0
+    expect(computeSlideCameraRollRad(0, -1, 0, 0, true)).toBe(0);
+    expect(computeSlideCameraRollRad(0, 1, 0, 0.5, true)).toBe(0);
+  });
+
+  it('computeDynamicTargetFovDeg 75/78/80°, ADS önceliği ve reducedMotion kuralını uygular', () => {
+    expect(computeDynamicTargetFovDeg(false, 1.25, false, false, false)).toBe(BASE_CAMERA_FOV_DEG);
+    expect(computeDynamicTargetFovDeg(false, 1.25, true, false, false)).toBe(78);
+    expect(computeDynamicTargetFovDeg(false, 1.25, false, true, false)).toBe(80);
+    expect(computeDynamicTargetFovDeg(false, 1.25, true, true, false)).toBe(80);
+    // ADS önceliklidir (kayarken bile ADS FOV uygulanır)
+    expect(computeDynamicTargetFovDeg(true, 1.25, false, true, false)).toBeCloseTo(60, 4);
+    expect(computeDynamicTargetFovDeg(true, 3.2, false, true, true)).toBeCloseTo(75 / 3.2, 4);
+    // reducedMotion sprint/slide FOV bonusunu 0° yapar
+    expect(computeDynamicTargetFovDeg(false, 1.25, true, false, true)).toBe(75);
+    expect(computeDynamicTargetFovDeg(false, 1.25, false, true, true)).toBe(75);
+  });
+
+  it('resolveGrenadeToggleSlot G ile el bombası alma, önceki slota dönme, stok 0 ve kısıtlı mod no-op kurallarını uygular', () => {
+    // Ana silahtan bombaya geçiş -> previous = 'primary'
+    expect(resolveGrenadeToggleSlot('primary', 'primary', 1, 'standard')).toEqual({
+      nextSlot: 'grenade',
+      nextPreviousSlot: 'primary',
+    });
+    // Tabancadan bombaya geçiş -> previous = 'pistol'
+    expect(resolveGrenadeToggleSlot('pistol', 'primary', 1, 'standard')).toEqual({
+      nextSlot: 'grenade',
+      nextPreviousSlot: 'pistol',
+    });
+    // Bombadayken tekrar G -> kaydedilen önceki slota ('pistol') geri döner
+    expect(resolveGrenadeToggleSlot('grenade', 'pistol', 1, 'standard')).toEqual({
+      nextSlot: 'pistol',
+      nextPreviousSlot: 'pistol',
+    });
+    // Stok 0 iken bombaya geçemez (sessiz no-op)
+    expect(resolveGrenadeToggleSlot('primary', 'primary', 0, 'standard')).toEqual({
+      nextSlot: null,
+      nextPreviousSlot: 'primary',
+    });
+    // Kısıtlı modlarda (shotgun_only / sniper_only) sessiz no-op
+    expect(resolveGrenadeToggleSlot('primary', 'primary', 1, 'shotgun_only')).toEqual({
+      nextSlot: null,
+      nextPreviousSlot: 'primary',
+    });
+    expect(resolveGrenadeToggleSlot('primary', 'primary', 1, 'sniper_only')).toEqual({
+      nextSlot: null,
+      nextPreviousSlot: 'primary',
+    });
+  });
+
+  it('CharacterRig 3P BO7 slide pozunu (pelvis ~0.34 m, arkaya yatık gövde +0.48, boy <= 1.25 m) ve sprint koşusunu uygular', () => {
+    const atlas = makeMockAtlas();
+    const rig = new CharacterRig(atlas, 'red', 'Kaplan', false, false, 'kaplan', 'stylized', false);
+
+    // 1. 3P Slide pozu (~0.5 sn kararlı hâl)
+    for (let i = 0; i < 30; i += 1) {
+      rig.update(0.02, {
+        x: 0,
+        y: 0,
+        z: 0,
+        yaw: 0,
+        pitch: 0,
+        speedHoriz: 7.5,
+        isCrouching: false,
+        isSprinting: false,
+        isSliding: true,
+        slideDirX: 0,
+        slideDirZ: -1,
+        isGrounded: true,
+        isAlive: true,
+        awaitingDeploy: false,
+        spawnProtected: true,
+      });
+    }
+
+    const pelvis = rig.root.getObjectByName('pelvis-pivot')!;
+    const upperRoot = rig.root.getObjectByName('upper-root')!;
+    expect(pelvis.position.y).toBeCloseTo(0.34, 2);
+    expect(upperRoot.rotation.x).toBeCloseTo(0.48, 2);
+
+    // Toplam 3P kayma yüksekliği sunucu alçak hitbox'ıyla (<= 1.25 m) örtüşür
+    rig.root.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const partBox = new THREE.Box3();
+    const weaponSocket = rig.root.getObjectByName('weapon-socket');
+    rig.root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh) || !obj.visible) return;
+      if (obj.userData?.isRigOutline) return;
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (cur === weaponSocket || cur.name === 'flag-socket') return;
+        cur = cur.parent;
+      }
+      if (obj.material instanceof THREE.MeshBasicMaterial) return; // kalkan hariç
+      partBox.setFromObject(obj);
+      box.union(partBox);
+    });
+    expect(box.max.y).toBeLessThanOrEqual(1.26);
+    expect(box.max.y).toBeGreaterThan(1.0);
+
+    // Omnimovement yana kaymada alt gövde yaw'ı açılanır, üst gövde telafi eder
+    for (let i = 0; i < 25; i += 1) {
+      rig.update(0.02, {
+        x: 0,
+        y: 0,
+        z: 0,
+        yaw: 0,
+        pitch: 0,
+        speedHoriz: 7.2,
+        isCrouching: false,
+        isSprinting: false,
+        isSliding: true,
+        slideDirX: 1,
+        slideDirZ: 0,
+        isGrounded: true,
+        isAlive: true,
+        awaitingDeploy: false,
+        spawnProtected: false,
+      });
+    }
+    expect(Math.abs(pelvis.rotation.y)).toBeGreaterThan(0.4);
+    expect(pelvis.rotation.y + upperRoot.rotation.y).toBeCloseTo(0, 1);
+
+    // 2. 3P Sprint koşu döngüsü (öne eğim ~ -0.16 rad)
+    for (let i = 0; i < 30; i += 1) {
+      rig.update(0.02, {
+        x: 0,
+        y: 0,
+        z: 0,
+        yaw: 0,
+        pitch: 0,
+        speedHoriz: PLAYER_PHYSICS.sprintSpeed,
+        isCrouching: false,
+        isSprinting: true,
+        isSliding: false,
+        isGrounded: true,
+        isAlive: true,
+        awaitingDeploy: false,
+        spawnProtected: false,
+      });
+    }
+    expect(pelvis.position.y).toBeGreaterThan(0.76);
+    expect(upperRoot.rotation.x).toBeLessThan(-0.1);
+
+    rig.dispose();
+    atlas.dispose();
+  });
+
+  it('MatchHud piksel Stamina barı tüm durumları, [4/G] / [7/G] bomba etiketlerini ve TabletTouchControls bağlamsal Eğil/KAY/KALK modlarını doğru çizer', () => {
+    const baseHudProps = {
+      pingMs: 16,
+      showPerformanceHud: false,
+      killFeed: [],
+      floatingDamages: [],
+      healToast: null,
+      localPlayerId: 'p1',
+      overtimeBannerVisible: false,
+      isFullscreen: false,
+      isTablet: false,
+      isPhone: false,
+      scoreboardOpen: false,
+      onToggleFullscreen: () => undefined,
+      onOpenMenu: () => undefined,
+      onToggleScoreboard: () => undefined,
+    };
+
+    // 1. Tam & beklemede: is-idle-full + [4/G] MP bomba etiketi + %20 çentik
+    const idleMp = renderToStaticMarkup(
+      createElement(MatchHud, {
+        ...baseHudProps,
+        hud: makeTestHud({ mode: 'multiplayer', stamina: 100 }),
+      })
+    );
+    expect(idleMp).toContain('role="progressbar"');
+    expect(idleMp).toContain('aria-label="Dayanıklılık"');
+    expect(idleMp).toContain('hud-stamina-wrap is-idle-full');
+    expect(idleMp).toContain('hud-stamina-threshold-tick');
+    expect(idleMp).toContain('[4/G]');
+
+    // 2. Kayma (Slide): is-sliding + KAYMA etiketi + [7/G] Poligon etiketi
+    const slidingPoligon = renderToStaticMarkup(
+      createElement(MatchHud, {
+        ...baseHudProps,
+        hud: makeTestHud({ mode: 'poligon', isSliding: true, stamina: 60 }),
+      })
+    );
+    expect(slidingPoligon).toContain('hud-stamina-wrap is-sliding');
+    expect(slidingPoligon).toContain('>KAYMA<');
+    expect(slidingPoligon).toContain('[7/G]');
+
+    // 3. Yorgun (Exhausted): is-exhausted + YORGUN etiketi + aria-valuetext
+    const exhaustedHud = renderToStaticMarkup(
+      createElement(MatchHud, {
+        ...baseHudProps,
+        hud: makeTestHud({ sprintExhausted: true, stamina: 8 }),
+      })
+    );
+    expect(exhaustedHud).toContain('hud-stamina-wrap is-exhausted');
+    expect(exhaustedHud).toContain('>YORGUN<');
+    expect(exhaustedHud).toContain('aria-valuetext="Yorgun, toparlanıyor"');
+
+    // 4. TabletTouchControls: %85 eşik, KOŞ/YORGUN ve Eğil <-> KAY <-> KALK
+    expect(JOYSTICK_SPRINT_THRESHOLD).toBe(0.85);
+
+    const commonTouchProps = {
+      visible: true,
+      mode: 'multiplayer' as const,
+      gameMode: 'standard' as const,
+      isCrouching: false,
+      activeSlot: 'primary' as const,
+      grenades: 1,
+      hp: 100,
+      maxHp: 100,
+      healCharges: 1,
+      isHealing: false,
+      canReload: true,
+      isReloading: false,
+      onMoveChange: () => undefined,
+      onLookDelta: () => undefined,
+      onFireChange: () => undefined,
+      onAdsChange: () => undefined,
+      onJumpChange: () => undefined,
+      onToggleCrouch: () => undefined,
+      onTriggerSlide: () => undefined,
+      onReload: () => undefined,
+      onHeal: () => undefined,
+      onSelectSlot: () => undefined,
+    };
+
+    const touchSprintReady = renderToStaticMarkup(
+      createElement(TabletTouchControls, {
+        ...commonTouchProps,
+        isSprinting: true,
+        isSliding: false,
+        canSlide: true,
+        sprintExhausted: false,
+      })
+    );
+    expect(touchSprintReady).toContain('touch-joystick-sprint-ring');
+    expect(touchSprintReady).toContain('>KOŞ<');
+    expect(touchSprintReady).toContain('is-slide-ready');
+    expect(touchSprintReady).toContain('>KAY<');
+
+    const touchSliding = renderToStaticMarkup(
+      createElement(TabletTouchControls, {
+        ...commonTouchProps,
+        isSprinting: false,
+        isSliding: true,
+        canSlide: false,
+        sprintExhausted: false,
+      })
+    );
+    expect(touchSliding).toContain('is-sliding');
+    expect(touchSliding).toContain('>KALK<');
+
+    const touchExhausted = renderToStaticMarkup(
+      createElement(TabletTouchControls, {
+        ...commonTouchProps,
+        isSprinting: true,
+        isSliding: false,
+        canSlide: false,
+        sprintExhausted: true,
+      })
+    );
+    expect(touchExhausted).toContain('is-exhausted');
+    expect(touchExhausted).toContain('>YORGUN<');
+    expect(touchExhausted).toContain('>Eğil<');
   });
 });

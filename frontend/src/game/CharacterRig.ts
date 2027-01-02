@@ -132,9 +132,13 @@ const MELEE_3P_SWING_DURATION_SEC = 0.28;
 const LANDING_SUSPENSION_DURATION_SEC = 0.18;
 const PELVIS_STANDING_Y = 0.8;
 const PELVIS_CROUCH_Y = 0.44;
+const PELVIS_SLIDE_Y = 0.34;
 const UPPER_CROUCH_OFFSET_Y = -0.106;
 const UPPER_CROUCH_TILT_X = -0.52;
+const UPPER_SLIDE_OFFSET_Y = -0.06;
+const UPPER_SLIDE_TILT_X = 0.48;
 const NAMEPLATE_CROUCH_DROP_Y = 0.548;
+const NAMEPLATE_SLIDE_DROP_Y = 0.65;
 const JOINT_SMOOTH_RATE = 16;
 
 const ALL_FIREARM_IDS: readonly FirearmId[] = [
@@ -163,6 +167,10 @@ export interface CharacterRigPoseInput {
   vx?: number;
   vz?: number;
   isCrouching: boolean;
+  isSprinting?: boolean;
+  isSliding?: boolean;
+  slideDirX?: number;
+  slideDirZ?: number;
   isGrounded: boolean;
   isAlive: boolean;
   awaitingDeploy?: boolean;
@@ -2449,6 +2457,8 @@ export class CharacterRig {
   private curUpperRotX = 0;
   private curUpperRotY = 0;
   private curUpperRotZ = 0;
+  private curPelvisRotY = 0;
+  private slideBlend = 0;
   private curLHipX = 0.03;
   private curLHipZ = -0.025;
   private curRHipX = 0.01;
@@ -3098,6 +3108,8 @@ export class CharacterRig {
     this.root.rotation.set(0, this.lastAliveYaw, 0);
     this.root.scale.set(1, 1, 1);
     this.curPelvisY = PELVIS_STANDING_Y;
+    this.curPelvisRotY = 0;
+    this.slideBlend = 0;
     this.curUpperY = 0;
     this.curUpperRotX = 0;
     this.curUpperRotY = 0;
@@ -3172,6 +3184,7 @@ export class CharacterRig {
 
   private applyCurrentJointTransforms(headPitch: number, socketRotY: number): void {
     this.pelvisPivot.position.y = this.curPelvisY;
+    this.pelvisPivot.rotation.set(0, this.curPelvisRotY, 0);
     this.upperRoot.position.y = this.curUpperY;
     this.upperRoot.rotation.set(this.curUpperRotX, this.curUpperRotY, this.curUpperRotZ);
 
@@ -3268,6 +3281,7 @@ export class CharacterRig {
         this.root.scale.set(1, fall.scaleY, 1);
 
         this.pelvisPivot.position.y = PELVIS_STANDING_Y;
+        this.pelvisPivot.rotation.set(0, 0, 0);
         this.upperRoot.position.y = 0;
         this.upperRoot.rotation.set(0, 0, 0);
         this.leftHipPivot.scale.set(1, 1, 1);
@@ -3327,11 +3341,18 @@ export class CharacterRig {
       recoilKick = this.recoilKickDuration > 0 ? this.recoilKickRemaining / this.recoilKickDuration : 0;
     }
 
-    // 120 ms yumuşak eğilme geçişi (1.80 m <-> 1.25 m, bacak scale.y ezmeden!)
-    const targetCrouch = pose.isCrouching && !pose.heliIntro?.active ? 1 : 0;
-    const blendStep = Math.min(1, safeDt / 0.12);
+    // 120 ms yumuşak eğilme geçişi & BO7 90 ms giriş / 120 ms çıkış kayma geçişi
+    const targetSlide = Boolean(pose.isSliding) && !pose.heliIntro?.active ? 1 : 0;
+    const slideDur = targetSlide > this.slideBlend ? 0.09 : 0.12;
+    const slideStep = safeDt > 0 ? Math.min(1, safeDt / slideDur) : 1;
+    this.slideBlend += (targetSlide - this.slideBlend) * slideStep;
+    const sb = this.slideBlend;
+
+    const targetCrouch = pose.isCrouching && !pose.isSliding && !pose.heliIntro?.active ? 1 : 0;
+    const blendStep = safeDt > 0 ? Math.min(1, safeDt / 0.12) : 1;
     this.crouchBlend += (targetCrouch - this.crouchBlend) * blendStep;
     const cb = this.crouchBlend;
+    const lowStanceBlend = Math.max(cb, sb);
 
     const clampedHeadPitch = clamp(pose.pitch, -0.55, 0.55);
 
@@ -3341,13 +3362,14 @@ export class CharacterRig {
       const rightX = Math.cos(pose.yaw);
       const rightZ = -Math.sin(pose.yaw);
       const strafeSpeed = pose.vx * rightX + pose.vz * rightZ;
-      strafeRatio = clamp(strafeSpeed / 5.5, -1, 1);
+      strafeRatio = clamp(strafeSpeed / 4.95, -1, 1);
     }
 
-    // Hedef eklem açıları (V1_7_0_HELI_AND_CHARACTER_SPEC.md §B.4.2)
-    let tPelvisY = PELVIS_STANDING_Y + Math.sin(this.idleClockSec * 2.1) * 0.006 * (1 - cb);
+    // Hedef eklem açıları (V1_7_0_HELI_AND_CHARACTER_SPEC.md §B.4.2 + V1_9_0_MOVEMENT_SLIDE_SPEC.md §7)
+    let tPelvisY = PELVIS_STANDING_Y + Math.sin(this.idleClockSec * 2.1) * 0.006 * (1 - lowStanceBlend);
+    let tPelvisRotY = 0;
     let tUpperY = UPPER_CROUCH_OFFSET_Y * cb;
-    let tUpperRotX = Math.sin(this.idleClockSec * 2.1) * 0.015 * (1 - cb);
+    let tUpperRotX = Math.sin(this.idleClockSec * 2.1) * 0.015 * (1 - lowStanceBlend);
     let tUpperRotY = 0;
     let tUpperRotZ = -strafeRatio * 0.085;
 
@@ -3467,40 +3489,46 @@ export class CharacterRig {
         tLElbX = Math.max(0.05, tLElbX - 0.06);
         tRElbX = Math.max(0.05, tRElbX - 0.04);
       } else {
-        // 2 & 3. Koşu / Yürüyüş + Strafe + 4. Gerçek Çömelme harmanı
+        // 2 & 3. Yürüyüş / Sprint Koşu + Strafe + 4. Gerçek Çömelme + v1.9.0 BO7 Kayma harmanı
         const isMoving = pose.speedHoriz > 0.35;
-        const speedRatio = isMoving ? clamp(pose.speedHoriz / 5.5, 0, 1.15) : 0;
+        const isSprinting =
+          Boolean(pose.isSprinting) && !pose.isCrouching && !pose.isSliding;
+        const speedRatio = isMoving ? clamp(pose.speedHoriz / 4.95, 0, 1.3) : 0;
 
         if (isMoving) {
-          const freq = 9.0 * (0.6 + 0.4 * speedRatio);
+          const freq = isSprinting
+            ? 11.2 * clamp(speedRatio / 1.25, 0.72, 1.05)
+            : 9.0 * (0.6 + 0.4 * Math.min(1.15, speedRatio));
           this.walkPhase += safeDt * freq;
           const phi = this.walkPhase;
           const sinPhi = Math.sin(phi);
-          const strideScale = 1 - cb * 0.48;
+          const strideScale = (1 - cb * 0.48) * (isSprinting ? 1.18 : 1.0);
 
           const runBounce = Math.abs(sinPhi) * 0.032 * speedRatio * (1 - cb * 0.65);
           tPelvisY = PELVIS_STANDING_Y + runBounce;
-          tUpperRotX = -0.09 * speedRatio;
-          tUpperRotY = -sinPhi * 0.1 * speedRatio;
+          tUpperRotX = (isSprinting ? -0.16 : -0.09) * Math.min(1.1, speedRatio);
+          tUpperRotY = -sinPhi * (isSprinting ? 0.13 : 0.1) * Math.min(1.15, speedRatio);
 
-          tLHipX = sinPhi * 0.62 * speedRatio * strideScale;
-          tRHipX = -sinPhi * 0.62 * speedRatio * strideScale;
+          tLHipX = clamp(sinPhi * 0.62 * speedRatio * strideScale, -0.95, 0.95);
+          tRHipX = clamp(-sinPhi * 0.62 * speedRatio * strideScale, -0.95, 0.95);
           tLHipZ = -strafeRatio * 0.08;
           tRHipZ = strafeRatio * 0.08;
 
           const leftFlex = Math.max(0, -Math.sin(phi - 0.45));
           const rightFlex = Math.max(0, Math.sin(phi - 0.45));
-          tLKneeX = -(0.1 + leftFlex * 0.82 * speedRatio);
-          tRKneeX = -(0.1 + rightFlex * 0.82 * speedRatio);
+          tLKneeX = -(0.1 + leftFlex * (isSprinting ? 0.92 : 0.82) * Math.min(1.2, speedRatio));
+          tRKneeX = -(0.1 + rightFlex * (isSprinting ? 0.92 : 0.82) * Math.min(1.2, speedRatio));
 
           // Hafif koşu kol salınımı
-          tLShX += -sinPhi * 0.04 * speedRatio;
-          tRShX += sinPhi * 0.04 * speedRatio;
+          const armSwing = isSprinting ? 0.055 : 0.04;
+          tLShX += -sinPhi * armSwing * speedRatio;
+          tRShX += sinPhi * armSwing * speedRatio;
         }
 
         // 4. Gerçek Çömelme (pelvisPivot 0.80 -> 0.44 m + dizler -1.15 / -1.08 + bel eğimi)
         if (cb > 0.001) {
-          const crouchPelvis = PELVIS_CROUCH_Y + (isMoving ? Math.abs(Math.sin(this.walkPhase)) * 0.01 * speedRatio : 0);
+          const crouchPelvis =
+            PELVIS_CROUCH_Y + (isMoving ? Math.abs(Math.sin(this.walkPhase)) * 0.01 * speedRatio : 0);
           tPelvisY = tPelvisY * (1 - cb) + crouchPelvis * cb;
           tUpperRotX = tUpperRotX * (1 - cb) + UPPER_CROUCH_TILT_X * cb;
           tLHipX = tLHipX * (1 - cb) + (0.92 + (isMoving ? Math.sin(this.walkPhase) * 0.22 * speedRatio : 0)) * cb;
@@ -3511,6 +3539,39 @@ export class CharacterRig {
           tRShX += 0.1 * cb;
           tLElbX += 0.08 * cb;
           tRElbX += 0.1 * cb;
+        }
+
+        // 4b. v1.9.0 BO7 Omnimovement Slide Pozu (pelvis 0.34 m, arkaya yatık +0.48 rad, sağ bacak uzatılmış / sol diz bükülü, boy <= 1.25 m)
+        if (sb > 0.001) {
+          let hipYawOffset = 0;
+          const sdx = pose.slideDirX ?? 0;
+          const sdz = pose.slideDirZ ?? 0;
+          if (Math.hypot(sdx, sdz) > 0.05) {
+            const localFwd = sdx * -Math.sin(pose.yaw) + sdz * -Math.cos(pose.yaw);
+            const localRight = sdx * Math.cos(pose.yaw) + sdz * -Math.sin(pose.yaw);
+            const relSlideYaw = Math.atan2(-localRight, localFwd);
+            hipYawOffset = clamp(relSlideYaw, -0.65, 0.65) * sb;
+          }
+
+          tPelvisY = tPelvisY * (1 - sb) + PELVIS_SLIDE_Y * sb;
+          tPelvisRotY = hipYawOffset;
+          tUpperY = tUpperY * (1 - sb) + UPPER_SLIDE_OFFSET_Y * sb;
+          tUpperRotX = tUpperRotX * (1 - sb) + UPPER_SLIDE_TILT_X * sb;
+          tUpperRotY = tUpperRotY * (1 - sb) - hipYawOffset;
+          tUpperRotZ = tUpperRotZ * (1 - sb);
+
+          // Ön bacak (uzatılmış sağ bacak) & Arka bacak (bükülü destek sol diz)
+          tRHipX = tRHipX * (1 - sb) + 1.28 * sb;
+          tRHipZ = tRHipZ * (1 - sb) + 0.08 * sb;
+          tRKneeX = tRKneeX * (1 - sb) + -0.18 * sb;
+
+          tLHipX = tLHipX * (1 - sb) + 0.52 * sb;
+          tLHipZ = tLHipZ * (1 - sb) + -0.12 * sb;
+          tLKneeX = tLKneeX * (1 - sb) + -1.32 * sb;
+
+          // Kollar arkaya yatık gövdeden öne doğru hedefe doğrultulur
+          tLShX -= 0.18 * sb;
+          tRShX -= 0.18 * sb;
         }
       }
 
@@ -3573,6 +3634,7 @@ export class CharacterRig {
     const lerp = (cur: number, target: number): number => cur + (target - cur) * alpha;
 
     this.curPelvisY = lerp(this.curPelvisY, tPelvisY);
+    this.curPelvisRotY = lerp(this.curPelvisRotY, tPelvisRotY);
     this.curUpperY = lerp(this.curUpperY, tUpperY);
     this.curUpperRotX = lerp(this.curUpperRotX, tUpperRotX);
     this.curUpperRotY = lerp(this.curUpperRotY, tUpperRotY);
@@ -3594,9 +3656,9 @@ export class CharacterRig {
 
     this.applyCurrentJointTransforms(clampedHeadPitch, socketRotY);
 
-    // Kurt yana savrulan bandana kurdeleleri hareketle rüzgârda canlı dalgalanır
+    // Kurt yana savrulan bandana kurdeleleri hareketle/sprintte rüzgârda canlı dalgalanır
     if (this.bandanaTailLeft && this.bandanaTailRight) {
-      const moveRatio = clamp(pose.speedHoriz / 5.5, 0, 1);
+      const moveRatio = clamp(pose.speedHoriz / 4.95, 0, 1.25);
       const sway = Math.sin(this.walkPhase * 1.15) * 0.16 * moveRatio;
       const idleWave = Math.sin(this.idleClockSec * 2.6) * 0.03;
       const liftX = 0.12 + 0.24 * moveRatio;
@@ -3614,7 +3676,7 @@ export class CharacterRig {
 
     // CTF taşıyıcı sırt bayrağı hızla senkron dalgalanır
     if (this.carriedFlagTeam !== null && this.flagSocket.visible) {
-      const speedNorm = clamp(pose.speedHoriz / 6, 0, 1);
+      const speedNorm = clamp(pose.speedHoriz / 4.95, 0, 1.25);
       this.flagWavePhase += safeDt * (4.6 + speedNorm * 4.4);
       animateFlagClothGeometry(
         this.flagClothGeo,
@@ -3628,14 +3690,15 @@ export class CharacterRig {
     }
 
     if (this.nameplate) {
-      this.nameplate.position.y = 2.1 - NAMEPLATE_CROUCH_DROP_Y * cb;
+      this.nameplate.position.y =
+        2.1 - Math.max(NAMEPLATE_CROUCH_DROP_Y * cb, NAMEPLATE_SLIDE_DROP_Y * sb);
     }
 
-    // 3.0 sn doğuş koruması kalkanı
+    // 3.0 sn doğuş koruması kalkanı (çömelme & kayma ile aynı 0.71× yükseklik)
     this.shieldMesh.visible = pose.spawnProtected;
     if (pose.spawnProtected) {
       this.shieldPulse += safeDt * 7;
-      const shieldHeightScale = 1 - cb * 0.29;
+      const shieldHeightScale = 1 - lowStanceBlend * 0.29;
       this.shieldMesh.scale.y = shieldHeightScale;
       this.shieldMesh.position.y = 0.95 * shieldHeightScale;
       this.shieldMaterial.opacity = 0.2 + Math.sin(this.shieldPulse) * 0.07;

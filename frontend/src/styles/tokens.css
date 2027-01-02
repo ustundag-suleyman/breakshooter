@@ -106,6 +106,15 @@
   --hud-damage-float: #FFF3D6;
   --hud-damage-kill: #FF6B63;
   --hud-ads-focus: rgba(18, 14, 14, 0.16);
+  /* === v1.9.0 Sprint & Slide Stamina Bar Tokenları === */
+  --hud-stamina-track: rgba(14, 11, 11, 0.76);
+  --hud-stamina-border: #120E0E;
+  --hud-stamina-fill: #E6EDF6;
+  --hud-stamina-sprint: #67CEFF;
+  --hud-stamina-slide: #38BDF8;
+  --hud-stamina-low: #FBBF24;
+  --hud-stamina-exhausted: #FF5A52;
+  --hud-stamina-threshold: rgba(250, 247, 245, 0.52);
   --hud-shadow-pixel:
     2px 2px 0 rgba(16, 12, 12, 0.94),
     -1px -1px 0 rgba(16, 12, 12, 0.78),

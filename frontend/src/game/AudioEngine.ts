@@ -268,6 +268,12 @@ export class AudioEngine {
   private heliRopeSlideNodes: AudioScheduledSourceNode[] = [];
   private heliRopeSlideGain: GainNode | null = null;
 
+  // v1.9.0 BO7 Kayma (Slide) sürtünme sesi kaynakları (sourceId: 'local' veya uzak oyuncu ID)
+  private readonly activeSlides = new Map<
+    string,
+    { nodes: AudioScheduledSourceNode[]; gain: GainNode }
+  >();
+
   private readonly handleVisibilityChange = (): void => {
     if (typeof document === 'undefined') return;
     this.pageHidden = document.visibilityState === 'hidden';
@@ -555,6 +561,7 @@ export class AudioEngine {
 
     this.stopHeliRotorLoop(false);
     this.stopHeliRopeSlide(false);
+    this.stopAllSlides(false);
 
     this.mapAmbienceId = null;
     this.stopMapAmbience(false);
@@ -2356,18 +2363,20 @@ export class AudioEngine {
   }
 
   /**
-   * Normal yürüyüş ayak sesi (zemin yüzeyi ve 3D konum destekli).
-   * Yalnızca 'walk' duruşunda çalınır; Shift yavaş yürüme ('slowWalk') ve
-   * C/Ctrl eğilme ('crouch') her iki modda da kesinlikle 0 ses üretir.
+   * v1.9.0 Yürüyüş ve hızlı koşu ayak sesi (zemin yüzeyi ve 3D konum destekli).
+   * - 'crouch' oyundaki tek sessiz harekettir (0 düğüm, AudioContext bile oluşturmaz).
+   * - 'sprint' yürümeye göre 1.32× daha belirgin, 1.08× daha canlı perdede ve 28 m duyulma menzilindedir.
    */
   public playFootstep(
-    stance: 'walk' | 'slowWalk' | 'crouch' = 'walk',
+    stance: 'walk' | 'sprint' | 'crouch' = 'walk',
     spatial?: SpatialAudioOptions
   ): void {
-    if (stance !== 'walk' || !this.canPlay()) return;
+    if (stance === 'crouch' || !this.canPlay()) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
 
+    const isSprint = stance === 'sprint';
+    const gainMult = isSprint ? 1.32 : 1.0;
     const surface: SurfaceMaterial = spatial?.surface ?? 'tile';
     if (this.audioMode === 'realistic') {
       this.stepVariantCounter = (this.stepVariantCounter % 4) + 1;
@@ -2381,21 +2390,23 @@ export class AudioEngine {
 
       if (resolvedKey) {
         const isRemote = Boolean(spatial?.position);
-        const baseGain = isRemote
-          ? surface === 'metal'
-            ? 0.32
-            : 0.272
-          : surface === 'metal'
-            ? 0.24
-            : 0.208;
+        const baseGain =
+          (isRemote
+            ? surface === 'metal'
+              ? 0.32
+              : 0.272
+            : surface === 'metal'
+              ? 0.24
+              : 0.208) * gainMult;
         this.playBufferSample(ctx, {
           key: resolvedKey,
           gain: baseGain,
+          playbackRate: isSprint ? 1.08 : 1.0,
           pitchJitter: 0.06,
           gainJitter: 0.04,
           spatial,
-          defaultRefDistance: 2.4,
-          defaultMaxDistance: 22,
+          defaultRefDistance: isSprint ? 2.8 : 2.4,
+          defaultMaxDistance: isSprint ? 28 : 22,
           defaultRolloff: 1.35,
           priority: isRemote ? 'world_low' : 'local',
         });
@@ -2403,9 +2414,9 @@ export class AudioEngine {
       }
     }
 
-    // Klasik Sentez (sol/sağ ±%6 alternatifli)
+    // Klasik Sentez (sol/sağ ±%6 alternatifli; sprintte 1.32× kazanç & 1.08× perde)
     this.stepAlternator = this.stepAlternator === 1 ? -1 : 1;
-    const pitchFactor = this.stepAlternator === 1 ? 1.06 : 0.94;
+    const pitchFactor = (this.stepAlternator === 1 ? 1.06 : 0.94) * (isSprint ? 1.08 : 1.0);
     const now = ctx.currentTime;
 
     this.scheduleTone(
@@ -2415,7 +2426,7 @@ export class AudioEngine {
       'triangle',
       150 * pitchFactor,
       72 * pitchFactor,
-      0.14625
+      0.14625 * gainMult
     );
     this.scheduleNoiseBurst(
       ctx,
@@ -2424,9 +2435,212 @@ export class AudioEngine {
       'bandpass',
       480 * pitchFactor,
       420 * pitchFactor,
-      0.18525,
+      0.18525 * gainMult,
       1.4
     );
+  }
+
+  /**
+   * v1.9.0 BO7 Kayma (Slide) başlangıç & zemin sürtünme sesi (realistic + classic ortak Web Audio sentez):
+   * 1) 0–65 ms diz/bot zemin temas darbesi
+   * 2) 0–600 ms zemin uyumlu bandpass sürtünme katmanı (tile / asphalt / metal)
+   * 3) 0–380 ms yerel hava akışı (whoosh) vurgusu
+   * 3D uzak menzil: 24 m. Slide-cancel anında `stopSlide()` 60 ms yumuşak fade-out ile keser.
+   */
+  public playSlideStart(
+    surface: SurfaceMaterial = 'asphalt',
+    spatial?: SpatialAudioOptions,
+    sourceId = 'local'
+  ): void {
+    this.stopSlide(sourceId, false);
+    if (!this.canPlay()) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain || !this.noiseBuffer) return;
+
+    const isRemote = Boolean(spatial?.position);
+    const pos = spatial?.position;
+    const refDistance = spatial?.refDistance ?? 2.8;
+    const maxDistance = spatial?.maxDistance ?? 24;
+    const rolloff = 1.3;
+    let dist = 0;
+    let baseGain = isRemote ? 0.36 : 0.3;
+
+    if (pos) {
+      dist = Math.hypot(
+        pos.x - this.listenerPos.x,
+        pos.y - this.listenerPos.y,
+        pos.z - this.listenerPos.z
+      );
+      if (dist > maxDistance * 1.15) return;
+      if (dist > maxDistance * 0.75) {
+        const edgeFade = Math.max(
+          0,
+          1 - (dist - maxDistance * 0.75) / Math.max(1, maxDistance * 0.4)
+        );
+        baseGain *= edgeFade;
+      }
+      if (baseGain <= 0.002) return;
+    }
+
+    const now = ctx.currentTime;
+    const slideGain = ctx.createGain();
+    let effectiveMasterGain = baseGain;
+
+    if (pos && typeof ctx.createPanner === 'function') {
+      const panner = ctx.createPanner();
+      try {
+        panner.panningModel = 'HRTF';
+      } catch {
+        panner.panningModel = 'equalpower';
+      }
+      panner.distanceModel = 'inverse';
+      panner.refDistance = refDistance;
+      panner.maxDistance = maxDistance;
+      panner.rolloffFactor = rolloff;
+      if (panner.positionX && panner.positionY && panner.positionZ) {
+        this.setAudioParamValue(panner.positionX, pos.x, now);
+        this.setAudioParamValue(panner.positionY, pos.y, now);
+        this.setAudioParamValue(panner.positionZ, pos.z, now);
+      } else if (typeof panner.setPosition === 'function') {
+        panner.setPosition(pos.x, pos.y, pos.z);
+      }
+      this.setAudioParamValue(slideGain.gain, effectiveMasterGain, now);
+      slideGain.connect(panner);
+      panner.connect(this.masterGain);
+    } else {
+      if (pos) {
+        const fallbackAtten =
+          refDistance / (refDistance + rolloff * Math.max(0, dist - refDistance));
+        effectiveMasterGain = Math.max(0.001, baseGain * fallbackAtten);
+      }
+      this.setAudioParamValue(slideGain.gain, effectiveMasterGain, now);
+      slideGain.connect(this.masterGain);
+    }
+
+    const createdNodes: AudioScheduledSourceNode[] = [];
+
+    // Katman 1: İlk zemin temas darbesi (0–65 ms)
+    const impactOsc = ctx.createOscillator();
+    const impactGain = ctx.createGain();
+    impactOsc.type = 'triangle';
+    impactOsc.frequency.setValueAtTime(165, now);
+    impactOsc.frequency.exponentialRampToValueAtTime(62, now + 0.065);
+    impactGain.gain.setValueAtTime(0.55, now);
+    impactGain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+    impactOsc.connect(impactGain);
+    impactGain.connect(slideGain);
+    impactOsc.start(now);
+    impactOsc.stop(now + 0.075);
+    createdNodes.push(impactOsc);
+
+    // Katman 2: Yüzey bazlı zemin sürtünmesi (0–600 ms)
+    const frictionFreqStart =
+      surface === 'metal' ? 1650 : surface === 'tile' ? 1150 : 780;
+    const frictionFreqEnd =
+      surface === 'metal' ? 920 : surface === 'tile' ? 620 : 360;
+    const frictionQ = surface === 'metal' ? 2.4 : surface === 'tile' ? 1.6 : 1.1;
+
+    const frictionSrc = ctx.createBufferSource();
+    frictionSrc.buffer = this.noiseBuffer;
+    frictionSrc.loop = true;
+
+    const frictionFilter = ctx.createBiquadFilter();
+    frictionFilter.type = 'bandpass';
+    frictionFilter.frequency.setValueAtTime(frictionFreqStart, now);
+    frictionFilter.frequency.exponentialRampToValueAtTime(frictionFreqEnd, now + 0.6);
+    frictionFilter.Q.value = frictionQ;
+
+    const frictionGain = ctx.createGain();
+    frictionGain.gain.setValueAtTime(0.001, now);
+    if (typeof frictionGain.gain.linearRampToValueAtTime === 'function') {
+      frictionGain.gain.linearRampToValueAtTime(1.0, now + 0.025);
+    } else {
+      frictionGain.gain.exponentialRampToValueAtTime(1.0, now + 0.025);
+    }
+    frictionGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+
+    frictionSrc.connect(frictionFilter);
+    frictionFilter.connect(frictionGain);
+    frictionGain.connect(slideGain);
+    frictionSrc.start(now);
+    frictionSrc.stop(now + 0.62);
+    createdNodes.push(frictionSrc);
+
+    // Katman 3: Hava akışı (Whoosh, 0–380 ms, yalnızca yerel oyuncu)
+    if (!isRemote) {
+      const whooshSrc = ctx.createBufferSource();
+      whooshSrc.buffer = this.noiseBuffer;
+      whooshSrc.loop = true;
+
+      const whooshFilter = ctx.createBiquadFilter();
+      whooshFilter.type = 'lowpass';
+      whooshFilter.frequency.setValueAtTime(420, now);
+      whooshFilter.frequency.exponentialRampToValueAtTime(180, now + 0.38);
+      whooshFilter.Q.value = 0.8;
+
+      const whooshGain = ctx.createGain();
+      const whooshRel = 0.08 / Math.max(0.05, effectiveMasterGain);
+      whooshGain.gain.setValueAtTime(Math.max(0.001, whooshRel), now);
+      whooshGain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+
+      whooshSrc.connect(whooshFilter);
+      whooshFilter.connect(whooshGain);
+      whooshGain.connect(slideGain);
+      whooshSrc.start(now);
+      whooshSrc.stop(now + 0.4);
+      createdNodes.push(whooshSrc);
+    }
+
+    const entry = { nodes: createdNodes, gain: slideGain };
+    this.activeSlides.set(sourceId, entry);
+    frictionSrc.onended = () => {
+      if (this.activeSlides.get(sourceId) === entry) {
+        this.activeSlides.delete(sourceId);
+      }
+    };
+  }
+
+  /**
+   * Aktif kayma sürtünme sesini 60 ms yumuşak fade-out (veya dispose'da anında) ile keser.
+   */
+  public stopSlide(sourceId = 'local', smooth = true): void {
+    const entry = this.activeSlides.get(sourceId);
+    if (!entry) return;
+    this.activeSlides.delete(sourceId);
+
+    const stopAt = smooth && this.ctx ? this.ctx.currentTime + 0.065 : null;
+    if (smooth && this.ctx) {
+      const now = this.ctx.currentTime;
+      const g = entry.gain.gain;
+      if (typeof g.cancelScheduledValues === 'function') {
+        g.cancelScheduledValues(now);
+      }
+      if (typeof g.setTargetAtTime === 'function') {
+        g.setTargetAtTime(0.0001, now, 0.018);
+      } else if (typeof g.exponentialRampToValueAtTime === 'function') {
+        g.exponentialRampToValueAtTime(0.0001, now + 0.06);
+      } else {
+        g.value = 0;
+      }
+    }
+
+    for (let i = 0; i < entry.nodes.length; i += 1) {
+      try {
+        if (stopAt !== null) {
+          entry.nodes[i].stop(stopAt);
+        } else {
+          entry.nodes[i].stop();
+        }
+      } catch {
+        // Zaten durmuş olabilir
+      }
+    }
+  }
+
+  private stopAllSlides(smooth = false): void {
+    for (const key of Array.from(this.activeSlides.keys())) {
+      this.stopSlide(key, smooth);
+    }
   }
 
   /**

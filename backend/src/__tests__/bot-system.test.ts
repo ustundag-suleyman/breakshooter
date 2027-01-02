@@ -11,15 +11,18 @@ import {
   PLAYER_PHYSICS,
   SERVER_TICK_DT,
   SPAWN_POINTS,
+  getPlayerHeight,
   isValidBotDifficulty,
   type AckResponse,
   type ClientToServerEvents,
+  type MapCollider,
   type MatchEndedEvent,
   type MatchGrenadeExplodeEvent,
   type MatchHealEvent,
   type MatchKillFeedEvent,
   type MatchShotEvent,
   type MatchSnapshot,
+  type PlayerInputPacket,
   type RoomPlayer,
   type RoomState,
   type RoomSummary,
@@ -1153,5 +1156,465 @@ describe('v1.0.0 Socket.IO Bot Sistemi Uçtan Uca Entegrasyonu', () => {
     });
     expect(cleared.ok).toBe(true);
     if (cleared.ok) expect(cleared.data.removedCount).toBe(2);
+  });
+});
+
+describe('v1.9.0 Bot Sprint & Bot Slide (Paylaşımlı Fizik, Sıfır Avantaj, Anti-Duvar)', () => {
+  const OPEN_BOT_FLOOR: readonly MapCollider[] = [
+    {
+      id: 'bot_open_floor',
+      zone: 'atrium',
+      category: 'floor',
+      material: 'mall_floor_tile',
+      minX: -30,
+      maxX: 30,
+      minY: -1,
+      maxY: 0,
+      minZ: -30,
+      maxZ: 30,
+    },
+  ];
+
+  it('BOT_DIFFICULTY_CONFIG v1.9.0 sprint & slide alanları kademeli sıralama sözleşmesine uyar', () => {
+    const easy = BOT_DIFFICULTY_CONFIG.easy;
+    const medium = BOT_DIFFICULTY_CONFIG.medium;
+    const hard = BOT_DIFFICULTY_CONFIG.hard;
+
+    expect(easy.sprintTendency).toBe(0.35);
+    expect(medium.sprintTendency).toBe(0.7);
+    expect(hard.sprintTendency).toBe(0.95);
+    expect(hard.sprintTendency).toBeGreaterThan(medium.sprintTendency);
+    expect(medium.sprintTendency).toBeGreaterThan(easy.sprintTendency);
+
+    expect(easy.sprintStaminaReserve).toBe(40);
+    expect(medium.sprintStaminaReserve).toBe(25);
+    expect(hard.sprintStaminaReserve).toBe(10);
+    expect(easy.sprintStaminaReserve).toBeGreaterThan(medium.sprintStaminaReserve);
+    expect(medium.sprintStaminaReserve).toBeGreaterThan(hard.sprintStaminaReserve);
+
+    expect(easy.slideChance).toBe(0.1);
+    expect(medium.slideChance).toBe(0.35);
+    expect(hard.slideChance).toBe(0.65);
+    expect(hard.slideChance).toBeGreaterThan(medium.slideChance);
+    expect(medium.slideChance).toBeGreaterThan(easy.slideChance);
+
+    expect(easy.slideDecisionCooldownMs).toBe(4800);
+    expect(medium.slideDecisionCooldownMs).toBe(2600);
+    expect(hard.slideDecisionCooldownMs).toBe(1500);
+    expect(easy.slideDecisionCooldownMs).toBeGreaterThan(medium.slideDecisionCooldownMs);
+    expect(medium.slideDecisionCooldownMs).toBeGreaterThan(hard.slideDecisionCooldownMs);
+  });
+
+  it('CTF bayrak taşıyan bot uzun mesafede sprint açar, stamina düşer ve sprintExhausted olunca %20 dolana kadar tekrar koşamaz (sıfır avantaj)', () => {
+    let now = 40_000;
+    const spawns: SpawnPoint[] = [
+      { id: 'bot_r1', team: 'red', x: 0, y: 0, z: 22.0, yaw: 0 },
+      { id: 'hum_b1', team: 'blue', x: -16, y: 0, z: 24.5, yaw: 0 },
+    ];
+    const navGrid = new NavGrid(OPEN_BOT_FLOOR);
+    const engine = new MatchEngine({
+      mapId: 'avm_food_court',
+      matchMode: 'capture_the_flag',
+      format: '1v1',
+      endCondition: 'flags_3',
+      botDifficulty: 'hard',
+      players: [
+        { id: 'bot_r', nickname: 'Kaya', team: 'red', weaponId: 'rifle', isBot: true },
+        { id: 'hum_b', nickname: 'Rakip', team: 'blue', weaponId: 'rifle', isBot: false },
+      ],
+      colliders: OPEN_BOT_FLOOR,
+      spawnPoints: spawns,
+      navGrid,
+      nowMs: now,
+      rng: () => 0.05,
+    });
+
+    // CTF başlangıcında bot'u doğrudan mavi bayrak kaidesine (z=22.75) yaklaştır ki bayrağı hemen alıp üsse kaçsın
+    // Rakip insan oyuncu bot'un arkasında (z=24.5) bırakılır ki 4 sn koşu boyunca ateş sprinti kesmesin
+    const internalPlayers = (
+      engine as unknown as {
+        players: Map<string, { x: number; y: number; z: number; yaw: number }>;
+      }
+    ).players;
+    const botInternal = internalPlayers.get('bot_r')!;
+    botInternal.x = 0;
+    botInternal.y = 0;
+    botInternal.z = 22.2;
+    botInternal.yaw = 0;
+    const humInternal = internalPlayers.get('hum_b')!;
+    humInternal.x = -16;
+    humInternal.y = 0;
+    humInternal.z = 24.5;
+
+    let sawSprinting = false;
+    let sawExhausted = false;
+    let sawRecovered = false;
+
+    for (let tick = 0; tick < 420; tick += 1) {
+      now += Math.round(SERVER_TICK_DT * 1000);
+      engine.step(SERVER_TICK_DT, now);
+      const st = engine.getPlayerState('bot_r');
+      if (!st) break;
+
+      if (st.isSprinting) {
+        sawSprinting = true;
+        // Sıfır avantaj: bot hızı paylaşımlı fizik sprint üst sınırını asla aşamaz
+        expect(Math.hypot(st.vx, st.vz)).toBeLessThanOrEqual(
+          PLAYER_PHYSICS.sprintSpeed + 0.05
+        );
+      }
+
+      if (st.sprintExhausted) {
+        sawExhausted = true;
+        // Exhausted kilitliyken stamina < 20 olduğu sürece bot kesinlikle sprint yapamaz
+        if (st.stamina < PLAYER_PHYSICS.staminaExhaustedRecoveryThreshold) {
+          expect(st.isSprinting).toBe(false);
+        }
+      } else if (sawExhausted && st.stamina >= PLAYER_PHYSICS.staminaExhaustedRecoveryThreshold) {
+        sawRecovered = true;
+      }
+    }
+
+    expect(sawSprinting).toBe(true);
+    expect(sawExhausted).toBe(true);
+    expect(sawRecovered).toBe(true);
+  });
+
+  it('bot ateş etmeye geçtiğinde veya ADS açtığında sprint girdisi anında kesilir', () => {
+    const navGrid = new NavGrid(OPEN_BOT_FLOOR);
+    const controller = new BotController({
+      difficulty: 'hard',
+      colliders: OPEN_BOT_FLOOR,
+      navGrid,
+      rng: () => 0.1,
+    });
+
+    const inputs: PlayerInputPacket[] = [];
+    let shotsFired = 0;
+    const bridge: BotActionBridge = {
+      isFinished: () => false,
+      deploy: () => {},
+      enqueueInput: (_id, input) => inputs.push(input),
+      shoot: () => {
+        shotsFired += 1;
+        return true;
+      },
+      reload: () => {},
+      switchSlot: () => true,
+      throwGrenade: () => false,
+      heal: () => false,
+    };
+
+    // 1. Sniper bot 20 m düşmana bakarken ADS açar ve sprint: false gönderir
+    controller.registerBot('sniper_bot', Math.PI, 0, -10);
+    const sniperBot: BotPlayerView = {
+      id: 'sniper_bot',
+      team: 'red',
+      isBot: true,
+      x: 0,
+      y: 0,
+      z: -10,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      yaw: Math.PI,
+      pitch: 0,
+      hp: 100,
+      isAlive: true,
+      awaitingDeploy: false,
+      isCrouching: false,
+      isGrounded: true,
+      weaponId: 'sniper',
+      activeSlot: 'primary',
+      ammo: 5,
+      reserveAmmo: 30,
+      pistolAmmo: 7,
+      pistolReserveAmmo: 28,
+      grenades: 1,
+      healCharges: 1,
+      isAds: true,
+      isHealing: false,
+      isReloading: false,
+      spawnProtected: false,
+      actionLockUntilMs: 0,
+      nextShotAllowedAtMs: 0,
+      stamina: 100,
+      sprintExhausted: false,
+      isSprinting: true,
+      isSliding: false,
+    };
+    const enemyFar: BotPlayerView = {
+      ...sniperBot,
+      id: 'enemy_far',
+      team: 'blue',
+      isBot: false,
+      z: 10,
+      yaw: 0,
+    };
+
+    let now = 10_000;
+    for (let i = 0; i < 15; i += 1) {
+      now += 20;
+      controller.update(SERVER_TICK_DT, now, [sniperBot, enemyFar], bridge);
+    }
+    const lastSniperInput = inputs[inputs.length - 1];
+    expect(lastSniperInput.ads).toBe(true);
+    expect(lastSniperInput.sprint).toBe(false);
+
+    // 2. Rifle bot tepki süresi dolup ateş ederken sprint: false ve firing: true gönderir
+    inputs.length = 0;
+    controller.registerBot('rifle_bot', Math.PI, 0, -5);
+    const rifleBot: BotPlayerView = {
+      ...sniperBot,
+      id: 'rifle_bot',
+      z: -5,
+      weaponId: 'rifle',
+      ammo: 25,
+      reserveAmmo: 150,
+      isAds: false,
+    };
+    const enemyMid: BotPlayerView = {
+      ...enemyFar,
+      id: 'enemy_mid',
+      z: 5,
+    };
+
+    for (let i = 0; i < 20; i += 1) {
+      now += 20;
+      controller.update(SERVER_TICK_DT, now, [rifleBot, enemyMid], bridge);
+    }
+    expect(shotsFired).toBeGreaterThan(0);
+    const fireTickInputs = inputs.filter((inp) => inp.firing === true);
+    expect(fireTickInputs.length).toBeGreaterThan(0);
+    for (const inp of fireTickInputs) {
+      expect(inp.sprint).toBe(false);
+    }
+  });
+
+  it('hasar altında koşan hard bot engelsiz hatta taktik slide tetikler, 20 stamina düşer, cooldowna uyar ve snapshot 1.25 m alçak hitbox bildirir', () => {
+    let now = 60_000;
+    const spawns: SpawnPoint[] = [
+      { id: 'r_bot', team: 'red', x: 0, y: 0, z: -20, yaw: Math.PI },
+      { id: 'b_hum', team: 'blue', x: 0, y: 0, z: -25, yaw: Math.PI },
+    ];
+    const navGrid = new NavGrid(OPEN_BOT_FLOOR, {
+      patrolWaypoints: [
+        { id: 'wp_far_south', lane: 'mid', x: 0, y: 0, z: 20 },
+      ],
+    });
+    const engine = new MatchEngine({
+      mapId: 'avm_food_court',
+      matchMode: 'team_deathmatch',
+      format: '1v1',
+      endCondition: 'kills_10',
+      botDifficulty: 'hard',
+      players: [
+        { id: 'bot_r', nickname: 'Bora', team: 'red', weaponId: 'smg', isBot: true },
+        { id: 'hum_b', nickname: 'Hedef', team: 'blue', weaponId: 'rifle', isBot: false },
+      ],
+      colliders: OPEN_BOT_FLOOR,
+      spawnPoints: spawns,
+      navGrid,
+      nowMs: now,
+      rng: () => 0.05,
+    });
+
+    // Başlangıç slideDecisionCooldownMs (600 ms) ve sprint başlangıcı için 0.8 sn ilerlet
+    for (let i = 0; i < 48; i += 1) {
+      now += Math.round(SERVER_TICK_DT * 1000);
+      engine.step(SERVER_TICK_DT, now);
+    }
+
+    const beforeHit = engine.getPlayerState('bot_r')!;
+    expect(beforeHit.isSprinting).toBe(true);
+    const staminaBeforeSlide = beforeHit.stamina;
+
+    // Bot arkasından hasar bildirimi alır -> EVASIVE_DAMAGE tetikleyicisiyle engelsiz açık alanda kayar
+    engine.getBotController().notifyDamage('bot_r', 0, -25, now, 0);
+
+    let slideStartAtMs = -1;
+    let slideCount = 0;
+    let prevSliding = false;
+    let sawSlideSnapshot = false;
+
+    for (let i = 0; i < 75; i += 1) {
+      now += Math.round(SERVER_TICK_DT * 1000);
+      engine.step(SERVER_TICK_DT, now);
+      const st = engine.getPlayerState('bot_r')!;
+      if (st.isSliding && !prevSliding) {
+        slideCount += 1;
+        if (slideStartAtMs < 0) {
+          slideStartAtMs = now;
+          expect(st.stamina).toBeLessThanOrEqual(
+            staminaBeforeSlide - PLAYER_PHYSICS.slideStaminaCost + 1.0
+          );
+          expect(getPlayerHeight(st.isCrouching, st.isSliding)).toBe(1.25);
+          const snap = engine.getSnapshot(now);
+          const netBot = snap.players.find((p) => p.id === 'bot_r')!;
+          expect(netBot.isSliding).toBe(true);
+          sawSlideSnapshot = true;
+        }
+      }
+      prevSliding = st.isSliding;
+    }
+
+    expect(sawSlideSnapshot).toBe(true);
+    // 1.25 sn (75 tick) penceresinde 0.8 sn fizik + 1.5 sn AI cooldown nedeniyle 2. kayma yapılamaz
+    expect(slideCount).toBe(1);
+  });
+
+  it('önünde < 3.2 m duvar bulunan bot duvara karşı slide tetiklemez (anti-duvar kontrolü)', () => {
+    const walledColliders: readonly MapCollider[] = [
+      ...OPEN_BOT_FLOOR,
+      {
+        id: 'near_front_wall',
+        zone: 'atrium',
+        category: 'wall',
+        material: 'mall_wall_base',
+        minX: -12,
+        maxX: 12,
+        minY: 0,
+        maxY: 4,
+        minZ: 1.4,
+        maxZ: 2.4,
+      },
+    ];
+    const navGrid = new NavGrid(walledColliders);
+    const controller = new BotController({
+      difficulty: 'hard',
+      colliders: walledColliders,
+      navGrid,
+      rng: () => 0.01,
+    });
+    controller.registerBot('wall_bot', Math.PI, 0, 0);
+
+    const inputs: PlayerInputPacket[] = [];
+    const bridge: BotActionBridge = {
+      isFinished: () => false,
+      deploy: () => {},
+      enqueueInput: (_id, input) => inputs.push(input),
+      shoot: () => false,
+      reload: () => {},
+      switchSlot: () => true,
+      throwGrenade: () => false,
+      heal: () => false,
+    };
+
+    const wallBot: BotPlayerView = {
+      id: 'wall_bot',
+      team: 'red',
+      isBot: true,
+      x: 0,
+      y: 0,
+      z: 0,
+      vx: 0,
+      vy: 0,
+      vz: 6.1875,
+      yaw: Math.PI,
+      pitch: 0,
+      hp: 80,
+      isAlive: true,
+      awaitingDeploy: false,
+      isCrouching: false,
+      isGrounded: true,
+      weaponId: 'smg',
+      activeSlot: 'primary',
+      ammo: 32,
+      reserveAmmo: 192,
+      pistolAmmo: 7,
+      pistolReserveAmmo: 28,
+      grenades: 1,
+      healCharges: 1,
+      isHealing: false,
+      isReloading: false,
+      spawnProtected: false,
+      actionLockUntilMs: 0,
+      nextShotAllowedAtMs: 0,
+      stamina: 100,
+      sprintExhausted: false,
+      isSprinting: true,
+      isSliding: false,
+      slideCooldownRemaining: 0,
+    };
+
+    expect(navGrid.hasWalkableLineOfSight(0, 0, 0, 3.2, 0, 0)).toBe(false);
+
+    // Bot +Z yönündeki duvara doğru koşarken hasar alır; repathCooldownMs aktif tutulur ki
+    // karar döngüsü botun rotasını -Z (açık alan) yönüne çevirmesin ve duvar LOS engeli doğrudan test edilsin
+    let now = 20_000;
+    const internalBrain = (
+      controller as unknown as {
+        brains: Map<
+          string,
+          {
+            path: Array<{ x: number; z: number }>;
+            pathIndex: number;
+            repathCooldownMs: number;
+            slideDecisionCooldownMs: number;
+          }
+        >;
+      }
+    ).brains.get('wall_bot')!;
+    internalBrain.path = [{ x: 0, z: 10 }];
+    internalBrain.pathIndex = 0;
+    internalBrain.repathCooldownMs = 5_000;
+    internalBrain.slideDecisionCooldownMs = 0;
+
+    controller.notifyDamage('wall_bot', 0, -10, now, 0);
+    for (let i = 0; i < 10; i += 1) {
+      now += 17;
+      internalBrain.path = [{ x: 0, z: 10 }];
+      internalBrain.pathIndex = 0;
+      internalBrain.repathCooldownMs = 5_000;
+      controller.update(SERVER_TICK_DT, now, [wallBot], bridge);
+    }
+
+    expect(inputs.some((inp) => inp.forward > 0.5)).toBe(true);
+    expect(inputs.some((inp) => inp.slide === true)).toBe(false);
+
+    // Pozitif kontrol: duvar kaldırıldığında aynı rota ve hasar koşulunda slide tetiklenir
+    const openNavGrid = new NavGrid(OPEN_BOT_FLOOR);
+    const openController = new BotController({
+      difficulty: 'hard',
+      colliders: OPEN_BOT_FLOOR,
+      navGrid: openNavGrid,
+      rng: () => 0.01,
+    });
+    openController.registerBot('open_bot', Math.PI, 0, 0);
+    const openInputs: PlayerInputPacket[] = [];
+    const openBridge: BotActionBridge = {
+      ...bridge,
+      enqueueInput: (_id, input) => openInputs.push(input),
+    };
+    const openBrain = (
+      openController as unknown as {
+        brains: Map<
+          string,
+          {
+            path: Array<{ x: number; z: number }>;
+            pathIndex: number;
+            repathCooldownMs: number;
+            slideDecisionCooldownMs: number;
+          }
+        >;
+      }
+    ).brains.get('open_bot')!;
+    openBrain.path = [{ x: 0, z: 10 }];
+    openBrain.pathIndex = 0;
+    openBrain.repathCooldownMs = 5_000;
+    openBrain.slideDecisionCooldownMs = 0;
+
+    let openNow = 20_000;
+    openController.notifyDamage('open_bot', 0, -10, openNow, 0);
+    const openBot: BotPlayerView = { ...wallBot, id: 'open_bot' };
+    for (let i = 0; i < 10; i += 1) {
+      openNow += 17;
+      openBrain.path = [{ x: 0, z: 10 }];
+      openBrain.pathIndex = 0;
+      openBrain.repathCooldownMs = 5_000;
+      openController.update(SERVER_TICK_DT, openNow, [openBot], openBridge);
+    }
+
+    expect(openInputs.some((inp) => inp.slide === true)).toBe(true);
   });
 });

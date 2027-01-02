@@ -117,12 +117,12 @@ describe('Silah Dengesi (Bölgesel Hasar, 6/36 Beretta DT11, 25/150 MPT-76 @ 9.0
     expect(calculateWeaponDamage(WEAPONS.smg, 10, 'lower')).toBe(10);
     expect(calculateWeaponDamage(WEAPONS.smg, 34, 'upper')).toBe(9);
 
-    // Keskin Nişancı Tüfeği — Barrett M82: kafa 100 / üst 70 / alt 60, 5/30, 0.72x hız
+    // Keskin Nişancı Tüfeği — Barrett M82: kafa 100 / üst 70 / alt 60, 5/30, 0.75x hız
     expect(WEAPONS.sniper.damagePerPellet).toBe(70);
     expect(WEAPONS.sniper.zoneDamage).toEqual({ head: 100, upper: 70, lower: 60 });
     expect(WEAPONS.sniper.magazineSize).toBe(5);
     expect(WEAPONS.sniper.reserveAmmo).toBe(30);
-    expect(WEAPONS.sniper.moveSpeedMultiplier).toBe(0.72);
+    expect(WEAPONS.sniper.moveSpeedMultiplier).toBe(0.75);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'head')).toBe(100);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'upper')).toBe(70);
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'lower')).toBe(60);
@@ -381,7 +381,7 @@ describe('Silah Dengesi (Bölgesel Hasar, 6/36 Beretta DT11, 25/150 MPT-76 @ 9.0
     expect(smgDist / rifleDist).toBeCloseTo(1.1, 2);
   });
 
-  it('MatchEngine içinde 60 Hz havada atış dağılımı ve sabit stamina (sprint kapalı, Shift yavaş yürüme %70) uygulanır', () => {
+  it('MatchEngine içinde 60 Hz havada atış dağılımı ve v1.9.0 sprint stamina tüketimi uygulanır', () => {
     let now = 1_000;
     const shots: MatchShotEvent[] = [];
     const engine = new MatchEngine({
@@ -428,7 +428,7 @@ describe('Silah Dengesi (Bölgesel Hasar, 6/36 Beretta DT11, 25/150 MPT-76 @ 9.0
     const airDeflection = Math.abs(airHit.hits[0].endPoint.x - airHit.origin.x);
     expect(airDeflection).toBeGreaterThan(groundDeflection * 4.5);
 
-    // 3. Yere in, sprint: true ile 60 tick yürü -> hız 5.5 m/s tavanında, stamina 100 ve sprintExhausted false kalır
+    // 3. Yere in, sprint: true ile 60 tick (1.0 sn) koş -> 6.1875 m/s hız, stamina ~75 ve isSprinting true
     now = stepSeconds(engine, 1.0, now);
     let seq = 10;
     for (let i = 0; i < 60; i += 1) {
@@ -448,10 +448,11 @@ describe('Silah Dengesi (Bölgesel Hasar, 6/36 Beretta DT11, 25/150 MPT-76 @ 9.0
       engine.step(SERVER_TICK_DT, now);
     }
     expect(engine.getPlayerState('r1')!.sprintExhausted).toBe(false);
-    expect(engine.getPlayerState('r1')!.stamina).toBe(PLAYER_PHYSICS.maxStamina);
-    expect(Math.abs(engine.getPlayerState('r1')!.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed, 2);
+    expect(engine.getPlayerState('r1')!.isSprinting).toBe(true);
+    expect(engine.getPlayerState('r1')!.stamina).toBeCloseTo(75, 1);
+    expect(Math.abs(engine.getPlayerState('r1')!.vz)).toBeCloseTo(PLAYER_PHYSICS.sprintSpeed, 2);
 
-    // 4. walk: true (Shift yavaş yürüme) -> 3.85 m/s, stamina yine 100
+    // 4. Normal yürüyüş (sprint: false, legacy walk: true yoksayılır) -> 4.95 m/s
     engine.enqueueInput('r1', {
       seq: ++seq,
       dt: SERVER_TICK_DT,
@@ -466,8 +467,8 @@ describe('Silah Dengesi (Bölgesel Hasar, 6/36 Beretta DT11, 25/150 MPT-76 @ 9.0
     });
     now += Math.round(SERVER_TICK_DT * 1000);
     engine.step(SERVER_TICK_DT, now);
-    expect(Math.abs(engine.getPlayerState('r1')!.vz)).toBeCloseTo(PLAYER_PHYSICS.slowWalkSpeed, 2);
-    expect(engine.getPlayerState('r1')!.stamina).toBe(PLAYER_PHYSICS.maxStamina);
+    expect(Math.abs(engine.getPlayerState('r1')!.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed, 2);
+    expect(engine.getPlayerState('r1')!.isSprinting).toBe(false);
   });
 
   it('2v2 maçta 4 oyuncu 4 benzersiz doğuş noktasına çakışmasız yerleşir', () => {
@@ -721,7 +722,7 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Bölgesel H
       engine.step(SERVER_TICK_DT, now);
     }
 
-    expect(engine.getPlayerState('b1')!.x).toBeGreaterThan(0.9);
+    expect(engine.getPlayerState('b1')!.x).toBeGreaterThan(0.8);
     engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now);
     expect(engine.getPlayerState('b1')!.hp).toBe(100);
 
@@ -747,7 +748,7 @@ describe('Kurallar: Dost Ateşi, Doğuş Koruması, Silah Kısıtı, Bölgesel H
       engine.step(SERVER_TICK_DT, now);
     }
 
-    expect(engine.getPlayerState('b1')!.x - b1StartX).toBeGreaterThan(0.9);
+    expect(engine.getPlayerState('b1')!.x - b1StartX).toBeGreaterThan(0.8);
     engine.handleShoot(
       'r1',
       { seq: 2, clientTimeMs: rewindTargetMs, yaw: aimYawAtB1, pitch: 0 },
@@ -1392,7 +1393,7 @@ describe('v0.3 Ekipman Slotları, Taktik Bıçak, El Bombası ve Genel Sıralama
       lagNow += Math.round(SERVER_TICK_DT * 1000);
       lagEngine.step(SERVER_TICK_DT, lagNow);
     }
-    expect(lagEngine.getPlayerState('b1')!.x).toBeGreaterThan(0.9);
+    expect(lagEngine.getPlayerState('b1')!.x).toBeGreaterThan(0.8);
     lagEngine.handleMelee('r1', { seq: 1, clientTimeMs: rewindMs, yaw: Math.PI, pitch: 0 }, lagNow);
     expect(lagEngine.getPlayerState('b1')!.hp).toBe(50);
   });
@@ -2177,9 +2178,33 @@ describe('v0.4/v0.9.1 Tisaş M1911 Tabanca (7/21), Makro Koruması ve Sunucu Oto
     expect(engine.getPlayerState('r1')!.isAds).toBe(true);
     expect(engine.getPlayerState('r1')!.stamina).toBe(100);
 
-    // 2. Bıçağa geç -> isAds anında false olur; ads: true + sprint: true gönderilse bile ADS reddedilir, bıçak yürüyüş hızı uygulanır ve stamina 100 kalır
+    // 2. Bıçağa geç -> isAds anında false olur; ads: true reddedilir (walkSpeed * 1.20, stamina 100).
+    //    Bıçakta ADS geçersiz (effectiveAds = false) olduğundan sprint: true + ads: true gönderildiğinde sprint çalışır (7.425 m/s) ve stamina harcanır.
     expect(engine.switchSlot('r1', 'knife').ok).toBe(true);
     expect(engine.getPlayerState('r1')!.isAds).toBe(false);
+
+    seq += 1;
+    engine.enqueueInput('r1', {
+      seq,
+      dt: SERVER_TICK_DT,
+      forward: 1,
+      strafe: 0,
+      sprint: false,
+      crouch: false,
+      jump: false,
+      ads: true,
+      yaw: Math.PI,
+      pitch: 0,
+    });
+    now += Math.round(SERVER_TICK_DT * 1000);
+    engine.step(SERVER_TICK_DT, now);
+    expect(engine.getPlayerState('r1')!.isAds).toBe(false);
+    expect(engine.getPlayerState('r1')!.isSprinting).toBe(false);
+    expect(Math.abs(engine.getPlayerState('r1')!.vz)).toBeCloseTo(
+      PLAYER_PHYSICS.walkSpeed * KNIFE_CONFIG.moveSpeedMultiplier,
+      2
+    );
+    expect(engine.getPlayerState('r1')!.stamina).toBe(PLAYER_PHYSICS.maxStamina);
 
     seq += 1;
     engine.enqueueInput('r1', {
@@ -2197,11 +2222,12 @@ describe('v0.4/v0.9.1 Tisaş M1911 Tabanca (7/21), Makro Koruması ve Sunucu Oto
     now += Math.round(SERVER_TICK_DT * 1000);
     engine.step(SERVER_TICK_DT, now);
     expect(engine.getPlayerState('r1')!.isAds).toBe(false);
+    expect(engine.getPlayerState('r1')!.isSprinting).toBe(true);
     expect(Math.abs(engine.getPlayerState('r1')!.vz)).toBeCloseTo(
-      PLAYER_PHYSICS.walkSpeed * KNIFE_CONFIG.moveSpeedMultiplier,
+      PLAYER_PHYSICS.sprintSpeed * KNIFE_CONFIG.moveSpeedMultiplier,
       2
     );
-    expect(engine.getPlayerState('r1')!.stamina).toBe(PLAYER_PHYSICS.maxStamina);
+    expect(engine.getPlayerState('r1')!.stamina).toBeLessThan(PLAYER_PHYSICS.maxStamina);
 
     // 3. Bombada da ads: true sunucu tarafından reddedilir (isAds = false)
     expect(engine.switchSlot('r1', 'grenade').ok).toBe(true);
@@ -2277,8 +2303,8 @@ describe('v0.4/v0.9.1 Tisaş M1911 Tabanca (7/21), Makro Koruması ve Sunucu Oto
     );
   });
 
-  it('v1.7.1 Barrett M82 (sniper) yürüme hızı 3.96 m/s (0.72x) ve ADS hızı 3.168 m/s olarak uygulanır', () => {
-    expect(WEAPONS.sniper.moveSpeedMultiplier).toBe(0.72);
+  it('v1.9.0 Barrett M82 (sniper) yürüme hızı 3.7125 m/s (0.75x) ve ADS hızı 2.97 m/s olarak uygulanır', () => {
+    expect(WEAPONS.sniper.moveSpeedMultiplier).toBe(0.75);
 
     let now = 35_000;
     const engine = new MatchEngine({
@@ -2298,7 +2324,7 @@ describe('v0.4/v0.9.1 Tisaş M1911 Tabanca (7/21), Makro Koruması ve Sunucu Oto
     engine.deploy('b1');
     now = stepSeconds(engine, 0.1, now);
 
-    // 1. Normal yürüyüş (ads: false) -> walkSpeed * 0.72 = 3.96 m/s
+    // 1. Normal yürüyüş (ads: false) -> walkSpeed * 0.75 = 3.7125 m/s
     engine.enqueueInput('r1', {
       seq: 1,
       dt: SERVER_TICK_DT,
@@ -2316,10 +2342,10 @@ describe('v0.4/v0.9.1 Tisaş M1911 Tabanca (7/21), Makro Koruması ve Sunucu Oto
 
     const walkState = engine.getPlayerState('r1')!;
     expect(walkState.isAds).toBe(false);
-    expect(Math.abs(walkState.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed * 0.72, 4);
-    expect(Math.abs(walkState.vz)).toBeCloseTo(3.96, 4);
+    expect(Math.abs(walkState.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed * 0.75, 2);
+    expect(Math.abs(walkState.vz)).toBeCloseTo(3.7125, 2);
 
-    // 2. ADS yürüyüşü (ads: true) -> walkSpeed * 0.72 * 0.80 = 3.168 m/s
+    // 2. ADS yürüyüşü (ads: true) -> walkSpeed * 0.75 * 0.80 = 2.97 m/s
     engine.enqueueInput('r1', {
       seq: 2,
       dt: SERVER_TICK_DT,
@@ -2343,11 +2369,11 @@ describe('v0.4/v0.9.1 Tisaş M1911 Tabanca (7/21), Makro Koruması ve Sunucu Oto
         PLAYER_PHYSICS.adsMoveSpeedMultiplier,
       4
     );
-    expect(Math.abs(adsState.vz)).toBeCloseTo(3.168, 4);
+    expect(Math.abs(adsState.vz)).toBeCloseTo(2.97, 4);
   });
 });
 
-describe('v0.7 Bölgesel Vuruş Hasarları (Kafa / Üst / Alt), UZI 11.4/sn, Pompalı Sabit Hasar ve Shift Yavaş Yürüme (-%30)', () => {
+describe('v0.7 Bölgesel Vuruş Hasarları (Kafa / Üst / Alt), UZI 11.4/sn, Pompalı Sabit Hasar ve v1.9.0 Hareket/Sprint Otoritesi', () => {
   it('v0.7 M1911 ayakta hedefte kafa 16 / üst 12 / alt 10 hasarını sunucu olaylarına işler', () => {
     let now = 8_000;
     const hits: MatchHitConfirmEvent[] = [];
@@ -2690,7 +2716,7 @@ describe('v0.7 Bölgesel Vuruş Hasarları (Kafa / Üst / Alt), UZI 11.4/sn, Pom
     expect(killFeed[0]?.isHeadshot).toBe(true);
   });
 
-  it('MatchEngine Shift yavaş yürüme (-%30), ADS + walk (3.08 m/s), crouch önceliği (3.0 m/s), sprint engeli ve strict boolean doğrulamasını sunucuda uygular', () => {
+  it('v1.9.0 MatchEngine Omnimovement sprint (6.1875 m/s), ADS + sprint kesimi (3.96 m/s), crouch önceliği (2.8 m/s) ve strict boolean doğrulamasını sunucuda uygular', () => {
     let now = 40_000;
     const engine = new MatchEngine({
       format: '1v1',
@@ -2708,15 +2734,16 @@ describe('v0.7 Bölgesel Vuruş Hasarları (Kafa / Üst / Alt), UZI 11.4/sn, Pom
 
     let seq = 0;
 
-    // 1. Sahte string ads: 'false', walk: 'true' + sprint: true -> hepsi reddedilir, normal yürüyüş hızı (5.5 m/s) ve stamina 100
+    // 1. Sahte string ads: 'false', sprint: 'true', slide: 'true' -> reddedilir, normal yürüyüş hızı (4.95 m/s) ve stamina 100
     for (let i = 0; i < 10; i += 1) {
       engine.enqueueInput('r1', {
         seq: ++seq,
         dt: SERVER_TICK_DT,
         forward: 1,
         strafe: 0,
-        sprint: true,
-        walk: 'true',
+        sprint: 'true',
+        walk: true,
+        slide: 'true',
         crouch: false,
         jump: false,
         ads: 'false',
@@ -2727,18 +2754,20 @@ describe('v0.7 Bölgesel Vuruş Hasarları (Kafa / Üst / Alt), UZI 11.4/sn, Pom
       engine.step(SERVER_TICK_DT, now);
     }
     expect(engine.getPlayerState('r1')!.isAds).toBe(false);
+    expect(engine.getPlayerState('r1')!.isSprinting).toBe(false);
+    expect(engine.getPlayerState('r1')!.isSliding).toBe(false);
     expect(engine.getPlayerState('r1')!.stamina).toBe(PLAYER_PHYSICS.maxStamina);
     expect(engine.getPlayerState('r1')!.sprintExhausted).toBe(false);
     expect(Math.abs(engine.getPlayerState('r1')!.vz)).toBeCloseTo(PLAYER_PHYSICS.walkSpeed, 2);
 
-    // 2. Gerçek walk: true (Shift yavaş yürüme) -> tüm yönlerde 3.85 m/s (0.70x)
+    // 2. Gerçek sprint: true (Omnimovement) -> tüm yönlerde 6.1875 m/s
     engine.enqueueInput('r1', {
       seq: ++seq,
       dt: SERVER_TICK_DT,
       forward: -1,
       strafe: 1,
       sprint: true,
-      walk: true,
+      walk: false,
       crouch: false,
       jump: false,
       ads: false,
@@ -2747,18 +2776,19 @@ describe('v0.7 Bölgesel Vuruş Hasarları (Kafa / Üst / Alt), UZI 11.4/sn, Pom
     });
     now += Math.round(SERVER_TICK_DT * 1000);
     engine.step(SERVER_TICK_DT, now);
-    const slowState = engine.getPlayerState('r1')!;
-    expect(Math.hypot(slowState.vx, slowState.vz)).toBeCloseTo(PLAYER_PHYSICS.slowWalkSpeed, 2);
-    expect(slowState.stamina).toBe(PLAYER_PHYSICS.maxStamina);
+    const sprintState = engine.getPlayerState('r1')!;
+    expect(sprintState.isSprinting).toBe(true);
+    expect(Math.hypot(sprintState.vx, sprintState.vz)).toBeCloseTo(PLAYER_PHYSICS.sprintSpeed, 2);
+    expect(sprintState.stamina).toBeLessThan(PLAYER_PHYSICS.maxStamina);
 
-    // 3. walk: true + ads: true -> 5.5 * 0.7 * 0.8 = 3.08 m/s
+    // 3. sprint: true + ads: true -> ADS sprinti keser, hız 4.95 * 0.8 = 3.96 m/s
     engine.enqueueInput('r1', {
       seq: ++seq,
       dt: SERVER_TICK_DT,
       forward: 1,
       strafe: 0,
-      sprint: false,
-      walk: true,
+      sprint: true,
+      walk: false,
       crouch: false,
       jump: false,
       ads: true,
@@ -2767,18 +2797,19 @@ describe('v0.7 Bölgesel Vuruş Hasarları (Kafa / Üst / Alt), UZI 11.4/sn, Pom
     });
     now += Math.round(SERVER_TICK_DT * 1000);
     engine.step(SERVER_TICK_DT, now);
-    const slowAdsState = engine.getPlayerState('r1')!;
-    expect(slowAdsState.isAds).toBe(true);
-    expect(Math.abs(slowAdsState.vz)).toBeCloseTo(3.08, 2);
+    const adsState = engine.getPlayerState('r1')!;
+    expect(adsState.isAds).toBe(true);
+    expect(adsState.isSprinting).toBe(false);
+    expect(Math.abs(adsState.vz)).toBeCloseTo(3.96, 2);
 
-    // 4. crouch: true + walk: true -> crouchSpeed (3.0 m/s) öncelikli
+    // 4. crouch: true -> crouchSpeed (2.8 m/s)
     engine.enqueueInput('r1', {
       seq: ++seq,
       dt: SERVER_TICK_DT,
       forward: 1,
       strafe: 0,
       sprint: false,
-      walk: true,
+      walk: false,
       crouch: true,
       jump: false,
       ads: false,
@@ -3233,7 +3264,7 @@ describe('v0.9.1 MPT-76 Denge (25/125, 9.0/sn) ve Sunucu Tarafı Hareketli Ateş
     const crouchStillAngle = shotAngleRad(shots[shots.length - 1], 0, 0);
     expect(crouchStillAngle).toBeCloseTo(0.0045, 3);
 
-    // 3. MPT-76 eğilip yürürken (3.0 m/s) -> ~0.01072 rad
+    // 3. MPT-76 eğilip yürürken (2.8 m/s)
     now += 150;
     stepInput('r1', { forward: 0, strafe: 1, crouch: true, jump: false, yaw: 0 });
     expect(
@@ -3248,19 +3279,7 @@ describe('v0.9.1 MPT-76 Denge (25/125, 9.0/sn) ve Sunucu Tarafı Hareketli Ateş
       3
     );
 
-    // 4. MPT-76 Shift yavaş yürürken (3.85 m/s) -> 0.016647 rad
-    now += 150;
-    stepInput('r1', { forward: 0, strafe: -1, walk: true, crouch: false, jump: false, yaw: 0 });
-    expect(
-      Math.hypot(engine.getPlayerState('r1')!.vx, engine.getPlayerState('r1')!.vz)
-    ).toBeCloseTo(PLAYER_PHYSICS.slowWalkSpeed, 2);
-    expect(
-      engine.handleShoot('r1', { seq: ++seq, clientTimeMs: now, yaw: 0, pitch: 0 }, now)
-    ).toBe(true);
-    const slowWalkAngle = shotAngleRad(shots[shots.length - 1], 0, 0);
-    expect(slowWalkAngle).toBeCloseTo(0.016647, 3);
-
-    // 5. MPT-76 tam hız yürürken (5.5 m/s) -> 0.02121 rad
+    // 4. MPT-76 tam hız yürürken (4.95 m/s) -> 0.02121 rad
     now += 150;
     stepInput('r1', { forward: 0, strafe: 1, walk: false, crouch: false, jump: false, yaw: 0 });
     expect(
@@ -3272,7 +3291,7 @@ describe('v0.9.1 MPT-76 Denge (25/125, 9.0/sn) ve Sunucu Tarafı Hareketli Ateş
     const fullWalkAngle = shotAngleRad(shots[shots.length - 1], 0, 0);
     expect(fullWalkAngle).toBeCloseTo(0.02121, 3);
 
-    // 6. MPT-76 havada -> 0.032 rad
+    // 5. MPT-76 havada -> 0.032 rad
     now += 150;
     stepInput('r1', { forward: 0, strafe: 1, walk: false, crouch: false, jump: true, yaw: 0 });
     expect(engine.getPlayerState('r1')!.isGrounded).toBe(false);
@@ -3284,11 +3303,10 @@ describe('v0.9.1 MPT-76 Denge (25/125, 9.0/sn) ve Sunucu Tarafı Hareketli Ateş
 
     expect(crouchStillAngle).toBeLessThan(standStillAngle);
     expect(standStillAngle).toBeLessThan(crouchMoveAngle);
-    expect(crouchMoveAngle).toBeLessThan(slowWalkAngle);
-    expect(slowWalkAngle).toBeLessThan(fullWalkAngle);
+    expect(crouchMoveAngle).toBeLessThan(fullWalkAngle);
     expect(fullWalkAngle).toBeLessThan(airborneAngle);
 
-    // 7. Tisaş M1911 tam hız yürürken hareketten etkilenmez; Kwc M11 Uzi yürürken 0.02485 rad (0.014 + 0.01085) dağılıma çıkar
+    // 7. Tisaş M1911 tam hız yürürken hareketten etkilenmez; Kwc M11 Uzi (1.10x hız) yürürken 0.025935 rad (0.014 + 0.01085 * 1.10) dağılıma çıkar
     now = stepSeconds(engine, 1.0, now); // r1 yere insin
     expect(engine.getPlayerState('r1')!.isGrounded).toBe(true);
     expect(engine.switchSlot('r1', 'pistol').ok).toBe(true);
@@ -3304,7 +3322,15 @@ describe('v0.9.1 MPT-76 Denge (25/125, 9.0/sn) ve Sunucu Tarafı Hareketli Ateş
       engine.handleShoot('b1', { seq: ++seq, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now)
     ).toBe(true);
     const smgMovingAngle = shotAngleRad(shots[shots.length - 1], Math.PI, 0);
-    expect(smgMovingAngle).toBeCloseTo(0.02485, 3);
+    const expectedSmgMovingSpread = computeEffectiveSpreadRad(
+      WEAPONS.smg,
+      false,
+      true,
+      PLAYER_PHYSICS.walkSpeed * WEAPONS.smg.moveSpeedMultiplier,
+      false,
+      false
+    );
+    expect(smgMovingAngle).toBeCloseTo(expectedSmgMovingSpread, 3);
   });
 
   it('v1.1.0 Yıkıcı Mod (shotgun_only) sunucu otoritesi: shotgun zorunlu, tabanca/bomba kilitli, bıçak ve can iğnesi aktif', () => {
@@ -3396,5 +3422,159 @@ describe('v0.9.1 MPT-76 Denge (25/125, 9.0/sn) ve Sunucu Tarafı Hareketli Ateş
     expect(respawned.pistolAmmo).toBe(0);
     expect(respawned.pistolReserveAmmo).toBe(0);
     expect(respawned.healCharges).toBe(1);
+  });
+});
+
+describe('v1.9.0 MatchEngine Otoriter Sprint/Stamina, Slide, Ateş/Melee/Bomba Kesmesi & Lag-Comp Hitbox', () => {
+  it('handleShoot/handleMelee/handleThrowGrenade sprinti anında keser ama aktif slideı kesmez ve kaymada 0.95 m göz yüksekliği kullanır', () => {
+    let now = 20_000;
+    const shots: MatchShotEvent[] = [];
+    const engine = new MatchEngine({
+      format: '1v1',
+      endCondition: 'kills_10',
+      players: [
+        { id: 'r1', nickname: 'Slider', team: 'red', weaponId: 'rifle' },
+        { id: 'b1', nickname: 'Target', team: 'blue', weaponId: 'rifle' },
+      ],
+      colliders: OPEN_ARENA_COLLIDERS,
+      spawnPoints: makeFaceToFaceSpawns(12),
+      nowMs: now,
+      rng: () => 0.5,
+      hooks: {
+        onShot: (ev) => shots.push(ev),
+      },
+    });
+    engine.deploy('r1');
+    engine.deploy('b1');
+    now = stepSeconds(engine, 3.2, now);
+
+    let seq = 0;
+    // 1. Koşarken ateş -> sprint anında kesilir ve sprintSuppressRemaining = 0.22 sn
+    engine.enqueueInput('r1', {
+      seq: ++seq,
+      dt: SERVER_TICK_DT,
+      forward: 1,
+      strafe: 0,
+      sprint: true,
+      crouch: false,
+      jump: false,
+      yaw: Math.PI,
+      pitch: 0,
+    });
+    now += Math.round(SERVER_TICK_DT * 1000);
+    engine.step(SERVER_TICK_DT, now);
+    expect(engine.getPlayerState('r1')!.isSprinting).toBe(true);
+
+    expect(
+      engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now)
+    ).toBe(true);
+    expect(engine.getPlayerState('r1')!.isSprinting).toBe(false);
+    expect(engine.getPlayerState('r1')!.sprintSuppressRemaining).toBeCloseTo(
+      PLAYER_PHYSICS.fireSprintSuppressSec,
+      2
+    );
+
+    // Bastırma süresi bitsin (0.3 sn idle -> stamina/suppress yenilenmesi paket gelmeden ilerler)
+    now = stepSeconds(engine, 0.3, now);
+    expect(engine.getPlayerState('r1')!.sprintSuppressRemaining).toBe(0);
+
+    // 2. Slide başlat -> kayarken ateş & bomba fırlatma kaymayı kesmez ve çıkış göz yüksekliği 0.95 m olur
+    engine.enqueueInput('r1', {
+      seq: ++seq,
+      dt: SERVER_TICK_DT,
+      forward: 0,
+      strafe: 1,
+      sprint: true,
+      slide: true,
+      crouch: false,
+      jump: false,
+      yaw: Math.PI,
+      pitch: 0,
+    });
+    now += Math.round(SERVER_TICK_DT * 1000);
+    engine.step(SERVER_TICK_DT, now);
+    const slidingState = engine.getPlayerState('r1')!;
+    expect(slidingState.isSliding).toBe(true);
+    expect(slidingState.stamina).toBeLessThanOrEqual(80);
+    expect(slidingState.slideRemainingSec).toBeGreaterThan(0.5);
+
+    expect(
+      engine.handleShoot('r1', { seq: 2, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now)
+    ).toBe(true);
+    expect(engine.getPlayerState('r1')!.isSliding).toBe(true);
+    expect(shots[shots.length - 1].origin.y).toBeCloseTo(
+      PLAYER_PHYSICS.slidingEyeHeight,
+      2
+    );
+
+    // Paket gelmeden (idleState) slide ilerleyip biter ve stamina delay sonrası yenilenir
+    now = stepSeconds(engine, 2.5, now);
+    const afterIdle = engine.getPlayerState('r1')!;
+    expect(afterIdle.isSliding).toBe(false);
+    expect(afterIdle.stamina).toBeGreaterThan(95);
+    expect(afterIdle.slideCooldownRemaining).toBe(0);
+  });
+
+  it('kayan oyuncunun 1.25 m alçak hitboxı ve lag-comp kaydı ayakta kafa hizasından (1.62 m) gelen mermiyi ıskalar, 1.05 m hizasında kafa vurur', () => {
+    let now = 30_000;
+    const hitConfirms: MatchHitConfirmEvent[] = [];
+    const engine = new MatchEngine({
+      format: '1v1',
+      endCondition: 'kills_10',
+      players: [
+        { id: 'r1', nickname: 'Shooter', team: 'red', weaponId: 'rifle' },
+        { id: 'b1', nickname: 'SliderTarget', team: 'blue', weaponId: 'rifle' },
+      ],
+      colliders: OPEN_ARENA_COLLIDERS,
+      spawnPoints: makeFaceToFaceSpawns(10),
+      nowMs: now,
+      rng: () => 0,
+      hooks: {
+        onHitConfirm: (_id, ev) => hitConfirms.push(ev),
+      },
+    });
+    engine.deploy('r1');
+    engine.deploy('b1');
+    now = stepSeconds(engine, 3.2, now);
+
+    // b1 kaymaya başlar (hitbox 1.25 m)
+    engine.enqueueInput('b1', {
+      seq: 1,
+      dt: SERVER_TICK_DT,
+      forward: 1,
+      strafe: 0,
+      sprint: true,
+      slide: true,
+      crouch: false,
+      jump: false,
+      yaw: 0,
+      pitch: 0,
+    });
+    now += Math.round(SERVER_TICK_DT * 1000);
+    engine.step(SERVER_TICK_DT, now);
+    expect(engine.getPlayerState('b1')!.isSliding).toBe(true);
+
+    // r1 yatay (pitch = 0, y = 1.62 m) ateş ederse kayan 1.25 m hitbox üstünden geçer (ıska!)
+    expect(
+      engine.handleShoot('r1', { seq: 1, clientTimeMs: now, yaw: Math.PI, pitch: 0 }, now)
+    ).toBe(true);
+    expect(hitConfirms).toHaveLength(0);
+
+    // r1 kayan hedefin kafa yüksekliğine (y = 1.05 m) nişan alıp ateş edince kafa vuruşu (head) işlenir
+    now += 150;
+    const r1 = engine.getPlayerState('r1')!;
+    const b1 = engine.getPlayerState('b1')!;
+    const dist = Math.hypot(b1.x - r1.x, b1.z - r1.z);
+    const pitchToSlideHead = Math.atan2(1.05 - PLAYER_PHYSICS.standingEyeHeight, dist);
+    expect(
+      engine.handleShoot(
+        'r1',
+        { seq: 2, clientTimeMs: now, yaw: Math.PI, pitch: pitchToSlideHead },
+        now
+      )
+    ).toBe(true);
+    expect(hitConfirms).toHaveLength(1);
+    expect(hitConfirms[0].hitZone).toBe('head');
+    expect(hitConfirms[0].isHeadshot).toBe(true);
   });
 });

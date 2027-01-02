@@ -455,6 +455,26 @@ function PixelHeartGlyph({ critical }: { critical: boolean }) {
   );
 }
 
+function PixelBoltGlyph({ color }: { color: string }) {
+  return (
+    <svg
+      width={10}
+      height={12}
+      viewBox="0 0 10 12"
+      shapeRendering="crispEdges"
+      className="hud-stamina-bolt"
+      aria-hidden="true"
+    >
+      <rect x="5" y="0" width="3" height="2" fill={color} />
+      <rect x="4" y="2" width="3" height="2" fill={color} />
+      <rect x="2" y="4" width="6" height="2" fill={color} />
+      <rect x="4" y="6" width="3" height="2" fill={color} />
+      <rect x="3" y="8" width="3" height="2" fill={color} />
+      <rect x="2" y="10" width="2" height="2" fill={color} />
+    </svg>
+  );
+}
+
 export function MatchHud({
   hud,
   pingMs,
@@ -613,6 +633,36 @@ export function MatchHud({
     : hud.healCharges > 0
       ? `Can İğnesi hazır, ${hud.healCharges} adet, +${HEAL_INJECTOR_CONFIG.healAmount} HP, Q tuşu`
       : 'Can İğnesi tükendi, sonraki doğuşta yenilenir';
+
+  const staminaMax = Math.max(1, hud.maxStamina || PLAYER_PHYSICS.maxStamina);
+  const staminaValue = Math.max(0, Math.min(staminaMax, hud.stamina ?? staminaMax));
+  const staminaPct = (staminaValue / staminaMax) * 100;
+  const staminaRounded = Math.round(staminaValue);
+  const isStaminaIdleFull =
+    staminaPct >= 99.5 && !hud.isSprinting && !hud.isSliding && !hud.sprintExhausted;
+  const staminaStateClass = hud.sprintExhausted
+    ? 'is-exhausted'
+    : hud.isSliding
+      ? 'is-sliding'
+      : staminaPct <= 20
+        ? 'is-low'
+        : hud.isSprinting
+          ? 'is-sprinting'
+          : '';
+  const staminaBadge = hud.sprintExhausted
+    ? 'YORGUN'
+    : hud.isSliding
+      ? 'KAYMA'
+      : null;
+  const staminaBoltColor = hud.sprintExhausted
+    ? '#FF5A52'
+    : hud.isSliding
+      ? '#38BDF8'
+      : staminaPct <= 20
+        ? '#FBBF24'
+        : hud.isSprinting
+          ? '#67CEFF'
+          : '#E6EDF6';
 
   return (
     <div
@@ -862,7 +912,7 @@ export function MatchHud({
                   onSelectSlot?.('grenade');
                 }}
               >
-                <span className="hud-poligon-weapon-key">[7]</span> Bomba ×{hud.grenades}
+                <span className="hud-poligon-weapon-key">[7/G]</span> Bomba ×{hud.grenades}
               </button>
             </div>
           </div>
@@ -1293,6 +1343,36 @@ export function MatchHud({
               <span className="hud-pixel-hp-unit">HP</span>
             </div>
           </div>
+
+          <div
+            className={`hud-stamina-wrap${staminaStateClass ? ` ${staminaStateClass}` : ''}${
+              isStaminaIdleFull ? ' is-idle-full' : ''
+            }`}
+            role="progressbar"
+            aria-label="Dayanıklılık"
+            aria-valuemin={0}
+            aria-valuemax={Math.round(staminaMax)}
+            aria-valuenow={staminaRounded}
+            aria-valuetext={
+              hud.sprintExhausted ? 'Yorgun, toparlanıyor' : `${staminaRounded}%`
+            }
+          >
+            {staminaBadge && (
+              <div className="hud-stamina-meta">
+                <span className="hud-stamina-badge">{staminaBadge}</span>
+              </div>
+            )}
+            <div className="hud-stamina-row">
+              <PixelBoltGlyph color={staminaBoltColor} />
+              <div className="hud-stamina-track">
+                <span
+                  className="hud-stamina-fill"
+                  style={{ width: `${staminaPct.toFixed(1)}%` }}
+                />
+                <span className="hud-stamina-threshold-tick" aria-hidden="true" />
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -1372,7 +1452,7 @@ export function MatchHud({
                     }`}
                   >
                     <span className="hud-slot-key">
-                      {hud.mode === 'poligon' ? '[7]' : '[4]'}
+                      {hud.mode === 'poligon' ? '[7/G]' : '[4/G]'}
                     </span>
                     <WeaponPixelSprite weaponId="grenade" width={15} height={11} />
                     <span

@@ -30,6 +30,7 @@ export function HowToPlayModal({ open, onClose }: HowToPlayModalProps) {
           <div className="how-to-play-item">
             <div className="how-to-play-item-head">
               <span className="how-to-play-label">Hareket</span>
+              <span className="how-to-play-note">4 yön + çapraz hareket</span>
             </div>
             <span className="control-keys">
               <kbd>W</kbd>
@@ -41,8 +42,10 @@ export function HowToPlayModal({ open, onClose }: HowToPlayModalProps) {
 
           <div className="how-to-play-item">
             <div className="how-to-play-item-head">
-              <span className="how-to-play-label">Yürü</span>
-              <span className="how-to-play-note">Normal yürüyüşten -%30 yavaş</span>
+              <span className="how-to-play-label">Hızlı Koş</span>
+              <span className="how-to-play-note">
+                Her yöne +%25 hız · Stamina tüketir · Ateş/ADS keser
+              </span>
             </div>
             <span className="control-keys">
               <kbd>Shift</kbd>
@@ -51,23 +54,35 @@ export function HowToPlayModal({ open, onClose }: HowToPlayModalProps) {
 
           <div className="how-to-play-item">
             <div className="how-to-play-item-head">
-              <span className="how-to-play-label">Zıpla</span>
-              <span className="how-to-play-note">Havada dağılım artar</span>
+              <span className="how-to-play-label">Kayma (Slide)</span>
+              <span className="how-to-play-note">
+                Koşarken her yöne kay · Space / C ile kes · Ateş &amp; ADS serbest
+              </span>
             </div>
             <span className="control-keys">
-              <kbd>Space</kbd>
+              <kbd>C</kbd>
             </span>
           </div>
 
           <div className="how-to-play-item">
             <div className="how-to-play-item-head">
-              <span className="how-to-play-label">Eğil</span>
-              <span className="how-to-play-note">C aç/kapa · Ctrl basılı tut</span>
+              <span className="how-to-play-label">Eğil (Sessiz)</span>
+              <span className="how-to-play-note">
+                Aç/kapa · Tek sessiz hareket · Shift/Space ile kalk
+              </span>
             </div>
             <span className="control-keys">
-              <kbd>C</kbd>
-              <span className="control-sep">/</span>
               <kbd>Ctrl</kbd>
+            </span>
+          </div>
+
+          <div className="how-to-play-item">
+            <div className="how-to-play-item-head">
+              <span className="how-to-play-label">Zıpla</span>
+              <span className="how-to-play-note">Havada dağılım artar · Kayarken Slide-Jump</span>
+            </div>
+            <span className="control-keys">
+              <kbd>Space</kbd>
             </span>
           </div>
 
@@ -90,6 +105,20 @@ export function HowToPlayModal({ open, onClose }: HowToPlayModalProps) {
             </div>
             <span className="control-keys">
               <kbd>Sağ Tık</kbd>
+            </span>
+          </div>
+
+          <div className="how-to-play-item">
+            <div className="how-to-play-item-head">
+              <span className="how-to-play-label">El Bombası</span>
+              <span className="how-to-play-note">
+                Hızlı ele al / tekrar basınca önceki silaha dön
+              </span>
+            </div>
+            <span className="control-keys">
+              <kbd>G</kbd>
+              <span className="control-sep">/</span>
+              <kbd>4</kbd>
             </span>
           </div>
 
@@ -133,6 +162,10 @@ export function HowToPlayModal({ open, onClose }: HowToPlayModalProps) {
               <kbd>4</kbd>
             </span>
             <span>Slot</span>
+          </span>
+          <span className="how-to-play-shortcut">
+            <kbd>G</kbd>
+            <span>Bomba</span>
           </span>
           <span className="how-to-play-shortcut">
             <kbd>Tab</kbd>

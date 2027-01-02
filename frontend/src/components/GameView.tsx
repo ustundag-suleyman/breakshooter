@@ -175,7 +175,12 @@ function createInitialHud(
     respawnRemainingMs: 0,
     isCrouching: false,
     isGrounded: true,
-    isSlowWalking: false,
+    isSprinting: false,
+    isSliding: false,
+    stamina: PLAYER_PHYSICS.maxStamina,
+    maxStamina: PLAYER_PHYSICS.maxStamina,
+    sprintExhausted: false,
+    slideCooldownRemaining: 0,
     weaponId: effectiveWeaponId,
     pendingWeaponId: effectiveWeaponId,
     activeSlot: 'primary',
@@ -287,6 +292,7 @@ export function GameView({
   const activeTimersRef = useRef<Set<number>>(new Set());
   const lastHealToastSeqRef = useRef(0);
   const prevIntroActiveRef = useRef(false);
+  const prevHudCrouchingRef = useRef(false);
 
   const initialGameMode: GameMode =
     mode === 'multiplayer' ? (room?.gameMode ?? DEFAULT_GAME_MODE) : 'standard';
@@ -564,6 +570,18 @@ export function GameView({
     }
   }, [hud.isAlive, isMatchEnded]);
 
+  // v1.9.0: Tablet otomatik kalkma senkronu (joystick %85+ sprint, Zıpla veya Slide sonrası)
+  useEffect(() => {
+    if (isTablet && tabletCrouching) {
+      const stoodUpFromCrouch = prevHudCrouchingRef.current && !hud.isCrouching;
+      if (stoodUpFromCrouch || hud.isSprinting || hud.isSliding) {
+        setTabletCrouching(false);
+        engineRef.current?.setTouchCrouch(false);
+      }
+    }
+    prevHudCrouchingRef.current = hud.isCrouching;
+  }, [isTablet, tabletCrouching, hud.isCrouching, hud.isSprinting, hud.isSliding]);
+
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
@@ -823,6 +841,10 @@ export function GameView({
     });
   }, []);
 
+  const handleTouchTriggerSlide = useCallback(() => {
+    engineRef.current?.triggerTouchSlide();
+  }, []);
+
   const handleTouchReload = useCallback(() => {
     engineRef.current?.triggerReload();
   }, []);
@@ -845,6 +867,12 @@ export function GameView({
     hud.activeSlot === 'pistol'
       ? hud.pistolAmmo < hud.pistolMaxAmmo && hud.pistolReserveAmmo > 0
       : hud.ammo < hud.maxAmmo && hud.reserveAmmo > 0;
+  const tabletCanSlide =
+    hud.isGrounded &&
+    !hud.isSliding &&
+    !hud.sprintExhausted &&
+    hud.stamina >= PLAYER_PHYSICS.slideStaminaCost &&
+    hud.slideCooldownRemaining <= 0;
 
   return (
     <div className={`game-stage${isTablet ? ' touch-enabled' : ''}`}>
@@ -888,6 +916,10 @@ export function GameView({
           mode={mode}
           gameMode={effectiveGameMode}
           isCrouching={tabletCrouching}
+          isSprinting={hud.isSprinting}
+          isSliding={hud.isSliding}
+          canSlide={tabletCanSlide}
+          sprintExhausted={hud.sprintExhausted}
           activeSlot={hud.activeSlot}
           grenades={hud.grenades}
           hp={hud.hp}
@@ -902,6 +934,7 @@ export function GameView({
           onAdsChange={handleTouchAds}
           onJumpChange={handleTouchJump}
           onToggleCrouch={handleTouchToggleCrouch}
+          onTriggerSlide={handleTouchTriggerSlide}
           onReload={handleTouchReload}
           onHeal={handleTouchHeal}
           onSelectSlot={handleSelectSlot}
@@ -938,8 +971,8 @@ export function GameView({
               {hud.introActive
                 ? 'Helikopterle iple iniş sırasında fareyle etrafına bakabilirsin · Çatışma iniş bitiminde başlayacak'
                 : mode === 'poligon'
-                  ? 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · Q can iğnesi (+50 HP) · Sağ tık yakınlaştır / dürbün · Scroll ekipman · 1-4 silah · 5 M1911 · 6 bıçak · 7 bomba · ESC menü'
-                  : 'WASD yürü · Shift yavaş yürü (-%30) · C eğil (aç/kapa) · Q can iğnesi (+50 HP) · Sağ tık yakınlaştır / dürbün · Scroll ekipman · R şarjör · Tab skor · ESC menü'}
+                  ? 'WASD yürü · Shift koş · C koşarken kay (Slide) · Ctrl eğil · G bomba · Q can iğnesi (+50 HP) · Sağ tık nişan/dürbün · 1-4 silah · 5 M1911 · 6 bıçak · 7/G bomba · ESC menü'
+                  : 'WASD yürü · Shift koş · C koşarken kay (Slide) · Ctrl eğil · G bomba · Q can iğnesi (+50 HP) · Sağ tık nişan/dürbün · Scroll ekipman · R şarjör · Tab skor · ESC menü'}
             </div>
           </div>
         </div>

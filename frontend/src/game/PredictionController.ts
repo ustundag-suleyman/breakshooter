@@ -14,7 +14,7 @@ const SNAP_ERROR_DISTANCE = 1.6;
 const SMOOTH_ERROR_DECAY = 16.0;
 
 /**
- * İstemci tarafı hareket tahmini (Client-side prediction: walk / Shift yavaş yürüme / eğilme / ADS) +
+ * İstemci tarafı hareket tahmini (Client-side prediction: walk / 360° sprint / BO7 slide / eğilme / ADS) +
  * lastProcessedSeq tabanlı sunucu mutabakatı (Server reconciliation).
  */
 export class LocalPredictionController {
@@ -106,9 +106,16 @@ export class LocalPredictionController {
         isCrouching: serverPlayer.isCrouching,
         isGrounded: serverPlayer.isGrounded,
         moveSpeedMultiplier,
-        stamina: PLAYER_PHYSICS.maxStamina,
-        sprintExhausted: false,
-        staminaRegenDelayRemaining: 0,
+        stamina: serverPlayer.stamina ?? PLAYER_PHYSICS.maxStamina,
+        sprintExhausted: Boolean(serverPlayer.sprintExhausted),
+        staminaRegenDelayRemaining: serverPlayer.staminaRegenDelayRemaining ?? 0,
+        isSprinting: Boolean(serverPlayer.isSprinting),
+        isSliding: Boolean(serverPlayer.isSliding),
+        slideRemainingSec: serverPlayer.slideRemainingSec ?? 0,
+        slideCooldownRemaining: serverPlayer.slideCooldownRemaining ?? 0,
+        slideDirX: serverPlayer.slideDirX ?? 0,
+        slideDirZ: serverPlayer.slideDirZ ?? 0,
+        sprintSuppressRemaining: serverPlayer.sprintSuppressRemaining ?? 0,
       });
       return;
     }
@@ -142,9 +149,16 @@ export class LocalPredictionController {
       isCrouching: serverPlayer.isCrouching,
       isGrounded: serverPlayer.isGrounded,
       moveSpeedMultiplier,
-      stamina: PLAYER_PHYSICS.maxStamina,
-      sprintExhausted: false,
-      staminaRegenDelayRemaining: 0,
+      stamina: serverPlayer.stamina ?? PLAYER_PHYSICS.maxStamina,
+      sprintExhausted: Boolean(serverPlayer.sprintExhausted),
+      staminaRegenDelayRemaining: serverPlayer.staminaRegenDelayRemaining ?? 0,
+      isSprinting: Boolean(serverPlayer.isSprinting),
+      isSliding: Boolean(serverPlayer.isSliding),
+      slideRemainingSec: serverPlayer.slideRemainingSec ?? 0,
+      slideCooldownRemaining: serverPlayer.slideCooldownRemaining ?? 0,
+      slideDirX: serverPlayer.slideDirX ?? 0,
+      slideDirZ: serverPlayer.slideDirZ ?? 0,
+      sprintSuppressRemaining: serverPlayer.sprintSuppressRemaining ?? 0,
     };
 
     for (let i = 0; i < this.pendingInputs.length; i += 1) {
@@ -200,6 +214,10 @@ export interface RemotePoseSample {
   yaw: number;
   pitch: number;
   isCrouching: boolean;
+  isSprinting: boolean;
+  isSliding: boolean;
+  slideDirX: number;
+  slideDirZ: number;
   isGrounded: boolean;
   isAlive: boolean;
   awaitingDeploy: boolean;
@@ -216,6 +234,10 @@ export interface InterpolatedRemotePose {
   yaw: number;
   pitch: number;
   isCrouching: boolean;
+  isSprinting: boolean;
+  isSliding: boolean;
+  slideDirX: number;
+  slideDirZ: number;
   isGrounded: boolean;
   isAlive: boolean;
   awaitingDeploy: boolean;
@@ -259,6 +281,10 @@ export class RemotePlayerInterpolator {
         yaw: p.yaw,
         pitch: p.pitch,
         isCrouching: p.isCrouching,
+        isSprinting: Boolean(p.isSprinting),
+        isSliding: Boolean(p.isSliding),
+        slideDirX: p.slideDirX ?? 0,
+        slideDirZ: p.slideDirZ ?? 0,
         isGrounded: p.isGrounded,
         isAlive: p.isAlive,
         awaitingDeploy: p.awaitingDeploy,
@@ -302,6 +328,10 @@ export class RemotePlayerInterpolator {
       out.yaw = latest.yaw;
       out.pitch = latest.pitch;
       out.isCrouching = latest.isCrouching;
+      out.isSprinting = latest.isSprinting;
+      out.isSliding = latest.isSliding;
+      out.slideDirX = latest.slideDirX;
+      out.slideDirZ = latest.slideDirZ;
       out.isGrounded = latest.isGrounded;
       out.isAlive = latest.isAlive;
       out.awaitingDeploy = latest.awaitingDeploy;
@@ -320,6 +350,10 @@ export class RemotePlayerInterpolator {
       out.yaw = first.yaw;
       out.pitch = first.pitch;
       out.isCrouching = first.isCrouching;
+      out.isSprinting = first.isSprinting;
+      out.isSliding = first.isSliding;
+      out.slideDirX = first.slideDirX;
+      out.slideDirZ = first.slideDirZ;
       out.isGrounded = first.isGrounded;
       out.isAlive = first.isAlive;
       out.awaitingDeploy = first.awaitingDeploy;
@@ -349,6 +383,10 @@ export class RemotePlayerInterpolator {
       out.yaw = next.yaw;
       out.pitch = next.pitch;
       out.isCrouching = next.isCrouching;
+      out.isSprinting = next.isSprinting;
+      out.isSliding = next.isSliding;
+      out.slideDirX = next.slideDirX;
+      out.slideDirZ = next.slideDirZ;
       out.isGrounded = next.isGrounded;
       out.isAlive = next.isAlive;
       out.awaitingDeploy = next.awaitingDeploy;
@@ -364,6 +402,7 @@ export class RemotePlayerInterpolator {
 
     const vx = prev.vx + (next.vx - prev.vx) * t;
     const vz = prev.vz + (next.vz - prev.vz) * t;
+    const pick = t < 0.5 ? prev : next;
     out.x = prev.x + (next.x - prev.x) * t;
     out.y = prev.y + (next.y - prev.y) * t;
     out.z = prev.z + (next.z - prev.z) * t;
@@ -372,8 +411,18 @@ export class RemotePlayerInterpolator {
     out.speedHoriz = Math.hypot(vx, vz);
     out.yaw = lerpAngle(prev.yaw, next.yaw, t);
     out.pitch = prev.pitch + (next.pitch - prev.pitch) * t;
-    out.isCrouching = t < 0.5 ? prev.isCrouching : next.isCrouching;
-    out.isGrounded = t < 0.5 ? prev.isGrounded : next.isGrounded;
+    out.isCrouching = pick.isCrouching;
+    out.isSprinting = pick.isSprinting;
+    out.isSliding = pick.isSliding;
+    out.slideDirX =
+      prev.isSliding && next.isSliding
+        ? prev.slideDirX + (next.slideDirX - prev.slideDirX) * t
+        : pick.slideDirX;
+    out.slideDirZ =
+      prev.isSliding && next.isSliding
+        ? prev.slideDirZ + (next.slideDirZ - prev.slideDirZ) * t
+        : pick.slideDirZ;
+    out.isGrounded = pick.isGrounded;
     out.isAlive = next.isAlive;
     out.awaitingDeploy = next.awaitingDeploy;
     out.spawnProtected = next.spawnProtected;

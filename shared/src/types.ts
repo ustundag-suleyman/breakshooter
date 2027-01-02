@@ -48,6 +48,10 @@ export interface BotDifficultyConfig {
   fovHalfAngleRad: number;
   visionRangeMeters: number;
   headAimBias: number;
+  sprintTendency: number;
+  sprintStaminaReserve: number;
+  slideChance: number;
+  slideDecisionCooldownMs: number;
 }
 
 export interface FirearmHitZoneDamage {
@@ -536,16 +540,29 @@ export interface PlayerPhysicsState {
   stamina: number;
   sprintExhausted: boolean;
   staminaRegenDelayRemaining: number;
+  // v1.9.0 Sprint & BO7 Omnimovement Slide alanları
+  isSprinting: boolean;
+  isSliding: boolean;
+  slideRemainingSec: number;
+  slideCooldownRemaining: number;
+  slideDirX: number;
+  slideDirZ: number;
+  sprintSuppressRemaining: number;
 }
 
 export interface PlayerMoveInput {
   forward: number;
   strafe: number;
   sprint: boolean;
+  /** @deprecated v1.9.0'da yavaş yürüme kaldırıldı; geriye dönük yoksayılır */
   walk?: boolean;
   crouch: boolean;
   jump: boolean;
+  /** Edge-triggered: C tuşuna (veya tablet KAY/KALK butonuna) basılan tick'te true */
+  slide?: boolean;
   ads?: boolean;
+  /** Ateş/bıçak/bomba eylemi aktifken true — sprint'i anında keser, slide'ı kesmez */
+  firing?: boolean;
   yaw: number;
   pitch: number;
 }
@@ -664,7 +681,9 @@ export interface PlayerInputPacket {
   walk?: boolean;
   crouch: boolean;
   jump: boolean;
+  slide?: boolean;
   ads?: boolean;
+  firing?: boolean;
   yaw: number;
   pitch: number;
 }
@@ -721,6 +740,14 @@ export interface PlayerNetState {
   reloadRemainingMs: number;
   stamina: number;
   sprintExhausted: boolean;
+  staminaRegenDelayRemaining: number;
+  isSprinting: boolean;
+  isSliding: boolean;
+  slideDirX: number;
+  slideDirZ: number;
+  slideRemainingSec: number;
+  slideCooldownRemaining: number;
+  sprintSuppressRemaining: number;
   spawnProtected: boolean;
   spawnProtectionRemainingMs: number;
   respawnRemainingMs: number;

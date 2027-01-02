@@ -3303,6 +3303,114 @@ kbd {
   50% { opacity: 0.68; }
 }
 
+/* === v1.9.0 Kutusuz Pixel-Art Stamina Barı (HP satırının hemen altında) === */
+.hud-stamina-wrap {
+  width: 148px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  opacity: 1;
+  transition: opacity 120ms ease-out;
+}
+
+.hud-stamina-wrap.is-idle-full {
+  opacity: 0.28;
+  transition: opacity 380ms ease-out;
+}
+
+.hud-stamina-meta {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.hud-stamina-badge {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-shadow: var(--hud-shadow-pixel);
+}
+
+.hud-stamina-wrap.is-sliding .hud-stamina-badge {
+  color: #93DBFF;
+}
+
+.hud-stamina-wrap.is-exhausted .hud-stamina-badge {
+  color: #FF9088;
+}
+
+.hud-stamina-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hud-stamina-bolt {
+  display: block;
+  flex-shrink: 0;
+  width: 10px;
+  height: 12px;
+  image-rendering: pixelated;
+  filter: drop-shadow(1px 1px 0 rgba(16, 12, 12, 0.94));
+}
+
+.hud-stamina-track {
+  position: relative;
+  width: 132px;
+  height: 7px;
+  background: var(--hud-stamina-track);
+  border: 1px solid var(--hud-stamina-border);
+  border-radius: 0;
+  box-shadow: 0 2px 0 rgba(14, 10, 10, 0.86);
+  overflow: hidden;
+}
+
+.hud-stamina-fill {
+  display: block;
+  height: 100%;
+  background: var(--hud-stamina-fill);
+  transition: width 45ms linear, background-color 90ms linear;
+}
+
+.hud-stamina-wrap.is-sprinting .hud-stamina-fill {
+  background: var(--hud-stamina-sprint);
+  box-shadow: 0 0 6px rgba(103, 206, 255, 0.50);
+}
+
+.hud-stamina-wrap.is-sliding .hud-stamina-fill {
+  background: var(--hud-stamina-slide);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.68);
+}
+
+.hud-stamina-wrap.is-low .hud-stamina-fill {
+  background: var(--hud-stamina-low);
+  box-shadow: 0 0 5px rgba(251, 191, 36, 0.45);
+}
+
+.hud-stamina-wrap.is-exhausted .hud-stamina-fill {
+  background: var(--hud-stamina-exhausted);
+  animation: bs-stamina-exhausted-pulse 750ms ease-in-out infinite;
+}
+
+.hud-stamina-threshold-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 20%;
+  width: 1px;
+  background: var(--hud-stamina-threshold);
+  pointer-events: none;
+  z-index: 2;
+}
+
+@keyframes bs-stamina-exhausted-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.48; }
+}
+
 /* Bottom-Right: Boxless Pixel-Art Equipment Sprite + Counter + Scroll Slot Strip */
 .hud-pixel-weapon {
   position: absolute;
@@ -3487,8 +3595,17 @@ kbd {
 
 .hud-layer.is-tablet .hud-vitals-cluster {
   left: 24px;
-  bottom: 20px;
+  bottom: 16px;
   gap: 5px;
+}
+
+.hud-layer.is-tablet .hud-stamina-wrap {
+  width: 126px;
+}
+
+.hud-layer.is-tablet .hud-stamina-track {
+  width: 112px;
+  height: 6px;
 }
 
 .hud-layer.is-tablet .hud-pixel-hp-num {
@@ -3568,7 +3685,7 @@ kbd {
 .touch-joystick {
   position: absolute;
   left: 28px;
-  bottom: 144px;
+  bottom: 158px;
   width: 132px;
   height: 132px;
   z-index: 2;
@@ -3587,6 +3704,49 @@ kbd {
   border-color: rgba(250, 247, 245, 0.55);
 }
 
+.touch-joystick.is-sprinting {
+  border-color: rgba(103, 206, 255, 0.72);
+  box-shadow:
+    0 0 14px rgba(103, 206, 255, 0.30),
+    0 6px 20px rgba(0, 0, 0, 0.42);
+}
+
+.touch-joystick.is-exhausted {
+  border-color: rgba(255, 90, 82, 0.55);
+}
+
+.touch-joystick-sprint-ring {
+  position: absolute;
+  width: 85%;
+  height: 85%;
+  border-radius: 50%;
+  border: 1px dashed rgba(250, 247, 245, 0.14);
+  pointer-events: none;
+}
+
+.touch-joystick-badge {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  background: rgba(14, 17, 24, 0.88);
+  border: 1px solid rgba(103, 206, 255, 0.65);
+  color: #93DBFF;
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.touch-joystick.is-exhausted .touch-joystick-badge {
+  border-color: rgba(255, 90, 82, 0.65);
+  color: #FF9088;
+}
+
 .touch-joystick-knob {
   width: 52px;
   height: 52px;
@@ -3594,6 +3754,12 @@ kbd {
   background: rgba(250, 247, 245, 0.22);
   border: 2px solid rgba(250, 247, 245, 0.72);
   pointer-events: none;
+}
+
+.touch-joystick.is-sprinting .touch-joystick-knob {
+  background: rgba(103, 206, 255, 0.30);
+  border-color: #67CEFF;
+  box-shadow: 0 0 10px rgba(103, 206, 255, 0.45);
 }
 
 .touch-action-cluster {
@@ -3688,6 +3854,24 @@ kbd {
   color: #FFFFFF;
 }
 
+.touch-btn.is-slide-ready {
+  border-color: #38BDF8;
+  background: rgba(56, 189, 248, 0.28);
+  color: #E0F2FE;
+  box-shadow:
+    0 0 12px rgba(56, 189, 248, 0.38),
+    0 4px 14px rgba(0, 0, 0, 0.44);
+}
+
+.touch-btn.is-sliding {
+  border-color: #FAF7F5;
+  background: rgba(56, 189, 248, 0.46);
+  color: #FFFFFF;
+  box-shadow:
+    0 0 16px rgba(56, 189, 248, 0.62),
+    0 4px 14px rgba(0, 0, 0, 0.44);
+}
+
 .touch-btn.dimmed {
   opacity: 0.42;
 }
@@ -3762,6 +3946,15 @@ kbd {
 .hud-layer.is-phone .hud-vitals-cluster,
 .hud-layer.is-phone .hud-pixel-weapon {
   bottom: 54px;
+}
+
+.hud-layer.is-phone .hud-stamina-wrap {
+  width: 118px;
+}
+
+.hud-layer.is-phone .hud-stamina-track {
+  width: 104px;
+  height: 5px;
 }
 
 /* === Pointer Lock Prompt — Carbon (v0.9.1 Faz 2) === */
@@ -10549,8 +10742,13 @@ kbd {
   .hud-ctf-flag-pill,
   .hud-ctf-carrier-banner,
   .hud-ctf-announcement,
-  .hud-ctf-marker {
+  .hud-ctf-marker,
+  .hud-stamina-wrap.is-exhausted .hud-stamina-fill {
     animation: none !important;
+  }
+
+  .hud-stamina-wrap.is-exhausted .hud-stamina-fill {
+    opacity: 1 !important;
   }
 }
 
