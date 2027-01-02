@@ -19,19 +19,35 @@ export function PixelOperatorPortrait({
   const isBlue = team === 'blue';
   const outline = '#090C11';
 
-  const accent = isBlue ? '#3B82F6' : '#DA463E';
-  const accentHi = isBlue ? '#93C5FD' : '#FF7A72';
-  const accentDark = isBlue ? '#1D4ED8' : '#8F231E';
+  const accent = isBlue ? '#3B82F6' : '#E03E36';
+  const accentHi = isBlue ? '#93C5FD' : '#FF5A52';
+  const accentDark = isBlue ? '#1D4ED8' : '#9C211C';
 
-  const camoBase = isBlue ? '#2D3E43' : '#282E3A';
-  const camoMid = isBlue ? '#3F555C' : '#3A4354';
-  const camoHi = isBlue ? '#557078' : '#4E5A70';
-  const camoDark = isBlue ? '#1C282C' : '#1A1F28';
+  const camoBase = isBlue ? '#2D3E43' : '#3C414A';
+  const camoMid = isBlue ? '#3F555C' : '#4A505B';
+  const camoHi = isBlue ? '#557078' : '#5A616E';
+  const camoDark = isBlue ? '#1C282C' : '#2E323A';
 
-  const vestBase = isBlue ? '#303F44' : '#353C3B';
-  const vestMid = isBlue ? '#41555B' : '#47504E';
-  const vestHi = isBlue ? '#5B737A' : '#636E6B';
-  const vestDark = isBlue ? '#1E292C' : '#202626';
+  const vestBase = isBlue ? '#303F44' : '#383D46';
+  const vestMid = isBlue ? '#41555B' : '#484E59';
+  const vestHi = isBlue ? '#5B737A' : '#5E6573';
+  const vestDark = isBlue ? '#1E292C' : '#2C3038';
+
+  const helmetTop = isBlue ? '#39414C' : '#4E5460';
+  const helmetBody = isBlue ? '#2B323C' : '#3C414A';
+  const helmetHi = isBlue ? '#546070' : '#646C7A';
+  const helmetPeak = isBlue ? '#707F94' : '#646C7A';
+
+  const beretTop = isBlue ? '#2A313E' : '#383D46';
+  const beretBody = isBlue ? '#1F2530' : '#323740';
+  const beretHi = isBlue ? '#414B5E' : '#4A505C';
+  const beretDroop = isBlue ? '#191E28' : '#292D34';
+
+  const pauldronBase = isBlue ? '#2A313D' : '#383D46';
+  const pauldronHi = isBlue ? '#5B677A' : '#4A505C';
+  const pauldronMid = isBlue ? '#3B4554' : '#40454F';
+  const cuffTrim = isBlue ? '#475569' : '#464C56';
+  const wristTrim = isBlue ? '#3B4554' : '#464C56';
 
   const skin = '#E4A476';
   const skinHi = '#F4BE96';
@@ -162,9 +178,9 @@ export function PixelOperatorPortrait({
           <rect x="28" y="20" width="8" height="21" fill={outline} />
 
           {/* Sol ağır zırhlı omuzluk */}
-          <rect x="5" y="21" width="7" height="8" fill="#2A313D" />
-          <rect x="5" y="21" width="7" height="2" fill="#5B677A" />
-          <rect x="6" y="23" width="5" height="4" fill="#3B4554" />
+          <rect x="5" y="21" width="7" height="8" fill={pauldronBase} />
+          <rect x="5" y="21" width="7" height="2" fill={pauldronHi} />
+          <rect x="6" y="23" width="5" height="4" fill={pauldronMid} />
           <rect x="6" y="24" width="1" height="1" fill="#CBD5E1" />
           <rect x="10" y="24" width="1" height="1" fill="#CBD5E1" />
           <rect x="5" y="27" width="7" height="2" fill={accent} />
@@ -172,14 +188,14 @@ export function PixelOperatorPortrait({
           {/* Sol kol & ağır eldiven */}
           <rect x="6" y="29" width="6" height="7" fill={camoBase} />
           <rect x="7" y="30" width="3" height="3" fill={camoMid} />
-          <rect x="6" y="34" width="6" height="2" fill="#475569" />
+          <rect x="6" y="34" width="6" height="2" fill={cuffTrim} />
           <rect x="7" y="36" width="5" height="4" fill="#161A22" />
           <rect x="8" y="37" width="3" height="2" fill="#333C4A" />
 
           {/* Sağ ağır zırhlı omuzluk */}
-          <rect x="28" y="21" width="7" height="8" fill="#2A313D" />
-          <rect x="28" y="21" width="7" height="2" fill="#5B677A" />
-          <rect x="29" y="23" width="5" height="4" fill="#3B4554" />
+          <rect x="28" y="21" width="7" height="8" fill={pauldronBase} />
+          <rect x="28" y="21" width="7" height="2" fill={pauldronHi} />
+          <rect x="29" y="23" width="5" height="4" fill={pauldronMid} />
           <rect x="29" y="24" width="1" height="1" fill="#CBD5E1" />
           <rect x="33" y="24" width="1" height="1" fill="#CBD5E1" />
           <rect x="28" y="27" width="7" height="2" fill={accent} />
@@ -187,7 +203,7 @@ export function PixelOperatorPortrait({
           {/* Sağ kol & ağır eldiven */}
           <rect x="28" y="29" width="6" height="7" fill={camoBase} />
           <rect x="30" y="30" width="3" height="3" fill={camoMid} />
-          <rect x="28" y="34" width="6" height="2" fill="#475569" />
+          <rect x="28" y="34" width="6" height="2" fill={cuffTrim} />
           <rect x="28" y="36" width="5" height="4" fill="#161A22" />
           <rect x="29" y="37" width="3" height="2" fill="#333C4A" />
         </>
@@ -234,10 +250,10 @@ export function PixelOperatorPortrait({
           <rect x="7" y="23" width="4" height="1" fill={camoHi} />
           <rect x="6" y="27" width="3" height="3" fill={camoDark} />
           <rect x="8" y="30" width="3" height="3" fill={camoMid} />
-          <rect x="6" y="34" width="6" height="2" fill="#3B4554" />
+          <rect x="6" y="34" width="6" height="2" fill={wristTrim} />
           {/* Sol tam siyah eldiven */}
           <rect x="7" y="36" width="5" height="4" fill="#151921" />
-          <rect x="8" y="37" width="3" height="1" fill="#3B4554" />
+          <rect x="8" y="37" width="3" height="1" fill={wristTrim} />
 
           {/* Sağ omuz & kamuflaj kol + yüksek görünürlüklü takım şeridi */}
           <rect x="28" y="22" width="6" height="14" fill={camoBase} />
@@ -246,10 +262,10 @@ export function PixelOperatorPortrait({
           <rect x="28" y="26" width="6" height="3" fill={accent} />
           <rect x="29" y="26" width="4" height="1" fill={accentHi} />
           <rect x="29" y="30" width="3" height="3" fill={camoMid} />
-          <rect x="28" y="34" width="6" height="2" fill="#3B4554" />
+          <rect x="28" y="34" width="6" height="2" fill={wristTrim} />
           {/* Sağ tam siyah eldiven */}
           <rect x="28" y="36" width="5" height="4" fill="#151921" />
-          <rect x="29" y="37" width="3" height="1" fill="#3B4554" />
+          <rect x="29" y="37" width="3" height="1" fill={wristTrim} />
         </>
       )}
 
@@ -393,10 +409,10 @@ export function PixelOperatorPortrait({
           <rect x="12" y="2" width="16" height="3" fill={outline} />
           <rect x="11" y="4" width="18" height="8" fill={outline} />
           {/* Miğfer kubbesi */}
-          <rect x="13" y="3" width="14" height="3" fill="#39414C" />
-          <rect x="12" y="5" width="16" height="5" fill="#2B323C" />
-          <rect x="14" y="3" width="9" height="2" fill="#546070" />
-          <rect x="15" y="3" width="5" height="1" fill="#707F94" />
+          <rect x="13" y="3" width="14" height="3" fill={helmetTop} />
+          <rect x="12" y="5" width="16" height="5" fill={helmetBody} />
+          <rect x="14" y="3" width="9" height="2" fill={helmetHi} />
+          <rect x="15" y="3" width="5" height="1" fill={helmetPeak} />
           {/* Takım rengi miğfer şeridi */}
           <rect x="12" y="8" width="16" height="2" fill={accent} />
           <rect x="14" y="8" width="12" height="1" fill={accentHi} />
@@ -492,10 +508,10 @@ export function PixelOperatorPortrait({
           <rect x="11" y="4" width="19" height="6" fill={outline} />
           <rect x="27" y="6" width="3" height="5" fill={outline} />
           {/* Bere gövdesi (sağa doğru hafif yatık) */}
-          <rect x="13" y="3" width="15" height="3" fill="#2A313E" />
-          <rect x="12" y="5" width="17" height="4" fill="#1F2530" />
-          <rect x="15" y="3" width="9" height="2" fill="#414B5E" />
-          <rect x="27" y="6" width="2" height="4" fill="#191E28" />
+          <rect x="13" y="3" width="15" height="3" fill={beretTop} />
+          <rect x="12" y="5" width="17" height="4" fill={beretBody} />
+          <rect x="15" y="3" width="9" height="2" fill={beretHi} />
+          <rect x="27" y="6" width="2" height="4" fill={beretDroop} />
           {/* Bere alt kenar takım şeridi */}
           <rect x="12" y="9" width="16" height="1" fill={accent} />
           <rect x="14" y="9" width="10" height="1" fill={accentHi} />

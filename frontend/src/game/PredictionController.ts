@@ -6,6 +6,7 @@ import {
   type PlayerInputPacket,
   type PlayerNetState,
   type PlayerPhysicsState,
+  type SlideKind,
 } from '@breakshooter/shared';
 import { getSlotMoveSpeedMultiplier } from './equipment.ts';
 
@@ -111,6 +112,7 @@ export class LocalPredictionController {
         staminaRegenDelayRemaining: serverPlayer.staminaRegenDelayRemaining ?? 0,
         isSprinting: Boolean(serverPlayer.isSprinting),
         isSliding: Boolean(serverPlayer.isSliding),
+        slideKind: serverPlayer.slideKind ?? 'none',
         slideRemainingSec: serverPlayer.slideRemainingSec ?? 0,
         slideCooldownRemaining: serverPlayer.slideCooldownRemaining ?? 0,
         slideDirX: serverPlayer.slideDirX ?? 0,
@@ -154,6 +156,7 @@ export class LocalPredictionController {
       staminaRegenDelayRemaining: serverPlayer.staminaRegenDelayRemaining ?? 0,
       isSprinting: Boolean(serverPlayer.isSprinting),
       isSliding: Boolean(serverPlayer.isSliding),
+      slideKind: serverPlayer.slideKind ?? 'none',
       slideRemainingSec: serverPlayer.slideRemainingSec ?? 0,
       slideCooldownRemaining: serverPlayer.slideCooldownRemaining ?? 0,
       slideDirX: serverPlayer.slideDirX ?? 0,
@@ -216,6 +219,7 @@ export interface RemotePoseSample {
   isCrouching: boolean;
   isSprinting: boolean;
   isSliding: boolean;
+  slideKind: SlideKind;
   slideDirX: number;
   slideDirZ: number;
   isGrounded: boolean;
@@ -236,6 +240,7 @@ export interface InterpolatedRemotePose {
   isCrouching: boolean;
   isSprinting: boolean;
   isSliding: boolean;
+  slideKind: SlideKind;
   slideDirX: number;
   slideDirZ: number;
   isGrounded: boolean;
@@ -283,6 +288,7 @@ export class RemotePlayerInterpolator {
         isCrouching: p.isCrouching,
         isSprinting: Boolean(p.isSprinting),
         isSliding: Boolean(p.isSliding),
+        slideKind: p.slideKind ?? 'none',
         slideDirX: p.slideDirX ?? 0,
         slideDirZ: p.slideDirZ ?? 0,
         isGrounded: p.isGrounded,
@@ -330,6 +336,7 @@ export class RemotePlayerInterpolator {
       out.isCrouching = latest.isCrouching;
       out.isSprinting = latest.isSprinting;
       out.isSliding = latest.isSliding;
+      out.slideKind = latest.slideKind;
       out.slideDirX = latest.slideDirX;
       out.slideDirZ = latest.slideDirZ;
       out.isGrounded = latest.isGrounded;
@@ -352,6 +359,7 @@ export class RemotePlayerInterpolator {
       out.isCrouching = first.isCrouching;
       out.isSprinting = first.isSprinting;
       out.isSliding = first.isSliding;
+      out.slideKind = first.slideKind;
       out.slideDirX = first.slideDirX;
       out.slideDirZ = first.slideDirZ;
       out.isGrounded = first.isGrounded;
@@ -385,6 +393,7 @@ export class RemotePlayerInterpolator {
       out.isCrouching = next.isCrouching;
       out.isSprinting = next.isSprinting;
       out.isSliding = next.isSliding;
+      out.slideKind = next.slideKind;
       out.slideDirX = next.slideDirX;
       out.slideDirZ = next.slideDirZ;
       out.isGrounded = next.isGrounded;
@@ -414,6 +423,7 @@ export class RemotePlayerInterpolator {
     out.isCrouching = pick.isCrouching;
     out.isSprinting = pick.isSprinting;
     out.isSliding = pick.isSliding;
+    out.slideKind = pick.slideKind;
     out.slideDirX =
       prev.isSliding && next.isSliding
         ? prev.slideDirX + (next.slideDirX - prev.slideDirX) * t

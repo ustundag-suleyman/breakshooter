@@ -1250,7 +1250,8 @@ describe('v1.9.0 Bot Sprint & Bot Slide (Paylaşımlı Fizik, Sıfır Avantaj, A
     let sawExhausted = false;
     let sawRecovered = false;
 
-    for (let tick = 0; tick < 420; tick += 1) {
+    // 6.0 sn sprint (360 tick) + 0.8 sn delay (48 tick) + 0.8 sn recovery (48 tick) = 456 tick -> 560 tick penceresinde hepsi gözlenir
+    for (let tick = 0; tick < 560; tick += 1) {
       now += Math.round(SERVER_TICK_DT * 1000);
       engine.step(SERVER_TICK_DT, now);
       const st = engine.getPlayerState('bot_r');
@@ -1452,6 +1453,7 @@ describe('v1.9.0 Bot Sprint & Bot Slide (Paylaşımlı Fizik, Sıfır Avantaj, A
           const snap = engine.getSnapshot(now);
           const netBot = snap.players.find((p) => p.id === 'bot_r')!;
           expect(netBot.isSliding).toBe(true);
+          expect(netBot.slideKind).toBe('sprint');
           sawSlideSnapshot = true;
         }
       }
@@ -1463,11 +1465,12 @@ describe('v1.9.0 Bot Sprint & Bot Slide (Paylaşımlı Fizik, Sıfır Avantaj, A
     expect(slideCount).toBe(1);
   });
 
-  it('önünde < 3.2 m duvar bulunan bot duvara karşı slide tetiklemez (anti-duvar kontrolü)', () => {
-    const walledColliders: readonly MapCollider[] = [
+  it('v1.9.1 anti-duvar kontrolü: sprint-slide < 4.2 m duvarda engellenir; walk-slide < 2.4 m engellenir ve >= 2.4 m açıkta tetiklenir', () => {
+    // 1. Duvar z = [3.4, 4.4] (> 2.4 m ama < 4.2 m): sprint-slide engellenir, walk-slide serbesttir
+    const midWallColliders: readonly MapCollider[] = [
       ...OPEN_BOT_FLOOR,
       {
-        id: 'near_front_wall',
+        id: 'mid_front_wall',
         zone: 'atrium',
         category: 'wall',
         material: 'mall_wall_base',
@@ -1475,15 +1478,18 @@ describe('v1.9.0 Bot Sprint & Bot Slide (Paylaşımlı Fizik, Sıfır Avantaj, A
         maxX: 12,
         minY: 0,
         maxY: 4,
-        minZ: 1.4,
-        maxZ: 2.4,
+        minZ: 3.4,
+        maxZ: 4.4,
       },
     ];
-    const navGrid = new NavGrid(walledColliders);
+    const midNavGrid = new NavGrid(midWallColliders);
+    expect(midNavGrid.hasWalkableLineOfSight(0, 0, 0, 4.2, 0, 0)).toBe(false);
+    expect(midNavGrid.hasWalkableLineOfSight(0, 0, 0, 2.4, 0, 0)).toBe(true);
+
     const controller = new BotController({
       difficulty: 'hard',
-      colliders: walledColliders,
-      navGrid,
+      colliders: midWallColliders,
+      navGrid: midNavGrid,
       rng: () => 0.01,
     });
     controller.registerBot('wall_bot', Math.PI, 0, 0);
@@ -1525,6 +1531,7 @@ describe('v1.9.0 Bot Sprint & Bot Slide (Paylaşımlı Fizik, Sıfır Avantaj, A
       pistolReserveAmmo: 28,
       grenades: 1,
       healCharges: 1,
+      healRechargeRemainingMs: 0,
       isHealing: false,
       isReloading: false,
       spawnProtected: false,
@@ -1534,13 +1541,11 @@ describe('v1.9.0 Bot Sprint & Bot Slide (Paylaşımlı Fizik, Sıfır Avantaj, A
       sprintExhausted: false,
       isSprinting: true,
       isSliding: false,
+      slideKind: 'none',
       slideCooldownRemaining: 0,
     };
 
-    expect(navGrid.hasWalkableLineOfSight(0, 0, 0, 3.2, 0, 0)).toBe(false);
-
-    // Bot +Z yönündeki duvara doğru koşarken hasar alır; repathCooldownMs aktif tutulur ki
-    // karar döngüsü botun rotasını -Z (açık alan) yönüne çevirmesin ve duvar LOS engeli doğrudan test edilsin
+    // Bot +Z yönündeki duvara (3.4 m < 4.2 m) doğru koşarken hasar alır -> sprint-slide engellenir
     let now = 20_000;
     const internalBrain = (
       controller as unknown as {
@@ -1572,7 +1577,117 @@ describe('v1.9.0 Bot Sprint & Bot Slide (Paylaşımlı Fizik, Sıfır Avantaj, A
     expect(inputs.some((inp) => inp.forward > 0.5)).toBe(true);
     expect(inputs.some((inp) => inp.slide === true)).toBe(false);
 
-    // Pozitif kontrol: duvar kaldırıldığında aynı rota ve hasar koşulunda slide tetiklenir
+    // 2. Aynı z = [3.4, 4.4] duvarı önünde sprintte OLMAYAN bot (walk-slide, 2.4 m temiz) acil kaçışta walk-slide tetikler
+    const walkController = new BotController({
+      difficulty: 'hard',
+      colliders: midWallColliders,
+      navGrid: midNavGrid,
+      rng: () => 0.01,
+    });
+    walkController.registerBot('walk_bot', Math.PI, 0, 0);
+    const walkInputs: PlayerInputPacket[] = [];
+    const walkBridge: BotActionBridge = {
+      ...bridge,
+      enqueueInput: (_id, input) => walkInputs.push(input),
+    };
+    const walkBrain = (
+      walkController as unknown as {
+        brains: Map<
+          string,
+          {
+            path: Array<{ x: number; z: number }>;
+            pathIndex: number;
+            repathCooldownMs: number;
+            slideDecisionCooldownMs: number;
+          }
+        >;
+      }
+    ).brains.get('walk_bot')!;
+    // Kısa mesafe hedef (< 7.5 m) + hp=80 -> wantsSprintNow false, walk-slide (stamina 50 >= 15) tetiklenir
+    walkBrain.path = [{ x: 0, z: 5 }];
+    walkBrain.pathIndex = 0;
+    walkBrain.repathCooldownMs = 5_000;
+    walkBrain.slideDecisionCooldownMs = 0;
+
+    let walkNow = 20_000;
+    walkController.notifyDamage('walk_bot', 0, -10, walkNow, 0);
+    const walkingBot: BotPlayerView = {
+      ...wallBot,
+      id: 'walk_bot',
+      vz: 4.95,
+      stamina: 50,
+      isSprinting: false,
+    };
+    for (let i = 0; i < 10; i += 1) {
+      walkNow += 17;
+      walkBrain.path = [{ x: 0, z: 5 }];
+      walkBrain.pathIndex = 0;
+      walkBrain.repathCooldownMs = 5_000;
+      walkController.update(SERVER_TICK_DT, walkNow, [walkingBot], walkBridge);
+    }
+    expect(walkInputs.some((inp) => inp.slide === true && inp.sprint === false)).toBe(true);
+
+    // 3. Yakın duvar z = [1.4, 2.2] (< 2.4 m): walk-slide da anti-duvar kontrolüyle engellenir
+    const nearWallColliders: readonly MapCollider[] = [
+      ...OPEN_BOT_FLOOR,
+      {
+        id: 'near_front_wall',
+        zone: 'atrium',
+        category: 'wall',
+        material: 'mall_wall_base',
+        minX: -12,
+        maxX: 12,
+        minY: 0,
+        maxY: 4,
+        minZ: 1.4,
+        maxZ: 2.2,
+      },
+    ];
+    const nearNavGrid = new NavGrid(nearWallColliders);
+    expect(nearNavGrid.hasWalkableLineOfSight(0, 0, 0, 2.4, 0, 0)).toBe(false);
+    const nearWalkController = new BotController({
+      difficulty: 'hard',
+      colliders: nearWallColliders,
+      navGrid: nearNavGrid,
+      rng: () => 0.01,
+    });
+    nearWalkController.registerBot('near_walk_bot', Math.PI, 0, 0);
+    const nearWalkInputs: PlayerInputPacket[] = [];
+    const nearWalkBridge: BotActionBridge = {
+      ...bridge,
+      enqueueInput: (_id, input) => nearWalkInputs.push(input),
+    };
+    const nearWalkBrain = (
+      nearWalkController as unknown as {
+        brains: Map<
+          string,
+          {
+            path: Array<{ x: number; z: number }>;
+            pathIndex: number;
+            repathCooldownMs: number;
+            slideDecisionCooldownMs: number;
+          }
+        >;
+      }
+    ).brains.get('near_walk_bot')!;
+    nearWalkBrain.path = [{ x: 0, z: 5 }];
+    nearWalkBrain.pathIndex = 0;
+    nearWalkBrain.repathCooldownMs = 5_000;
+    nearWalkBrain.slideDecisionCooldownMs = 0;
+
+    let nearNow = 20_000;
+    nearWalkController.notifyDamage('near_walk_bot', 0, -10, nearNow, 0);
+    const nearWalkBot: BotPlayerView = { ...walkingBot, id: 'near_walk_bot' };
+    for (let i = 0; i < 10; i += 1) {
+      nearNow += 17;
+      nearWalkBrain.path = [{ x: 0, z: 5 }];
+      nearWalkBrain.pathIndex = 0;
+      nearWalkBrain.repathCooldownMs = 5_000;
+      nearWalkController.update(SERVER_TICK_DT, nearNow, [nearWalkBot], nearWalkBridge);
+    }
+    expect(nearWalkInputs.some((inp) => inp.slide === true)).toBe(false);
+
+    // 4. Pozitif kontrol: duvar kaldırıldığında sprint-slide tetiklenir
     const openNavGrid = new NavGrid(OPEN_BOT_FLOOR);
     const openController = new BotController({
       difficulty: 'hard',

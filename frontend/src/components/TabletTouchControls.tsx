@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
+  HEAL_INJECTOR_CONFIG,
   PISTOL_CONFIG,
   isRestrictedGameMode,
   type EquipmentSlot,
@@ -16,7 +17,11 @@ interface TabletTouchControlsProps {
   isCrouching: boolean;
   isSprinting?: boolean;
   isSliding?: boolean;
+  /** Geriye dönük sprint-slide uygunluğu (canSprintSlide verilmezse kullanılır) */
   canSlide?: boolean;
+  canSprintSlide?: boolean;
+  canWalkSlide?: boolean;
+  isMoving?: boolean;
   sprintExhausted?: boolean;
   activeSlot: EquipmentSlot;
   grenades: number;
@@ -24,6 +29,10 @@ interface TabletTouchControlsProps {
   maxHp: number;
   healCharges: number;
   isHealing: boolean;
+  healRechargeRemainingMs?: number;
+  healRechargeTotalMs?: number;
+  healReadyFlashSeq?: number;
+  healReadyFlash?: boolean;
   canReload: boolean;
   isReloading: boolean;
   onMoveChange: (forward: number, strafe: number, sprint: boolean) => void;
@@ -75,6 +84,9 @@ export function TabletTouchControls({
   isSprinting = false,
   isSliding = false,
   canSlide = false,
+  canSprintSlide,
+  canWalkSlide = false,
+  isMoving = false,
   sprintExhausted = false,
   activeSlot,
   grenades,
@@ -82,6 +94,10 @@ export function TabletTouchControls({
   maxHp,
   healCharges,
   isHealing,
+  healRechargeRemainingMs = 0,
+  healRechargeTotalMs = HEAL_INJECTOR_CONFIG.rechargeCooldownMs,
+  healReadyFlashSeq = 0,
+  healReadyFlash = false,
   canReload,
   isReloading,
   onMoveChange,
@@ -112,10 +128,26 @@ export function TabletTouchControls({
 
   const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [joyActive, setJoyActive] = useState(false);
+  const [joyMoving, setJoyMoving] = useState(false);
   const [joySprintActive, setJoySprintActive] = useState(false);
   const [fireActive, setFireActive] = useState(false);
   const [adsActive, setAdsActive] = useState(false);
   const [jumpActive, setJumpActive] = useState(false);
+  const [localHealReadyFlash, setLocalHealReadyFlash] = useState(false);
+  const prevHealFlashSeqRef = useRef(healReadyFlashSeq);
+
+  useEffect(() => {
+    if (healReadyFlashSeq > prevHealFlashSeqRef.current) {
+      prevHealFlashSeqRef.current = healReadyFlashSeq;
+      setLocalHealReadyFlash(true);
+      const timer = window.setTimeout(() => {
+        setLocalHealReadyFlash(false);
+      }, 650);
+      return () => window.clearTimeout(timer);
+    }
+    prevHealFlashSeqRef.current = healReadyFlashSeq;
+    return undefined;
+  }, [healReadyFlashSeq]);
 
   const isRestrictedMode = mode === 'multiplayer' && isRestrictedGameMode(gameMode);
   const isFirearmSlot = activeSlot === 'primary' || activeSlot === 'pistol';
@@ -133,6 +165,7 @@ export function TabletTouchControls({
       joyVectorRef.current = { forward: 0, strafe: 0, sprint: false };
       setKnobOffset({ x: 0, y: 0 });
       setJoyActive(false);
+      setJoyMoving(false);
       setJoySprintActive(false);
       setFireActive(false);
       setAdsActive(false);
@@ -192,16 +225,20 @@ export function TabletTouchControls({
     let strafe = 0;
     let forward = 0;
     let wantsSprint = false;
+    let moving = false;
 
     if (mag >= JOYSTICK_SPRINT_THRESHOLD) {
       wantsSprint = true;
+      moving = true;
       strafe = normX / mag;
       forward = normY / mag;
     } else if (mag >= JOYSTICK_DEADZONE) {
+      moving = true;
       strafe = Math.max(-1, Math.min(1, normX));
       forward = Math.max(-1, Math.min(1, normY));
     }
 
+    setJoyMoving(moving);
     setJoySprintActive(wantsSprint);
     joyVectorRef.current = { forward, strafe, sprint: wantsSprint };
     onMoveChange(forward, strafe, wantsSprint);
@@ -230,6 +267,7 @@ export function TabletTouchControls({
     joyVectorRef.current = { forward: 0, strafe: 0, sprint: false };
     setKnobOffset({ x: 0, y: 0 });
     setJoyActive(false);
+    setJoyMoving(false);
     setJoySprintActive(false);
     onMoveChange(0, 0, false);
   };
@@ -340,40 +378,92 @@ export function TabletTouchControls({
   const fireLabel =
     activeSlot === 'knife' ? 'VUR' : activeSlot === 'grenade' ? 'AT' : 'ATEŞ';
   const reloadEnabled = isFirearmSlot && canReload && !isReloading;
+
+  const safeRechargeTotalMs = Math.max(
+    1,
+    healRechargeTotalMs || HEAL_INJECTOR_CONFIG.rechargeCooldownMs
+  );
+  const safeRechargeRemMs = Math.max(0, healRechargeRemainingMs);
+  const isHealRecharging = healCharges === 0 && !isHealing && safeRechargeRemMs > 0;
+  const healRechargeSec = isHealRecharging
+    ? Math.max(1, Math.ceil(safeRechargeRemMs / 1000))
+    : 0;
+  const healRechargePct = isHealRecharging
+    ? Math.max(
+        0,
+        Math.min(
+          100,
+          ((safeRechargeTotalMs - safeRechargeRemMs) / safeRechargeTotalMs) * 100
+        )
+      )
+    : 0;
+  const isHealRechargeSoon = isHealRecharging && healRechargeSec <= 5;
   const canHeal = healCharges > 0 && !isHealing && (mode === 'poligon' || hp < maxHp);
+  const showHealReadyFlash =
+    healCharges > 0 && !isHealing && Boolean(healReadyFlash || localHealReadyFlash);
   const healBtnClass = [
     'touch-btn',
     'touch-btn-sm',
     'touch-btn-heal',
-    isHealing ? 'active' : canHeal ? 'ready' : 'dimmed',
-  ].join(' ');
+    isHealing
+      ? 'active'
+      : isHealRecharging
+        ? `recharging${isHealRechargeSoon ? ' is-soon' : ''}`
+        : canHeal
+          ? 'ready'
+          : 'dimmed',
+    showHealReadyFlash ? 'is-ready-flash' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const healBtnAria = isHealing
+    ? 'Can İğnesi uygulanıyor'
+    : isHealRecharging
+      ? `Can İğnesi yenileniyor, ${healRechargeSec} saniye kaldı`
+      : 'Can İğnesi hazır, Tam Dolum (100 HP)';
 
   const joySprintEngaged = joySprintActive || isSprinting;
   const showJoyExhausted = sprintExhausted && (joySprintActive || isSprinting);
   const showJoySprinting = joySprintEngaged && !sprintExhausted;
   const joyBadge = showJoyExhausted ? 'YORGUN' : showJoySprinting ? 'KOŞ' : null;
 
-  const stanceBtnMode: 'sliding' | 'slide_ready' | 'crouch' = isSliding
+  const effectiveCanSprintSlide = canSprintSlide ?? canSlide;
+  const effectiveMoving = joyMoving || isMoving;
+  const stanceBtnMode: 'sliding' | 'sprint_slide' | 'walk_slide' | 'crouch' = isSliding
     ? 'sliding'
-    : isSprinting && canSlide
-      ? 'slide_ready'
-      : 'crouch';
+    : !isCrouching && !adsActive && !fireActive && isSprinting && effectiveCanSprintSlide
+      ? 'sprint_slide'
+      : !isCrouching && !adsActive && !fireActive && effectiveMoving && !isSprinting && canWalkSlide
+        ? 'walk_slide'
+        : 'crouch';
   const stanceBtnClass =
     stanceBtnMode === 'sliding'
       ? 'touch-btn touch-btn-sm is-sliding'
-      : stanceBtnMode === 'slide_ready'
+      : stanceBtnMode === 'sprint_slide'
         ? 'touch-btn touch-btn-sm is-slide-ready'
-        : `touch-btn touch-btn-sm${isCrouching ? ' active' : ''}`;
+        : stanceBtnMode === 'walk_slide'
+          ? 'touch-btn touch-btn-sm is-walk-slide-ready'
+          : `touch-btn touch-btn-sm${isCrouching ? ' active' : ''}`;
   const stanceBtnGlyph =
-    stanceBtnMode === 'sliding' ? '✕' : stanceBtnMode === 'slide_ready' ? '⤨' : '⬇';
+    stanceBtnMode === 'sliding'
+      ? '✕'
+      : stanceBtnMode === 'sprint_slide' || stanceBtnMode === 'walk_slide'
+        ? '⤨'
+        : '⬇';
   const stanceBtnLabel =
-    stanceBtnMode === 'sliding' ? 'KALK' : stanceBtnMode === 'slide_ready' ? 'KAY' : 'Eğil';
+    stanceBtnMode === 'sliding'
+      ? 'KALK'
+      : stanceBtnMode === 'sprint_slide' || stanceBtnMode === 'walk_slide'
+        ? 'KAY'
+        : 'Eğil';
   const stanceBtnAria =
     stanceBtnMode === 'sliding'
       ? 'Kaymayı kes (Kalk)'
-      : stanceBtnMode === 'slide_ready'
-        ? 'Kay (Slide)'
-        : 'Eğil';
+      : stanceBtnMode === 'sprint_slide'
+        ? 'Hızlı kay (Sprint-Slide)'
+        : stanceBtnMode === 'walk_slide'
+          ? 'Kısa kay (Walk-Slide)'
+          : 'Eğil';
 
   return (
     <div className="touch-controls-layer" aria-label="Tablet dokunmatik oyun kontrolleri">
@@ -466,14 +556,33 @@ export function TabletTouchControls({
               e.stopPropagation();
               if (canHeal) onHeal();
             }}
-            aria-label="Can İğnesi (+50 HP)"
+            aria-label={healBtnAria}
           >
-            <PixelSyringeGlyph
-              size={18}
-              depleted={healCharges === 0 && !isHealing}
-              healing={isHealing}
-            />
-            <span className="touch-btn-label tabular-nums">×{healCharges}</span>
+            {isHealRecharging && (
+              <span
+                className="touch-btn-heal-fill"
+                style={{ height: `${healRechargePct.toFixed(1)}%` }}
+                aria-hidden="true"
+              />
+            )}
+            <span className="touch-btn-heal-content">
+              <PixelSyringeGlyph
+                size={isHealRecharging ? 16 : 18}
+                depleted={healCharges === 0 && !isHealing}
+                healing={isHealing}
+              />
+              {isHealRecharging ? (
+                <span
+                  className={`touch-btn-heal-countdown tabular-nums${
+                    isHealRechargeSoon ? ' is-soon' : ''
+                  }`}
+                >
+                  {healRechargeSec}s
+                </span>
+              ) : (
+                <span className="touch-btn-label tabular-nums">×{healCharges}</span>
+              )}
+            </span>
           </button>
 
           <button
@@ -482,7 +591,11 @@ export function TabletTouchControls({
             onPointerDown={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              if (stanceBtnMode === 'sliding' || stanceBtnMode === 'slide_ready') {
+              if (
+                stanceBtnMode === 'sliding' ||
+                stanceBtnMode === 'sprint_slide' ||
+                stanceBtnMode === 'walk_slide'
+              ) {
                 onTriggerSlide?.();
               } else {
                 onToggleCrouch();

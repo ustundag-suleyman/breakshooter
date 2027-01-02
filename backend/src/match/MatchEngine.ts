@@ -80,6 +80,7 @@ import {
   type PlayerShootPacket,
   type RoomStatus,
   type ShotHitInfo,
+  type SlideKind,
   type SpawnPoint,
   type TeamId,
   type Vec3,
@@ -159,6 +160,7 @@ interface InternalPlayer {
   healCharges: number;
   isHealing: boolean;
   healRemainingMs: number;
+  healRechargeRemainingMs: number;
   ammo: number;
   reserveAmmo: number;
   pistolAmmo: number;
@@ -171,6 +173,7 @@ interface InternalPlayer {
   staminaRegenDelayRemaining: number;
   isSprinting: boolean;
   isSliding: boolean;
+  slideKind: SlideKind;
   slideRemainingSec: number;
   slideCooldownRemaining: number;
   slideDirX: number;
@@ -542,6 +545,7 @@ export class MatchEngine {
       healCharges: HEAL_INJECTOR_CONFIG.maxCarry,
       isHealing: false,
       healRemainingMs: 0,
+      healRechargeRemainingMs: 0,
       ammo: weapon.magazineSize,
       reserveAmmo: weapon.reserveAmmo,
       pistolAmmo: isRestricted ? 0 : PISTOL_CONFIG.magazineSize,
@@ -554,6 +558,7 @@ export class MatchEngine {
       staminaRegenDelayRemaining: 0,
       isSprinting: false,
       isSliding: false,
+      slideKind: 'none',
       slideRemainingSec: 0,
       slideCooldownRemaining: 0,
       slideDirX: 0,
@@ -1563,7 +1568,7 @@ export class MatchEngine {
   }
 
   /**
-   * Can yenileme iğnesi (Q): her doğuşta tek seferlik, hasarlıyken +50 HP (max 100), 600 ms aksiyon kilidi.
+   * Can yenileme iğnesi (Q): Tam Dolum (100 HP), 600 ms aksiyon kilidi, 30 sn otomatik yenilenme (doğuşta hazır).
    */
   public handleHeal(
     playerId: string,
@@ -1683,11 +1688,16 @@ export class MatchEngine {
           player.isCrouching = false;
           player.isAds = false;
           player.isGrounded = true;
+          player.healCharges = HEAL_INJECTOR_CONFIG.maxCarry;
+          player.isHealing = false;
+          player.healRemainingMs = 0;
+          player.healRechargeRemainingMs = 0;
           player.stamina = PLAYER_PHYSICS.maxStamina;
           player.sprintExhausted = false;
           player.staminaRegenDelayRemaining = 0;
           player.isSprinting = false;
           player.isSliding = false;
+          player.slideKind = 'none';
           player.slideRemainingSec = 0;
           player.slideCooldownRemaining = 0;
           player.slideDirX = 0;
@@ -1730,6 +1740,7 @@ export class MatchEngine {
         player.isAds = false;
         player.isSprinting = false;
         player.isSliding = false;
+        player.slideKind = 'none';
         player.slideRemainingSec = 0;
         player.slideCooldownRemaining = 0;
         player.slideDirX = 0;
@@ -1790,7 +1801,7 @@ export class MatchEngine {
         }
       }
 
-      // Can yenileme iğnesi geri sayımı (600 ms sonunda canlıysa +50 HP, max 100 HP)
+      // Can yenileme iğnesi geri sayımı (600 ms sonunda canlıysa Tam Dolum 100 HP + 30 sn yenilenme sayacı)
       if (player.isHealing) {
         player.healRemainingMs = Math.max(0, player.healRemainingMs - dtMs);
         if (player.healRemainingMs <= 0) {
@@ -1803,6 +1814,9 @@ export class MatchEngine {
             player.hp + HEAL_INJECTOR_CONFIG.healAmount
           );
           const applied = player.hp - prevHp;
+          if (player.healCharges < HEAL_INJECTOR_CONFIG.maxCarry) {
+            player.healRechargeRemainingMs = HEAL_INJECTOR_CONFIG.rechargeCooldownMs;
+          }
           this.hooks.onHeal?.({
             playerId: player.id,
             team: player.team,
@@ -1810,6 +1824,18 @@ export class MatchEngine {
             healAmount: applied,
             newHp: player.hp,
           });
+        }
+      } else if (
+        player.healCharges < HEAL_INJECTOR_CONFIG.maxCarry &&
+        player.healRechargeRemainingMs > 0
+      ) {
+        player.healRechargeRemainingMs = Math.max(
+          0,
+          player.healRechargeRemainingMs - dtMs
+        );
+        if (player.healRechargeRemainingMs <= 1e-4) {
+          player.healRechargeRemainingMs = 0;
+          player.healCharges = HEAL_INJECTOR_CONFIG.maxCarry;
         }
       }
 
@@ -1878,6 +1904,7 @@ export class MatchEngine {
               staminaRegenDelayRemaining: player.staminaRegenDelayRemaining,
               isSprinting: player.isSprinting,
               isSliding: player.isSliding,
+              slideKind: player.slideKind,
               slideRemainingSec: player.slideRemainingSec,
               slideCooldownRemaining: player.slideCooldownRemaining,
               slideDirX: player.slideDirX,
@@ -1911,6 +1938,7 @@ export class MatchEngine {
           player.staminaRegenDelayRemaining = nextState.staminaRegenDelayRemaining;
           player.isSprinting = nextState.isSprinting;
           player.isSliding = nextState.isSliding;
+          player.slideKind = nextState.slideKind;
           player.slideRemainingSec = nextState.slideRemainingSec;
           player.slideCooldownRemaining = nextState.slideCooldownRemaining;
           player.slideDirX = nextState.slideDirX;
@@ -1940,6 +1968,7 @@ export class MatchEngine {
             staminaRegenDelayRemaining: player.staminaRegenDelayRemaining,
             isSprinting: player.isSprinting,
             isSliding: player.isSliding,
+            slideKind: player.slideKind,
             slideRemainingSec: player.slideRemainingSec,
             slideCooldownRemaining: player.slideCooldownRemaining,
             slideDirX: player.slideDirX,
@@ -1976,6 +2005,7 @@ export class MatchEngine {
         player.staminaRegenDelayRemaining = idleState.staminaRegenDelayRemaining;
         player.isSprinting = idleState.isSprinting;
         player.isSliding = idleState.isSliding;
+        player.slideKind = idleState.slideKind;
         player.slideRemainingSec = idleState.slideRemainingSec;
         player.slideCooldownRemaining = idleState.slideCooldownRemaining;
         player.slideDirX = idleState.slideDirX;
@@ -2802,12 +2832,14 @@ export class MatchEngine {
     victim.reloadRemainingMs = 0;
     victim.isHealing = false;
     victim.healRemainingMs = 0;
+    victim.healRechargeRemainingMs = 0;
     victim.actionLockUntilMs = 0;
     victim.vx = 0;
     victim.vy = 0;
     victim.vz = 0;
     victim.isSprinting = false;
     victim.isSliding = false;
+    victim.slideKind = 'none';
     victim.slideRemainingSec = 0;
     victim.slideCooldownRemaining = 0;
     victim.slideDirX = 0;
@@ -3021,6 +3053,7 @@ export class MatchEngine {
     }
     player.isHealing = false;
     player.healRemainingMs = 0;
+    player.healRechargeRemainingMs = 0;
     player.ammo = weaponCfg.magazineSize;
     player.reserveAmmo = weaponCfg.reserveAmmo;
     player.pistolAmmo = isRestricted ? 0 : PISTOL_CONFIG.magazineSize;
@@ -3033,6 +3066,7 @@ export class MatchEngine {
     player.staminaRegenDelayRemaining = 0;
     player.isSprinting = false;
     player.isSliding = false;
+    player.slideKind = 'none';
     player.slideRemainingSec = 0;
     player.slideCooldownRemaining = 0;
     player.slideDirX = 0;
@@ -3356,6 +3390,7 @@ export class MatchEngine {
       healCharges: p.healCharges,
       isHealing: p.isHealing,
       healRemainingMs: Math.round(p.healRemainingMs),
+      healRechargeRemainingMs: Math.round(p.healRechargeRemainingMs),
       ammo: p.ammo,
       reserveAmmo: p.reserveAmmo,
       pistolAmmo: p.pistolAmmo,
@@ -3368,6 +3403,7 @@ export class MatchEngine {
       staminaRegenDelayRemaining: round3(p.staminaRegenDelayRemaining),
       isSprinting: p.isSprinting,
       isSliding: p.isSliding,
+      slideKind: p.slideKind,
       slideDirX: round3(p.slideDirX),
       slideDirZ: round3(p.slideDirZ),
       slideRemainingSec: round3(p.slideRemainingSec),

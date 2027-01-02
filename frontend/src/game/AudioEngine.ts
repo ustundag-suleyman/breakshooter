@@ -3,6 +3,7 @@ import {
   type CombatSourceId,
   type FirearmId,
   type MapId,
+  type SlideKind,
 } from '@breakshooter/shared';
 import type { SurfaceMaterial } from './audioSurface.ts';
 import type { AudioMode } from './settings.ts';
@@ -2441,26 +2442,27 @@ export class AudioEngine {
   }
 
   /**
-   * v1.9.0 BO7 Kayma (Slide) başlangıç & zemin sürtünme sesi (realistic + classic ortak Web Audio sentez):
-   * 1) 0–65 ms diz/bot zemin temas darbesi
-   * 2) 0–600 ms zemin uyumlu bandpass sürtünme katmanı (tile / asphalt / metal)
-   * 3) 0–380 ms yerel hava akışı (whoosh) vurgusu
-   * 3D uzak menzil: 24 m. Slide-cancel anında `stopSlide()` 60 ms yumuşak fade-out ile keser.
+   * v1.9.1 BO7 Kayma (Slide) başlangıç & zemin sürtünme sesi (realistic + classic ortak Web Audio sentez):
+   * - Sprint-Slide ('sprint'): 840 ms sürtünme, 480 ms yerel whoosh, 0.55 darbe, 24 m 3D menzil
+   * - Walk-Slide ('walk'): 480 ms sürtünme (0.85× frekans, 0.78× kazanç), 240 ms kısa whoosh (0.55× kazanç), 0.38 darbe, 18 m 3D menzil
+   * Slide-cancel anında `stopSlide()` 60 ms yumuşak fade-out ile keser.
    */
   public playSlideStart(
     surface: SurfaceMaterial = 'asphalt',
     spatial?: SpatialAudioOptions,
-    sourceId = 'local'
+    sourceId = 'local',
+    slideKind: SlideKind = 'sprint'
   ): void {
     this.stopSlide(sourceId, false);
     if (!this.canPlay()) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || !this.noiseBuffer) return;
 
+    const isWalkSlide = slideKind === 'walk';
     const isRemote = Boolean(spatial?.position);
     const pos = spatial?.position;
     const refDistance = spatial?.refDistance ?? 2.8;
-    const maxDistance = spatial?.maxDistance ?? 24;
+    const maxDistance = spatial?.maxDistance ?? (isWalkSlide ? 18 : 24);
     const rolloff = 1.3;
     let dist = 0;
     let baseGain = isRemote ? 0.36 : 0.3;
@@ -2523,9 +2525,9 @@ export class AudioEngine {
     const impactOsc = ctx.createOscillator();
     const impactGain = ctx.createGain();
     impactOsc.type = 'triangle';
-    impactOsc.frequency.setValueAtTime(165, now);
-    impactOsc.frequency.exponentialRampToValueAtTime(62, now + 0.065);
-    impactGain.gain.setValueAtTime(0.55, now);
+    impactOsc.frequency.setValueAtTime(isWalkSlide ? 135 : 165, now);
+    impactOsc.frequency.exponentialRampToValueAtTime(isWalkSlide ? 58 : 62, now + 0.065);
+    impactGain.gain.setValueAtTime(isWalkSlide ? 0.38 : 0.55, now);
     impactGain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
     impactOsc.connect(impactGain);
     impactGain.connect(slideGain);
@@ -2533,11 +2535,14 @@ export class AudioEngine {
     impactOsc.stop(now + 0.075);
     createdNodes.push(impactOsc);
 
-    // Katman 2: Yüzey bazlı zemin sürtünmesi (0–600 ms)
+    // Katman 2: Yüzey bazlı zemin sürtünmesi (Sprint: 840 ms, Walk: 480 ms)
+    const frictionDurSec = isWalkSlide ? 0.48 : 0.84;
+    const freqScale = isWalkSlide ? 0.85 : 1.0;
+    const frictionPeakGain = isWalkSlide ? 0.78 : 1.0;
     const frictionFreqStart =
-      surface === 'metal' ? 1650 : surface === 'tile' ? 1150 : 780;
+      (surface === 'metal' ? 1650 : surface === 'tile' ? 1150 : 780) * freqScale;
     const frictionFreqEnd =
-      surface === 'metal' ? 920 : surface === 'tile' ? 620 : 360;
+      (surface === 'metal' ? 920 : surface === 'tile' ? 620 : 360) * freqScale;
     const frictionQ = surface === 'metal' ? 2.4 : surface === 'tile' ? 1.6 : 1.1;
 
     const frictionSrc = ctx.createBufferSource();
@@ -2547,47 +2552,55 @@ export class AudioEngine {
     const frictionFilter = ctx.createBiquadFilter();
     frictionFilter.type = 'bandpass';
     frictionFilter.frequency.setValueAtTime(frictionFreqStart, now);
-    frictionFilter.frequency.exponentialRampToValueAtTime(frictionFreqEnd, now + 0.6);
+    frictionFilter.frequency.exponentialRampToValueAtTime(
+      frictionFreqEnd,
+      now + frictionDurSec
+    );
     frictionFilter.Q.value = frictionQ;
 
     const frictionGain = ctx.createGain();
     frictionGain.gain.setValueAtTime(0.001, now);
     if (typeof frictionGain.gain.linearRampToValueAtTime === 'function') {
-      frictionGain.gain.linearRampToValueAtTime(1.0, now + 0.025);
+      frictionGain.gain.linearRampToValueAtTime(frictionPeakGain, now + 0.025);
     } else {
-      frictionGain.gain.exponentialRampToValueAtTime(1.0, now + 0.025);
+      frictionGain.gain.exponentialRampToValueAtTime(frictionPeakGain, now + 0.025);
     }
-    frictionGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+    frictionGain.gain.exponentialRampToValueAtTime(0.001, now + frictionDurSec);
 
     frictionSrc.connect(frictionFilter);
     frictionFilter.connect(frictionGain);
     frictionGain.connect(slideGain);
     frictionSrc.start(now);
-    frictionSrc.stop(now + 0.62);
+    frictionSrc.stop(now + frictionDurSec + 0.02);
     createdNodes.push(frictionSrc);
 
-    // Katman 3: Hava akışı (Whoosh, 0–380 ms, yalnızca yerel oyuncu)
+    // Katman 3: Hava akışı (Whoosh — Sprint: 480 ms 420→180 Hz, Walk: 240 ms 340→165 Hz 0.55×, yalnızca yerel)
     if (!isRemote) {
+      const whooshDurSec = isWalkSlide ? 0.24 : 0.48;
       const whooshSrc = ctx.createBufferSource();
       whooshSrc.buffer = this.noiseBuffer;
       whooshSrc.loop = true;
 
       const whooshFilter = ctx.createBiquadFilter();
       whooshFilter.type = 'lowpass';
-      whooshFilter.frequency.setValueAtTime(420, now);
-      whooshFilter.frequency.exponentialRampToValueAtTime(180, now + 0.38);
+      whooshFilter.frequency.setValueAtTime(isWalkSlide ? 340 : 420, now);
+      whooshFilter.frequency.exponentialRampToValueAtTime(
+        isWalkSlide ? 165 : 180,
+        now + whooshDurSec
+      );
       whooshFilter.Q.value = 0.8;
 
       const whooshGain = ctx.createGain();
-      const whooshRel = 0.08 / Math.max(0.05, effectiveMasterGain);
+      const whooshGainScale = isWalkSlide ? 0.55 : 1.0;
+      const whooshRel = (0.08 * whooshGainScale) / Math.max(0.05, effectiveMasterGain);
       whooshGain.gain.setValueAtTime(Math.max(0.001, whooshRel), now);
-      whooshGain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+      whooshGain.gain.exponentialRampToValueAtTime(0.001, now + whooshDurSec);
 
       whooshSrc.connect(whooshFilter);
       whooshFilter.connect(whooshGain);
       whooshGain.connect(slideGain);
       whooshSrc.start(now);
-      whooshSrc.stop(now + 0.4);
+      whooshSrc.stop(now + whooshDurSec + 0.02);
       createdNodes.push(whooshSrc);
     }
 

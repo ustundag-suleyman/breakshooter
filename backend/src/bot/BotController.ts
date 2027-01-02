@@ -27,6 +27,7 @@ import {
   type MatchMode,
   type PlayerInputPacket,
   type PlayerShootPacket,
+  type SlideKind,
   type TeamId,
   type Vec3,
   type WeaponId,
@@ -63,6 +64,7 @@ export interface BotPlayerView {
   pistolReserveAmmo: number;
   grenades: number;
   healCharges: number;
+  healRechargeRemainingMs?: number;
   isAds?: boolean;
   isHealing: boolean;
   isReloading: boolean;
@@ -74,6 +76,7 @@ export interface BotPlayerView {
   sprintExhausted?: boolean;
   isSprinting?: boolean;
   isSliding?: boolean;
+  slideKind?: SlideKind;
   slideCooldownRemaining?: number;
   sprintSuppressRemaining?: number;
 }
@@ -1448,14 +1451,23 @@ export class BotController {
     if (
       !bot.isGrounded ||
       Boolean(bot.sprintExhausted) ||
-      !(Boolean(bot.isSprinting) || wantsSprintNow) ||
       ads ||
       firingOrSuppressed ||
-      stamina < PLAYER_PHYSICS.slideStaminaCost ||
       (bot.slideCooldownRemaining ?? 0) > 0 ||
       brain.slideDecisionCooldownMs > 0 ||
       moveLen <= 0.1
     ) {
+      return false;
+    }
+
+    const isSprintSlideCandidate =
+      (Boolean(bot.isSprinting) || wantsSprintNow) &&
+      stamina >= PLAYER_PHYSICS.slideStaminaCost;
+    const isWalkSlideCandidate =
+      !isSprintSlideCandidate &&
+      stamina >= PLAYER_PHYSICS.walkSlideStaminaCost;
+
+    if (!isSprintSlideCandidate && !isWalkSlideCandidate) {
       return false;
     }
 
@@ -1471,7 +1483,7 @@ export class BotController {
       visibleEnemy !== null &&
       nowMs - brain.targetFirstSeenMs <= 260 &&
       enemyDist >= 4.5 &&
-      enemyDist <= 18.0 &&
+      enemyDist <= (isWalkSlideCandidate ? 12.0 : 18.0) &&
       !(bot.activeSlot === 'primary' && bot.weaponId === 'sniper');
 
     const evasiveDamage = nowMs - brain.lastDamagedAtMs <= 450;
@@ -1482,18 +1494,19 @@ export class BotController {
         bot.weaponId === 'smg' ||
         bot.activeSlot === 'knife') &&
       enemyDist >= 5.0 &&
-      enemyDist <= 9.5;
+      enemyDist <= (isWalkSlideCandidate ? 12.0 : 9.5);
 
     if (!contactPeek && !evasiveDamage && !gapClose) {
       return false;
     }
 
-    // Anti-duvar doğrulaması: kayma yönünde en az 3.2 m engelsiz yürünebilir hat
+    // Anti-duvar doğrulaması: sprint-slide (0.90 sn) >= 4.2 m, walk-slide (0.55 sn) >= 2.4 m engelsiz hat
+    const requiredClearance = isSprintSlideCandidate ? 4.2 : 2.4;
     const clearSlidePath = this.navGrid.hasWalkableLineOfSight(
       bot.x,
       bot.z,
-      bot.x + moveDirX * 3.2,
-      bot.z + moveDirZ * 3.2,
+      bot.x + moveDirX * requiredClearance,
+      bot.z + moveDirZ * requiredClearance,
       bot.y,
       bot.y
     );

@@ -79,8 +79,8 @@ export function DeathOverlay({
 
         <div className="combat-info-bar">
           {lockedWeaponName
-            ? `Yeniden doğuşta 3 saniye hasar koruması, ${lockedWeaponName} cephanesi ve 1 can iğnesi ([Q] +50 HP) yenilenir.`
-            : 'Yeniden doğuşta 3 saniye hasar koruması aktif olur; ana silah, Tisaş M1911 cephanesi, el bombası (1 adet) ve 1 can iğnesi ([Q] +50 HP) yenilenir.'}
+            ? `Yeniden doğuşta 3 saniye hasar koruması, ${lockedWeaponName} cephanesi ve 1 can iğnesi ([Q] Tam Dolum) yenilenir.`
+            : 'Yeniden doğuşta 3 saniye hasar koruması aktif olur; ana silah, Tisaş M1911 cephanesi, el bombası (1 adet) ve 1 can iğnesi ([Q] Tam Dolum) yenilenir.'}
         </div>
       </div>
     </div>

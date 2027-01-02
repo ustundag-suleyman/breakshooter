@@ -13,7 +13,7 @@ export interface WeaponBarStats {
  * Kartta /sn metni gösterilmez; yalnızca görsel oran çubukları çizilir.
  */
 export const HOME_WEAPON_BAR_STATS: Record<WeaponId, WeaponBarStats> = {
-  shotgun: { damage: 92, fireRate: 35, range: 42 },
+  shotgun: { damage: 95, fireRate: 35, range: 54 },
   rifle: { damage: 76, fireRate: 74, range: 92 },
   smg: { damage: 64, fireRate: 94, range: 58 },
   sniper: { damage: 100, fireRate: 22, range: 100 },

@@ -19,6 +19,7 @@ import {
   type MatchMode,
   type MatchMvpInfo,
   type PlayerMatchStat,
+  type SlideKind,
   type TeamId,
   type WeaponId,
   type CombatSourceId,
@@ -27,7 +28,9 @@ import {
 export const BASE_CAMERA_FOV_DEG = 75;
 export const SPRINT_FOV_BONUS_DEG = 3;
 export const SLIDE_FOV_BONUS_DEG = 5;
+export const WALK_SLIDE_FOV_BONUS_DEG = 2.5;
 export const SLIDE_CAMERA_ROLL_RAD = (7 * Math.PI) / 180;
+export const WALK_SLIDE_CAMERA_ROLL_RAD = (4 * Math.PI) / 180;
 export const ADS_CAMERA_FOV_DEG = BASE_CAMERA_FOV_DEG / ADS_ZOOM_FACTOR; // 60° (uyumluluk sabiti)
 export const ADS_SENSITIVITY_MULTIPLIER = 1 / ADS_ZOOM_FACTOR; // 0.80 (uyumluluk sabiti)
 export const SNIPER_SCOPE_ADS_THRESHOLD = 0.55;
@@ -217,32 +220,40 @@ export function shouldPlayFootstep(
 }
 
 /**
- * v1.9.0 Kayma yönüne uyumlu 1P kamera yatış açısı (radyan, ~±7°; ADS'de yarıya iner, reducedMotion'da 0).
+ * v1.9.1 Kayma yönüne uyumlu 1P kamera yatış açısı (radyan):
+ * - sprint-slide: ±7° (ADS'de ±3.5°)
+ * - walk-slide: ±4° (ADS'de ±2.0°)
+ * - reducedMotion: 0°
  */
 export function computeSlideCameraRollRad(
   yaw: number,
   slideDirX: number,
   slideDirZ: number,
   adsBlend: number,
-  reducedMotion: boolean
+  reducedMotion: boolean,
+  slideKind: SlideKind = 'sprint'
 ): number {
   if (reducedMotion) return 0;
   const rightX = Math.cos(yaw);
   const rightZ = -Math.sin(yaw);
   const slideRightDot = slideDirX * rightX + slideDirZ * rightZ;
   const rollSign = Math.abs(slideRightDot) > 0.25 ? -Math.sign(slideRightDot) : -1;
-  return rollSign * SLIDE_CAMERA_ROLL_RAD * (1 - 0.5 * clamp01(adsBlend));
+  const baseRollRad =
+    slideKind === 'walk' ? WALK_SLIDE_CAMERA_ROLL_RAD : SLIDE_CAMERA_ROLL_RAD;
+  return rollSign * baseRollRad * (1 - 0.5 * clamp01(adsBlend));
 }
 
 /**
- * v1.9.0 Dinamik hedef kamera FOV değeri (ADS önceliklidir; reducedMotion'da sprint/slide bonusu 0°).
+ * v1.9.1 Dinamik hedef kamera FOV değeri (ADS önceliklidir; reducedMotion'da bonus 0°):
+ * - sprint-slide: +5.0° (80°), walk-slide: +2.5° (77.5°), sprint: +3.0° (78°)
  */
 export function computeDynamicTargetFovDeg(
   adsEligible: boolean,
   activeZoomFactor: number,
   isSprinting: boolean,
   isSliding: boolean,
-  reducedMotion: boolean
+  reducedMotion: boolean,
+  slideKind: SlideKind = 'sprint'
 ): number {
   if (adsEligible) {
     return BASE_CAMERA_FOV_DEG / Math.max(1, activeZoomFactor);
@@ -251,7 +262,10 @@ export function computeDynamicTargetFovDeg(
     return BASE_CAMERA_FOV_DEG;
   }
   if (isSliding) {
-    return BASE_CAMERA_FOV_DEG + SLIDE_FOV_BONUS_DEG;
+    return (
+      BASE_CAMERA_FOV_DEG +
+      (slideKind === 'walk' ? WALK_SLIDE_FOV_BONUS_DEG : SLIDE_FOV_BONUS_DEG)
+    );
   }
   if (isSprinting) {
     return BASE_CAMERA_FOV_DEG + SPRINT_FOV_BONUS_DEG;

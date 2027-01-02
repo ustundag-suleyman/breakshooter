@@ -14,12 +14,14 @@ import type {
   PlayerMoveInput,
   PlayerPhysicsState,
   RaycastHit,
+  SlideKind,
   Vec3,
 } from './types.js';
 
 const SKIN_EPS = 1e-4;
 const RAY_EPS = 1e-9;
 const HIT_ZONE_EPS = 1e-12;
+const STAMINA_ZERO_EPS = 1e-6;
 const GRENADE_REST_VY_THRESHOLD = 0.6;
 const GRENADE_STOP_SPEED_THRESHOLD = 0.05;
 const GRENADE_ROLL_FRICTION_RATE = 5.0;
@@ -59,21 +61,28 @@ export function getPlayerAABB(
 }
 
 /**
- * BO7 Omnimovement Slide anlık yatay hızını deterministik polinom eğrisiyle hesaplar.
+ * BO7 Omnimovement Slide (Sprint-Slide ve Walk-Slide) anlık yatay hızını deterministik polinom eğrisiyle hesaplar.
  * Ağır silahlar (Sniper 0.75x) ve CTF bayrak taşıyıcısı (×0.90) hız ölçeğini korur;
- * hafif ekipmanlar 8.0 m/s üst sınırında kalır.
+ * hafif ekipmanlar üst sınırda (sprint: 8.0 m/s, walk: 6.2 m/s) kalır.
  */
 export function evaluateSlideSpeed(
   slideRemainingSec: number,
-  moveSpeedMultiplier = 1.0
+  moveSpeedMultiplier = 1.0,
+  slideKind: SlideKind = 'sprint'
 ): number {
   const safeRem = Number.isFinite(slideRemainingSec) ? slideRemainingSec : 0;
-  const r = Math.max(0, Math.min(1, safeRem / PLAYER_PHYSICS.slideDurationSec));
-  const curve =
-    PLAYER_PHYSICS.slideEndSpeed +
-    (PLAYER_PHYSICS.slideStartSpeed - PLAYER_PHYSICS.slideEndSpeed) *
-      r *
-      (0.35 + 0.65 * r);
+  const isWalk = slideKind === 'walk';
+  const duration = isWalk
+    ? PLAYER_PHYSICS.walkSlideDurationSec
+    : PLAYER_PHYSICS.slideDurationSec;
+  const startSpeed = isWalk
+    ? PLAYER_PHYSICS.walkSlideStartSpeed
+    : PLAYER_PHYSICS.slideStartSpeed;
+  const endSpeed = isWalk
+    ? PLAYER_PHYSICS.walkSlideEndSpeed
+    : PLAYER_PHYSICS.slideEndSpeed;
+  const r = Math.max(0, Math.min(1, safeRem / duration));
+  const curve = endSpeed + (startSpeed - endSpeed) * r * (0.35 + 0.65 * r);
   const mult = Math.min(
     1.0,
     Number.isFinite(moveSpeedMultiplier) && moveSpeedMultiplier > 0
@@ -386,6 +395,11 @@ function stepSinglePhysicsTick(
   let isCrouching = Boolean(state.isCrouching);
   let isSprinting = Boolean(state.isSprinting);
   let isSliding = Boolean(state.isSliding);
+  let slideKind: SlideKind = isSliding
+    ? state.slideKind === 'walk'
+      ? 'walk'
+      : 'sprint'
+    : 'none';
   let slideRemainingSec = Number.isFinite(state.slideRemainingSec)
     ? Math.max(0, state.slideRemainingSec)
     : 0;
@@ -437,13 +451,18 @@ function stepSinglePhysicsTick(
   let prevSlideSpeed = 0;
 
   if (wasSliding) {
-    const slideElapsed = PLAYER_PHYSICS.slideDurationSec - slideRemainingSec;
-    prevSlideSpeed = evaluateSlideSpeed(slideRemainingSec, speedMult);
+    const activeSlideDuration =
+      slideKind === 'walk'
+        ? PLAYER_PHYSICS.walkSlideDurationSec
+        : PLAYER_PHYSICS.slideDurationSec;
+    const slideElapsed = activeSlideDuration - slideRemainingSec;
+    prevSlideSpeed = evaluateSlideSpeed(slideRemainingSec, speedMult, slideKind);
     let slideEnded = false;
 
     if (input.jump && wasGrounded) {
       if (canStandUp(state.x, state.y, state.z, colliders)) {
         isSliding = false;
+        slideKind = 'none';
         isCrouching = false;
         isSprinting = false;
         slideRemainingSec = 0;
@@ -459,6 +478,7 @@ function stepSinglePhysicsTick(
       slideElapsed + 1e-6 >= PLAYER_PHYSICS.slideCancelGraceSec
     ) {
       isSliding = false;
+      slideKind = 'none';
       isSprinting = false;
       slideRemainingSec = 0;
       slideCooldownRemaining = PLAYER_PHYSICS.slideCooldownSec;
@@ -468,6 +488,7 @@ function stepSinglePhysicsTick(
 
     if (!slideEnded && input.crouch) {
       isSliding = false;
+      slideKind = 'none';
       isSprinting = false;
       slideRemainingSec = 0;
       slideCooldownRemaining = PLAYER_PHYSICS.slideCooldownSec;
@@ -479,6 +500,7 @@ function stepSinglePhysicsTick(
       slideRemainingSec -= dt;
       if (slideRemainingSec <= 0) {
         isSliding = false;
+        slideKind = 'none';
         isSprinting = false;
         slideRemainingSec = 0;
         slideCooldownRemaining = PLAYER_PHYSICS.slideCooldownSec;
@@ -514,18 +536,23 @@ function stepSinglePhysicsTick(
       !sprintExhausted &&
       stamina > 0;
 
-    if (
+    const canAttemptSlide =
       !wasSliding &&
       input.slide === true &&
       wasGrounded &&
-      (wasSprinting || canSprint) &&
       !isCrouching &&
       !sprintBlockedByCombat &&
+      !sprintExhausted &&
       slideCooldownRemaining <= 0 &&
-      stamina >= PLAYER_PHYSICS.slideStaminaCost &&
-      hasMoveInput
+      hasMoveInput;
+
+    if (
+      canAttemptSlide &&
+      (wasSprinting || canSprint) &&
+      stamina >= PLAYER_PHYSICS.slideStaminaCost
     ) {
       isSliding = true;
+      slideKind = 'sprint';
       isSprinting = false;
       isCrouching = false;
       slideRemainingSec = PLAYER_PHYSICS.slideDurationSec;
@@ -533,7 +560,25 @@ function stepSinglePhysicsTick(
       slideDirZ = wishZ / wishLen;
       stamina = Math.max(0, stamina - PLAYER_PHYSICS.slideStaminaCost);
       staminaRegenDelayRemaining = PLAYER_PHYSICS.staminaRegenDelaySec;
-      if (stamina <= 0) {
+      if (stamina <= STAMINA_ZERO_EPS) {
+        stamina = 0;
+        sprintExhausted = true;
+      }
+    } else if (
+      canAttemptSlide &&
+      stamina >= PLAYER_PHYSICS.walkSlideStaminaCost
+    ) {
+      isSliding = true;
+      slideKind = 'walk';
+      isSprinting = false;
+      isCrouching = false;
+      slideRemainingSec = PLAYER_PHYSICS.walkSlideDurationSec;
+      slideDirX = wishX / wishLen;
+      slideDirZ = wishZ / wishLen;
+      stamina = Math.max(0, stamina - PLAYER_PHYSICS.walkSlideStaminaCost);
+      staminaRegenDelayRemaining = PLAYER_PHYSICS.staminaRegenDelaySec;
+      if (stamina <= STAMINA_ZERO_EPS) {
+        stamina = 0;
         sprintExhausted = true;
       }
     } else {
@@ -549,7 +594,8 @@ function stepSinglePhysicsTick(
   } else if (isSprinting) {
     stamina = Math.max(0, stamina - PLAYER_PHYSICS.staminaDrainPerSec * dt);
     staminaRegenDelayRemaining = PLAYER_PHYSICS.staminaRegenDelaySec;
-    if (stamina <= 0) {
+    if (stamina <= STAMINA_ZERO_EPS) {
+      stamina = 0;
       sprintExhausted = true;
       isSprinting = false;
     }
@@ -575,7 +621,7 @@ function stepSinglePhysicsTick(
   let vz: number;
 
   if (isSliding) {
-    const slideSpeed = evaluateSlideSpeed(slideRemainingSec, speedMult);
+    const slideSpeed = evaluateSlideSpeed(slideRemainingSec, speedMult, slideKind);
     vx = slideDirX * slideSpeed;
     vz = slideDirZ * slideSpeed;
   } else if (slideJumped) {
@@ -699,6 +745,7 @@ function stepSinglePhysicsTick(
     Math.hypot(x - prevX, z - prevZ) / dt < PLAYER_PHYSICS.slideWallAbortMinSpeed
   ) {
     isSliding = false;
+    slideKind = 'none';
     slideRemainingSec = 0;
     slideCooldownRemaining = PLAYER_PHYSICS.slideCooldownSec;
     isCrouching = !canStandUp(x, y, z, colliders);
@@ -760,6 +807,7 @@ function stepSinglePhysicsTick(
     isSprinting = false;
     if (isSliding) {
       isSliding = false;
+      slideKind = 'none';
       slideRemainingSec = 0;
       slideCooldownRemaining = PLAYER_PHYSICS.slideCooldownSec;
       isCrouching = !canStandUp(x, y, z, colliders);
@@ -767,6 +815,7 @@ function stepSinglePhysicsTick(
   }
 
   if (!isSliding) {
+    slideKind = 'none';
     slideDirX = 0;
     slideDirZ = 0;
   }
@@ -788,6 +837,7 @@ function stepSinglePhysicsTick(
     staminaRegenDelayRemaining,
     isSprinting,
     isSliding,
+    slideKind,
     slideRemainingSec,
     slideCooldownRemaining,
     slideDirX,

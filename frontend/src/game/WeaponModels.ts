@@ -4,6 +4,7 @@ import {
   WEAPONS,
   type EquipmentSlot,
   type FirearmId,
+  type SlideKind,
   type WeaponId,
 } from '@breakshooter/shared';
 import { createShotgunShellTexture } from './TextureAtlas.ts';
@@ -730,6 +731,7 @@ export class ViewmodelController {
   private adsBlend = 0;
   private sprintBlend = 0;
   private slideBlend = 0;
+  private lastSlideKind: SlideKind = 'sprint';
   private recoilZ = 0;
   private recoilPitch = 0;
   private pistolSlideKickZ = 0;
@@ -1085,7 +1087,8 @@ export class ViewmodelController {
     isSprinting = false,
     isSliding = false,
     strafeInput = 0,
-    verticalVel = 0
+    verticalVel = 0,
+    slideKind: SlideKind = 'sprint'
   ): void {
     const firearmId = this.getActiveFirearmId();
     const spec = WEAPON_VIEWMODEL_SPECS[firearmId];
@@ -1139,6 +1142,9 @@ export class ViewmodelController {
     if (targetSprint === 1 && this.sprintBlend > 0.997) this.sprintBlend = 1;
 
     const targetSlide = isSliding ? 1 : 0;
+    if (isSliding) {
+      this.lastSlideKind = slideKind === 'walk' ? 'walk' : 'sprint';
+    }
     this.slideBlend += (targetSlide - this.slideBlend) * (1 - Math.exp(-16 * dt));
     if (targetSlide === 0 && this.slideBlend < 0.003) this.slideBlend = 0;
     if (targetSlide === 1 && this.slideBlend > 0.997) this.slideBlend = 1;
@@ -1510,10 +1516,12 @@ export class ViewmodelController {
     const bobY =
       -Math.abs(Math.cos(this.bobPhase)) * baseBobAmp * speedFactor * bobDamp * VIEWMODEL_SCALE;
 
-    // v1.9.0 Sprint taşıma eğimi & BO7 Slide taktik canted tutuşu (ADS/reload sırasında sıfırlanır)
+    // v1.9.1 Sprint taşıma eğimi & BO7 Slide taktik canted tutuşu:
+    // Sprint-slide +10° roll, Walk-slide +5.5° roll, reducedMotion 0° (ADS/reload sırasında sıfırlanır)
     const poseDamp = this.reloadActive ? 0 : 1 - effectiveAds;
     const sprintPose = this.sprintBlend * poseDamp * (this.reducedMotion ? 0.4 : 1.0);
-    const slidePose = this.slideBlend * poseDamp * (this.reducedMotion ? 0.4 : 1.0);
+    const slidePose = this.slideBlend * poseDamp * (this.reducedMotion ? 0 : 1.0);
+    const isWalkSlide = this.lastSlideKind === 'walk';
 
     const sprintPosX = -0.022 * VIEWMODEL_SCALE * sprintPose;
     const sprintPosY = -0.028 * VIEWMODEL_SCALE * sprintPose;
@@ -1522,12 +1530,13 @@ export class ViewmodelController {
     const sprintRotY = 0.24 * sprintPose;
     const sprintRotZ = 0.16 * sprintPose;
 
-    const slidePosX = -0.018 * VIEWMODEL_SCALE * slidePose;
-    const slidePosY = -0.028 * VIEWMODEL_SCALE * slidePose;
-    const slidePosZ = 0.01 * VIEWMODEL_SCALE * slidePose;
-    const slideRotX = 0.03 * slidePose;
-    const slideRotY = 0.06 * slidePose;
-    const slideRotZ = -0.28 * slidePose;
+    const slideRollRad = isWalkSlide ? (5.5 * Math.PI) / 180 : (10 * Math.PI) / 180;
+    const slidePosX = (isWalkSlide ? -0.009 : -0.018) * VIEWMODEL_SCALE * slidePose;
+    const slidePosY = (isWalkSlide ? -0.014 : -0.028) * VIEWMODEL_SCALE * slidePose;
+    const slidePosZ = (isWalkSlide ? 0.005 : 0.01) * VIEWMODEL_SCALE * slidePose;
+    const slideRotX = (isWalkSlide ? 0.015 : 0.03) * slidePose;
+    const slideRotY = (isWalkSlide ? 0.03 : 0.06) * slidePose;
+    const slideRotZ = -slideRollRad * slidePose;
 
     const baseX = spec.restPos.x + (spec.adsPos.x - spec.restPos.x) * effectiveAds;
     const baseY = spec.restPos.y + (spec.adsPos.y - spec.restPos.y) * effectiveAds;

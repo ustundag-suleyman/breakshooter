@@ -98,6 +98,7 @@ function makeStandingState(
     staminaRegenDelayRemaining: 0,
     isSprinting: false,
     isSliding: false,
+    slideKind: 'none',
     slideRemainingSec: 0,
     slideCooldownRemaining: 0,
     slideDirX: 0,
@@ -107,9 +108,9 @@ function makeStandingState(
   };
 }
 
-describe('AVM Harita Geometrisi, v1.9.0 Sabitleri ve Bütünlüğü', () => {
-  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v1.9.0 sabitleri içerir', () => {
-    expect(APP_VERSION).toBe('v1.9.0');
+describe('AVM Harita Geometrisi, v1.9.1 Sabitleri ve Bütünlüğü', () => {
+  it('tam olarak 58 benzersiz, çakışmasız, Z-simetrik AABB kutusu, 14 materyal grubu ve v1.9.1 sabitleri içerir', () => {
+    expect(APP_VERSION).toBe('v1.9.1');
     expect(MATCH_FORMATS).toEqual(['1v1', '2v2', '4v4', '6v6']);
     expect(AVM_MATCH_FORMATS).toEqual(['1v1', '2v2']);
     expect(FORMAT_TEAM_CAPACITY).toEqual({
@@ -326,9 +327,10 @@ describe('AVM Harita Geometrisi, v1.9.0 Sabitleri ve Bütünlüğü', () => {
       shortName: 'İğne',
       maxCarry: 1,
       refillOnRespawn: true,
-      healAmount: 50,
+      healAmount: 100,
       useDurationMs: 600,
-      poligonResetDelayMs: 2000,
+      rechargeCooldownMs: 30000,
+      poligonResetDelayMs: 30000,
     });
     expect(RATE_LIMITS.healMaxPerSecond).toBe(4);
     expect(RATE_LIMITS.healBurst).toBe(3);
@@ -339,14 +341,18 @@ describe('AVM Harita Geometrisi, v1.9.0 Sabitleri ve Bütünlüğü', () => {
     expect(PLAYER_PHYSICS.crouchSpeed).toBe(2.8);
     expect(PLAYER_PHYSICS.slidingHeight).toBe(1.25);
     expect(PLAYER_PHYSICS.slidingEyeHeight).toBe(0.95);
-    expect(PLAYER_PHYSICS.staminaDrainPerSec).toBe(25);
+    expect(PLAYER_PHYSICS.staminaDrainPerSec).toBeCloseTo(100 / 6, 8);
     expect(PLAYER_PHYSICS.staminaRegenPerSec).toBe(25);
     expect(PLAYER_PHYSICS.staminaRegenDelaySec).toBe(0.8);
     expect(PLAYER_PHYSICS.staminaExhaustedRecoveryThreshold).toBe(20);
-    expect(PLAYER_PHYSICS.slideDurationSec).toBe(0.65);
+    expect(PLAYER_PHYSICS.slideDurationSec).toBe(0.9);
     expect(PLAYER_PHYSICS.slideStartSpeed).toBe(8.0);
-    expect(PLAYER_PHYSICS.slideEndSpeed).toBe(2.5);
+    expect(PLAYER_PHYSICS.slideEndSpeed).toBe(2.4);
     expect(PLAYER_PHYSICS.slideStaminaCost).toBe(20);
+    expect(PLAYER_PHYSICS.walkSlideDurationSec).toBe(0.55);
+    expect(PLAYER_PHYSICS.walkSlideStartSpeed).toBe(6.2);
+    expect(PLAYER_PHYSICS.walkSlideEndSpeed).toBe(2.2);
+    expect(PLAYER_PHYSICS.walkSlideStaminaCost).toBe(15);
     expect(PLAYER_PHYSICS.slideCooldownSec).toBe(0.8);
     expect(PLAYER_PHYSICS.slideCancelGraceSec).toBe(0.12);
     expect(PLAYER_PHYSICS.fireSprintSuppressSec).toBe(0.22);
@@ -355,16 +361,17 @@ describe('AVM Harita Geometrisi, v1.9.0 Sabitleri ve Bütünlüğü', () => {
     expect(PLAYER_PHYSICS.spawnProtectionSeconds).toBe(3.0);
 
     expect(WEAPONS.shotgun.adsZoomFactor).toBe(1.1);
-    expect(WEAPONS.shotgun.damagePerPellet).toBe(10);
+    expect(WEAPONS.shotgun.moveSpeedMultiplier).toBe(1.15);
+    expect(WEAPONS.shotgun.damagePerPellet).toBe(11);
     expect(WEAPONS.shotgun.pellets).toBe(8);
     expect(WEAPONS.shotgun.fireRatePerSec).toBe(1.75);
     expect(WEAPONS.shotgun.magazineSize).toBe(6);
     expect(WEAPONS.shotgun.reserveAmmo).toBe(36);
     expect(WEAPONS.shotgun.reloadSeconds).toBe(1.6);
-    expect(WEAPONS.shotgun.baseSpreadRad).toBe(0.058);
-    expect(WEAPONS.shotgun.falloffStartMeters).toBe(15);
-    expect(WEAPONS.shotgun.falloffEndMeters).toBe(34.5);
-    expect(WEAPONS.shotgun.minDamageRatio).toBe(0.35);
+    expect(WEAPONS.shotgun.baseSpreadRad).toBe(0.052);
+    expect(WEAPONS.shotgun.falloffStartMeters).toBe(20);
+    expect(WEAPONS.shotgun.falloffEndMeters).toBe(42);
+    expect(WEAPONS.shotgun.minDamageRatio).toBe(0.42);
     expect(WEAPONS.shotgun.zoneDamage).toBeUndefined();
     expect(WEAPONS.shotgun.moveSpreadRad).toBeUndefined();
 
@@ -815,15 +822,15 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
     expect(state.z).toBeLessThan(0.9);
   });
 
-  it('v1.9.0 Omnimovement Sprint & Stamina: 4.0 sn kesintisiz sprint 100 -> 0 tüketir, exhausted kilitler, 0.8 sn gecikme sonrası %20 eşiğinde açılır ve 4.0 sn tam dolar', () => {
+  it('v1.9.1 Omnimovement Sprint & Stamina: 6.0 sn (360 tick) kesintisiz sprint 100 -> 0 tüketir, exhausted kilitler, 0.8 sn gecikme sonrası %20 eşiğinde açılır ve 4.0 sn tam dolar', () => {
     const openFloor: AABB[] = [
       { minX: -200, maxX: 200, minY: -0.5, maxY: 0, minZ: -200, maxZ: 200 },
     ];
 
     let state = makeStandingState(0, 0, 0, 0);
 
-    // 2.0 sn (120 tick) sprint -> stamina 50, hız 6.1875 m/s
-    for (let i = 0; i < 120; i += 1) {
+    // 3.0 sn (180 tick) sprint -> stamina 50, hız 6.1875 m/s
+    for (let i = 0; i < 180; i += 1) {
       state = stepPlayerPhysics(
         state,
         {
@@ -844,8 +851,8 @@ describe('3D Oyuncu Fiziği (Eğilme, Tavan Altı, Zıplama, Fıskiye 2. Zıplam
     expect(state.stamina).toBeCloseTo(50, 1);
     expect(state.sprintExhausted).toBe(false);
 
-    // 2.0 sn daha (toplam 4.0 sn = 240 tick) sprint -> stamina 0, sprintExhausted true, walkSpeed'e düşer
-    for (let i = 0; i < 120; i += 1) {
+    // 3.0 sn daha (toplam 6.0 sn = 360 tick) sprint -> stamina 0, sprintExhausted true, walkSpeed'e düşer
+    for (let i = 0; i < 180; i += 1) {
       state = stepPlayerPhysics(
         state,
         {
@@ -1581,16 +1588,17 @@ describe('Havada Atış Dağılımı (airSpreadMultiplier) ve Raycast', () => {
     expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'upper')).toBe(9);
     expect(calculateWeaponDamage(PISTOL_CONFIG, 42, 'lower')).toBe(7);
 
-    // Beretta DT11: zoneDamage tanımsız -> 0-15m: 10, 21.5m: 8, 27m: 6, 34.5m+: 4
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 5, 'head')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 15, 'upper')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 15, 'lower')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 15)).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 21.5)).toBe(8);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 27, 'head')).toBe(6);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 34.5, 'head')).toBe(4);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 34.5, 'upper')).toBe(4);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 34.5, 'lower')).toBe(4);
+    // Beretta DT11 (v1.9.1): zoneDamage tanımsız -> 0-20m: 11, 25.5m: 9, 31m: 8, 36.5m: 6, 42m+: 5
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 5, 'head')).toBe(11);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 20, 'upper')).toBe(11);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 20, 'lower')).toBe(11);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 20)).toBe(11);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 25.5)).toBe(9);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 31, 'head')).toBe(8);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 36.5, 'head')).toBe(6);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 42, 'head')).toBe(5);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 42, 'upper')).toBe(5);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 42, 'lower')).toBe(5);
 
     // Barrett M82: head 100, upper 70, lower 60; falloff 55m..80m (min 0.95)
     expect(calculateWeaponDamage(WEAPONS.sniper, 20, 'head')).toBe(100);
@@ -1805,15 +1813,25 @@ describe('v1.9.0 BO7 Omnimovement Slide, Otomatik Kalkma & Hitbox/Göz Sözleşm
     { minX: -200, maxX: 200, minY: -0.5, maxY: 0, minZ: -200, maxZ: 200 },
   ];
 
-  it('evaluateSlideSpeed polinom eğrisi (8.0 -> 2.5 m/s) ve ağır/hafif silah ölçeği şartnameyle birebirdir', () => {
-    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec, 1.0)).toBeCloseTo(8.0, 5);
-    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec * 0.5, 1.0)).toBeCloseTo(4.35625, 4);
-    expect(evaluateSlideSpeed(0, 1.0)).toBeCloseTo(2.5, 5);
+  it('v1.9.1 evaluateSlideSpeed sprint (8.0 -> 2.4 m/s) ve walk (6.2 -> 2.2 m/s) polinom eğrileri ile silah ölçeği şartnameyle birebirdir', () => {
+    // Sprint-Slide (0.90 sn, 8.0 -> 2.4 m/s)
+    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec, 1.0, 'sprint')).toBeCloseTo(8.0, 5);
+    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec * 0.5, 1.0, 'sprint')).toBeCloseTo(4.29, 4);
+    expect(evaluateSlideSpeed(0, 1.0, 'sprint')).toBeCloseTo(2.4, 5);
+    // Varsayılan slideKind === 'sprint'
+    expect(evaluateSlideSpeed(0, 1.0)).toBeCloseTo(2.4, 5);
     // Ağır silah (Sniper 0.75) ve CTF taşıyıcı (0.90) ölçeklenir; hafif ekipmanlar (1.15/1.20) 8.0 tavanında kalır
-    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec, 0.75)).toBeCloseTo(6.0, 5);
-    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec, 0.9)).toBeCloseTo(7.2, 5);
-    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec, 1.2)).toBeCloseTo(8.0, 5);
-    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec, 1.15)).toBeCloseTo(8.0, 5);
+    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec, 0.75, 'sprint')).toBeCloseTo(6.0, 5);
+    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec, 0.9, 'sprint')).toBeCloseTo(7.2, 5);
+    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec, 1.2, 'sprint')).toBeCloseTo(8.0, 5);
+    expect(evaluateSlideSpeed(PLAYER_PHYSICS.slideDurationSec, 1.15, 'sprint')).toBeCloseTo(8.0, 5);
+
+    // Walk-Slide (0.55 sn, 6.2 -> 2.2 m/s)
+    expect(evaluateSlideSpeed(PLAYER_PHYSICS.walkSlideDurationSec, 1.0, 'walk')).toBeCloseTo(6.2, 5);
+    expect(evaluateSlideSpeed(PLAYER_PHYSICS.walkSlideDurationSec * 0.5, 1.0, 'walk')).toBeCloseTo(3.55, 4);
+    expect(evaluateSlideSpeed(0, 1.0, 'walk')).toBeCloseTo(2.2, 5);
+    expect(evaluateSlideSpeed(PLAYER_PHYSICS.walkSlideDurationSec, 0.75, 'walk')).toBeCloseTo(4.65, 5);
+    expect(evaluateSlideSpeed(PLAYER_PHYSICS.walkSlideDurationSec, 1.15, 'walk')).toBeCloseTo(6.2, 5);
   });
 
   it('çömelirken Shift ve Space üst boşluk varsa otomatik ayağa kaldırır, alçak tavanda çömelmiş bırakır', () => {
@@ -1863,16 +1881,27 @@ describe('v1.9.0 BO7 Omnimovement Slide, Otomatik Kalkma & Hitbox/Göz Sözleşm
     expect(blockedJump.isGrounded).toBe(true);
   });
 
-  it('Slide yalnızca yerde+sprintte tetiklenir; 20 stamina keser, 0.65 sn ~3.02 m kilitli yönde kayar, 360° yaw ve ateş/ADS kaymayı kesmez', () => {
-    // 1. Normal yürürken (sprint: false), dururken, havada ve stamina < 20 iken C -> no-op
-    const walkSlide = stepPlayerPhysics(
+  it('v1.9.1 Sprint-Slide (0.90 sn, ~4.13 m, 20 stamina) ve Walk-Slide (0.55 sn, ~2.07 m, 15 stamina) kuralları, fallback ve guardlar çalışır', () => {
+    // 1. Dururken, havada, yorgunken (sprintExhausted) veya stamina < 15 iken C -> no-op
+    const idleSlide = stepPlayerPhysics(
       makeStandingState(0, 0, 0, 0),
+      { forward: 0, strafe: 0, sprint: false, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(idleSlide.isSliding).toBe(false);
+    expect(idleSlide.slideKind).toBe('none');
+    expect(idleSlide.isCrouching).toBe(false);
+    expect(idleSlide.stamina).toBe(100);
+
+    const exhaustedSlide = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0, { stamina: 19, sprintExhausted: true }),
       { forward: 1, strafe: 0, sprint: false, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
       SERVER_TICK_DT,
       openFloor
     );
-    expect(walkSlide.isSliding).toBe(false);
-    expect(walkSlide.stamina).toBe(100);
+    expect(exhaustedSlide.isSliding).toBe(false);
+    expect(exhaustedSlide.slideKind).toBe('none');
 
     const airSlide = stepPlayerPhysics(
       makeStandingState(0, 1.0, 0, 0, { isGrounded: false, isSprinting: true }),
@@ -1881,16 +1910,70 @@ describe('v1.9.0 BO7 Omnimovement Slide, Otomatik Kalkma & Hitbox/Göz Sözleşm
       openFloor
     );
     expect(airSlide.isSliding).toBe(false);
+    expect(airSlide.slideKind).toBe('none');
 
     const lowStaminaSlide = stepPlayerPhysics(
-      makeStandingState(0, 0, 0, 0, { stamina: 19, isSprinting: true }),
+      makeStandingState(0, 0, 0, 0, { stamina: 14, isSprinting: true }),
       { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
       SERVER_TICK_DT,
       openFloor
     );
     expect(lowStaminaSlide.isSliding).toBe(false);
+    expect(lowStaminaSlide.slideKind).toBe('none');
 
-    // 2. Yan (strafe = +1, +X yönü) omnimovement slide: tetikle, 20 stamina düşer, 360° yaw + ADS + firing kaymayı kesmez
+    // 2. Koşarken 15 <= stamina < 20 iken C -> otomatik Walk-Slide fallback (15 stamina tüketir)
+    const fallbackWalkSlide = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0, { stamina: 18, isSprinting: true }),
+      { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(fallbackWalkSlide.isSliding).toBe(true);
+    expect(fallbackWalkSlide.slideKind).toBe('walk');
+    expect(fallbackWalkSlide.stamina).toBeCloseTo(3, 3);
+    expect(fallbackWalkSlide.sprintExhausted).toBe(false);
+
+    // Stamina tam 15 iken Walk-Slide -> stamina 0 ve sprintExhausted = true
+    const zeroStaminaWalkSlide = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0, { stamina: 15 }),
+      { forward: 1, strafe: 0, sprint: false, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(zeroStaminaWalkSlide.isSliding).toBe(true);
+    expect(zeroStaminaWalkSlide.slideKind).toBe('walk');
+    expect(zeroStaminaWalkSlide.stamina).toBe(0);
+    expect(zeroStaminaWalkSlide.sprintExhausted).toBe(true);
+
+    // 3. Normal yürürken (sprint: false) C -> Walk-Slide (0.55 sn, 6.2 -> 2.2 m/s, ~2.07 m, 15 stamina)
+    let walkState = stepPlayerPhysics(
+      makeStandingState(0, 0, 0, 0),
+      { forward: 1, strafe: 0, sprint: false, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
+      SERVER_TICK_DT,
+      openFloor
+    );
+    expect(walkState.isSliding).toBe(true);
+    expect(walkState.slideKind).toBe('walk');
+    expect(walkState.stamina).toBeCloseTo(85, 3);
+    expect(Math.hypot(walkState.vx, walkState.vz)).toBeCloseTo(6.2, 3);
+
+    let walkTicks = 1;
+    while (walkState.isSliding && walkTicks < 60) {
+      walkState = stepPlayerPhysics(
+        walkState,
+        { forward: 1, strafe: 0, sprint: false, crouch: false, jump: false, slide: false, yaw: 0, pitch: 0 },
+        SERVER_TICK_DT,
+        openFloor
+      );
+      walkTicks += 1;
+    }
+    expect(walkState.isSliding).toBe(false);
+    expect(walkState.slideKind).toBe('none');
+    expect(Math.abs(walkState.z)).toBeGreaterThan(1.9);
+    expect(Math.abs(walkState.z)).toBeLessThan(2.3);
+    expect(walkState.slideCooldownRemaining).toBeCloseTo(PLAYER_PHYSICS.slideCooldownSec, 2);
+
+    // 4. Yan (strafe = +1, +X yönü) omnimovement Sprint-Slide: 20 stamina, 0.90 sn ~4.13 m, 360° yaw + ADS + firing kaymayı kesmez
     let state = stepPlayerPhysics(
       makeStandingState(0, 0, 0, 0),
       { forward: 0, strafe: 1, sprint: true, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
@@ -1898,6 +1981,7 @@ describe('v1.9.0 BO7 Omnimovement Slide, Otomatik Kalkma & Hitbox/Göz Sözleşm
       openFloor
     );
     expect(state.isSliding).toBe(true);
+    expect(state.slideKind).toBe('sprint');
     expect(state.isSprinting).toBe(false);
     expect(state.stamina).toBeCloseTo(80, 3);
     expect(state.slideDirX).toBeCloseTo(1, 5);
@@ -1906,7 +1990,7 @@ describe('v1.9.0 BO7 Omnimovement Slide, Otomatik Kalkma & Hitbox/Göz Sözleşm
 
     // Kayma boyunca kamera 180° dönsün, WASD ters verilsin, ADS + firing aktif olsun -> yön +X kilitli, stamina donuk kalır
     let ticks = 1;
-    while (state.isSliding && ticks < 80) {
+    while (state.isSliding && ticks < 100) {
       state = stepPlayerPhysics(
         state,
         {
@@ -1926,18 +2010,20 @@ describe('v1.9.0 BO7 Omnimovement Slide, Otomatik Kalkma & Hitbox/Göz Sözleşm
       );
       ticks += 1;
       if (state.isSliding) {
+        expect(state.slideKind).toBe('sprint');
         expect(state.stamina).toBeCloseTo(80, 3);
         expect(state.vx).toBeGreaterThan(2.0);
         expect(Math.abs(state.vz)).toBeLessThan(1e-4);
       }
     }
     expect(state.isSliding).toBe(false);
+    expect(state.slideKind).toBe('none');
     expect(state.isCrouching).toBe(false);
-    expect(state.x).toBeGreaterThan(2.85);
-    expect(state.x).toBeLessThan(3.25);
+    expect(state.x).toBeGreaterThan(3.9);
+    expect(state.x).toBeLessThan(4.4);
     expect(state.slideCooldownRemaining).toBeCloseTo(PLAYER_PHYSICS.slideCooldownSec, 2);
 
-    // 3. 0.8 sn anti-spam cooldown boyunca tekrar kayma tetiklenmez
+    // 5. 0.8 sn anti-spam cooldown boyunca tekrar kayma tetiklenmez
     const spamSlide = stepPlayerPhysics(
       state,
       { forward: 1, strafe: 0, sprint: true, crouch: false, jump: false, slide: true, yaw: 0, pitch: 0 },
@@ -1945,6 +2031,7 @@ describe('v1.9.0 BO7 Omnimovement Slide, Otomatik Kalkma & Hitbox/Göz Sözleşm
       openFloor
     );
     expect(spamSlide.isSliding).toBe(false);
+    expect(spamSlide.slideKind).toBe('none');
   });
 
   it('Slide-Jump (Space), C ile iptal (0.12 sn grace sonrası), Ctrl çömelerek iptal, duvar/boşluk erken kesimi ve alçak tavan bitişi', () => {
@@ -2078,7 +2165,7 @@ describe('v1.9.0 BO7 Omnimovement Slide, Otomatik Kalkma & Hitbox/Göz Sözleşm
       SERVER_TICK_DT,
       lowTunnel
     );
-    for (let i = 0; i < 50; i += 1) {
+    for (let i = 0; i < 70; i += 1) {
       sTunnel = stepPlayerPhysics(
         sTunnel,
         { forward: 1, strafe: 0, sprint: false, crouch: false, jump: false, slide: false, yaw: 0, pitch: 0 },
@@ -2087,6 +2174,7 @@ describe('v1.9.0 BO7 Omnimovement Slide, Otomatik Kalkma & Hitbox/Göz Sözleşm
       );
     }
     expect(sTunnel.isSliding).toBe(false);
+    expect(sTunnel.slideKind).toBe('none');
     expect(sTunnel.isCrouching).toBe(true);
   });
 

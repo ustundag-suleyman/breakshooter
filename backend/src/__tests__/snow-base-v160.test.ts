@@ -69,6 +69,7 @@ function makeStandingState(
     staminaRegenDelayRemaining: 0,
     isSprinting: false,
     isSliding: false,
+    slideKind: 'none',
     slideRemainingSec: 0,
     slideCooldownRemaining: 0,
     slideDirX: 0,
@@ -79,8 +80,8 @@ function makeStandingState(
 }
 
 describe('v1.7.0 KARLI ASKERİ ÜS (snow_base, 105×130 m) Kayıt Defteri, Sürüm, Materyaller ve Sözleşme', () => {
-  it('APP_VERSION v1.9.0, MAP_IDS, 63 materyal, 105×130 m MAP_REGISTRY.snow_base, spawnZones ve smoothRamps şartnameyle birebirdir', () => {
-    expect(APP_VERSION).toBe('v1.9.0');
+  it('APP_VERSION v1.9.1, MAP_IDS, 63 materyal, 105×130 m MAP_REGISTRY.snow_base, spawnZones ve smoothRamps şartnameyle birebirdir', () => {
+    expect(APP_VERSION).toBe('v1.9.1');
     expect(HELI_INTRO_CONFIG).toBe(PORT_HELI_INTRO_CONFIG);
     expect(MAP_IDS).toEqual([
       'avm_food_court',

@@ -28,7 +28,7 @@ import type {
   WeaponId,
 } from './types.js';
 
-export const APP_VERSION = 'v1.9.0' as const;
+export const APP_VERSION = 'v1.9.1' as const;
 export const DEFAULT_SERVER_PORT = 3001;
 export const ADS_ZOOM_FACTOR = 1.25;
 
@@ -476,19 +476,19 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponConfig>> = {
     typeLabel: 'Pompalı Tüfek',
     name: 'Beretta DT11',
     shortName: 'Beretta DT11',
-    damagePerPellet: 10,
+    damagePerPellet: 11,
     pellets: 8,
     fireRatePerSec: 1.75,
     magazineSize: 6,
     reserveAmmo: 36,
     reloadSeconds: 1.6,
-    moveSpeedMultiplier: 1.0,
+    moveSpeedMultiplier: 1.15,
     adsZoomFactor: 1.1,
-    baseSpreadRad: 0.058,
+    baseSpreadRad: 0.052,
     airSpreadMultiplier: 1.45,
-    falloffStartMeters: 15,
-    falloffEndMeters: 34.5,
-    minDamageRatio: 0.35,
+    falloffStartMeters: 20,
+    falloffEndMeters: 42,
+    minDamageRatio: 0.42,
     maxRangeMeters: 65,
   },
   rifle: {
@@ -660,9 +660,10 @@ export const HEAL_INJECTOR_CONFIG: Readonly<HealInjectorConfig> = {
   shortName: 'İğne',
   maxCarry: 1,
   refillOnRespawn: true,
-  healAmount: 50,
+  healAmount: 100,
   useDurationMs: 600,
-  poligonResetDelayMs: 2000,
+  rechargeCooldownMs: 30000,
+  poligonResetDelayMs: 30000,
 } as const;
 
 export const RADAR_CONFIG: Readonly<RadarConfig> = {
@@ -749,14 +750,18 @@ export const PLAYER_PHYSICS = {
   gravity: 18.0,
   maxStepHeight: 0.36,
   maxStamina: 100,
-  staminaDrainPerSec: 25,
+  staminaDrainPerSec: 100 / 6,
   staminaRegenPerSec: 25,
   staminaRegenDelaySec: 0.8,
   staminaExhaustedRecoveryThreshold: 20,
-  slideDurationSec: 0.65,
+  slideDurationSec: 0.9,
   slideStartSpeed: 8.0,
-  slideEndSpeed: 2.5,
+  slideEndSpeed: 2.4,
   slideStaminaCost: 20,
+  walkSlideDurationSec: 0.55,
+  walkSlideStartSpeed: 6.2,
+  walkSlideEndSpeed: 2.2,
+  walkSlideStaminaCost: 15,
   slideCooldownSec: 0.8,
   slideCancelGraceSec: 0.12,
   slideWallAbortMinSpeed: 1.0,

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   GRENADE_CONFIG,
   HEAL_INJECTOR_CONFIG,
@@ -55,6 +56,7 @@ interface MatchHudProps {
   killFeed: readonly MatchKillFeedEvent[];
   floatingDamages: readonly FloatingDamageEvent[];
   healToast: { id: number; amount: number } | null;
+  healReadyFlash?: boolean;
   ctfAnnouncement?: CtfAnnouncementToast | null;
   localPlayerId: string;
   overtimeBannerVisible: boolean;
@@ -482,6 +484,7 @@ export function MatchHud({
   killFeed,
   floatingDamages,
   healToast,
+  healReadyFlash = false,
   ctfAnnouncement = null,
   localPlayerId,
   overtimeBannerVisible,
@@ -602,15 +605,59 @@ export function MatchHud({
       : hud.adsBlend *
         Math.max(0.25, Math.min(1, (Math.max(1, hud.activeAdsZoomFactor) - 1) / 0.25));
 
+  const [localHealReadyFlash, setLocalHealReadyFlash] = useState(false);
+  const prevHealFlashSeqRef = useRef(hud.healReadyFlashSeq ?? 0);
+
+  useEffect(() => {
+    const seq = hud.healReadyFlashSeq ?? 0;
+    if (seq > prevHealFlashSeqRef.current) {
+      prevHealFlashSeqRef.current = seq;
+      setLocalHealReadyFlash(true);
+      const timer = window.setTimeout(() => {
+        setLocalHealReadyFlash(false);
+      }, 650);
+      return () => window.clearTimeout(timer);
+    }
+    prevHealFlashSeqRef.current = seq;
+    return undefined;
+  }, [hud.healReadyFlashSeq]);
+
+  const healRechargeTotalMs = Math.max(
+    1,
+    hud.healRechargeTotalMs || HEAL_INJECTOR_CONFIG.rechargeCooldownMs
+  );
+  const healRechargeRemainingMs = Math.max(0, hud.healRechargeRemainingMs ?? 0);
+  const isHealRecharging =
+    hud.healCharges === 0 && !hud.isHealing && healRechargeRemainingMs > 0;
+  const healRechargeSec = isHealRecharging
+    ? Math.max(1, Math.ceil(healRechargeRemainingMs / 1000))
+    : 0;
+  const healRechargePct = isHealRecharging
+    ? Math.max(
+        0,
+        Math.min(
+          100,
+          ((healRechargeTotalMs - healRechargeRemainingMs) / healRechargeTotalMs) * 100
+        )
+      )
+    : 0;
+  const isHealRechargeSoon = isHealRecharging && healRechargeSec <= 5;
+  const isHealReady = hud.healCharges > 0 && !hud.isHealing;
+  const showHealReadyFlash = isHealReady && Boolean(healReadyFlash || localHealReadyFlash);
+
   const healSlotStateClass = hud.isHealing
     ? 'is-healing'
-    : hud.healCharges > 0
-      ? hud.hp < hud.maxHp
-        ? hud.hp <= 50
-          ? 'is-ready-needed is-urgent'
-          : 'is-ready-needed'
-        : 'is-ready-full'
-      : 'is-depleted';
+    : isHealReady
+      ? `${
+          hud.hp < hud.maxHp
+            ? hud.hp <= 50
+              ? 'is-ready-needed is-urgent'
+              : 'is-ready-needed'
+            : 'is-ready-full'
+        }${showHealReadyFlash ? ' is-ready-flash' : ''}`
+      : isHealRecharging
+        ? `is-recharging${isHealRechargeSoon ? ' is-soon' : ''}`
+        : 'is-depleted';
 
   const isRestrictedMode = hud.mode === 'multiplayer' && isRestrictedGameMode(hud.gameMode);
   const isCtfMode = hud.mode === 'multiplayer' && hud.matchMode === 'capture_the_flag';
@@ -630,9 +677,11 @@ export function MatchHud({
 
   const healSlotAria = hud.isHealing
     ? 'Can İğnesi uygulanıyor'
-    : hud.healCharges > 0
-      ? `Can İğnesi hazır, ${hud.healCharges} adet, +${HEAL_INJECTOR_CONFIG.healAmount} HP, Q tuşu`
-      : 'Can İğnesi tükendi, sonraki doğuşta yenilenir';
+    : isHealRecharging
+      ? `Can İğnesi yenileniyor, ${healRechargeSec} saniye kaldı`
+      : hud.healCharges > 0
+        ? 'Can İğnesi hazır, Tam Dolum (100 HP), Q tuşu'
+        : 'Can İğnesi tükendi';
 
   const staminaMax = Math.max(1, hud.maxStamina || PLAYER_PHYSICS.maxStamina);
   const staminaValue = Math.max(0, Math.min(staminaMax, hud.stamina ?? staminaMax));
@@ -1305,7 +1354,7 @@ export function MatchHud({
           <div
             className={`hud-heal-slot ${healSlotStateClass}`}
             aria-label={healSlotAria}
-            title="Can İğnesi · Q · Her doğuşta 1 kez"
+            title="Can İğnesi · Q · Tam Dolum (100 HP) · 30 sn yenilenme"
           >
             <span className="hud-heal-syringe-wrap">
               <PixelPlusGlyph
@@ -1314,19 +1363,64 @@ export function MatchHud({
                 healing={hud.isHealing}
                 className="hud-heal-plus"
               />
-              <PixelSyringeGlyph
-                size={56}
-                depleted={hud.healCharges === 0 && !hud.isHealing}
-                healing={hud.isHealing}
-                className="hud-heal-icon"
-              />
+              {isHealRecharging ? (
+                <span className="hud-heal-syringe-stack">
+                  <PixelSyringeGlyph
+                    size={56}
+                    depleted
+                    className="hud-heal-icon hud-heal-icon-base"
+                  />
+                  <span
+                    className="hud-heal-icon-fill-mask"
+                    style={{
+                      clipPath: `inset(${(100 - healRechargePct).toFixed(1)}% 0 0 0)`,
+                    }}
+                    aria-hidden="true"
+                  >
+                    <PixelSyringeGlyph
+                      size={56}
+                      className="hud-heal-icon hud-heal-icon-fill"
+                    />
+                  </span>
+                </span>
+              ) : (
+                <PixelSyringeGlyph
+                  size={56}
+                  depleted={hud.healCharges === 0 && !hud.isHealing}
+                  healing={hud.isHealing}
+                  className="hud-heal-icon"
+                />
+              )}
             </span>
-            <span className="hud-heal-key">Q</span>
+            {isHealRecharging ? (
+              <span className="hud-heal-meta-col">
+                <span className="hud-heal-key">Q</span>
+                <span
+                  className={`hud-heal-countdown tabular-nums${
+                    isHealRechargeSoon ? ' is-soon' : ''
+                  }`}
+                >
+                  {healRechargeSec}s
+                </span>
+              </span>
+            ) : (
+              <span className="hud-heal-key">Q</span>
+            )}
             {hud.isHealing && (
               <span className="hud-heal-progress-bar" aria-hidden="true">
                 <span
                   className="hud-heal-progress-fill"
                   style={{ width: `${Math.round(hud.healProgress * 100)}%` }}
+                />
+              </span>
+            )}
+            {isHealRecharging && (
+              <span className="hud-heal-recharge-bar" aria-hidden="true">
+                <span
+                  className={`hud-heal-recharge-fill${
+                    isHealRechargeSoon ? ' is-soon' : ''
+                  }`}
+                  style={{ width: `${healRechargePct.toFixed(1)}%` }}
                 />
               </span>
             )}

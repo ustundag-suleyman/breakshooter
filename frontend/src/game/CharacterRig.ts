@@ -10,6 +10,7 @@ import {
   type FirearmId,
   type HeliIntroPhase,
   type OperatorId,
+  type SlideKind,
   type TeamId,
   type WeaponId,
 } from '@breakshooter/shared';
@@ -133,10 +134,13 @@ const LANDING_SUSPENSION_DURATION_SEC = 0.18;
 const PELVIS_STANDING_Y = 0.8;
 const PELVIS_CROUCH_Y = 0.44;
 const PELVIS_SLIDE_Y = 0.34;
+const PELVIS_WALK_SLIDE_Y = 0.38;
 const UPPER_CROUCH_OFFSET_Y = -0.106;
 const UPPER_CROUCH_TILT_X = -0.52;
 const UPPER_SLIDE_OFFSET_Y = -0.06;
 const UPPER_SLIDE_TILT_X = 0.48;
+const UPPER_WALK_SLIDE_OFFSET_Y = -0.108;
+const UPPER_WALK_SLIDE_TILT_X = 0.3;
 const NAMEPLATE_CROUCH_DROP_Y = 0.548;
 const NAMEPLATE_SLIDE_DROP_Y = 0.65;
 const JOINT_SMOOTH_RATE = 16;
@@ -169,6 +173,7 @@ export interface CharacterRigPoseInput {
   isCrouching: boolean;
   isSprinting?: boolean;
   isSliding?: boolean;
+  slideKind?: SlideKind;
   slideDirX?: number;
   slideDirZ?: number;
   isGrounded: boolean;
@@ -681,11 +686,11 @@ function getOrCreateOperatorBodyGeometries(
   const rLimb = (sty: number) => (isStylized ? sty : 0.008);
   const rDetail = (sty: number) => (isStylized ? sty : 0);
 
-  // §4.1 Takım & Ekipman Paleti (gear: skin.gear #D4DCE3 ile çarpıldığı için net #54606E/#647282 taktik tonlar)
-  const gearMidHex = isRed ? 0x7b8999 : 0x7588a1;
-  const gearDarkHex = isRed ? 0x647180 : 0x5d7087;
-  const gearStrapHex = 0x4b5461;
-  const gloveHex = 0x545f6e;
+  // v1.9.1 §3.3 Takım & Ekipman Paleti (Kırmızı: mat füme/grafit, Mavi: değişmez)
+  const gearMidHex = isRed ? 0x666c76 : 0x7588a1;
+  const gearDarkHex = isRed ? 0x525760 : 0x5d7087;
+  const gearStrapHex = isRed ? 0x424750 : 0x4b5461;
+  const gloveHex = isRed ? 0x484e57 : 0x545f6e;
   const buckleMetalHex = 0xc5d1df;
   const teamBrightHex = isRed ? 0xe03e36 : 0x3b82f6;
   const teamGearStripeHex = isRed ? 0xff5a52 : 0x5ca4ff;
@@ -1246,9 +1251,9 @@ function getOrCreateOperatorBodyGeometries(
   const bandanaTails: CachedBandanaTailSpec[] = [];
 
   if (operatorId === 'kaplan') {
-    // §4.2 KAPLAN — Miğferli Ağır Piyade (okunaklı zeytin-arduvaz miğfer + açık çerçeveli parlak vizör gözlüğü)
-    const helmetHex = isRed ? 0x768576 : 0x627c9c;
-    const helmetHiHex = isRed ? 0x8a9a89 : 0x7692b3;
+    // §4.2 KAPLAN — Miğferli Ağır Piyade (v1.9.1 Kırmızı: mat füme balistik miğfer)
+    const helmetHex = isRed ? 0x565b64 : 0x627c9c;
+    const helmetHiHex = isRed ? 0x686e79 : 0x7692b3;
     const goggleFrameHex = 0x72808e;
 
     // Ana kare-pahlı balistik miğfer kabuğu (top: 0.285 + 0.0725 = 0.3575)
@@ -1823,11 +1828,11 @@ function getOrCreateOperatorBodyGeometries(
       }
     );
   } else {
-    // §4.5 ŞAHİN — Bereli Ağır Zırhlı Komutan (okunaklı arduvaz-mavi bere + altın rozet + katmanlı sıcak kahve sakal)
-    const beretTrimHex = 0x2c3746;
-    const beretMainHex = 0x3e4d60;
-    const beretCrownHex = 0x506278;
-    const beretDroopHex = 0x364456;
+    // §4.5 ŞAHİN — Bereli Ağır Zırhlı Komutan (v1.9.1 Kırmızı: mat füme bere, Mavi: arduvaz-mavi)
+    const beretTrimHex = isRed ? 0x292d34 : 0x2c3746;
+    const beretMainHex = isRed ? 0x383d46 : 0x3e4d60;
+    const beretCrownHex = isRed ? 0x4a505c : 0x506278;
+    const beretDroopHex = isRed ? 0x323740 : 0x364456;
     const beardHex = 0x4d3a2c;
     const beardDarkHex = 0x3d2d21;
     const mustacheHex = 0x634c3a;
@@ -2013,8 +2018,8 @@ function getOrCreateOperatorBodyGeometries(
 
     if (operatorId === 'sahin') {
       // §4.5 Şahin ekstra iri pahlı zırhlı omuzluklar + üst zırh + takım şeridi
-      const pauldronHex = isRed ? 0x768392 : 0x6f86a3;
-      const pauldronHiHex = isRed ? 0x8c9bad : 0x88a2c2;
+      const pauldronHex = isRed ? 0x5c626c : 0x6f86a3;
+      const pauldronHiHex = isRed ? 0x707784 : 0x88a2c2;
       batch.addBeveledBlock(
         0.254,
         0.188,
@@ -2459,6 +2464,7 @@ export class CharacterRig {
   private curUpperRotZ = 0;
   private curPelvisRotY = 0;
   private slideBlend = 0;
+  private lastSlideKind: SlideKind = 'sprint';
   private curLHipX = 0.03;
   private curLHipZ = -0.025;
   private curRHipX = 0.01;
@@ -3110,6 +3116,7 @@ export class CharacterRig {
     this.curPelvisY = PELVIS_STANDING_Y;
     this.curPelvisRotY = 0;
     this.slideBlend = 0;
+    this.lastSlideKind = 'sprint';
     this.curUpperY = 0;
     this.curUpperRotX = 0;
     this.curUpperRotY = 0;
@@ -3341,9 +3348,13 @@ export class CharacterRig {
       recoilKick = this.recoilKickDuration > 0 ? this.recoilKickRemaining / this.recoilKickDuration : 0;
     }
 
-    // 120 ms yumuşak eğilme geçişi & BO7 90 ms giriş / 120 ms çıkış kayma geçişi
+    // 120 ms yumuşak eğilme geçişi & BO7 90 ms (sprint) / 80 ms (walk) giriş / 120 ms çıkış kayma geçişi
     const targetSlide = Boolean(pose.isSliding) && !pose.heliIntro?.active ? 1 : 0;
-    const slideDur = targetSlide > this.slideBlend ? 0.09 : 0.12;
+    if (targetSlide > 0) {
+      this.lastSlideKind = pose.slideKind === 'walk' ? 'walk' : 'sprint';
+    }
+    const isWalkSlidePose = this.lastSlideKind === 'walk';
+    const slideDur = targetSlide > this.slideBlend ? (isWalkSlidePose ? 0.08 : 0.09) : 0.12;
     const slideStep = safeDt > 0 ? Math.min(1, safeDt / slideDur) : 1;
     this.slideBlend += (targetSlide - this.slideBlend) * slideStep;
     const sb = this.slideBlend;
@@ -3541,7 +3552,8 @@ export class CharacterRig {
           tRElbX += 0.1 * cb;
         }
 
-        // 4b. v1.9.0 BO7 Omnimovement Slide Pozu (pelvis 0.34 m, arkaya yatık +0.48 rad, sağ bacak uzatılmış / sol diz bükülü, boy <= 1.25 m)
+        // 4b. v1.9.1 BO7 Omnimovement Slide Pozu:
+        // Sprint-slide (pelvis 0.34 m, gövde +0.48 rad) vs Walk-slide (pelvis 0.38 m, gövde +0.30 rad, boy <= 1.25 m)
         if (sb > 0.001) {
           let hipYawOffset = 0;
           const sdx = pose.slideDirX ?? 0;
@@ -3553,25 +3565,41 @@ export class CharacterRig {
             hipYawOffset = clamp(relSlideYaw, -0.65, 0.65) * sb;
           }
 
-          tPelvisY = tPelvisY * (1 - sb) + PELVIS_SLIDE_Y * sb;
+          const targetSlidePelvisY = isWalkSlidePose ? PELVIS_WALK_SLIDE_Y : PELVIS_SLIDE_Y;
+          const targetSlideUpperY = isWalkSlidePose
+            ? UPPER_WALK_SLIDE_OFFSET_Y
+            : UPPER_SLIDE_OFFSET_Y;
+          const targetSlideTiltX = isWalkSlidePose
+            ? UPPER_WALK_SLIDE_TILT_X
+            : UPPER_SLIDE_TILT_X;
+
+          tPelvisY = tPelvisY * (1 - sb) + targetSlidePelvisY * sb;
           tPelvisRotY = hipYawOffset;
-          tUpperY = tUpperY * (1 - sb) + UPPER_SLIDE_OFFSET_Y * sb;
-          tUpperRotX = tUpperRotX * (1 - sb) + UPPER_SLIDE_TILT_X * sb;
+          tUpperY = tUpperY * (1 - sb) + targetSlideUpperY * sb;
+          tUpperRotX = tUpperRotX * (1 - sb) + targetSlideTiltX * sb;
           tUpperRotY = tUpperRotY * (1 - sb) - hipYawOffset;
           tUpperRotZ = tUpperRotZ * (1 - sb);
 
-          // Ön bacak (uzatılmış sağ bacak) & Arka bacak (bükülü destek sol diz)
-          tRHipX = tRHipX * (1 - sb) + 1.28 * sb;
-          tRHipZ = tRHipZ * (1 - sb) + 0.08 * sb;
-          tRKneeX = tRKneeX * (1 - sb) + -0.18 * sb;
+          // Ön bacak (sağ) & Arka bacak (sol destek diz)
+          const rHipSlideX = isWalkSlidePose ? 1.05 : 1.28;
+          const rHipSlideZ = isWalkSlidePose ? 0.06 : 0.08;
+          const rKneeSlideX = isWalkSlidePose ? -0.36 : -0.18;
+          const lHipSlideX = isWalkSlidePose ? 0.62 : 0.52;
+          const lHipSlideZ = isWalkSlidePose ? -0.1 : -0.12;
+          const lKneeSlideX = isWalkSlidePose ? -1.24 : -1.32;
 
-          tLHipX = tLHipX * (1 - sb) + 0.52 * sb;
-          tLHipZ = tLHipZ * (1 - sb) + -0.12 * sb;
-          tLKneeX = tLKneeX * (1 - sb) + -1.32 * sb;
+          tRHipX = tRHipX * (1 - sb) + rHipSlideX * sb;
+          tRHipZ = tRHipZ * (1 - sb) + rHipSlideZ * sb;
+          tRKneeX = tRKneeX * (1 - sb) + rKneeSlideX * sb;
+
+          tLHipX = tLHipX * (1 - sb) + lHipSlideX * sb;
+          tLHipZ = tLHipZ * (1 - sb) + lHipSlideZ * sb;
+          tLKneeX = tLKneeX * (1 - sb) + lKneeSlideX * sb;
 
           // Kollar arkaya yatık gövdeden öne doğru hedefe doğrultulur
-          tLShX -= 0.18 * sb;
-          tRShX -= 0.18 * sb;
+          const armSlideComp = isWalkSlidePose ? 0.12 : 0.18;
+          tLShX -= armSlideComp * sb;
+          tRShX -= armSlideComp * sb;
         }
       }
 

@@ -40,9 +40,7 @@ const WEAPON_META: Record<WeaponId, { role: string; keyLabel: string }> = {
 function formatCompactWeaponStats(weapon: WeaponConfig): string {
   const dmgStr = weapon.zoneDamage
     ? `${weapon.zoneDamage.head}/${weapon.zoneDamage.upper}/${weapon.zoneDamage.lower}`
-    : weapon.pellets > 1
-      ? `${weapon.pellets}×${weapon.damagePerPellet}`
-      : `${weapon.damagePerPellet}`;
+    : `${weapon.damagePerPellet * weapon.pellets}`;
   return `${dmgStr} · ${weapon.magazineSize}/${weapon.reserveAmmo}`;
 }
 
@@ -50,9 +48,7 @@ function formatDamageLine(weapon: WeaponConfig): string {
   if (weapon.zoneDamage) {
     return `Kafa ${weapon.zoneDamage.head} · Üst ${weapon.zoneDamage.upper} · Alt ${weapon.zoneDamage.lower}`;
   }
-  return weapon.pellets > 1
-    ? `Hasar: ${weapon.pellets}×${weapon.damagePerPellet} (Saçma)`
-    : `Hasar: ${weapon.damagePerPellet}`;
+  return `Hasar: ${weapon.damagePerPellet * weapon.pellets}`;
 }
 
 function formatRateAmmoLine(weapon: WeaponConfig): string {

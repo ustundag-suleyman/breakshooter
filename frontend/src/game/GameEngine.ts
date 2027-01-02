@@ -64,6 +64,7 @@ import {
   type PlayerPhysicsState,
   type PlayerShootPacket,
   type RaycastHit,
+  type SlideKind,
   type TeamId,
   type Vec3,
   type WeaponId,
@@ -163,6 +164,7 @@ export interface HudTelemetry {
   isGrounded: boolean;
   isSprinting: boolean;
   isSliding: boolean;
+  slideKind: SlideKind;
   stamina: number;
   maxStamina: number;
   sprintExhausted: boolean;
@@ -174,6 +176,9 @@ export interface HudTelemetry {
   healCharges: number;
   isHealing: boolean;
   healProgress: number;
+  healRechargeRemainingMs: number;
+  healRechargeTotalMs: number;
+  healReadyFlashSeq: number;
   healCornerOpacity: number;
   healToastSeq: number;
   healToastAmount: number;
@@ -440,12 +445,16 @@ export class GameEngine {
   private nextDryFireAtMs = 0;
   private semiAutoShotConsumed = false;
 
-  // Can yenileme iğnesi görsel onayı (yeşil köşe parıltısı + toast)
+  // Can yenileme iğnesi görsel onayı (yeşil köşe parıltısı + toast + 30 sn dolum parlaması)
   private healCornerActive = false;
   private healCornerElapsedSec = 0;
   private healCornerOpacity = 0;
   private healToastSeq = 0;
   private healToastAmount = 0;
+  private healReadyFlashSeq = 0;
+  private prevMpHealCharges = HEAL_INJECTOR_CONFIG.maxCarry;
+  private prevMpHealRechargeMs = 0;
+  private prevMpHealAlive = false;
 
   // Ortak ekipman & animasyon zamanlayıcıları
   private grenadeThrowAnimRemSec = 0;
@@ -598,6 +607,7 @@ export class GameEngine {
     isCrouching: false,
     isSprinting: false,
     isSliding: false,
+    slideKind: 'none',
     slideDirX: 0,
     slideDirZ: 0,
     isGrounded: true,
@@ -623,6 +633,7 @@ export class GameEngine {
     isCrouching: false,
     isSprinting: false,
     isSliding: false,
+    slideKind: 'none',
     slideDirX: 0,
     slideDirZ: 0,
     isGrounded: true,
@@ -758,6 +769,7 @@ export class GameEngine {
       staminaRegenDelayRemaining: 0,
       isSprinting: false,
       isSliding: false,
+      slideKind: 'none',
       slideRemainingSec: 0,
       slideCooldownRemaining: 0,
       slideDirX: 0,
@@ -1398,6 +1410,9 @@ export class GameEngine {
       this.mpLocalHealActive = false;
       this.mpLocalHealElapsedSec = 0;
       this.mpHealGraceUntilMs = 0;
+      this.prevMpHealAlive = false;
+      this.prevMpHealCharges = 0;
+      this.prevMpHealRechargeMs = 0;
       this.viewmodel.setHealState(false, 0);
       this.resetLocalDeathFall();
       this.viewmodel.setVisible(false);
@@ -1412,6 +1427,26 @@ export class GameEngine {
       const prevAlive = wasInitialized && this.prevLocalAliveFlag;
       const nowAlive = localNet.isAlive && !localNet.awaitingDeploy;
       this.prevLocalAliveFlag = nowAlive;
+
+      // v1.9.1: Can İğnesi 30 sn dolum parlaması yalnızca canlıyken 0 -> 1 geçişinde tetiklenir (respawn'da artmaz)
+      const nextHealCharges =
+        typeof localNet.healCharges === 'number' ? localNet.healCharges : 0;
+      const nextHealRechargeMs =
+        typeof localNet.healRechargeRemainingMs === 'number'
+          ? localNet.healRechargeRemainingMs
+          : 0;
+      if (
+        nowAlive &&
+        this.prevMpHealAlive &&
+        this.prevMpHealCharges === 0 &&
+        nextHealCharges > 0 &&
+        this.prevMpHealRechargeMs > 0
+      ) {
+        this.healReadyFlashSeq += 1;
+      }
+      this.prevMpHealCharges = nextHealCharges;
+      this.prevMpHealRechargeMs = nextHealRechargeMs;
+      this.prevMpHealAlive = nowAlive;
 
       if (this.mpLocalWeaponId !== localNet.weaponId) {
         this.audio.cancelReload();
@@ -1464,6 +1499,7 @@ export class GameEngine {
           staminaRegenDelayRemaining: 0,
           isSprinting: false,
           isSliding: false,
+          slideKind: 'none',
           slideRemainingSec: 0,
           slideCooldownRemaining: 0,
           slideDirX: 0,
@@ -1534,6 +1570,7 @@ export class GameEngine {
             staminaRegenDelayRemaining: localNet.staminaRegenDelayRemaining ?? 0,
             isSprinting: Boolean(localNet.isSprinting),
             isSliding: Boolean(localNet.isSliding),
+            slideKind: localNet.slideKind ?? 'none',
             slideRemainingSec: localNet.slideRemainingSec ?? 0,
             slideCooldownRemaining: localNet.slideCooldownRemaining ?? 0,
             slideDirX: localNet.slideDirX ?? 0,
@@ -1568,6 +1605,7 @@ export class GameEngine {
             staminaRegenDelayRemaining: 0,
             isSprinting: false,
             isSliding: false,
+            slideKind: 'none',
             slideRemainingSec: 0,
             slideCooldownRemaining: 0,
             slideDirX: 0,
@@ -3626,6 +3664,7 @@ export class GameEngine {
     let localGrounded = true;
     let localSprinting = false;
     let localSliding = false;
+    let localSlideKind: SlideKind = 'none';
     let adsEligible = false;
     let activeZoomFactor = 1.0;
     let forceHudPush = false;
@@ -3641,7 +3680,7 @@ export class GameEngine {
         if (this.poligonHealElapsedSec >= HEAL_USE_DURATION_SEC) {
           this.poligonIsHealing = false;
           this.poligonHealElapsedSec = 0;
-          this.poligonHealResetRemSec = HEAL_INJECTOR_CONFIG.poligonResetDelayMs / 1000;
+          this.poligonHealResetRemSec = HEAL_INJECTOR_CONFIG.rechargeCooldownMs / 1000;
           this.viewmodel.setHealState(false, 0);
           this.triggerHealCompleteFeedback(HEAL_INJECTOR_CONFIG.healAmount);
         }
@@ -3650,6 +3689,7 @@ export class GameEngine {
         if (this.poligonHealResetRemSec <= 0) {
           this.poligonHealResetRemSec = 0;
           this.poligonHealCharges = HEAL_INJECTOR_CONFIG.maxCarry;
+          this.healReadyFlashSeq += 1;
           forceHudPush = true;
         }
       }
@@ -3736,6 +3776,7 @@ export class GameEngine {
       localGrounded = this.poligonState.isGrounded;
       localSprinting = this.poligonState.isSprinting;
       localSliding = this.poligonState.isSliding;
+      localSlideKind = this.poligonState.slideKind;
       const horizSpeed = Math.hypot(this.poligonState.vx, this.poligonState.vz);
 
       this.updateWalkCameraAndFootsteps(
@@ -3749,6 +3790,7 @@ export class GameEngine {
         this.poligonState.isCrouching,
         this.poligonState.isSprinting,
         this.poligonState.isSliding,
+        this.poligonState.slideKind,
         move.crouch
       );
 
@@ -3759,6 +3801,7 @@ export class GameEngine {
         this.poligonState.z,
         this.poligonState.isCrouching,
         this.poligonState.isSliding,
+        this.poligonState.slideKind,
         this.poligonState.isGrounded,
         this.poligonState.slideDirX,
         this.poligonState.slideDirZ
@@ -3785,7 +3828,8 @@ export class GameEngine {
         this.poligonState.isSprinting,
         this.poligonState.isSliding,
         move.strafe,
-        this.poligonState.vy
+        this.poligonState.vy,
+        this.poligonState.slideKind
       );
 
       this.tmpCamPos.copy(this.camera.position);
@@ -4086,6 +4130,7 @@ export class GameEngine {
         localGrounded = st.isGrounded;
         localSprinting = st.isSprinting;
         localSliding = st.isSliding;
+        localSlideKind = st.slideKind;
 
         this.updateWalkCameraAndFootsteps(
           dt,
@@ -4098,6 +4143,7 @@ export class GameEngine {
           st.isCrouching,
           st.isSprinting,
           st.isSliding,
+          st.slideKind,
           move.crouch
         );
         this.updateFirstPersonCamera(
@@ -4107,6 +4153,7 @@ export class GameEngine {
           pos.z,
           st.isCrouching,
           st.isSliding,
+          st.slideKind,
           st.isGrounded,
           st.slideDirX,
           st.slideDirZ
@@ -4128,7 +4175,8 @@ export class GameEngine {
           st.isSprinting,
           st.isSliding,
           move.strafe,
-          st.vy
+          st.vy,
+          st.slideKind
         );
       } else {
         this.physicsAccumSec = 0;
@@ -4241,6 +4289,7 @@ export class GameEngine {
           this.tmpRigPose.isCrouching = this.tmpPose.isCrouching;
           this.tmpRigPose.isSprinting = this.tmpPose.isSprinting;
           this.tmpRigPose.isSliding = this.tmpPose.isSliding;
+          this.tmpRigPose.slideKind = this.tmpPose.slideKind;
           this.tmpRigPose.slideDirX = this.tmpPose.slideDirX;
           this.tmpRigPose.slideDirZ = this.tmpPose.slideDirZ;
           this.tmpRigPose.isGrounded = this.tmpPose.isGrounded;
@@ -4274,6 +4323,7 @@ export class GameEngine {
               this.tmpRigPose.isCrouching = false;
               this.tmpRigPose.isSprinting = false;
               this.tmpRigPose.isSliding = false;
+              this.tmpRigPose.slideKind = 'none';
               this.tmpRigPose.slideDirX = 0;
               this.tmpRigPose.slideDirZ = 0;
               this.tmpRemoteHeliIntro.active = true;
@@ -4285,7 +4335,7 @@ export class GameEngine {
           }
           rig.update(dt, this.tmpRigPose);
 
-          // v1.9.0 Uzak oyuncu 3D kayma sürtünme sesi (24 m menzil, cancel'da yumuşak kesim)
+          // v1.9.1 Uzak oyuncu 3D kayma sürtünme sesi (sprint 24 m / walk 18 m menzil, cancel'da yumuşak kesim)
           const wasRemoteSliding = this.remoteSlidingStates.get(id) ?? false;
           const isRemoteSliding =
             !this.heliIntroActive &&
@@ -4298,7 +4348,10 @@ export class GameEngine {
             this.tmpPose.z - this.camera.position.z
           );
           if (!wasRemoteSliding && isRemoteSliding) {
-            if (distToCam <= 24) {
+            const remoteSlideKind: SlideKind =
+              this.tmpPose.slideKind === 'walk' ? 'walk' : 'sprint';
+            const remoteSlideMaxDist = remoteSlideKind === 'walk' ? 18 : 24;
+            if (distToCam <= remoteSlideMaxDist) {
               const surface = resolveSurfaceMaterial(
                 this.tmpPose.x,
                 this.tmpPose.y,
@@ -4314,9 +4367,10 @@ export class GameEngine {
                     z: this.tmpPose.z,
                   },
                   surface,
-                  maxDistance: 24,
+                  maxDistance: remoteSlideMaxDist,
                 },
-                id
+                id,
+                remoteSlideKind
               );
             }
           } else if (wasRemoteSliding && !isRemoteSliding) {
@@ -4408,7 +4462,8 @@ export class GameEngine {
       activeZoomFactor,
       localSprinting,
       localSliding,
-      this.reducedMotion
+      this.reducedMotion,
+      localSlideKind
     );
     const fovRate =
       adsEligible || this.adsBlend > 0.05
@@ -4551,12 +4606,18 @@ export class GameEngine {
     isCrouching: boolean,
     isSprinting: boolean,
     isSliding: boolean,
+    slideKind: SlideKind,
     inputCrouch: boolean
   ): void {
-    // 0. v1.9.0 Yerel BO7 Kayma sürtünme sesi (başlangıçta başlat, bitiş/iptalde 60 ms yumuşak kes)
+    // 0. v1.9.1 Yerel BO7 Kayma sürtünme sesi (sprint vs walk ayrımı, bitiş/iptalde 60 ms yumuşak kes)
     if (!this.prevLocalSliding && isSliding) {
       const slideSurface = resolveSurfaceMaterial(x, y, z, this.mapDef);
-      this.audio.playSlideStart(slideSurface, undefined, 'local');
+      this.audio.playSlideStart(
+        slideSurface,
+        undefined,
+        'local',
+        slideKind === 'walk' ? 'walk' : 'sprint'
+      );
     } else if (this.prevLocalSliding && !isSliding) {
       this.audio.stopSlide('local', true);
     }
@@ -4656,22 +4717,24 @@ export class GameEngine {
     z: number,
     isCrouching: boolean,
     isSliding: boolean,
+    slideKind: SlideKind,
     isGrounded: boolean,
     slideDirX: number,
     slideDirZ: number
   ): void {
     const targetEye = getPlayerEyeHeight(isCrouching, isSliding);
-    const eyeRate = isSliding ? 18 : 16;
+    const eyeRate = isSliding ? (slideKind === 'walk' ? 16 : 18) : 16;
     this.smoothEyeHeight += (targetEye - this.smoothEyeHeight) * Math.min(1, dt * eyeRate);
 
-    // v1.9.0 Yönlü BO7 kayma kamera yatışı (~±7°, reducedMotion'da 0, bitince 14 rad/s toparlanma)
+    // v1.9.1 Yönlü BO7 kayma kamera yatışı (sprint ±7° / walk ±4°, reducedMotion 0°, bitince 14 rad/s toparlanma)
     const targetSlideRoll = isSliding
       ? computeSlideCameraRollRad(
           this.yaw,
           slideDirX,
           slideDirZ,
           this.adsBlend,
-          this.reducedMotion
+          this.reducedMotion,
+          slideKind === 'walk' ? 'walk' : 'sprint'
         )
       : 0;
     const slideRollRate = isSliding ? 18 : 14;
@@ -4764,6 +4827,7 @@ export class GameEngine {
         isGrounded: this.poligonState.isGrounded,
         isSprinting: this.poligonState.isSprinting,
         isSliding: this.poligonState.isSliding,
+        slideKind: this.poligonState.slideKind,
         stamina: this.poligonState.stamina,
         maxStamina: PLAYER_PHYSICS.maxStamina,
         sprintExhausted: this.poligonState.sprintExhausted,
@@ -4777,6 +4841,11 @@ export class GameEngine {
         healProgress: this.poligonIsHealing
           ? Math.max(0, Math.min(1, this.poligonHealElapsedSec / HEAL_USE_DURATION_SEC))
           : 0,
+        healRechargeRemainingMs: this.poligonIsHealing
+          ? 0
+          : Math.max(0, Math.round(this.poligonHealResetRemSec * 1000)),
+        healRechargeTotalMs: HEAL_INJECTOR_CONFIG.rechargeCooldownMs,
+        healReadyFlashSeq: this.healReadyFlashSeq,
         healCornerOpacity: this.healCornerOpacity,
         healToastSeq: this.healToastSeq,
         healToastAmount: this.healToastAmount,
@@ -4883,6 +4952,7 @@ export class GameEngine {
       isGrounded: mpAliveActive ? predState.isGrounded : true,
       isSprinting: mpAliveActive ? predState.isSprinting : false,
       isSliding: mpAliveActive ? predState.isSliding : false,
+      slideKind: mpAliveActive ? predState.slideKind : 'none',
       stamina: mpAliveActive ? predState.stamina : PLAYER_PHYSICS.maxStamina,
       maxStamina: PLAYER_PHYSICS.maxStamina,
       sprintExhausted: mpAliveActive ? predState.sprintExhausted : false,
@@ -4894,6 +4964,12 @@ export class GameEngine {
       healCharges: effectiveHealCharges,
       isHealing: isMpHealing,
       healProgress: mpHealProgress,
+      healRechargeRemainingMs:
+        mpAliveActive && !isMpHealing && effectiveHealCharges <= 0
+          ? Math.max(0, Math.round(localNet?.healRechargeRemainingMs ?? 0))
+          : 0,
+      healRechargeTotalMs: HEAL_INJECTOR_CONFIG.rechargeCooldownMs,
+      healReadyFlashSeq: this.healReadyFlashSeq,
       healCornerOpacity: this.healCornerOpacity,
       healToastSeq: this.healToastSeq,
       healToastAmount: this.healToastAmount,

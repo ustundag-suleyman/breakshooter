@@ -96,13 +96,19 @@
   --hud-damage-corner: rgba(232, 42, 36, 0.94);
   --hud-damage-corner-mid: rgba(196, 26, 22, 0.56);
   --hud-damage-edge-glow: rgba(218, 36, 30, 0.44);
-  /* v0.7 Can Yenileme İğnesi (E, +50 HP) Zümrüt HUD Tokenları */
+  /* v1.9.1 Can Yenileme İğnesi (Q, Tam Dolum 100 HP, 30 sn yenilenme) Zümrüt HUD Tokenları */
   --hud-heal-emerald: #4ADE80;
   --hud-heal-bright: #86EFAC;
   --hud-heal-dark: #162E20;
   --hud-heal-glow: rgba(74, 222, 128, 0.42);
   --hud-heal-corner: rgba(74, 222, 128, 0.54);
   --hud-heal-corner-mid: rgba(34, 197, 94, 0.24);
+  --hud-heal-recharge-track: rgba(14, 11, 11, 0.78);
+  --hud-heal-recharge-border: #120E0E;
+  --hud-heal-recharge-fill: #4ADE80;
+  --hud-heal-recharge-soon: #86EFAC;
+  --hud-heal-recharge-text: #E6EDF6;
+  --hud-heal-ready-flash: rgba(134, 239, 172, 0.92);
   --hud-damage-float: #FFF3D6;
   --hud-damage-kill: #FF6B63;
   --hud-ads-focus: rgba(18, 14, 14, 0.16);

@@ -127,7 +127,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     };
     expect(healthJson.service).toBe('breakshooter');
     expect(healthJson.version).toBe(APP_VERSION);
-    expect(healthJson.version).toBe('v1.9.0');
+    expect(healthJson.version).toBe('v1.9.1');
     expect(healthJson.status).toBe('ok');
 
     const host = await connectClient(baseUrl);
@@ -291,6 +291,8 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     expect(hostNet.healCharges).toBe(1);
     expect(hostNet.isHealing).toBe(false);
     expect(hostNet.healRemainingMs).toBe(0);
+    expect(hostNet.healRechargeRemainingMs).toBe(0);
+    expect(hostNet.slideKind).toBe('none');
     expect(hostNet.damageDealt).toBe(0);
     expect(hostNet.stamina).toBeLessThanOrEqual(100);
     expect(hostNet.sprintExhausted).toBe(false);
@@ -1302,7 +1304,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     expect(hostKnifeNet.isAds).toBe(false);
   });
 
-  it('v1.9.0 Socket.IO: Omnimovement Sprint (6.1875 m/s + stamina), ADS sprint kesmesi (3.96 m/s), Slide (20 stamina) ve strict boolean doğrulaması canlı soket üzerinden çalışır', async () => {
+  it('v1.9.1 Socket.IO: Omnimovement Sprint (6.1875 m/s + stamina), ADS sprint kesmesi (3.96 m/s), Slide (20 stamina) ve strict boolean doğrulaması canlı soket üzerinden çalışır', async () => {
     server = createBreakshooterServer({ enableGameLoop: true });
     const port = await server.start(0);
     const baseUrl = `http://127.0.0.1:${port}`;
@@ -1318,7 +1320,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
         'room:create',
         {
           nickname: 'V19Host',
-          roomName: 'v1.9.0 Live Test',
+          roomName: 'v1.9.1 Live Test',
           format: '1v1',
           endCondition: 'kills_10',
           weaponId: 'rifle',
@@ -1350,7 +1352,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     )) as MatchSnapshot;
     const z0 = deployedSnap.players.find((p) => p.id === host.id)!.z;
 
-    // 1. Omnimovement Sprint (geri yönde forward: -1, sprint: true, 6 tick = 0.10 sn) -> 6.1875 * 0.1 = 0.61875 m ve stamina ~97.5
+    // 1. Omnimovement Sprint (geri yönde forward: -1, sprint: true, 6 tick = 0.10 sn) -> 6.1875 * 0.1 = 0.61875 m ve stamina ~98.33
     for (let seq = 1; seq <= 6; seq += 1) {
       host.emit('player:input', {
         seq,
@@ -1454,6 +1456,7 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     )) as MatchSnapshot;
     const hostSlide = slideSnap.players.find((p) => p.id === host.id)!;
     expect(hostSlide.isSliding).toBe(true);
+    expect(hostSlide.slideKind).toBe('sprint');
     expect(hostSlide.stamina).toBeLessThanOrEqual(
       PLAYER_PHYSICS.maxStamina - PLAYER_PHYSICS.slideStaminaCost + 0.5
     );
@@ -1709,6 +1712,10 @@ describe('Express + Socket.IO Çoklu İstemci Entegrasyon Testi (v0.7)', () => {
     expect(hostAfterHeal.isHealing).toBe(false);
     expect(hostAfterHeal.healRemainingMs).toBe(0);
     expect(hostAfterHeal.healCharges).toBe(0);
+    expect(hostAfterHeal.healRechargeRemainingMs).toBeGreaterThan(29_000);
+    expect(hostAfterHeal.healRechargeRemainingMs).toBeLessThanOrEqual(
+      HEAL_INJECTOR_CONFIG.rechargeCooldownMs
+    );
     expect(hostAfterHeal.hp).toBe(expectedHp);
 
     // Rate-limit: guest art arda healBurst + 1 kez player:heal gönderirse sonuncusu RATE_LIMITED döner

@@ -19,15 +19,22 @@ export function PixelOperatorAvatar({
   className?: string;
 }) {
   const isBlue = team === 'blue';
-  const accent = isBlue ? '#3B82F6' : '#DA463E';
-  const accentHi = isBlue ? '#93C5FD' : '#FF7870';
-  const accentDark = isBlue ? '#1D4ED8' : '#8F231E';
-  const camoBase = isBlue ? '#2B383B' : '#242933';
-  const camoMid = isBlue ? '#3A4C52' : '#333A47';
-  const camoDark = isBlue ? '#1D272A' : '#1A1E26';
-  const vestBase = isBlue ? '#2E3B3E' : '#363B38';
-  const vestDark = isBlue ? '#1F2A2D' : '#232826';
-  const vestHi = isBlue ? '#485A5E' : '#4C544F';
+  const accent = isBlue ? '#3B82F6' : '#E03E36';
+  const accentHi = isBlue ? '#93C5FD' : '#FF5A52';
+  const accentDark = isBlue ? '#1D4ED8' : '#9C211C';
+  const camoBase = isBlue ? '#2B383B' : '#3C414A';
+  const camoMid = isBlue ? '#3A4C52' : '#4A505B';
+  const camoDark = isBlue ? '#1D272A' : '#2E323A';
+  const vestBase = isBlue ? '#2E3B3E' : '#383D46';
+  const vestDark = isBlue ? '#1F2A2D' : '#2C3038';
+  const vestHi = isBlue ? '#485A5E' : '#5E6573';
+  const helmetTop = isBlue ? '#3B4248' : '#4E5460';
+  const helmetBody = isBlue ? '#2B3136' : '#3C414A';
+  const helmetHi = isBlue ? '#5B656E' : '#646C7A';
+  const beretTop = isBlue ? '#2A303B' : '#383D46';
+  const beretBody = isBlue ? '#20252E' : '#323740';
+  const beretHi = isBlue ? '#3E4756' : '#4A505C';
+  const beretDroop = isBlue ? '#1A1E26' : '#292D34';
 
   return (
     <svg
@@ -145,9 +152,9 @@ export function PixelOperatorAvatar({
       {operatorId === 'kaplan' && (
         <>
           {/* 3D Taktik Miğfer + Vizör + Yan Raylar + Çene Kayışı */}
-          <rect x="7" y="2" width="10" height="2" fill="#3B4248" />
-          <rect x="6" y="3" width="12" height="4" fill="#2B3136" />
-          <rect x="8" y="3" width="7" height="1" fill="#5B656E" />
+          <rect x="7" y="2" width="10" height="2" fill={helmetTop} />
+          <rect x="6" y="3" width="12" height="4" fill={helmetBody} />
+          <rect x="8" y="3" width="7" height="1" fill={helmetHi} />
           {/* Takım rengi kask şeridi */}
           <rect x="6" y="5" width="12" height="1" fill={accent} />
           {/* Vizör kenarı & NVG tutucu */}
@@ -207,10 +214,10 @@ export function PixelOperatorAvatar({
       {operatorId === 'sahin' && (
         <>
           {/* Hafif yana yatık 3D taktik bere + takım şeridi + metalik rozet */}
-          <rect x="7" y="2" width="11" height="2" fill="#2A303B" />
-          <rect x="6" y="3" width="13" height="3" fill="#20252E" />
-          <rect x="8" y="3" width="8" height="1" fill="#3E4756" />
-          <rect x="18" y="4" width="1" height="3" fill="#1A1E26" />
+          <rect x="7" y="2" width="11" height="2" fill={beretTop} />
+          <rect x="6" y="3" width="13" height="3" fill={beretBody} />
+          <rect x="8" y="3" width="8" height="1" fill={beretHi} />
+          <rect x="18" y="4" width="1" height="3" fill={beretDroop} />
           {/* Bere şeridi ve metalik rozet */}
           <rect x="6" y="6" width="12" height="1" fill={accent} />
           <rect x="9" y="4" width="2" height="2" fill="#FBBF24" />

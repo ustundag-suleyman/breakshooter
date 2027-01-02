@@ -209,7 +209,7 @@ export interface ClientToServerEvents {
   /** El bombası fırlatma (sunucu bomba stoğu ve güvenli fırlatma noktasını doğrular) */
   'player:throw_grenade': (payload: PlayerShootPacket) => void;
 
-  /** Can yenileme iğnesi (Q): her doğuşta tek seferlik +50 HP, 600 ms kullanım */
+  /** Can yenileme iğnesi (Q): Tam Dolum (100 HP), 600 ms kullanım, 30 sn otomatik yenilenme (doğuşta hazır) */
   'player:heal': (ack?: AckCallback<{ ok: true }>) => void;
 
   /** Maçta yalnızca doğmadan önce (awaitingDeploy) veya ölüyken (isAlive === false) silah seçimi */

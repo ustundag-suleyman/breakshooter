@@ -32,6 +32,7 @@ import {
   PixelOperatorAvatar,
   RankChevronGlyph,
 } from '../../components/PixelOperatorAvatar.tsx';
+import { PixelOperatorPortrait } from '../../components/PixelOperatorPortrait.tsx';
 import { QuickNicknameModal } from '../../components/QuickNicknameModal.tsx';
 import { ScoreboardOverlay } from '../../components/ScoreboardOverlay.tsx';
 import {
@@ -101,6 +102,7 @@ import {
   MATCH_MODES,
   MATCH_MODE_LABELS,
   MATCH_MODE_SHORT_LABELS,
+  OPERATOR_IDS,
   PISTOL_CONFIG,
   PLAYER_HIT_ZONES,
   PLAYER_PHYSICS,
@@ -193,6 +195,8 @@ import {
   SLIDE_CAMERA_ROLL_RAD,
   SLIDE_FOV_BONUS_DEG,
   SPRINT_FOV_BONUS_DEG,
+  WALK_SLIDE_CAMERA_ROLL_RAD,
+  WALK_SLIDE_FOV_BONUS_DEG,
   WALK_CAMERA_BOB_AMPLITUDES,
   canUseAds,
   computeDamageCornerDecaySec,
@@ -317,6 +321,7 @@ function makePhysicsState(overrides: Partial<PlayerPhysicsState> = {}): PlayerPh
     staminaRegenDelayRemaining: 0,
     isSprinting: false,
     isSliding: false,
+    slideKind: 'none',
     slideRemainingSec: 0,
     slideCooldownRemaining: 0,
     slideDirX: 0,
@@ -354,6 +359,7 @@ function makeNetPlayer(overrides: Partial<PlayerNetState> = {}): PlayerNetState 
     healCharges: HEAL_INJECTOR_CONFIG.maxCarry,
     isHealing: false,
     healRemainingMs: 0,
+    healRechargeRemainingMs: 0,
     ammo: WEAPONS.rifle.magazineSize,
     reserveAmmo: WEAPONS.rifle.reserveAmmo,
     pistolAmmo: PISTOL_CONFIG.magazineSize,
@@ -366,6 +372,7 @@ function makeNetPlayer(overrides: Partial<PlayerNetState> = {}): PlayerNetState 
     staminaRegenDelayRemaining: 0,
     isSprinting: false,
     isSliding: false,
+    slideKind: 'none',
     slideDirX: 0,
     slideDirZ: 0,
     slideRemainingSec: 0,
@@ -709,6 +716,7 @@ describe('LocalPredictionController & RemotePlayerInterpolator (v0.5 Shift -%30 
       isCrouching: false,
       isSprinting: false,
       isSliding: false,
+      slideKind: 'none',
       slideDirX: 0,
       slideDirZ: 0,
       isGrounded: true,
@@ -1898,12 +1906,12 @@ describe('v0.4 Tablet algılama kuralı (yalnızca tablet, telefon ve masaüstü
 });
 
 describe('v1.8.5 Paylaşımlı sözleşme uyumu (Çoklu Harita, Bayrak Taşıma, AVM 1v1/2v2, Liman/Kasaba/Karlı Üs 4v4/6v6, Bitiş koşulları, Pompalı/Sniper Modu, Bot Sistemi & Silah dengesi)', () => {
-  it('v1.9.0 sürümünü, çoklu harita/mod/format/bitiş sabitlerini, varyant sözleşmesini, bot ve silah sabitlerini doğrular', () => {
+  it('v1.9.1 sürümünü, çoklu harita/mod/format/bitiş sabitlerini, varyant sözleşmesini, bot ve silah sabitlerini doğrular', () => {
     const frontendPkg = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
     ) as { version: string };
-    expect(APP_VERSION).toBe('v1.9.0');
-    expect(frontendPkg.version).toBe('1.9.0');
+    expect(APP_VERSION).toBe('v1.9.1');
+    expect(frontendPkg.version).toBe('1.9.1');
     expect(MAP_IDS).toEqual([
       'avm_food_court',
       'abandoned_port',
@@ -2089,30 +2097,30 @@ describe('v1.8.5 Paylaşımlı sözleşme uyumu (Çoklu Harita, Bayrak Taşıma,
     expect(PISTOL_CONFIG.reloadSeconds).toBe(1.35);
     expect(PISTOL_CONFIG.adsZoomFactor).toBe(1.15);
 
-    // v1.4.0 Beretta DT11: 8×10 bölgesiz, 6/36, falloff 15–34.5 m, min 0.35, spread 0.058
+    // v1.9.1 Beretta DT11: 1.15x mobilite, 8×11 (88) bölgesiz, 6/36, falloff 20–42 m, min 0.42, spread 0.052
     expect(WEAPONS.shotgun.zoneDamage).toBeUndefined();
+    expect(WEAPONS.shotgun.moveSpeedMultiplier).toBe(1.15);
     expect(WEAPONS.shotgun.pellets).toBe(8);
-    expect(WEAPONS.shotgun.damagePerPellet).toBe(10);
+    expect(WEAPONS.shotgun.damagePerPellet).toBe(11);
     expect(WEAPONS.shotgun.magazineSize).toBe(6);
     expect(WEAPONS.shotgun.reserveAmmo).toBe(36);
-    expect(WEAPONS.shotgun.falloffStartMeters).toBe(15);
-    expect(WEAPONS.shotgun.falloffEndMeters).toBe(34.5);
-    expect(WEAPONS.shotgun.minDamageRatio).toBe(0.35);
-    expect(WEAPONS.shotgun.baseSpreadRad).toBe(0.058);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 15, 'head')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 15, 'upper')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 15, 'lower')).toBe(10);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 21)).toBe(8);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 27)).toBe(6);
-    expect(calculateWeaponDamage(WEAPONS.shotgun, 34.5)).toBe(4);
+    expect(WEAPONS.shotgun.falloffStartMeters).toBe(20);
+    expect(WEAPONS.shotgun.falloffEndMeters).toBe(42);
+    expect(WEAPONS.shotgun.minDamageRatio).toBe(0.42);
+    expect(WEAPONS.shotgun.baseSpreadRad).toBe(0.052);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 20, 'head')).toBe(11);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 20, 'upper')).toBe(11);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 20, 'lower')).toBe(11);
+    expect(calculateWeaponDamage(WEAPONS.shotgun, 42)).toBe(Math.round(11 * 0.42));
 
-    // v0.7 Can Yenileme İğnesi sözleşmesi
+    // v1.9.1 Can Yenileme İğnesi sözleşmesi (100 HP Tam Dolum + 30 sn yenilenme)
     expect(HEAL_INJECTOR_CONFIG.id).toBe('heal_injector');
     expect(HEAL_INJECTOR_CONFIG.maxCarry).toBe(1);
     expect(HEAL_INJECTOR_CONFIG.refillOnRespawn).toBe(true);
-    expect(HEAL_INJECTOR_CONFIG.healAmount).toBe(50);
+    expect(HEAL_INJECTOR_CONFIG.healAmount).toBe(100);
     expect(HEAL_INJECTOR_CONFIG.useDurationMs).toBe(600);
-    expect(HEAL_INJECTOR_CONFIG.poligonResetDelayMs).toBe(2000);
+    expect(HEAL_INJECTOR_CONFIG.rechargeCooldownMs).toBe(30000);
+    expect(HEAL_INJECTOR_CONFIG.poligonResetDelayMs).toBe(30000);
 
     expect(WEAPONS.shotgun.adsZoomFactor).toBe(1.1);
     expect(WEAPONS.smg.adsZoomFactor).toBe(1.2);
@@ -2159,10 +2167,13 @@ function makeTestHud(overrides: Partial<HudTelemetry> = {}): HudTelemetry {
     mode: 'poligon', matchMode: 'team_deathmatch', gameMode: 'standard', fps: 60, hp: 42, maxHp: 100, isAlive: true,
     awaitingDeploy: false, deployRemainingMs: 0, respawnRemainingMs: 0,
     isCrouching: false, isGrounded: true, isSprinting: false, isSliding: false,
+    slideKind: 'none',
     stamina: PLAYER_PHYSICS.maxStamina, maxStamina: PLAYER_PHYSICS.maxStamina,
     sprintExhausted: false, slideCooldownRemaining: 0,
     weaponId: 'rifle', pendingWeaponId: 'rifle',
     activeSlot: 'primary', grenades: 1, healCharges: 1, isHealing: false, healProgress: 0,
+    healRechargeRemainingMs: 0, healRechargeTotalMs: HEAL_INJECTOR_CONFIG.rechargeCooldownMs,
+    healReadyFlashSeq: 0,
     healCornerOpacity: 0, healToastSeq: 0, healToastAmount: 30, adsBlend: 0,
     activeAdsZoomFactor: 1, meleeSwingActive: false, ammo: 25, maxAmmo: 25,
     reserveAmmo: 150, pistolAmmo: 7, pistolMaxAmmo: 7, pistolReserveAmmo: 28,
@@ -2580,10 +2591,10 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     expect(openMarkup).toContain('<kbd>S</kbd>');
     expect(openMarkup).toContain('<kbd>D</kbd>');
     expect(openMarkup).toContain('Hızlı Koş');
-    expect(openMarkup).toContain('Her yöne +%25 hız · Stamina tüketir · Ateş/ADS keser');
+    expect(openMarkup).toContain('Her yöne +%25 hız · 6 sn koşu / 4 sn dolum · Ateş/ADS keser');
     expect(openMarkup).toContain('<kbd>Shift</kbd>');
     expect(openMarkup).toContain('Kayma (Slide)');
-    expect(openMarkup).toContain('Koşarken her yöne kay · Space / C ile kes · Ateş &amp; ADS serbest');
+    expect(openMarkup).toContain('Koşarken uzun, yürürken kısa her yöne kay · Space / C ile kes · Ateş &amp; ADS serbest');
     expect(openMarkup).toContain('<kbd>C</kbd>');
     expect(openMarkup).toContain('Eğil (Sessiz)');
     expect(openMarkup).toContain('Aç/kapa · Tek sessiz hareket · Shift/Space ile kalk');
@@ -2603,7 +2614,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     expect(openMarkup).toContain('<kbd>R</kbd>');
     expect(openMarkup).toContain('how-to-play-item-heal');
     expect(openMarkup).toContain('Can İğnesi');
-    expect(openMarkup).toContain('+50 HP · Her doğuşta 1 kez');
+    expect(openMarkup).toContain('Tam Dolum (100 HP) · 30 sn&#x27;de bir yenilenir · Doğuşta hazır');
     expect(openMarkup).toContain('<kbd>Q</kbd>');
     expect(openMarkup).not.toContain('<kbd>E</kbd>');
 
@@ -2652,7 +2663,10 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     expect(normalMarkup).toContain('[3]');
     expect(normalMarkup).toContain('[4]');
     expect(normalMarkup).toContain('Beretta DT11');
-    expect(normalMarkup).toContain('Hasar: 8×10 (Saçma)');
+    expect(normalMarkup).toContain('Hasar: 88');
+    expect(normalMarkup).not.toContain('Saçma');
+    expect(normalMarkup).not.toContain('8×10');
+    expect(normalMarkup).not.toContain('8×11');
     expect(normalMarkup).toContain('Şarjör: 6 / 36');
     expect(normalMarkup).toContain('Sarsılmaz MPT-76');
     expect(normalMarkup).toContain('Kafa 19 · Üst 14 · Alt 11');
@@ -2677,7 +2691,9 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
       })
     );
     expect(compactMarkup).not.toContain('weapon-card-preview');
-    expect(compactMarkup).toContain('8×10 · 6/36');
+    expect(compactMarkup).toContain('88 · 6/36');
+    expect(compactMarkup).not.toContain('8×10');
+    expect(compactMarkup).not.toContain('8×11');
     expect(compactMarkup).toContain('19/14/11 · 25/150');
     expect(compactMarkup).toContain('16/12/10 · 32/192');
     expect(compactMarkup).toContain('100/70/60 · 5/30');
@@ -2742,7 +2758,7 @@ describe('v0.9.1 Faz 1 + Faz 2: Koyu karbon menü, oyun içi karbon katmanlar, t
     const escPoligonMarkup = renderToStaticMarkup(escEl);
     expect(escPoligonMarkup).toContain('modal-backdrop carbon-modal-backdrop');
     expect(escPoligonMarkup).toContain('modal-card carbon-modal wide');
-    expect(escPoligonMarkup).toContain('v1.9.0');
+    expect(escPoligonMarkup).toContain('v1.9.1');
     expect(escPoligonMarkup).toContain('19/14/11 · 25/150');
     expect(escPoligonMarkup).toContain('Q iğne');
     expect(escPoligonMarkup).not.toContain('/sn');
@@ -3731,7 +3747,7 @@ describe('v1.1.0 / v1.8.5 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, P
 
     const markup = renderToStaticMarkup(homeEl);
     expect(markup).toContain('AYARLAR');
-    expect(markup).toContain('v1.9.0');
+    expect(markup).toContain('v1.9.1');
     expect(markup).toContain('Fare / Dokunmatik Hassasiyeti');
     expect(markup).toContain('Ses Düzeyi');
     expect(markup).toContain('Ana Sayfa Müziği');
@@ -3743,7 +3759,7 @@ describe('v1.1.0 / v1.8.5 Tuş Düzeni (Q İğne / E Boş), AVM Format/Bitiş, P
     expect(markup).toContain('Grafik Ölçeği');
     expect(markup).toContain('FPS + Ping Göstergesi');
     expect(markup).toContain('settings-keybinds-summary');
-    expect(markup).toContain('Can İğnesi (+50 HP)');
+    expect(markup).toContain('Can İğnesi (Tam Dolum · 30 sn)');
     expect(markup).toContain('<kbd>Q</kbd>');
     expect(markup).toContain('Ayarlar otomatik kaydedilir.');
     expect(markup).toContain('>Kapat<');
@@ -3798,7 +3814,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
     expect(markup).toContain('brand-crosshair-plus');
     expect(markup).toContain('width="18"');
     expect(markup).toContain('height="18"');
-    expect(markup).toContain('v1.9.0');
+    expect(markup).toContain('v1.9.1');
   });
 
   it('PixelOperatorAvatar 44×44 crispEdges ve RankChevronGlyph çelik rütbe şeridini çizer', () => {
@@ -3813,7 +3829,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
 
   it('HomeHeroWeaponCard 3 silahı normalize barlarla gösterir, Kwc M11 Uzi yazımını korur ve /sn içermez', () => {
     expect(HOME_WEAPON_BAR_STATS).toEqual({
-      shotgun: { damage: 92, fireRate: 35, range: 42 },
+      shotgun: { damage: 95, fireRate: 35, range: 54 },
       rifle: { damage: 76, fireRate: 74, range: 92 },
       smg: { damage: 64, fireRate: 94, range: 58 },
       sniper: { damage: 100, fireRate: 22, range: 100 },
@@ -3864,7 +3880,7 @@ describe('v1.3.2 Yeni Ana Sayfa Menü Tasarımı (2 Katmanlı Navigasyon, 3 Böl
       '| Piksel-Art Temalı Online FPS Oyunu | Tarayıcı Tabanlı, İndirme Yok |'
     );
     expect(markup).toContain('home-subnav');
-    expect(markup).toContain('v1.9.0');
+    expect(markup).toContain('v1.9.1');
     expect(markup).toContain('NASIL OYNANIR');
 
     const subnavHtml = markup.match(/<nav[^>]*class="home-subnav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
@@ -6269,7 +6285,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 Terk Edilmiş Liman helikopterle iple iniş sekansı: 3D sahne, pistler, kesintisiz intro müziği, 3D pervane/ip sesleri ve sinematik HUD', async () => {
-    expect(APP_VERSION).toBe('v1.9.0');
+    expect(APP_VERSION).toBe('v1.9.1');
     expect(MENU_MUSIC_INTRO_GAIN).toBe(0.12);
     expect(ALL_SFX_KEYS).toContain('heli-rotor');
     expect(ALL_SFX_KEYS).toContain('heli-rope-deploy');
@@ -6751,7 +6767,7 @@ describe('v1.4.0 TERK EDİLMİŞ LİMAN (abandoned_port) — 22 Piksel Doku, Sta
   });
 
   it('v1.4.0 yeni ölüm sesi önceliği/tetikleme gecikmeleri (0.04 / 0.0), 0.66 kazancı ve gerçekçi mod %20 kısılmış ayak sesi seviyeleri (0.208 / 0.24 / 0.272 / 0.32)', async () => {
-    expect(APP_VERSION).toBe('v1.9.0');
+    expect(APP_VERSION).toBe('v1.9.1');
     expect(PRIORITY_SFX_KEYS).toContain('death-fall');
     expect(SECONDARY_SFX_KEYS).not.toContain('death-fall');
     expect(PRIORITY_SFX_KEYS).toHaveLength(30);
@@ -7677,16 +7693,16 @@ describe('v1.6.0 KARLI ASKERİ ÜS (snow_base), Stilize Karakter Kalibrasyonu & 
         expect(clsTex.generateMipmaps).toBe(false);
       }
 
-      // v1.8.5 §4.1 Stilize 10-slot 128×128 karakter paleti (Kırmızı/Mavi taktik kamuflaj + nötr gear tabanı)
+      // v1.9.1 §3.2 Stilize 10-slot 128×128 karakter paleti (Kırmızı: mat füme/grafit, Mavi: değişmez)
       const idxRedSty = createdCanvases.length;
       atlas.getTeamSkin('red', 'kaplan', 'stylized');
       const redStyCanvases = createdCanvases.slice(idxRedSty);
       expect(redStyCanvases).toHaveLength(10);
       const redStyFills = redStyCanvases.flatMap((c) => c.fills);
-      expect(redStyFills).toContain('#3C463E');
+      expect(redStyFills).toContain('#343840');
       expect(redStyFills).toContain('#E03E36');
       expect(redStyFills).toContain('#B8C0C8');
-      expect(redStyFills).toContain('#3B433D');
+      expect(redStyFills).toContain('#3E434D');
       for (const slotIndex of [3, 4, 5, 6, 7]) {
         expect(createdCanvases[idxRedSty + slotIndex].fills).toContain('#E03E36');
       }
@@ -7999,7 +8015,7 @@ describe('v1.6.0 KARLI ASKERİ ÜS (snow_base), Stilize Karakter Kalibrasyonu & 
 
 describe('v1.6.1 & v1.7.0 Çoklu Harita Helikopterle İple İniş (abandoned_port, desert, snow_base)', () => {
   it('HELI_INTRO_MAP_IDS, hasHeliIntro, getHeliIntroPads ve getHeliDropSlots sözleşmesini doğrular', () => {
-    expect(APP_VERSION).toBe('v1.9.0');
+    expect(APP_VERSION).toBe('v1.9.1');
     expect(HELI_INTRO_MAP_IDS).toEqual(['abandoned_port', 'desert', 'snow_base']);
     expect(hasHeliIntro('abandoned_port')).toBe(true);
     expect(hasHeliIntro('desert')).toBe(true);
@@ -8405,7 +8421,7 @@ describe('v1.8.5 11 Eklemli Taktik Kare CharacterRig, Pürüzsüz Rampalar (smoo
 
 describe('v1.8.5 Bayrak Taşıma (CTF), Ortogonal Oyun Modu × Maç Varyantı & Sniper Modu', () => {
   it('paylaşımlı v1.8.5 sözleşmesi, 4 harita CTF koordinatları ve Sniper Modu ekipman kilidi doğru çalışır', () => {
-    expect(APP_VERSION).toBe('v1.9.0');
+    expect(APP_VERSION).toBe('v1.9.1');
     expect(MATCH_MODES).toEqual(['team_deathmatch', 'capture_the_flag']);
     expect(DEFAULT_MATCH_MODE).toBe('team_deathmatch');
     expect(MATCH_MODE_LABELS.capture_the_flag).toBe('Bayrak Taşıma');
@@ -9421,5 +9437,378 @@ describe('v1.9.0 Hareket, Sprint/Stamina, BO7 Omnimovement Slide, G Bomba, 3P Sl
     expect(touchExhausted).toContain('is-exhausted');
     expect(touchExhausted).toContain('>YORGUN<');
     expect(touchExhausted).toContain('>Eğil<');
+  });
+});
+
+describe('v1.9.1 Kırmızı Takım Mat Füme Paleti, Walk-Slide / Sprint-Slide Ayrımı, 30 sn Can İğnesi HUD & Tablet Kontrolleri', () => {
+  it('Kırmızı Takım 4 operatörde (Kaplan, Tilki, Kurt, Şahin) 2D doku, 3D vertex ve 2D portrelerde sıfır yeşil/zeytin sapması ve mat füme bandı doğrulanır; Mavi Takım değişmez', () => {
+    const createdCanvases: Array<{ fills: string[] }> = [];
+    const origDoc = globalThis.document;
+    vi.stubGlobal('document', {
+      createElement: () => {
+        const record = { fills: [] as string[] };
+        createdCanvases.push(record);
+        let currentFill = '';
+        return {
+          width: 128,
+          height: 128,
+          getContext: () => ({
+            set fillStyle(v: string) {
+              currentFill = v;
+            },
+            get fillStyle() {
+              return currentFill;
+            },
+            fillRect: () => {
+              if (currentFill.startsWith('#')) {
+                record.fills.push(currentFill.toUpperCase());
+              }
+            },
+            clearRect: () => undefined,
+            beginPath: () => undefined,
+            moveTo: () => undefined,
+            lineTo: () => undefined,
+            closePath: () => undefined,
+            fill: () => undefined,
+            stroke: () => undefined,
+            roundRect: () => undefined,
+            measureText: () => ({ width: 20 }),
+            fillText: () => undefined,
+          }),
+        };
+      },
+    });
+
+    const parseHexRgb = (hex: string): [number, number, number] => [
+      parseInt(hex.slice(1, 3), 16),
+      parseInt(hex.slice(3, 5), 16),
+      parseInt(hex.slice(5, 7), 16),
+    ];
+
+    try {
+      const atlas = new TextureAtlas();
+      const forbiddenOliveHexes = ['#4E5A4C', '#616E5D', '#4B554C', '#48544B', '#4D5B50', '#3C463E', '#3B433D'];
+      const expectedBaseByOp: Record<string, string> = {
+        kaplan: '#3C414A',
+        kurt: '#3C414A',
+        tilki: '#40454F',
+        sahin: '#40454F',
+      };
+
+      for (const opId of OPERATOR_IDS) {
+        const startIdx = createdCanvases.length;
+        atlas.getTeamSkin('red', opId, 'stylized');
+        const opCanvases = createdCanvases.slice(startIdx);
+        expect(opCanvases).toHaveLength(10);
+        const fills = opCanvases.flatMap((c) => c.fills);
+
+        // Eski zeytin yeşili hex kodları tamamen kalkmış olmalı
+        for (const badHex of forbiddenOliveHexes) {
+          expect(fills).not.toContain(badHex);
+        }
+        // Mat füme/grafit ana ton ve canlı kırmızı takım şeritleri korunmalı
+        expect(fills).toContain(expectedBaseByOp[opId]);
+        expect(fills).toContain('#E03E36');
+        expect(fills).toContain('#FF5A52');
+
+        // Torso (slot 2) & Vest (slot 3) tüm hex renklerinde G kanalı baskın (yeşil) olmamalı
+        for (const slotIdx of [2, 3]) {
+          for (const hex of opCanvases[slotIdx].fills) {
+            if (!/^#[0-9A-F]{6}$/.test(hex)) continue;
+            if (hex === '#E03E36' || hex === '#FF5A52' || hex === '#9C211C') continue;
+            const [r, g, b] = parseHexRgb(hex);
+            expect(g).toBeLessThanOrEqual(b + 2);
+            expect(Math.abs(r - g)).toBeLessThanOrEqual(10);
+          }
+        }
+      }
+
+      // Mavi takım paleti korunur
+      const blueIdx = createdCanvases.length;
+      atlas.getTeamSkin('blue', 'kaplan', 'stylized');
+      const blueFills = createdCanvases.slice(blueIdx).flatMap((c) => c.fills);
+      expect(blueFills).toContain('#3C506B');
+      expect(blueFills).toContain('#3B82F6');
+
+      atlas.dispose();
+    } finally {
+      vi.stubGlobal('document', origDoc);
+    }
+
+    // 3D CharacterRig kırmızı vertex renklerinde zeytin/mavi sapması yok
+    const rigSource = readFileSync(new URL('../CharacterRig.ts', import.meta.url), 'utf8');
+    expect(rigSource).not.toContain('0x768576');
+    expect(rigSource).not.toContain('0x8a9a89');
+    expect(rigSource).toContain('0x565b64');
+    expect(rigSource).toContain('0x686e79');
+    expect(rigSource).toContain('0x5c626c');
+    expect(rigSource).toContain('0x707784');
+
+    // 2D lobi portre ve avatarları kırmızı takımda mat füme (#3C414A / #383D46) + #E03E36 kullanır
+    for (const opId of OPERATOR_IDS) {
+      const portraitSvg = renderToStaticMarkup(
+        createElement(PixelOperatorPortrait, { operatorId: opId, team: 'red' })
+      );
+      expect(portraitSvg).toContain('#3C414A');
+      expect(portraitSvg).toContain('#383D46');
+      expect(portraitSvg).toContain('#E03E36');
+
+      const avatarSvg = renderToStaticMarkup(
+        createElement(PixelOperatorAvatar, { operatorId: opId, team: 'red' })
+      );
+      expect(avatarSvg).toContain('#383D46');
+      expect(avatarSvg).toContain('#E03E36');
+    }
+  });
+
+  it('Sprint-Slide (+5° FOV / ±7° roll / 3P pelvis 0.34, tilt +0.48) ile Walk-Slide (+2.5° FOV / ±4° roll / 3P pelvis 0.38, tilt +0.30, boy <= 1.25 m) ayrışır', () => {
+    expect(WALK_SLIDE_FOV_BONUS_DEG).toBe(2.5);
+    expect(WALK_SLIDE_CAMERA_ROLL_RAD).toBeCloseTo((4 * Math.PI) / 180, 6);
+
+    // 1P FOV & Roll ayrımı + ADS önceliği + reducedMotion = 0°
+    expect(computeDynamicTargetFovDeg(false, 1.25, false, true, false, 'sprint')).toBe(80);
+    expect(computeDynamicTargetFovDeg(false, 1.25, false, true, false, 'walk')).toBe(77.5);
+    expect(computeDynamicTargetFovDeg(false, 1.25, false, true, true, 'walk')).toBe(75);
+    expect(computeDynamicTargetFovDeg(true, 1.25, false, true, false, 'walk')).toBeCloseTo(60, 4);
+
+    expect(computeSlideCameraRollRad(0, 0, -1, 0, false, 'sprint')).toBeCloseTo(
+      -SLIDE_CAMERA_ROLL_RAD,
+      5
+    );
+    expect(computeSlideCameraRollRad(0, 0, -1, 0, false, 'walk')).toBeCloseTo(
+      -WALK_SLIDE_CAMERA_ROLL_RAD,
+      5
+    );
+    expect(computeSlideCameraRollRad(0, 0, -1, 1, false, 'walk')).toBeCloseTo(
+      -WALK_SLIDE_CAMERA_ROLL_RAD * 0.5,
+      5
+    );
+    expect(computeSlideCameraRollRad(0, 0, -1, 0, true, 'walk')).toBe(0);
+
+    // PredictionController slideKind mutabakatı
+    const ctrl = new LocalPredictionController(makePhysicsState());
+    ctrl.reconcile(
+      makeNetPlayer({
+        isSliding: true,
+        slideKind: 'walk',
+        slideRemainingSec: 0.42,
+        lastProcessedSeq: 0,
+      })
+    );
+    expect(ctrl.getState().slideKind).toBe('walk');
+
+    // CharacterRig 3P Walk-Slide pozu (pelvis 0.38 m, upperRotX +0.30, boy <= 1.25 m)
+    const atlas = makeMockAtlas();
+    const rig = new CharacterRig(atlas, 'red', 'Sahin', false, false, 'sahin', 'stylized', false);
+    for (let i = 0; i < 35; i += 1) {
+      rig.update(0.02, {
+        x: 0,
+        y: 0,
+        z: 0,
+        yaw: 0,
+        pitch: 0,
+        speedHoriz: 5.5,
+        isCrouching: false,
+        isSprinting: false,
+        isSliding: true,
+        slideKind: 'walk',
+        slideDirX: 0,
+        slideDirZ: -1,
+        isGrounded: true,
+        isAlive: true,
+        awaitingDeploy: false,
+        spawnProtected: false,
+      });
+    }
+
+    const pelvis = rig.root.getObjectByName('pelvis-pivot')!;
+    const upperRoot = rig.root.getObjectByName('upper-root')!;
+    expect(pelvis.position.y).toBeCloseTo(0.38, 2);
+    expect(upperRoot.rotation.x).toBeCloseTo(0.3, 2);
+
+    rig.root.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const partBox = new THREE.Box3();
+    const weaponSocket = rig.root.getObjectByName('weapon-socket');
+    rig.root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh) || !obj.visible) return;
+      if (obj.userData?.isRigOutline) return;
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (cur === weaponSocket || cur.name === 'flag-socket') return;
+        cur = cur.parent;
+      }
+      if (obj.material instanceof THREE.MeshBasicMaterial) return;
+      partBox.setFromObject(obj);
+      box.union(partBox);
+    });
+    expect(box.max.y).toBeLessThanOrEqual(1.25);
+
+    rig.dispose();
+    atlas.dispose();
+  });
+
+  it('Q Can İğnesi HUD (recharging 30s->1s, clip-path, is-ready-flash, dinamik aria-label) ve Tablet .touch-btn-heal + 4 durumlu walk-slide butonu doğru çizilir', () => {
+    const baseHudProps = {
+      pingMs: 18,
+      showPerformanceHud: false,
+      killFeed: [] as const,
+      floatingDamages: [] as const,
+      healToast: null,
+      localPlayerId: 'local',
+      overtimeBannerVisible: false,
+      isFullscreen: false,
+      isTablet: false,
+      isPhone: false,
+      scoreboardOpen: false,
+      onToggleFullscreen: () => undefined,
+      onOpenMenu: () => undefined,
+      onToggleScoreboard: () => undefined,
+    };
+
+    // 1. Recharging (18 sn kaldı)
+    const rechargingHud = renderToStaticMarkup(
+      createElement(MatchHud, {
+        ...baseHudProps,
+        hud: makeTestHud({
+          mode: 'multiplayer',
+          hp: 100,
+          healCharges: 0,
+          isHealing: false,
+          healRechargeRemainingMs: 17400,
+          healRechargeTotalMs: 30000,
+        }),
+      })
+    );
+    expect(rechargingHud).toContain('hud-heal-slot is-recharging');
+    expect(rechargingHud).toContain('hud-heal-syringe-stack');
+    expect(rechargingHud).toContain('clip-path:inset(');
+    expect(rechargingHud).toContain('hud-heal-recharge-bar');
+    expect(rechargingHud).toContain('>18s<');
+    expect(rechargingHud).toContain('aria-label="Can İğnesi yenileniyor, 18 saniye kaldı"');
+    expect(rechargingHud).toContain('title="Can İğnesi · Q · Tam Dolum (100 HP) · 30 sn yenilenme"');
+
+    // 2. Son 5 sn (is-soon)
+    const soonHud = renderToStaticMarkup(
+      createElement(MatchHud, {
+        ...baseHudProps,
+        hud: makeTestHud({
+          mode: 'multiplayer',
+          hp: 70,
+          healCharges: 0,
+          isHealing: false,
+          healRechargeRemainingMs: 4200,
+          healRechargeTotalMs: 30000,
+        }),
+      })
+    );
+    expect(soonHud).toContain('hud-heal-slot is-recharging is-soon');
+    expect(soonHud).toContain('>5s<');
+
+    // 3. Ready-Flash (doldu!)
+    const flashHud = renderToStaticMarkup(
+      createElement(MatchHud, {
+        ...baseHudProps,
+        healReadyFlash: true,
+        hud: makeTestHud({
+          mode: 'multiplayer',
+          hp: 100,
+          healCharges: 1,
+          isHealing: false,
+          healRechargeRemainingMs: 0,
+          healReadyFlashSeq: 1,
+        }),
+      })
+    );
+    expect(flashHud).toContain('hud-heal-slot is-ready-full is-ready-flash');
+    expect(flashHud).toContain('aria-label="Can İğnesi hazır, Tam Dolum (100 HP), Q tuşu"');
+
+    // 4. Tablet: Walk-Slide bağlamsal KAY (.is-walk-slide-ready) & Recharging heal butonu
+    const commonTouchProps = {
+      visible: true,
+      mode: 'multiplayer' as const,
+      gameMode: 'standard' as const,
+      isCrouching: false,
+      activeSlot: 'primary' as const,
+      grenades: 1,
+      hp: 80,
+      maxHp: 100,
+      healCharges: 0,
+      isHealing: false,
+      healRechargeRemainingMs: 11200,
+      healRechargeTotalMs: 30000,
+      canReload: true,
+      isReloading: false,
+      onMoveChange: () => undefined,
+      onLookDelta: () => undefined,
+      onFireChange: () => undefined,
+      onAdsChange: () => undefined,
+      onJumpChange: () => undefined,
+      onToggleCrouch: () => undefined,
+      onTriggerSlide: () => undefined,
+      onReload: () => undefined,
+      onHeal: () => undefined,
+      onSelectSlot: () => undefined,
+    };
+
+    const touchWalkSlide = renderToStaticMarkup(
+      createElement(TabletTouchControls, {
+        ...commonTouchProps,
+        isMoving: true,
+        isSprinting: false,
+        isSliding: false,
+        canSprintSlide: false,
+        canWalkSlide: true,
+      })
+    );
+    expect(touchWalkSlide).toContain('is-walk-slide-ready');
+    expect(touchWalkSlide).toContain('>KAY<');
+    expect(touchWalkSlide).toContain('aria-label="Kısa kay (Walk-Slide)"');
+    expect(touchWalkSlide).toContain('touch-btn-heal recharging');
+    expect(touchWalkSlide).toContain('touch-btn-heal-fill');
+    expect(touchWalkSlide).toContain('>12s<');
+    expect(touchWalkSlide).toContain('aria-label="Can İğnesi yenileniyor, 12 saniye kaldı"');
+
+    // Dururken (!isMoving) Walk-Slide tetiklenmez, buton Eğil kalır
+    const touchStanding = renderToStaticMarkup(
+      createElement(TabletTouchControls, {
+        ...commonTouchProps,
+        healCharges: 1,
+        healRechargeRemainingMs: 0,
+        healReadyFlash: true,
+        isMoving: false,
+        isSprinting: false,
+        isSliding: false,
+        canWalkSlide: true,
+      })
+    );
+    expect(touchStanding).not.toContain('is-walk-slide-ready');
+    expect(touchStanding).toContain('>Eğil<');
+    expect(touchStanding).toContain('touch-btn-heal ready is-ready-flash');
+    expect(touchStanding).toContain('aria-label="Can İğnesi hazır, Tam Dolum (100 HP)"');
+
+    // 5. DeathOverlay & DeployOverlay yeni Tam Dolum metinleri
+    const deathHtml = renderToStaticMarkup(
+      createElement(DeathOverlay, {
+        respawnRemainingMs: 3000,
+        lastDeath: null,
+        selectedWeaponId: 'shotgun',
+        onSelectWeapon: () => undefined,
+      })
+    );
+    expect(deathHtml).toContain('1 can iğnesi ([Q] Tam Dolum)');
+    expect(deathHtml).not.toContain('+50 HP');
+
+    const deployHtml = renderToStaticMarkup(
+      createElement(DeployOverlay, {
+        selectedWeaponId: 'shotgun',
+        deployRemainingMs: 3000,
+        deploying: false,
+        onSelectWeapon: () => undefined,
+        onDeploy: () => undefined,
+      })
+    );
+    expect(deployHtml).toContain('1 can iğnesi ([Q] Tam Dolum · 30 sn)');
+    expect(deployHtml).not.toContain('+50 HP');
   });
 });

@@ -51,7 +51,7 @@ const KEYBIND_SUMMARY_ITEMS: readonly { label: string; keys: readonly string[] }
   { label: 'Ateş / Nişan', keys: ['Sol', 'Sağ Tık'] },
   { label: 'El Bombası', keys: ['G', '4'] },
   { label: 'Şarjör', keys: ['R'] },
-  { label: 'Can İğnesi (+50 HP)', keys: ['Q'] },
+  { label: 'Can İğnesi (Tam Dolum · 30 sn)', keys: ['Q'] },
   { label: 'Ekipman', keys: ['1-4', 'Scroll'] },
   { label: 'Skor / Tam Ekran', keys: ['Tab', 'F'] },
   { label: 'Ses / Menü', keys: ['M', 'Esc'] },

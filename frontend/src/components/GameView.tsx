@@ -177,6 +177,7 @@ function createInitialHud(
     isGrounded: true,
     isSprinting: false,
     isSliding: false,
+    slideKind: 'none',
     stamina: PLAYER_PHYSICS.maxStamina,
     maxStamina: PLAYER_PHYSICS.maxStamina,
     sprintExhausted: false,
@@ -188,6 +189,9 @@ function createInitialHud(
     healCharges: HEAL_INJECTOR_CONFIG.maxCarry,
     isHealing: false,
     healProgress: 0,
+    healRechargeRemainingMs: 0,
+    healRechargeTotalMs: HEAL_INJECTOR_CONFIG.rechargeCooldownMs,
+    healReadyFlashSeq: 0,
     healCornerOpacity: 0,
     healToastSeq: 0,
     healToastAmount: 0,
@@ -867,11 +871,19 @@ export function GameView({
     hud.activeSlot === 'pistol'
       ? hud.pistolAmmo < hud.pistolMaxAmmo && hud.pistolReserveAmmo > 0
       : hud.ammo < hud.maxAmmo && hud.reserveAmmo > 0;
-  const tabletCanSlide =
+  const tabletCanSprintSlide =
     hud.isGrounded &&
     !hud.isSliding &&
+    !hud.isCrouching &&
     !hud.sprintExhausted &&
     hud.stamina >= PLAYER_PHYSICS.slideStaminaCost &&
+    hud.slideCooldownRemaining <= 0;
+  const tabletCanWalkSlide =
+    hud.isGrounded &&
+    !hud.isSliding &&
+    !hud.isCrouching &&
+    !hud.sprintExhausted &&
+    hud.stamina >= PLAYER_PHYSICS.walkSlideStaminaCost &&
     hud.slideCooldownRemaining <= 0;
 
   return (
@@ -918,7 +930,9 @@ export function GameView({
           isCrouching={tabletCrouching}
           isSprinting={hud.isSprinting}
           isSliding={hud.isSliding}
-          canSlide={tabletCanSlide}
+          canSlide={tabletCanSprintSlide}
+          canSprintSlide={tabletCanSprintSlide}
+          canWalkSlide={tabletCanWalkSlide}
           sprintExhausted={hud.sprintExhausted}
           activeSlot={hud.activeSlot}
           grenades={hud.grenades}
@@ -926,6 +940,9 @@ export function GameView({
           maxHp={hud.maxHp}
           healCharges={hud.healCharges}
           isHealing={hud.isHealing}
+          healRechargeRemainingMs={hud.healRechargeRemainingMs}
+          healRechargeTotalMs={hud.healRechargeTotalMs}
+          healReadyFlashSeq={hud.healReadyFlashSeq}
           canReload={tabletCanReload}
           isReloading={hud.isReloading}
           onMoveChange={handleTouchMove}
@@ -971,8 +988,8 @@ export function GameView({
               {hud.introActive
                 ? 'Helikopterle iple iniş sırasında fareyle etrafına bakabilirsin · Çatışma iniş bitiminde başlayacak'
                 : mode === 'poligon'
-                  ? 'WASD yürü · Shift koş · C koşarken kay (Slide) · Ctrl eğil · G bomba · Q can iğnesi (+50 HP) · Sağ tık nişan/dürbün · 1-4 silah · 5 M1911 · 6 bıçak · 7/G bomba · ESC menü'
-                  : 'WASD yürü · Shift koş · C koşarken kay (Slide) · Ctrl eğil · G bomba · Q can iğnesi (+50 HP) · Sağ tık nişan/dürbün · Scroll ekipman · R şarjör · Tab skor · ESC menü'}
+                  ? 'WASD yürü · Shift koş · C yürürken/koşarken kay (Slide) · Ctrl eğil · G bomba · Q can iğnesi (Tam Dolum · 30 sn) · Sağ tık nişan/dürbün · 1-4 silah · 5 M1911 · 6 bıçak · 7/G bomba · ESC menü'
+                  : 'WASD yürü · Shift koş · C yürürken/koşarken kay (Slide) · Ctrl eğil · G bomba · Q can iğnesi (Tam Dolum · 30 sn) · Sağ tık nişan/dürbün · Scroll ekipman · R şarjör · Tab skor · ESC menü'}
             </div>
           </div>
         </div>

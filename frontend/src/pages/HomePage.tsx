@@ -1184,7 +1184,7 @@ export function HomePage({
                         <kbd>3</kbd>
                       </div>
                       <span className="home-sidearm-stats">
-                        50 Hasar · Yakın Dövüş · +%12 Hız
+                        50 Hasar · Yakın Dövüş · +%20 Hız
                       </span>
                     </div>
                   </div>
@@ -1214,7 +1214,7 @@ export function HomePage({
                         <kbd>Q</kbd>
                       </div>
                       <span className="home-sidearm-stats">
-                        +50 HP · Her doğuşta 1 kez
+                        Tam Dolum (100 HP) · 30 sn&apos;de bir yenilenir
                       </span>
                     </div>
                   </div>

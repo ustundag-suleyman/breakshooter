@@ -24,6 +24,7 @@ export type EquipmentSlot = 'primary' | 'pistol' | 'knife' | 'grenade';
 export type CombatSourceId = WeaponId | 'pistol' | 'knife' | 'grenade';
 export type HitZone = 'head' | 'upper' | 'lower';
 export type BotDifficulty = 'easy' | 'medium' | 'hard';
+export type SlideKind = 'none' | 'sprint' | 'walk';
 
 export interface OperatorConfig {
   id: OperatorId;
@@ -109,6 +110,7 @@ export interface HealInjectorConfig {
   refillOnRespawn: boolean;
   healAmount: number;
   useDurationMs: number;
+  rechargeCooldownMs: number;
   poligonResetDelayMs: number;
 }
 
@@ -540,9 +542,10 @@ export interface PlayerPhysicsState {
   stamina: number;
   sprintExhausted: boolean;
   staminaRegenDelayRemaining: number;
-  // v1.9.0 Sprint & BO7 Omnimovement Slide alanları
+  // v1.9.0 / v1.9.1 Sprint & BO7 Omnimovement Slide alanları
   isSprinting: boolean;
   isSliding: boolean;
+  slideKind: SlideKind;
   slideRemainingSec: number;
   slideCooldownRemaining: number;
   slideDirX: number;
@@ -731,6 +734,7 @@ export interface PlayerNetState {
   healCharges: number;
   isHealing: boolean;
   healRemainingMs: number;
+  healRechargeRemainingMs: number;
   ammo: number;
   reserveAmmo: number;
   pistolAmmo: number;
@@ -743,6 +747,7 @@ export interface PlayerNetState {
   staminaRegenDelayRemaining: number;
   isSprinting: boolean;
   isSliding: boolean;
+  slideKind: SlideKind;
   slideDirX: number;
   slideDirZ: number;
   slideRemainingSec: number;
